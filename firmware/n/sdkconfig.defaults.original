@@ -1,0 +1,3 @@
+# Brückenplatine mit Original-Display: Bytes durchreichen statt eigenem DWIN.
+# Bauen: idf.py -B build_original -D SDKCONFIG=sdkconfig.original -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.original" build
+CONFIG_N_BRUECKE_DISPLAY_ORIGINAL=y

@@ -1,0 +1,1735 @@
+# Schnittstelle ESP (N) ↔ DWIN-Display (eigene DGUS-II-Firmware)
+#
+# Einzige Quelle für Seiten, VP-Adressen, Tastencodes und das Aussehen des
+# DWIN-Projekts. Daraus entstehen:
+#   - firmware/dwin/DWIN_SET/   (kommt auf die SD-Karte des Displays)
+#   - protokoll/erzeugt/dwin.h  (für die ESP-Firmware)
+# Erzeugen:  python3 firmware/dwin/dwin_bau.py
+# Prüfen:    python3 firmware/dwin/dwin_pruef.py firmware/dwin/DWIN_SET --yaml protokoll/dwin.yaml
+#
+# Grundidee: Das Display zeichnet nur Bilder. Alles Dynamische sind
+# „variable Icons“ (DGUS-Typ 0x00). Der ESP schreibt je Feld einen Wert, und das
+# Display zeigt das passende Bild aus 48.ICL. So braucht das Projekt keine
+# Schriftdatei (HZK/DZK). Tasten sind „Tastencode zurückgeben“ (Touch-Typ 0x05)
+# und schreiben ihren Code in VP `taste`. Seitenwechsel macht immer der ESP.
+#
+# Struktur seit 19.12.2026:
+# drei Seiten Maschine · Soll · Info mit Leiste unten, dazu Verbinden, Shot (Vollbild), 6 s Ergebnis, Fehler,
+# Standby, Aus und Keine Daten.
+#
+# Zahlen ohne Lücken (Befund D3): Ein Icon ist nie eine einzelne Ziffer in fester Zelle. Entweder steht die ganze Zahl
+# samt Einheit in einem Icon (Satz mit `bereiche`), oder zwei Icons stoßen an einer festen Kante aneinander: links
+# alles bis auf die letzte Ziffer, rechtsbündig bis zur Kante, rechts die letzte Ziffer mit Einheit, linksbündig ab der
+# Kante. Dann stehen die Ziffern genau so weit auseinander wie im normalen Schriftsatz.
+#
+# Icon-Sätze: Wert = Index. Zuerst die benannten `werte` (0, 1, …), danach je Bereich in `bereiche` die Zahlen von–bis.
+# dwin.h nennt je Satz DW_<SATZ>_<NAME> und je Bereich DW_<SATZ>_B<i>_AB (Index der ersten Zahl), _VON, _BIS.
+
+version: 2
+
+anzeige:
+  breite: 320          # logische Breite, so wie die Seiten gezeichnet sind
+  hoehe: 480
+  drehung: 90          # T5LCFG Bits 1–0. DMG48320… ist ab Werk quer (480 × 320).
+                       # Steht das Bild auf dem Kopf: 270 eintragen und neu erzeugen.
+  baud: 115200
+  helligkeit: 100
+  touch_ton: true
+  touch_auto_upload: true   # Display meldet Tastencodes von sich aus (0x83)
+
+dateien:
+  seitenbilder: 32     # 32.ICL, Bild-ID = Versatz des Seitensatzes + Seiten-ID
+  icons: 48            # 48.ICL, Icons von A
+  icons_b: 52          # 52.ICL, Icons von B „Crema“
+  icons_c: 57          # 57.ICL, Icons von C „Glimmlicht“
+
+# Speicher: Jede Dateinummer ist ein Sektor à 256 KB, eine ICL darf in die folgenden
+# Nummern wachsen. Fest vergeben: 32–35 Seitenbilder aller drei Seitensätze, 48–51 Icons von A (1 MB), 52–56 Icons
+# von B (1,25 MB, B hat alle Uhren im eigenen Grund), 57–61 Icons von C (P11). dwin_pruef.py prüft die Blöcke und
+# DWIN_SET gesamt ≤ 4 MB.
+speicher:
+  seitenbilder: [32, 35]
+  icons: [48, 51]
+  icons_b: [52, 56]
+  icons_c: [57, 61]
+  gesamt_max: 4194304
+
+# Aussehen (Regel anzeige.aussehen): A Klar, B Crema, C Glimmlicht. Alle drei Seitensätze liegen
+# gleichzeitig auf dem Modul. Ein Satz enthält jede Seite unten einmal, Seite <id> des Satzes ist das Seitenbild
+# `versatz + id` in 32.ICL. N schreibt in system.seite_wechseln also `versatz + id` und vergleicht system.seite_aktuell
+# mit diesem Wert. Ist der Satz des gewählten Aussehens nicht `da`, zeigt N Satz A (Versatz 0). B und C haben einen
+# eigenen Block (`block`, unten `crema` und `glimm`) mit Farben, Seitenbildern, Orten und Icon-Sätzen; ein Feld
+# schreibt in jedem Aussehen dieselbe VP mit denselben Werten.
+# Die Versätze sind fest: Ein Satz hat höchstens 20 Seiten.
+aussehen:
+  regel: anzeige.aussehen
+  saetze:
+    A: {name: Klar,       versatz: 0,  da: true}
+    B: {name: Crema,      versatz: 20, da: true, block: crema}
+    C: {name: Glimmlicht, versatz: 40, da: true, block: glimm}
+
+vp:
+  taste: 0x5000        # Tastencode der zuletzt gedrückten Taste (ESP setzt nach dem Lesen auf 0)
+  felder_ab: 0x5100    # ab hier je Stelle eines Feldes ein Wort, in der Reihenfolge unten
+
+# Systemadressen des T5L (DGUS II), aus dem
+# T5L-Leitfaden.
+system:
+  seite_wechseln: 0x0084   # schreiben: 5A 01 00 <seite>
+  seite_aktuell: 0x0014    # lesen
+  helligkeit: 0x0082       # schreiben: Wort 1 = <hell aktiv 0–100> <hell Ruhe 0–100>, Wort 2 = Zeit bis Ruhe in 10 ms.
+                           # Die automatische Ruhe per Berührung ist in T5LCFG aus, N setzt aktiv = Ruhe selbst (Nacht, Schoner).
+
+# Aussehen A „Klar“.
+# Kaffee warm (Kupfer), Dampf kühl. *_grund: Pillenfarben aus dem Entwurf (heizt, bereit); bezug_grund und
+# fehler_grund nach derselben Regel gemischt (18 % Farbe auf der Kachel).
+farben:
+  grund: "#0E0E10"
+  kachel: "#1C1C1F"
+  linie: "#2C2C31"
+  text: "#F2F2F4"
+  gedaempft: "#8E8E96"
+  kaffee: "#E0A868"
+  dampf: "#8FBCE0"
+  bereit: "#6CC58A"
+  heizt: "#F5C242"
+  fehler: "#F0736A"
+  heizt_grund: "#33290F"
+  bereit_grund: "#16301F"
+  bezug_grund: "#3B3027"
+  fehler_grund: "#3E2626"
+  ziel_grund: "#1E3B2A"
+  dunkel: "#1A1208"        # Schrift auf Kupfer (Umschalter, Plus)
+
+# Töne der Zustandspille: Grund und Schrift
+toene:
+  grau:   {grund: kachel,       schrift: gedaempft}
+  heizt:  {grund: heizt_grund,  schrift: heizt}
+  bereit: {grund: bereit_grund, schrift: bereit}
+  bezug:  {grund: bezug_grund,  schrift: kaffee}
+  fehler: {grund: fehler_grund, schrift: fehler}
+
+seiten:
+  - {id: 0,  name: verbinden}
+  - {id: 1,  name: maschine,    status: true, leiste: 0}
+  - {id: 2,  name: soll_kaffee, status: true, leiste: 1}
+  - {id: 3,  name: soll_dampf,  status: true, leiste: 1}
+  - {id: 4,  name: info,        status: true, leiste: 2}
+  - {id: 5,  name: shot,        status: true}
+  - {id: 6,  name: ergebnis,    status: true}
+  - {id: 7,  name: fehler}
+  - {id: 8,  name: standby}
+  - {id: 9,  name: aus}
+  - {id: 10, name: keine_daten}
+
+# Leiste unten (y 416–479, drei Felder) auf den Seiten mit `leiste`
+leiste:
+  - {name: Maschine, symbol: cup}
+  - {name: Soll,     symbol: thermo}
+  - {name: Info,     symbol: info}
+
+# Tasten: code landet in vp.taste. rechteck = x0, y0, x1, y1 (einschließlich).
+tasten:
+  - {name: nav_maschine,     code: 0x0101, seiten: [1, 2, 3, 4], rechteck: [0, 416, 105, 479]}
+  - {name: nav_soll,         code: 0x0102, seiten: [1, 2, 3, 4], rechteck: [106, 416, 212, 479]}
+  - {name: nav_info,         code: 0x0103, seiten: [1, 2, 3, 4], rechteck: [213, 416, 319, 479]}
+  - {name: haupttaste,       code: 0x0201, seiten: [1],          rechteck: [12, 357, 307, 404]}
+  - {name: karte_kaffee,     code: 0x0202, seiten: [1],          rechteck: [12, 90, 307, 199]}
+  - {name: karte_dampf,      code: 0x0203, seiten: [1],          rechteck: [12, 208, 307, 317]}
+  - {name: blatt_kaffee,     code: 0x0301, seiten: [2, 3],       rechteck: [12, 48, 159, 95]}
+  - {name: blatt_dampf,      code: 0x0302, seiten: [2, 3],       rechteck: [160, 48, 307, 95]}
+  - {name: kaffee_minus,     code: 0x0303, seiten: [2],          rechteck: [12, 264, 153, 335]}
+  - {name: kaffee_plus,      code: 0x0304, seiten: [2],          rechteck: [166, 264, 307, 335]}
+  - {name: dampf_minus,      code: 0x0305, seiten: [3],          rechteck: [12, 264, 153, 335]}
+  - {name: dampf_plus,       code: 0x0306, seiten: [3],          rechteck: [166, 264, 307, 335]}
+  - {name: dampfkessel,      code: 0x0307, seiten: [3],          rechteck: [12, 352, 307, 399]}
+  - {name: sperre,           code: 0x0401, seiten: [4],          rechteck: [12, 48, 307, 99]}
+  - {name: wartung_erledigt, code: 0x0402, seiten: [4],          rechteck: [212, 122, 295, 157]}
+  - {name: aussehen_a,       code: 0x0403, seiten: [4],          rechteck: [12, 322, 110, 365]}
+  - {name: aussehen_b,       code: 0x0404, seiten: [4],          rechteck: [111, 322, 209, 365]}
+  - {name: aussehen_c,       code: 0x0405, seiten: [4],          rechteck: [210, 322, 307, 365]}
+  - {name: zurueck,          code: 0x0501, seiten: [6],          rechteck: [0, 0, 319, 479]}
+  - {name: einschalten,      code: 0x0601, seiten: [8, 9],       rechteck: [0, 0, 319, 479]}
+
+# Icon-Sätze. zelle = Breite × Höhe in px, grund = Farbe hinter dem Icon.
+# Text: ausrichtung links/rechts/mitte an x (in der Zelle), grundlinie = y der Schriftlinie in der Zelle.
+# stil: Grundschrift der Läufe (g Größe in px, f Farbe, fett). Ein Wert ist {name, t} oder {name, lauf: [Läufe]};
+# ein Lauf ist {t, g, f, fett, vor} (vor = zusätzlicher Abstand davor in px). In `zahl` steht {n} für die Zahl.
+iconsaetze:
+  # Statusleiste: Uhr als Stundenpaar (rechtsbündig bis zum Doppelpunkt im Seitenbild) und Minutenpaar (ab dem
+  # Doppelpunkt). Auch für „Letzte Daten um“ auf Keine Daten.
+  uhr_hh: {zelle: [28, 18], grund: grund, ausrichtung: rechts, x: 28, grundlinie: 15, stil: {g: 18, f: text, fett: true, sperrung: 1.1},
+           werte: [{name: strich, t: "––"}], bereiche: [[0, 23]], zahl: [{t: "{n:02d}"}]}
+  uhr_mm: {zelle: [28, 18], grund: grund, ausrichtung: links, x: 0, grundlinie: 15, stil: {g: 18, f: text, fett: true, sperrung: 1.1},
+           werte: [{name: strich, t: "––"}], bereiche: [[0, 59]], zahl: [{t: "{n:02d}"}]}
+  verbindung: {zelle: [24, 24], grund: grund, werte: [
+      {name: verbunden, form: [{symbol: link, x: 1, y: 1, g: 22, f: bereit}]},
+      {name: getrennt,  form: [{symbol: unlink, x: 1, y: 1, g: 22, f: gedaempft}]}]}
+
+  # Zustandspille in zwei Teilen: links Symbol und Zustand, rechts die Prognose (Ton je Wert, siehe toene)
+  pille_l: {art: pille, seite: links, zelle: [168, 42], grund: grund, werte: [
+      {name: unbekannt, ton: grau,   t: "–"},
+      {name: start,     ton: grau,   t: "Startet",     symbol: power},
+      {name: aus,       ton: grau,   t: "Aus",         symbol: power},
+      {name: standby,   ton: grau,   t: "Standby",     symbol: moon},
+      {name: eco,       ton: grau,   t: "Eco",         symbol: moon},
+      {name: heizt,     ton: heizt,  t: "Heizt auf",   symbol: flame},
+      {name: fast,      ton: heizt,  t: "Fast bereit", symbol: flame},
+      {name: bereit,    ton: bereit, t: "Bereit",      symbol: check},
+      {name: bezug,     ton: bezug,  t: "Bezug läuft", symbol: cup},
+      {name: fehler,    ton: fehler, t: "Fehler",      symbol: warn}]}
+  # „etwa N min“: 1–10 je Minute, darüber auf 5 Minuten aufgerundet (das Wort „etwa“ trägt die Rundung)
+  pille_r: {art: pille, seite: rechts, zelle: [128, 42], grund: grund, werte: [
+      {name: leer_grau,   ton: grau},
+      {name: leer_heizt,  ton: heizt},
+      {name: leer_bereit, ton: bereit},
+      {name: leer_bezug,  ton: bezug},
+      {name: leer_fehler, ton: fehler},
+      {name: min15, ton: heizt, t: "etwa 15 min"},
+      {name: min20, ton: heizt, t: "etwa 20 min"},
+      {name: min25, ton: heizt, t: "etwa 25 min"},
+      {name: min30, ton: heizt, t: "etwa 30 min"},
+      {name: ueber30, ton: heizt, t: "über 30 min"}],
+      bereiche: [[1, 10]], zahl_ton: heizt, zahl: [{t: "etwa {n} min"}]}
+
+  # Temperatur groß (Ziffern 44 px) mit °C als Paar an fester Kante: links alles bis auf die letzte Ziffer
+  # (rechtsbündig), rechts die letzte Ziffer mit °C. Auf der Karte mittig, auch auf Standby.
+  ist_a: {zelle: [56, 34], grund: kachel, ausrichtung: rechts, x: 56, grundlinie: 33, stil: {g: 44, f: text, fett: 0.6},
+          werte: [{name: leer}], bereiche: [[1, 13]], zahl: [{t: "{n}"}]}
+  ist_b: {zelle: [64, 34], grund: kachel, ausrichtung: links, x: 0, grundlinie: 33, stil: {g: 44, f: text, fett: 0.6},
+          werte: [{name: strich, lauf: [{t: "–"}, {t: "°C", g: 19, f: gedaempft, vor: 6, fett: true}]}],
+          bereiche: [[0, 9]], zahl: [{t: "{n}"}, {t: "°C", g: 19, f: gedaempft, vor: 4, fett: true}]}
+  zusatz: {zelle: [70, 22], grund: kachel, werte: [
+      {name: leer},
+      {name: heizt_kaffee, form: [{symbol: flame, x: 0, y: 2, g: 18, f: kaffee}]},
+      {name: heizt_dampf,  form: [{symbol: flame, x: 0, y: 2, g: 18, f: dampf}]},
+      {name: am_soll, form: [{text: "am Soll", x: 0, y: 16, g: 13, f: gedaempft, fett: true}]}]}
+  # „Soll 93 °C“ rechtsbündig. Die Bereiche stehen bewusst noch auf 90–100 und 117–126, obwohl protokoll.yaml 40–98 und
+  # 40–126 erlaubt: Damit passt der T5L-Satz nicht in 4 MB und der T5-Satz nicht in 60 Elemente je Seite
+  soll_k: {zelle: [120, 22], grund: kachel, ausrichtung: rechts, x: 120, grundlinie: 17, stil: {g: 19, f: text, fett: true},
+           werte: [{name: strich, lauf: [{t: "Soll", g: 15, f: gedaempft}, {t: "–", vor: 5}]}],
+           bereiche: [[90, 100], [117, 126]],
+           zahl: [{t: "Soll", g: 15, f: gedaempft}, {t: "{n} °C", vor: 5}]}
+  balken_kaffee: {art: balken, zelle: [264, 5], grund: kachel, spur: linie, farbe: kaffee, stufen: 20}
+  balken_dampf:  {art: balken, zelle: [264, 5], grund: kachel, spur: linie, farbe: dampf, stufen: 20}
+  # „Heute 2 Bezüge“: links „Heute“ und alles bis auf die letzte Ziffer, rechts die letzte Ziffer mit „Bezüge“
+  heute_a: {zelle: [72, 18], grund: grund, ausrichtung: rechts, x: 72, grundlinie: 14, stil: {g: 15, f: text, fett: true},
+            werte: [{name: leer, lauf: [{t: "Heute ", f: gedaempft, fett: false}]}],
+            bereiche: [[1, 9]], zahl: [{t: "Heute ", f: gedaempft, fett: false}, {t: "{n}"}]}
+  heute_b: {zelle: [76, 18], grund: grund, ausrichtung: links, x: 0, grundlinie: 14, stil: {g: 15, f: text, fett: true},
+            werte: [{name: strich, t: "–"}, {name: eins, t: "1 Bezug"}], bereiche: [[0, 9]], zahl: [{t: "{n} Bezüge"}]}
+  letzter_a: {zelle: [80, 18], grund: grund, ausrichtung: rechts, x: 80, grundlinie: 14, stil: {g: 15, f: text, fett: true},
+              werte: [{name: leer, lauf: [{t: "Letzter ", f: gedaempft, fett: false}]}],
+              bereiche: [[1, 9]], zahl: [{t: "Letzter ", f: gedaempft, fett: false}, {t: "{n}"}]}
+  letzter_b: {zelle: [28, 18], grund: grund, ausrichtung: links, x: 0, grundlinie: 14, stil: {g: 15, f: text, fett: true},
+              werte: [{name: strich, t: "–"}], bereiche: [[0, 9]], zahl: [{t: "{n} s"}]}
+  # Taste unten auf Maschine; zeigt auch, was nach dem Antippen geschieht (Hinweise verschwinden nach 4 s)
+  haupttaste: {art: taste, zelle: [296, 48], grund: grund, flaeche: kachel, radius: 24, stil: {g: 20, f: text, fett: true},
+               werte: [
+      {name: einschalten,      symbol: power, t: "Einschalten"},
+      {name: standby,          symbol: moon,  t: "Standby"},
+      {name: einschalten_aus,  symbol: power, t: "Einschalten", f: gedaempft},
+      {name: standby_aus,      symbol: moon,  t: "Standby", f: gedaempft},
+      {name: schaltet_ein,     t: "Schaltet ein …", f: gedaempft},
+      {name: geht_standby,     t: "Geht in Standby …", f: gedaempft},
+      {name: gesperrt,         symbol: lock, t: "Gesperrt", f: fehler},
+      {name: bedienung,        symbol: lock, t: "Bedienung gesperrt", f: fehler},
+      {name: maschine_aus,     t: "Maschine ist aus", f: gedaempft},
+      {name: weg,              t: "Weg noch unbekannt", f: gedaempft},
+      {name: laeuft,           t: "Läuft schon", f: gedaempft},
+      {name: gescheitert,      t: "Nicht ausgeführt", f: fehler}]}
+
+  # Soll: großer Wert (Ziffern 104 px) mit °C, Paar an fester Kante wie ist_a/ist_b
+  soll_a: {zelle: [112, 80], grund: grund, ausrichtung: rechts, x: 112, grundlinie: 77, stil: {g: 104, f: text},
+           werte: [{name: leer}], bereiche: [[9, 12]], zahl: [{t: "{n}"}]}
+  soll_b: {zelle: [140, 80], grund: grund, ausrichtung: links, x: 0, grundlinie: 77, stil: {g: 104, f: text},
+           werte: [{name: strich, lauf: [{t: "–"}, {t: "°C", g: 36, f: gedaempft, vor: 8, fett: true}]}],
+           bereiche: [[0, 9]], zahl: [{t: "{n}"}, {t: "°C", g: 36, f: gedaempft, vor: 8, fett: true}]}
+  hinweis: {zelle: [296, 22], grund: grund, ausrichtung: mitte, x: 148, grundlinie: 16, stil: {g: 15, f: gedaempft, fett: true},
+            werte: [
+      {name: leer},
+      {name: bereich_kaffee, t: "Bereich 90–100 °C"},
+      {name: bereich_dampf,  t: "Bereich 117–126 °C"},
+      {name: ausstehend,  t: "Wird übernommen …"},
+      {name: gesperrt,    t: "Gesperrt", f: fehler},
+      {name: bedienung,   t: "Bedienung gesperrt", f: fehler},
+      {name: sicher,      t: "Sicherer Modus: Sollwerte gesperrt", f: heizt},
+      {name: maschine_aus, t: "Maschine ist aus"},
+      {name: weg,         t: "Weg noch unbekannt"},
+      {name: laeuft,      t: "Läuft schon"},
+      {name: gescheitert, t: "Nicht übernommen", f: fehler},
+      {name: unbekannt,   t: "Wert noch unbekannt"},
+      {name: spaeter,     t: "Am Display noch nicht gebaut"}]}
+  schalter: {art: schalter, zelle: [52, 32], grund: kachel, werte: [aus, an, unbekannt, gesperrt]}
+
+  # Info
+  wartung: {zelle: [180, 22], grund: kachel, ausrichtung: links, x: 0, grundlinie: 16, stil: {g: 16, f: text, fett: true},
+            werte: [
+      {name: ok,           t: "Alles in Ordnung", f: bereit},
+      {name: rueckspuelen, t: "Rückspülen fällig", f: heizt},
+      {name: filter,       t: "Wasserfilter fällig", f: heizt},
+      {name: entkalken,    t: "Entkalken fällig", f: heizt},
+      {name: strich,       t: "–", f: gedaempft},
+      {name: festlegen,    t: "In der App festlegen", f: gedaempft}]}
+  erledigt: {art: taste, zelle: [84, 36], grund: kachel, flaeche: linie, radius: 18, stil: {g: 15, f: text, fett: true},
+             werte: [{name: leer, ohne_flaeche: true}, {name: frei, t: "Erledigt"}, {name: aus, t: "Erledigt", f: gedaempft}]}
+  # Letzte Meldungen: Katalog nach Meldungs-ID (wie /api/v1/zustand › meldungen), Punkt in der Farbe der Stufe
+  meldung: {art: meldung, zelle: [264, 22], grund: kachel, grundlinie: 16, stil: {g: 15, f: text, fett: true}, werte: [
+      {name: leer},
+      {name: keine,         t: "Keine Meldungen", f: gedaempft},
+      {name: fehler,        t: "Fehler an der Maschine", punkt: fehler},
+      {name: leck,          t: "Wasser im Gerät", punkt: fehler},
+      {name: diag_heiz_kaffee, t: "Heizstrom Kaffee weicht ab", punkt: heizt},
+      {name: diag_heiz_dampf,  t: "Heizstrom Dampf weicht ab", punkt: heizt},
+      {name: diag_nullpunkt,   t: "Strommessung ungenau", punkt: heizt},
+      {name: diag_neustarts,   t: "Steuerung startet oft neu", punkt: heizt},
+      {name: diag_fehler,      t: "Fehler kommen oft vor", punkt: heizt},
+      {name: bootschutz,       t: "Sicherer Modus nach Neustarts", punkt: heizt},
+      {name: uhr,              t: "Uhr der Maschine weicht ab", punkt: gedaempft},
+      {name: wartung,          t: "Wartung fällig", punkt: gedaempft},
+      {name: wartung_liter,    t: "Filter oder Entkalken fällig", punkt: gedaempft},
+      {name: sperre,           t: "Fernbedienung gesperrt", punkt: gedaempft},
+      {name: andere,           t: "Weitere Meldung, siehe App", punkt: gedaempft}]}
+  aussehen: {art: umschalter, zelle: [296, 44], grund: grund, flaeche: kachel, aktiv: kaffee, g: 15,
+             optionen: [Klar, Crema, Glimmlicht], werte: [{name: a}, {name: b}, {name: c}]}
+
+  # Shot und Ergebnis
+  shot_temp_a: {zelle: [90, 20], grund: grund, ausrichtung: rechts, x: 90, grundlinie: 16, stil: {g: 18, f: kaffee, fett: true},
+                werte: [{name: leer, t: "Kaffee "}], bereiche: [[1, 13]], zahl: [{t: "Kaffee {n}"}]}
+  shot_temp_b: {zelle: [44, 20], grund: grund, ausrichtung: links, x: 0, grundlinie: 16, stil: {g: 18, f: kaffee, fett: true},
+                werte: [{name: strich, t: "–"}], bereiche: [[0, 9]], zahl: [{t: "{n} °C"}]}
+  timer_a: {zelle: [104, 96], grund: grund, ausrichtung: rechts, x: 104, grundlinie: 94, stil: {g: 132, f: text},
+            werte: [{name: leer}], bereiche: [[1, 9]], zahl: [{t: "{n}"}]}
+  timer_b: {zelle: [140, 96], grund: grund, ausrichtung: links, x: 0, grundlinie: 94, stil: {g: 132, f: text},
+            werte: [{name: strich, t: "–"}], bereiche: [[0, 9]],
+            zahl: [{t: "{n}"}, {t: "s", g: 36, f: gedaempft, vor: 8, fett: true}]}
+  ziel_info: {zelle: [296, 22], grund: grund, ausrichtung: mitte, x: 148, grundlinie: 16, stil: {g: 15, f: gedaempft, fett: true},
+              werte: [{name: leer}, {name: ohne, t: "Kein Zielfenster, in der App festlegen"}]}
+  # Zeitleiste 0–40 s aus 40 Abschnitten à 7 px (1 s). Wert = pos · 10 + voll · 5 + ziel
+  # (pos 0 links, 1 Mitte, 2 rechts; ziel 0 keins, 1 Anfang, 2 Mitte, 3 Ende, 4 einzeln)
+  zeitleiste: {art: zeitleiste, zelle: [7, 22], grund: grund, spur: kachel, fuellung: kaffee, ziel: bereit,
+               ziel_grund: ziel_grund, radius: 7}
+  letzter_shot_a: {zelle: [44, 28], grund: kachel, ausrichtung: rechts, x: 44, grundlinie: 24, stil: {g: 26, f: text, fett: true},
+                   werte: [{name: leer}], bereiche: [[1, 9]], zahl: [{t: "{n}"}]}
+  letzter_shot_b: {zelle: [44, 28], grund: kachel, ausrichtung: links, x: 0, grundlinie: 24, stil: {g: 26, f: text, fett: true},
+                   werte: [{name: strich, t: "–"}], bereiche: [[0, 9]], zahl: [{t: "{n}"}, {t: "s", g: 17, f: gedaempft, vor: 4}]}
+  urteil: {zelle: [130, 20], grund: kachel, ausrichtung: links, x: 0, grundlinie: 15, stil: {g: 15, f: gedaempft, fett: true},
+           werte: [{name: leer}, {name: im_ziel, t: "im Ziel", f: bereit}, {name: zu_kurz, t: "zu kurz", f: heizt},
+                   {name: zu_lang, t: "zu lang", f: heizt}, {name: ohne, t: "ohne Zielfenster"}]}
+  urteil_gross: {zelle: [296, 30], grund: grund, ausrichtung: mitte, x: 148, grundlinie: 24, stil: {g: 24, f: gedaempft, fett: true},
+                 werte: [{name: leer}, {name: im_ziel, t: "Im Ziel", f: bereit}, {name: zu_kurz, t: "Zu kurz", f: heizt},
+                         {name: zu_lang, t: "Zu lang", f: heizt}, {name: ohne, t: "Ohne Zielfenster"}]}
+
+  # Fehler: Klartext je Nummer. Original-Maschine aus protokoll.yaml › fehler (m_<nr>: titel, tun), Ersatzplatine:
+  # Titel aus firmware/gemeinsam/rr_protokoll.c › rr_fehler_text, Handlung aus fehler_tun_r unten (r_<nr>). Was dort
+  # fehlt, zeigt „Unbekannter Fehler“ und die Nummer bzw. die allgemeine Handlung.
+  fehler_titel: {art: fehlertext, quelle: titel, zelle: [296, 72], grund: grund, zeilenhoehe: 24, zeilen: 3,
+                 stil: {g: 19, f: text, fett: true}}
+  fehler_tun: {art: fehlertext, quelle: tun, zelle: [280, 92], grund: grund, zeilenhoehe: 22, zeilen: 4,
+               stil: {g: 16, f: gedaempft, fett: true}}
+  nummer_a: {zelle: [80, 18], grund: grund, ausrichtung: rechts, x: 80, grundlinie: 14, stil: {g: 14, f: gedaempft, fett: true},
+             werte: [{name: leer}, {name: code, t: "Nummer "}], bereiche: [[1, 9]], zahl: [{t: "Nummer {n}"}]}
+  nummer_b: {zelle: [14, 18], grund: grund, ausrichtung: links, x: 0, grundlinie: 14, stil: {g: 14, f: gedaempft, fett: true},
+             werte: [{name: leer}, {name: strich, t: "–"}], bereiche: [[0, 9]], zahl: [{t: "{n}"}]}
+
+  # Standby: Uhr 56 px als Stunden- und Minutenpaar am Doppelpunkt
+  sb_hh: {zelle: [80, 42], grund: grund, ausrichtung: rechts, x: 80, grundlinie: 41, stil: {g: 56, f: text},
+          werte: [{name: strich, t: "––"}], bereiche: [[0, 23]], zahl: [{t: "{n:02d}"}]}
+  sb_mm: {zelle: [80, 42], grund: grund, ausrichtung: links, x: 0, grundlinie: 41, stil: {g: 56, f: text},
+          werte: [{name: strich, t: "––"}], bereiche: [[0, 59]], zahl: [{t: "{n:02d}"}]}
+  sb_hinweis: {zelle: [296, 22], grund: grund, ausrichtung: mitte, x: 148, grundlinie: 16, stil: {g: 16, f: gedaempft, fett: true},
+               werte: [{name: einschalten, t: "Antippen zum Einschalten"}, {name: wecken, t: "Antippen zeigt die Maschine"}]}
+
+  fortschritt: {art: balken, zelle: [200, 4], grund: grund, spur: linie, farbe: kaffee, stufen: 10}
+
+  # Nur in Aussehen B (A zeigt sie nicht, 48.ICL enthält sie deshalb nicht). Die Werte stehen hier, weil N sie für jedes
+  # Aussehen schreibt; das Aussehen selbst steht im Block `crema`.
+  # Skala unter dem großen Sollwert: Anteil der Zahl in ihrem Bereich (Entwurf oder ausstehender Wert, wie soll_a/b)
+  soll_skala: {art: skala, zelle: [264, 24], grund: grund, rand: linie, innen: kachel, richtung: h, radius: 12,
+               fuellung_je_bereich: [[[0, kaffee], [1, kaffee]], [[0, dampf], [1, dampf]]],
+               werte: [{name: strich}], bereiche: [[90, 100], [117, 126]]}
+  # Zahlen des Zielfensters neben dem Shot-Glas, auf der Höhe ihrer Sekunde (Anfang links, Ende rechts vom Glas;
+  # ein Satz für beide, N schreibt Anfang 10–39 und Ende 11–40). Die Zelle reicht von Sekunde 40 bis Sekunde 10.
+  ziel_marke: {art: marke, zelle: [24, 156], grund: grund, glas_y: 5, ende: 22, reihe: 4, ausrichtung: mitte, x: 12,
+               stil: {g: 14, f: bereit, fett: true}, werte: [{name: leer}], bereiche: [[10, 40]]}
+
+  # Nur in Aussehen C „Glimmlicht“: die große Kaffee-Temperatur in der Farbe des Zustands (heizt = Glut, sonst
+  # Bernstein; Konzept §4 C). Ein Block je Ton (`toene`): Wert = Ton · DW_<SATZ>_JE_TON + Wert wie in ist_a/ist_b.
+  # N setzt den Ton aus der Zustandspille (heizt, fast = glut).
+  ist_ton_a: {zelle: [56, 34], grund: kachel, ausrichtung: rechts, x: 56, grundlinie: 33, stil: {g: 44, f: text},
+              werte: [{name: leer}], bereiche: [[1, 13]], zahl: [{t: "{n}"}], toene: [bernstein, glut]}
+  ist_ton_b: {zelle: [64, 34], grund: kachel, ausrichtung: links, x: 0, grundlinie: 33, stil: {g: 44, f: text},
+              werte: [{name: strich, t: "–"}], bereiche: [[0, 9]], zahl: [{t: "{n}"}], toene: [bernstein, glut]}
+
+# Handlung je Fehler der Ersatzplatine (Name wie RR_F_<NAME> in firmware/gemeinsam/rr_protokoll.h), in Alltagssprache
+# (Konzept §2, Grundsatz 6). Es gibt kein Quittieren: Ursache beheben, Maschine aus- und wieder einschalten.
+fehler_tun_r:
+  NTC_KAFFEE: "Maschine ausschalten. Den Temperaturfühler und seinen Stecker prüfen lassen."
+  NTC_DAMPF: "Maschine ausschalten. Den Temperaturfühler und seinen Stecker prüfen lassen."
+  NTC_3: "Maschine ausschalten. Den Temperaturfühler und seinen Stecker prüfen lassen."
+  UEBERTEMP_KAFFEE: "Maschine ausschalten und abkühlen lassen. Kommt es wieder: Service rufen."
+  UEBERTEMP_DAMPF: "Maschine ausschalten und abkühlen lassen. Kommt es wieder: Service rufen."
+  KEIN_ANSTIEG_KAFFEE: "Maschine aus- und wieder einschalten. Bleibt der Kessel kalt: Heizung prüfen lassen."
+  KEIN_ANSTIEG_DAMPF: "Maschine aus- und wieder einschalten. Bleibt der Kessel kalt: Heizung prüfen lassen."
+  TROCKEN_KAFFEE: "Vielleicht fehlt Wasser im Kessel. Maschine ausschalten und den Wasserzulauf prüfen."
+  TROCKEN_DAMPF: "Vielleicht fehlt Wasser im Kessel. Maschine ausschalten und den Wasserzulauf prüfen."
+  SSR_KLEBT_KAFFEE: "Maschine sofort ausschalten und den Stecker ziehen. Service rufen."
+  SSR_KLEBT_DAMPF: "Maschine sofort ausschalten und den Stecker ziehen. Service rufen."
+  FUELLZEIT: "Wasserzulauf und Hahn prüfen, dann die Maschine aus- und wieder einschalten."
+  SONDE: "Maschine aus- und wieder einschalten. Kommt es wieder: Service rufen."
+  LECK: "Maschine ausschalten und den Stecker ziehen. Undichte Stelle suchen und trocknen."
+  FREIGABE: "Maschine aus- und wieder einschalten. Kommt es wieder: Service rufen."
+  PLATINE_HEISS: "Maschine ausschalten und abkühlen lassen. Kommt es wieder: Service rufen."
+  STROM_UNPLAUSIBEL: "Maschine aus- und wieder einschalten. Kommt es wieder: Service rufen."
+  EFUSE: "Maschine aus- und wieder einschalten. Kommt es wieder: Kabel von Sensoren und Licht prüfen."
+  WASSERMANGEL: "Wassertank auffüllen, dann die Maschine aus- und wieder einschalten."
+  NEUSTART: "Maschine aus- und wieder einschalten. Kommt es wieder: Service rufen."
+  KEINE_KENNLINIE: "Die Einrichtung in der App zu Ende führen."
+  EINSTELLUNGEN: "Die Maschine nutzt die Werkseinstellungen. Eigene Werte in der App prüfen und neu setzen."
+  STROM_MASCHINE: "Maschine aus- und wieder einschalten. Kommt es wieder: Service rufen."
+  SELBSTTEST: "Maschine aus- und wieder einschalten. Kommt es wieder: Service rufen."
+  PUMPE_PAUSE: "Die Pumpe kühlt ab. Kurz warten, dann weiter beziehen."
+  HR_ZIEHT_NICHT: "Sicherung F3 prüfen, dann die Maschine aus- und wieder einschalten."
+  HR_KLEBT: "Maschine sofort ausschalten und den Stecker ziehen. Service rufen."
+
+# Felder: Reihenfolge = VP-Reihenfolge ab vp.felder_ab, je Stelle ein Wort.
+# orte: je Eintrag die Seiten und die Lage der Stellen (x je Stelle; y eine Zahl oder je Stelle).
+# start: Anfangswert aus 22_Config.bin (Index im Satz).
+felder:
+  - {name: uhr_hh,         satz: uhr_hh,         stellen: 1, start: 0, orte: [{seiten: [1, 2, 3, 4, 5, 6], x: [16], y: 14}]}
+  - {name: uhr_mm,         satz: uhr_mm,         stellen: 1, start: 0, orte: [{seiten: [1, 2, 3, 4, 5, 6], x: [49], y: 14}]}
+  - {name: verbindung,     satz: verbindung,     stellen: 1, start: 1, orte: [{seiten: [1, 2, 3, 4, 5, 6], x: [277], y: 11}]}
+  - {name: pille_l,        satz: pille_l,        stellen: 1, start: 0, orte: [{seiten: [1], x: [12], y: 40}]}
+  - {name: pille_r,        satz: pille_r,        stellen: 1, start: 0, orte: [{seiten: [1], x: [180], y: 40}]}
+  - {name: kaffee_ist_a,   satz: ist_a,          stellen: 1, start: 0, orte: [{seiten: [1], x: [92], y: 128}, {seiten: [8], x: [15], y: 334}]}
+  - {name: kaffee_ist_b,   satz: ist_b,          stellen: 1, start: 0, orte: [{seiten: [1], x: [148], y: 128}, {seiten: [8], x: [71], y: 334}]}
+  - {name: dampf_ist_a,    satz: ist_a,          stellen: 1, start: 0, orte: [{seiten: [1], x: [92], y: 246}, {seiten: [8], x: [169], y: 334}]}
+  - {name: dampf_ist_b,    satz: ist_b,          stellen: 1, start: 0, orte: [{seiten: [1], x: [148], y: 246}, {seiten: [8], x: [225], y: 334}]}
+  - {name: kaffee_zusatz,  satz: zusatz,         stellen: 1, start: 0, orte: [{seiten: [1], x: [90], y: 101}]}
+  - {name: dampf_zusatz,   satz: zusatz,         stellen: 1, start: 0, orte: [{seiten: [1], x: [94], y: 219}]}
+  - {name: kaffee_soll_k,  satz: soll_k,         stellen: 1, start: 0, orte: [{seiten: [1], x: [172], y: 101}]}
+  - {name: dampf_soll_k,   satz: soll_k,         stellen: 1, start: 0, orte: [{seiten: [1], x: [172], y: 219}]}
+  - {name: kaffee_balken,  satz: balken_kaffee,  stellen: 1, start: 0, orte: [{seiten: [1], x: [28], y: 184}]}
+  - {name: dampf_balken,   satz: balken_dampf,   stellen: 1, start: 0, orte: [{seiten: [1], x: [28], y: 302}]}
+  - {name: heute_a,        satz: heute_a,        stellen: 1, start: 0, orte: [{seiten: [1], x: [3], y: 329}]}
+  - {name: heute_b,        satz: heute_b,        stellen: 1, start: 0, orte: [{seiten: [1], x: [75], y: 329}]}
+  - {name: letzter_a,      satz: letzter_a,      stellen: 1, start: 0, orte: [{seiten: [1], x: [194], y: 329}]}
+  - {name: letzter_b,      satz: letzter_b,      stellen: 1, start: 0, orte: [{seiten: [1], x: [274], y: 329}]}
+  - {name: haupttaste,     satz: haupttaste,     stellen: 1, start: 2, orte: [{seiten: [1], x: [12], y: 357}]}
+  - {name: soll_a,         satz: soll_a,         stellen: 1, start: 0, orte: [{seiten: [2], x: [24], y: 138}, {seiten: [3], x: [36], y: 138}]}
+  - {name: soll_b,         satz: soll_b,         stellen: 1, start: 0, orte: [{seiten: [2], x: [136], y: 138}, {seiten: [3], x: [148], y: 138}]}
+  - {name: hinweis,        satz: hinweis,        stellen: 1, start: 0, orte: [{seiten: [2, 3], x: [12], y: 226}, {seiten: [4], x: [12], y: 370}]}
+  - {name: dampfkessel,    satz: schalter,       stellen: 1, start: 2, orte: [{seiten: [3], x: [244], y: 360}]}
+  - {name: sperre,         satz: schalter,       stellen: 1, start: 2, orte: [{seiten: [4], x: [240], y: 58}]}
+  - {name: wartung,        satz: wartung,        stellen: 1, start: 4, orte: [{seiten: [4], x: [28], y: 138}]}
+  - {name: erledigt,       satz: erledigt,       stellen: 1, start: 0, orte: [{seiten: [4], x: [212], y: 122}]}
+  - {name: meldung,        satz: meldung,        stellen: 3, start: 0, orte: [{seiten: [4], x: [28, 28, 28], y: [210, 236, 262]}]}
+  - {name: aussehen,       satz: aussehen,       stellen: 1, start: 0, orte: [{seiten: [4], x: [12], y: 322}]}
+  - {name: shot_temp_a,    satz: shot_temp_a,    stellen: 1, start: 0, orte: [{seiten: [5, 6], x: [170], y: 56}]}
+  - {name: shot_temp_b,    satz: shot_temp_b,    stellen: 1, start: 0, orte: [{seiten: [5, 6], x: [260], y: 56}]}
+  - {name: timer_a,        satz: timer_a,        stellen: 1, start: 0, orte: [{seiten: [5, 6], x: [40], y: 104}]}
+  - {name: timer_b,        satz: timer_b,        stellen: 1, start: 0, orte: [{seiten: [5, 6], x: [144], y: 104}]}
+  - {name: ziel_info,      satz: ziel_info,      stellen: 1, start: 0, orte: [{seiten: [5], x: [12], y: 262}]}
+  # Anfangswerte wie N sie schreibt: erste Stelle pos 0, letzte pos 2, dazwischen pos 1 (alle leer)
+  - {name: zeitleiste,     satz: zeitleiste,     stellen: 40, start: [0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+                                                                 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+                                                                 10, 10, 10, 10, 10, 10, 10, 10, 10, 20], orte: [{seiten: [5, 6], y: 311, x: [
+        20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90, 97, 104, 111, 118, 125, 132, 139, 146, 153,
+        160, 167, 174, 181, 188, 195, 202, 209, 216, 223, 230, 237, 244, 251, 258, 265, 272, 279, 286, 293]}]}
+  - {name: letzter_shot_a, satz: letzter_shot_a, stellen: 1, start: 0, orte: [{seiten: [5], x: [202], y: 400}]}
+  - {name: letzter_shot_b, satz: letzter_shot_b, stellen: 1, start: 0, orte: [{seiten: [5], x: [246], y: 400}]}
+  - {name: urteil,         satz: urteil,         stellen: 1, start: 0, orte: [{seiten: [5], x: [30], y: 413}]}
+  - {name: urteil_gross,   satz: urteil_gross,   stellen: 1, start: 0, orte: [{seiten: [6], x: [12], y: 258}]}
+  - {name: fehler_titel,   satz: fehler_titel,   stellen: 1, start: 0, orte: [{seiten: [7], x: [12], y: 164}]}
+  - {name: fehler_tun,     satz: fehler_tun,     stellen: 1, start: 0, orte: [{seiten: [7], x: [20], y: 244}]}
+  - {name: nummer_a,       satz: nummer_a,       stellen: 1, start: 0, orte: [{seiten: [7], x: [106], y: 348}]}
+  - {name: nummer_b,       satz: nummer_b,       stellen: 1, start: 0, orte: [{seiten: [7], x: [186], y: 348}]}
+  - {name: sb_hh,          satz: sb_hh,          stellen: 1, start: 0, orte: [{seiten: [8], x: [74], y: 150}]}
+  - {name: sb_mm,          satz: sb_mm,          stellen: 1, start: 0, orte: [{seiten: [8], x: [167], y: 150}]}
+  - {name: sb_hinweis,     satz: sb_hinweis,     stellen: 1, start: 0, orte: [{seiten: [8], x: [12], y: 424}]}
+  - {name: kd_hh,          satz: uhr_hh,         stellen: 1, start: 0, orte: [{seiten: [10], x: [201], y: 252}]}
+  - {name: kd_mm,          satz: uhr_mm,         stellen: 1, start: 0, orte: [{seiten: [10], x: [234], y: 252}]}
+  - {name: fortschritt,    satz: fortschritt,    stellen: 1, start: 0, orte: [{seiten: [0], x: [60], y: 290}]}
+  # Nur Aussehen B und C (Orte in den Blöcken crema und glimm)
+  - {name: soll_skala,     satz: soll_skala,     stellen: 1, start: 0, orte: []}
+  - {name: ziel_marke_von, satz: ziel_marke,     stellen: 1, start: 0, orte: []}
+  - {name: ziel_marke_bis, satz: ziel_marke,     stellen: 1, start: 0, orte: []}
+  # Nur Aussehen C (Orte im Block glimm): Kaffee groß mit Ton
+  - {name: kaffee_ton_a,   satz: ist_ton_a,      stellen: 1, start: 0, orte: []}
+  - {name: kaffee_ton_b,   satz: ist_ton_b,      stellen: 1, start: 0, orte: []}
+
+# Feste Inhalte der Seitenbilder (zusätzlich zu Statusleiste und Leiste). Koordinaten in px.
+# rect: [x, y, w, h] mit r (Rundung), f (Füllung), rand/randbreite. text/lauf: x, y = Schriftlinie, anker l/m/r.
+# symbol: Linien-Symbol aus firmware/dwin/symbole.py, x/y = linke obere Ecke, g = Kantenlänge.
+# {bereich:<absicht>} wird aus protokoll.yaml eingesetzt (z. B. „90–100“).
+hintergrund:
+  verbinden:
+    - {text: "Rocket R58", x: 160, y: 236, g: 36, f: text, fett: true, anker: m}
+    - {text: "Verbinde mit der Maschine …", x: 160, y: 272, g: 16, f: gedaempft, fett: true, anker: m}
+  maschine:
+    - {rect: [12, 90, 296, 110], r: 18, f: kachel}
+    - {rect: [12, 208, 296, 110], r: 18, f: kachel}
+    - {text: "Kaffee", x: 28, y: 118, g: 17, f: kaffee, fett: true}
+    - {text: "Dampf", x: 28, y: 236, g: 17, f: dampf, fett: true}
+  # Soll (wie Display D): Umschalter, Beschriftung, große Zahl, Hinweiszeile, − und +, auf Dampf darunter der
+  # Schalter. Beide Blätter mit denselben Lagen im 8-px-Raster, mindestens 12 px zwischen den Blöcken.
+  soll_kaffee:
+    - {rect: [12, 48, 296, 48], r: 24, f: kachel}
+    - {rect: [16, 52, 144, 40], r: 20, f: kaffee}
+    - {text: "Kaffee", x: 88, y: 78, g: 18, f: dunkel, fett: true, anker: m}
+    - {text: "Dampf", x: 232, y: 78, g: 18, f: gedaempft, fett: true, anker: m}
+    - {text: "Kaffee-Soll", x: 160, y: 128, g: 18, f: gedaempft, fett: true, anker: m}
+    - {rect: [12, 264, 142, 72], r: 24, f: kachel}
+    - {rect: [166, 264, 142, 72], r: 24, f: kaffee}
+    - {symbol: minus, x: 63, y: 280, g: 40, f: text, strich: 2.2}
+    - {symbol: plus, x: 217, y: 280, g: 40, f: dunkel, strich: 2.2}
+  soll_dampf:
+    - {rect: [12, 48, 296, 48], r: 24, f: kachel}
+    - {rect: [160, 52, 144, 40], r: 20, f: dampf}
+    - {text: "Kaffee", x: 88, y: 78, g: 18, f: gedaempft, fett: true, anker: m}
+    - {text: "Dampf", x: 232, y: 78, g: 18, f: dunkel, fett: true, anker: m}
+    - {text: "Dampf-Soll", x: 160, y: 128, g: 18, f: gedaempft, fett: true, anker: m}
+    - {rect: [12, 264, 142, 72], r: 24, f: kachel}
+    - {rect: [166, 264, 142, 72], r: 24, f: dampf}
+    - {symbol: minus, x: 63, y: 280, g: 40, f: text, strich: 2.2}
+    - {symbol: plus, x: 217, y: 280, g: 40, f: dunkel, strich: 2.2}
+    - {rect: [12, 352, 296, 48], r: 18, f: kachel}
+    - {text: "Dampfkessel benutzen", x: 28, y: 382, g: 17, f: text, fett: true}
+  info:
+    - {rect: [12, 48, 296, 52], r: 18, f: kachel}
+    - {text: "Bedienung sperren", x: 28, y: 80, g: 17, f: text, fett: true}
+    - {rect: [12, 108, 296, 64], r: 18, f: kachel}
+    - {text: "Wartung", x: 28, y: 130, g: 14, f: gedaempft, fett: true}
+    - {rect: [12, 180, 296, 112], r: 18, f: kachel}
+    - {text: "Letzte Meldungen", x: 28, y: 202, g: 14, f: gedaempft, fett: true}
+    - {text: "Aussehen am Display", x: 28, y: 314, g: 14, f: gedaempft, fett: true}
+    - {text: "Display-Satz {version} · Aussehen Klar", x: 160, y: 408, g: 12, f: gedaempft, fett: true, anker: m}
+  shot:
+    - {text: "Bezug läuft", x: 20, y: 72, g: 18, f: text, fett: true}
+    - {rect: [20, 311, 280, 22], r: 7, f: kachel}
+    - {text: "0", x: 20, y: 352, g: 14, f: gedaempft, fett: true}
+    - {text: "10", x: 90, y: 352, g: 14, f: gedaempft, fett: true, anker: m}
+    - {text: "20", x: 160, y: 352, g: 14, f: gedaempft, fett: true, anker: m}
+    - {text: "30", x: 230, y: 352, g: 14, f: gedaempft, fett: true, anker: m}
+    - {text: "40 s", x: 300, y: 352, g: 14, f: gedaempft, fett: true, anker: r}
+    - {rect: [12, 383, 296, 62], r: 18, f: kachel}
+    - {text: "Letzter Shot", x: 30, y: 406, g: 15, f: gedaempft, fett: true}
+  ergebnis:
+    - {text: "Ergebnis", x: 20, y: 72, g: 18, f: text, fett: true}
+    - {rect: [20, 311, 280, 22], r: 7, f: kachel}
+    - {text: "0", x: 20, y: 352, g: 14, f: gedaempft, fett: true}
+    - {text: "10", x: 90, y: 352, g: 14, f: gedaempft, fett: true, anker: m}
+    - {text: "20", x: 160, y: 352, g: 14, f: gedaempft, fett: true, anker: m}
+    - {text: "30", x: 230, y: 352, g: 14, f: gedaempft, fett: true, anker: m}
+    - {text: "40 s", x: 300, y: 352, g: 14, f: gedaempft, fett: true, anker: r}
+    - {text: "Antippen schließt", x: 160, y: 420, g: 15, f: gedaempft, fett: true, anker: m}
+  fehler:
+    - {symbol: warn, x: 132, y: 94, g: 56, f: fehler, strich: 1.8}
+  standby:
+    - {symbol: moon, x: 112, y: 70, g: 22, f: gedaempft}
+    - {text: "Standby", x: 140, y: 88, g: 18, f: gedaempft, fett: true}
+    - {text: ":", x: 154, y: 191, g: 56, f: text}
+    - {rect: [12, 300, 142, 88], r: 18, f: kachel}
+    - {rect: [166, 300, 142, 88], r: 18, f: kachel}
+    - {text: "Kaffee", x: 83, y: 324, g: 15, f: kaffee, fett: true, anker: m}
+    - {text: "Dampf", x: 237, y: 324, g: 15, f: dampf, fett: true, anker: m}
+  aus:
+    - {symbol: power, x: 140, y: 196, g: 40, f: gedaempft}
+    - {text: "Maschine aus", x: 160, y: 270, g: 18, f: gedaempft, fett: true, anker: m}
+  keine_daten:
+    - {symbol: unlink, x: 140, y: 168, g: 40, f: gedaempft}
+    - {text: "Keine Daten von der Maschine", x: 160, y: 236, g: 18, f: text, fett: true, anker: m}
+    - {text: "Letzte Daten um", x: 200, y: 267, g: 16, f: gedaempft, fett: true, anker: r}
+    - {text: ":", x: 229, y: 266, g: 18, f: text, fett: true, sperrung: 1.1}
+    - {text: "Kabel zur Maschine prüfen", x: 160, y: 304, g: 15, f: gedaempft, fett: true, anker: m}
+
+# Beispielwerte für die Vorschau-Bilder (vorschau/demo_<nn>_<name>.png). Zahlen meinen bei Sätzen mit `bereiche` die
+# Zahl selbst (93 = „93 °C“), Namen den benannten Wert. Je Feld ein Wert, Felder mit mehreren Stellen eine Liste.
+demo_grund: {uhr_hh: 8, uhr_mm: 42, verbindung: verbunden}
+demo:
+  - {name: verbinden, seite: verbinden, werte: {fortschritt: 6}}
+  - name: heizt
+    seite: maschine
+    werte: {pille_l: heizt, pille_r: 7, kaffee_ist_a: 7, kaffee_ist_b: 4, dampf_ist_a: 10, dampf_ist_b: 1, kaffee_zusatz: heizt_kaffee,
+            dampf_zusatz: heizt_dampf, kaffee_soll_k: 93, dampf_soll_k: 124, kaffee_balken: 16, dampf_balken: 16,
+            heute_a: leer, heute_b: 0, letzter_a: 2, letzter_b: 7, haupttaste: standby}
+  - name: bereit
+    seite: maschine
+    werte: {pille_l: bereit, pille_r: leer_bereit, kaffee_ist_a: 9, kaffee_ist_b: 3, dampf_ist_a: 12, dampf_ist_b: 4, kaffee_zusatz: am_soll,
+            dampf_zusatz: am_soll, kaffee_soll_k: 93, dampf_soll_k: 124, kaffee_balken: 20, dampf_balken: 20,
+            heute_a: 1, heute_b: 2, letzter_a: 2, letzter_b: 7, haupttaste: standby}
+  - name: standby_wach
+    seite: maschine
+    werte: {pille_l: standby, pille_r: leer_grau, kaffee_ist_a: 4, kaffee_ist_b: 1, dampf_ist_a: 3, dampf_ist_b: 8, kaffee_zusatz: leer,
+            dampf_zusatz: leer, kaffee_soll_k: 93, dampf_soll_k: 124, kaffee_balken: 0, dampf_balken: 0,
+            heute_a: leer, heute_b: eins, letzter_a: 3, letzter_b: 1, haupttaste: einschalten}
+  - name: shot
+    seite: shot
+    werte: {shot_temp_a: 9, shot_temp_b: 1, timer_a: 1, timer_b: 8, ziel_info: leer,
+            zeitleiste: [5, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 10,
+                         10, 10, 10, 10, 10, 11, 12, 12, 12, 13, 10, 10, 10, 10, 10, 10, 10, 10, 10, 20],
+            letzter_shot_a: 2, letzter_shot_b: 7, urteil: im_ziel, ziel_marke_von: 25, ziel_marke_bis: 30}
+  - name: ergebnis
+    seite: ergebnis
+    werte: {shot_temp_a: 9, shot_temp_b: 2, timer_a: 2, timer_b: 7, urteil_gross: im_ziel,
+            zeitleiste: [5, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+                         15, 15, 15, 15, 15, 16, 17, 12, 12, 13, 10, 10, 10, 10, 10, 10, 10, 10, 10, 20],
+            ziel_marke_von: 25, ziel_marke_bis: 30}
+  - name: ergebnis_ohne_ziel
+    seite: ergebnis
+    werte: {shot_temp_a: 9, shot_temp_b: 0, timer_a: 3, timer_b: 4, urteil_gross: ohne,
+            zeitleiste: [5, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+                         15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 10, 10, 10, 10, 10, 20]}
+  - {name: soll_kaffee, seite: soll_kaffee, werte: {soll_a: 9, soll_b: 3, hinweis: bereich_kaffee, soll_skala: 93}}
+  - {name: soll_dampf, seite: soll_dampf, werte: {soll_a: 12, soll_b: 4, hinweis: ausstehend, dampfkessel: an, soll_skala: 124}}
+  - name: info
+    seite: info
+    werte: {sperre: aus, wartung: rueckspuelen, erledigt: frei, meldung: [fehler, uhr, wartung], aussehen: a,
+            hinweis: leer}
+  - name: info_ruhig
+    seite: info
+    werte: {sperre: an, wartung: ok, erledigt: leer, meldung: [keine, leer, leer], aussehen: c, hinweis: spaeter}
+  - {name: fehler, seite: fehler, werte: {fehler_titel: m_1, fehler_tun: m_1, nummer_a: code, nummer_b: 1}}
+  - {name: fehler_ersatzplatine, seite: fehler, werte: {fehler_titel: r_17, fehler_tun: r_17, nummer_a: 1, nummer_b: 7}}
+  - {name: fehler_unbekannt, seite: fehler, werte: {fehler_titel: unbekannt, fehler_tun: allgemein, nummer_a: 4, nummer_b: 2}}
+  - {name: standby, seite: standby, werte: {sb_hh: 7, sb_mm: 15, kaffee_ist_a: 2, kaffee_ist_b: 4, dampf_ist_a: 2, dampf_ist_b: 3, sb_hinweis: einschalten}}
+  - {name: aus, seite: aus, werte: {}}
+  - {name: keine_daten, seite: keine_daten, werte: {kd_hh: 8, kd_mm: 39}}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Aussehen B „Crema“. Seiten 20–30 in 32.ICL, Icons in 52.ICL. Palette Röstung, Fläche, Bernstein, Crema,
+# Milchschaum, Im Ziel, Fehler. Der Grund ist flach (Icons sind deckend und bringen ihren Grund mit).
+# Füllstände sind Icon-Stufen auf den VPs von A: Kaffeeglas = kaffee_balken (20 Stufen), Dampfröhre = dampf_balken
+# (20 Stufen), Shot-Glas = die 40 Stellen der Zeitleiste als Reihen (eine je Sekunde, Zielband aus ihren Werten).
+# orte: je Feld die Lagen auf den Seiten von B (Seiten-ID wie in A, N rechnet den Versatz dazu); `wie_a` = Orte von A.
+# Felder ohne Eintrag zeigt B nicht (heute_*, letzter_*, dampf_soll_k). tasten: andere Rechtecke als in A.
+# Alle Icons von B kommen aus 52.ICL und stehen im Crema-Grund, auch die Uhren: Statuszeile und „Keine Daten“ teilen
+# sich uhr_hh/uhr_mm (Milchschaum), die Standby-Uhr ist gedämpft wie bei Display D.
+crema:
+  datei: icons_b
+  # JPEG-Qualität der Icons von B: 84 (A: 85). Bei 85 blieben im Block 52–56 nur rund 7 KB frei, ein neuer Fehlertext
+  # (rund 10 KB in B) bräche dann den Bau; bei 84 sind es rund 27 KB, ähnlich viel wie in 48–51 bei A.
+  jpeg_qualitaet: 84
+  farben:
+    grund: "#150D09"         # Röstung
+    kachel: "#231710"        # Fläche
+    linie: "#6E6358"         # Rand von Glas, Röhre, Umschalter
+    trenner: "#3A2619"       # Linie über der Leiste
+    leiste_grund: "#0F0805"
+    text: "#FFF0DA"          # Milchschaum
+    gedaempft: "#B8A089"
+    kaffee: "#EBA64F"        # Bernstein
+    dampf: "#F2D5A6"         # Crema (Dampf hell)
+    crema: "#F2D5A6"
+    bereit: "#B5D98F"        # Im Ziel
+    heizt: "#EBA64F"
+    fehler: "#F27B63"
+    fehler_grund: "#3A1B12"  # rotbrauner Grund der Fehlerseite
+    dunkel: "#2A1608"        # Schrift auf Bernstein und Crema
+    glasinnen: "#211813"     # Milchschaum 5 % auf Röstung
+    knopfrand: "#71665B"     # Milchschaum 40 % auf Röstung
+    heizt_grund: "#3A2A14"
+    bereit_grund: "#26301A"
+    bezug_grund: "#3A2A1C"
+    ziel_grund: "#26301A"
+  iconsaetze:
+    verbindung: {werte: [{name: verbunden, form: [{symbol: link, x: 1, y: 1, g: 22, f: gedaempft}]},
+                         {name: getrennt,  form: [{symbol: unlink, x: 1, y: 1, g: 22, f: fehler}]}]}
+    # Überschrift = Zustand in seiner Farbe (heizt Bernstein, bereit Crema, Fehler rot), rechts daneben die Prognose
+    pille_l: {art: text, zelle: [180, 40], grund: grund, ausrichtung: links, x: 0, grundlinie: 30,
+              stil: {g: 30, f: text, fett: true}, werte: [
+        {name: unbekannt, t: "–", f: gedaempft}, {name: start, t: "Startet", f: gedaempft},
+        {name: aus, t: "Aus", f: gedaempft}, {name: standby, t: "Standby", f: gedaempft},
+        {name: eco, t: "Eco", f: gedaempft}, {name: heizt, t: "Heizt auf", f: kaffee},
+        {name: fast, t: "Fast bereit", f: kaffee}, {name: bereit, t: "Bereit", f: crema},
+        {name: bezug, t: "Bezug läuft", f: text}, {name: fehler, t: "Fehler", f: fehler}]}
+    pille_r: {art: text, zelle: [100, 40], grund: grund, ausrichtung: rechts, x: 100, grundlinie: 30,
+              stil: {g: 15, f: gedaempft, fett: true}, werte: [
+        {name: leer_grau}, {name: leer_heizt}, {name: leer_bereit}, {name: leer_bezug}, {name: leer_fehler},
+        {name: min15, t: "etwa 15 min"}, {name: min20, t: "etwa 20 min"}, {name: min25, t: "etwa 25 min"},
+        {name: min30, t: "etwa 30 min"}, {name: ueber30, t: "über 30 min"}], zahl: [{t: "etwa {n} min"}]}
+    # Kaffee groß (80 px) als Paar an der Kante x 104: dreistellige Werte beginnen am Rand 20
+    b_ist_k_a: {erbt: ist_a, zelle: [92, 64], grund: grund, x: 92, grundlinie: 62, stil: {g: 80}}
+    b_ist_k_b: {erbt: ist_b, zelle: [88, 64], grund: grund, grundlinie: 62, stil: {g: 80},
+                werte: [{name: strich, lauf: [{t: "–"}, {t: "°C", g: 24, f: gedaempft, vor: 6, fett: true}]}],
+                zahl: [{t: "{n}"}, {t: "°C", g: 24, f: gedaempft, vor: 4, fett: true}]}
+    # Dampf (44 px), Kante x 62: heiß ab 110 °C bündig am Rand 20
+    b_ist_d_a: {erbt: ist_a, zelle: [48, 38], grund: grund, x: 48, grundlinie: 36, stil: {g: 44}}
+    b_ist_d_b: {erbt: ist_b, zelle: [58, 38], grund: grund, grundlinie: 36, stil: {g: 44},
+                werte: [{name: strich, lauf: [{t: "–"}, {t: "°C", g: 18, f: gedaempft, vor: 4, fett: true}]}],
+                zahl: [{t: "{n}"}, {t: "°C", g: 18, f: gedaempft, vor: 3, fett: true}]}
+    zusatz: {zelle: [18, 18], grund: grund, werte: [
+        {name: leer}, {name: heizt_kaffee, form: [{symbol: flame, x: 1, y: 1, g: 16, f: kaffee}]},
+        {name: heizt_dampf, form: [{symbol: flame, x: 1, y: 1, g: 16, f: dampf}]}, {name: am_soll}]}
+    soll_k: {zelle: [150, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 17, stil: {g: 17, f: text, fett: true},
+             werte: [{name: strich, lauf: [{t: "Soll", f: gedaempft, fett: false}, {t: "–", vor: 5}]}],
+             zahl: [{t: "Soll", f: gedaempft, fett: false}, {t: "{n} °C", vor: 5}]}
+    # Kaffeeglas: Füllung steigt bis zum Soll (oben = Soll), Bernstein-Verlauf mit Crema-Kante und Glanz
+    b_glas: {art: fuellstand, richtung: v, stufen: 20, zelle: [104, 176], grund: grund, rand: linie, innen: glasinnen,
+             radius: 28, randbreite: 2, fuellung: [[0, "#F0AD58"], [0.45, "#C26F25"], [1, "#7E3F18"]],
+             crema: crema, crema_hoehe: 7, glanz: {x: 0.1, breite: 6, oben: 16, unten: 12, f: "#FFFFFF", deckkraft: 0.16}}
+    # Dampfröhre: liegend, Milchschaum von links
+    b_roehre: {art: fuellstand, richtung: h, stufen: 20, zelle: [136, 28], grund: grund, rand: linie, innen: glasinnen,
+               radius: 14, randbreite: 2, fuellung: [[0, "#CFC2AE"], [1, "#F5EBDD"]]}
+    haupttaste: {zelle: [280, 50], grund: grund, flaeche: grund, rand: knopfrand, randbreite: 2, radius: 25,
+                 stil: {g: 19, f: text, fett: true}}
+    soll_a: {zelle: [106, 80], x: 106, grundlinie: 76, stil: {g: 100}}
+    soll_b: {zelle: [112, 80], grundlinie: 76, stil: {g: 100},
+             werte: [{name: strich, lauf: [{t: "–"}, {t: "°C", g: 32, f: gedaempft, vor: 8, fett: true}]}],
+             zahl: [{t: "{n}"}, {t: "°C", g: 32, f: gedaempft, vor: 6, fett: true}]}
+    soll_skala: {rand: linie, innen: glasinnen,
+                 fuellung_je_bereich: [[[0, "#7E3F18"], [1, "#F0AD58"]], [[0, "#CFC2AE"], [1, "#F5EBDD"]]]}
+    schalter: {an: crema, knopf_an: dunkel}
+    aussehen: {rand: linie, randbreite: 1, g: 14}
+    timer_a: {zelle: [84, 96], x: 84, grundlinie: 92, stil: {g: 120}}
+    timer_b: {zelle: [108, 96], grundlinie: 92, stil: {g: 120},
+              zahl: [{t: "{n}"}, {t: "s", g: 34, f: gedaempft, vor: 8, fett: true}]}
+    # Shot-Glas aus 40 Reihen (eine je Sekunde): unterste und oberste je 22 px mit der Rundung (ein Satz, Lage aus pos),
+    # dazwischen 38 × 4 px
+    b_schuss_ende: {art: glasreihe, teil: ende, zelle: [240, 22], ende: 22, reihe: 4, radius: 22, randbreite: 2,
+                    grund: grund, rand: linie, innen: glasinnen, fuellung: "#D98C3E", ziel: bereit,
+                    glanz: {x: 0.08, breite: 6, unten: 12, f: "#FFFFFF", deckkraft: 0.16}}
+    b_schuss_mitte: {art: glasreihe, teil: mitte, zelle: [240, 4], ende: 22, reihe: 4, radius: 22, randbreite: 2,
+                     grund: grund, rand: linie, innen: glasinnen, fuellung: "#D98C3E", ziel: bereit,
+                     glanz: {x: 0.08, breite: 6, unten: 12, f: "#FFFFFF", deckkraft: 0.16}}
+    letzter_shot_a: {zelle: [12, 22], grund: grund, x: 12, grundlinie: 17, stil: {g: 16, f: text, fett: true}}
+    letzter_shot_b: {zelle: [24, 22], grund: grund, grundlinie: 17, stil: {g: 16, f: text, fett: true},
+                     zahl: [{t: "{n} s"}]}
+    urteil: {zelle: [128, 22], grund: grund, grundlinie: 17, stil: {g: 15}}
+    fehler_titel: {grund: fehler_grund}
+    fehler_tun: {grund: fehler_grund, stil: {f: crema}}
+    nummer_a: {grund: fehler_grund}
+    nummer_b: {grund: fehler_grund}
+    # Standby-Uhr gedämpft wie bei Display D (b_26_standby)
+    sb_hh: {stil: {f: gedaempft}}
+    sb_mm: {stil: {f: gedaempft}}
+    # Standby: „Kaffee 38 °C“ unter dem leeren Glas, „Dampf 41 °C“ unter der leeren Röhre (Paare wie ist_a/ist_b,
+    # der Name gehört zum vorderen Teil, damit der Abstand zur Zahl immer ein Wortabstand ist)
+    b_sb_kaffee_a: {erbt: ist_a, zelle: [80, 20], grund: grund, ausrichtung: rechts, x: 80, grundlinie: 15,
+                    stil: {g: 16, f: kaffee, fett: true}, werte: [{name: leer, t: "Kaffee "}],
+                    zahl: [{t: "Kaffee {n}"}]}
+    b_sb_dampf_a: {erbt: ist_a, zelle: [80, 20], grund: grund, ausrichtung: rechts, x: 80, grundlinie: 15,
+                   stil: {g: 16, f: dampf, fett: true}, werte: [{name: leer, t: "Dampf "}],
+                   zahl: [{t: "Dampf {n}"}]}
+    b_sb_b_kaffee: {erbt: ist_b, zelle: [40, 20], grund: grund, grundlinie: 15, stil: {g: 16, f: kaffee, fett: true},
+                    werte: [{name: strich, t: "– °C"}], zahl: [{t: "{n} °C"}]}
+    b_sb_b_dampf: {erbt: ist_b, zelle: [40, 20], grund: grund, grundlinie: 15, stil: {g: 16, f: dampf, fett: true},
+                   werte: [{name: strich, t: "– °C"}], zahl: [{t: "{n} °C"}]}
+    fortschritt: {zelle: [200, 6], spur: kachel, farbe: kaffee}
+  orte:
+    uhr_hh: wie_a
+    uhr_mm: wie_a
+    verbindung: [{seiten: [1, 2, 3, 4, 5, 6], x: [277], y: 11}]
+    pille_l: [{seiten: [1], x: [20], y: 52}]
+    pille_r: [{seiten: [1], x: [200], y: 52}]
+    kaffee_ist_a: [{seiten: [1], x: [12], y: 126, satz: b_ist_k_a}, {seiten: [8], x: [23], y: 338, satz: b_sb_kaffee_a}]
+    kaffee_ist_b: [{seiten: [1], x: [104], y: 126, satz: b_ist_k_b}, {seiten: [8], x: [103], y: 338, satz: b_sb_b_kaffee}]
+    dampf_ist_a: [{seiten: [1], x: [14], y: 292, satz: b_ist_d_a}, {seiten: [8], x: [164], y: 338, satz: b_sb_dampf_a}]
+    dampf_ist_b: [{seiten: [1], x: [62], y: 292, satz: b_ist_d_b}, {seiten: [8], x: [244], y: 338, satz: b_sb_b_dampf}]
+    kaffee_zusatz: [{seiten: [1], x: [96], y: 97}]
+    dampf_zusatz: [{seiten: [1], x: [90], y: 269}]
+    kaffee_soll_k: [{seiten: [1], x: [20], y: 215}]
+    kaffee_balken: [{seiten: [1], x: [196], y: 94, satz: b_glas}]
+    dampf_balken: [{seiten: [1], x: [164], y: 298, satz: b_roehre}]
+    haupttaste: [{seiten: [1], x: [20], y: 344}]
+    soll_a: [{seiten: [2], x: [34], y: 124}, {seiten: [3], x: [46], y: 124}]
+    soll_b: [{seiten: [2], x: [140], y: 124}, {seiten: [3], x: [152], y: 124}]
+    soll_skala: [{seiten: [2, 3], x: [28], y: 216}]
+    hinweis: [{seiten: [2, 3], x: [12], y: 248}, {seiten: [4], x: [12], y: 365}]
+    dampfkessel: [{seiten: [3], x: [236], y: 364}]
+    sperre: wie_a
+    wartung: wie_a
+    erledigt: wie_a
+    meldung: wie_a
+    aussehen: [{seiten: [4], x: [12], y: 316}]
+    shot_temp_a: wie_a
+    shot_temp_b: wie_a
+    timer_a: [{seiten: [5, 6], x: [52], y: 84}]
+    timer_b: [{seiten: [5, 6], x: [136], y: 84}]
+    ziel_info: [{seiten: [5], x: [12], y: 190}]
+    zeitleiste:
+      - seiten: [5, 6]
+        x: [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40,
+            40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40]
+        y: [398, 394, 390, 386, 382, 378, 374, 370, 366, 362, 358, 354, 350, 346, 342, 338, 334, 330, 326, 322,
+            318, 314, 310, 306, 302, 298, 294, 290, 286, 282, 278, 274, 270, 266, 262, 258, 254, 250, 246, 224]
+        satz: [b_schuss_ende, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte,
+               b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte,
+               b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte,
+               b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte,
+               b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte,
+               b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_mitte,
+               b_schuss_mitte, b_schuss_mitte, b_schuss_mitte, b_schuss_ende]
+    ziel_marke_von: [{seiten: [5, 6], x: [12], y: 219}]
+    ziel_marke_bis: [{seiten: [5, 6], x: [284], y: 219}]
+    letzter_shot_a: [{seiten: [5], x: [100], y: 440}]
+    letzter_shot_b: [{seiten: [5], x: [112], y: 440}]
+    urteil: [{seiten: [5], x: [141], y: 440}]
+    urteil_gross: [{seiten: [6], x: [12], y: 186}]
+    fehler_titel: wie_a
+    fehler_tun: wie_a
+    nummer_a: wie_a
+    nummer_b: wie_a
+    sb_hh: [{seiten: [8], x: [74], y: 128}]
+    sb_mm: [{seiten: [8], x: [167], y: 128}]
+    sb_hinweis: wie_a
+    kd_hh: wie_a
+    kd_mm: wie_a
+    fortschritt: [{seiten: [0], x: [60], y: 258}]
+  tasten:
+    karte_kaffee: [12, 96, 307, 279]
+    karte_dampf: [12, 280, 307, 335]
+    haupttaste: [12, 344, 307, 395]
+    blatt_kaffee: [20, 44, 159, 91]
+    blatt_dampf: [160, 44, 299, 91]
+    kaffee_minus: [20, 280, 153, 343]
+    kaffee_plus: [166, 280, 299, 343]
+    dampf_minus: [20, 280, 153, 343]
+    dampf_plus: [166, 280, 299, 343]
+    dampfkessel: [20, 356, 299, 403]
+    aussehen_a: [12, 316, 110, 359]
+    aussehen_b: [111, 316, 209, 359]
+    aussehen_c: [210, 316, 307, 359]
+  hintergrund:
+    verbinden:
+      - {symbol: cup, x: 138, y: 150, g: 44, f: kaffee}
+      - {text: "Rocket R58", x: 160, y: 236, g: 34, f: kaffee, fett: true, anker: m}
+      - {text: "Verbinde mit der Maschine …", x: 160, y: 296, g: 15, f: gedaempft, fett: true, anker: m}
+    maschine:
+      - {text: "KAFFEE", x: 20, y: 112, g: 14, f: kaffee, fett: true, sperrung: 2}
+      - {text: "DAMPF", x: 20, y: 284, g: 14, f: dampf, fett: true, sperrung: 2}
+    soll_kaffee:
+      - {rect: [20, 44, 280, 48], r: 24, f: grund, rand: linie, randbreite: 2}
+      - {rect: [25, 49, 133, 38], r: 19, f: kaffee}
+      - {text: "Kaffee", x: 91.5, y: 74, g: 18, f: dunkel, fett: true, anker: m}
+      - {text: "Dampf", x: 228.5, y: 74, g: 18, f: gedaempft, fett: true, anker: m}
+      - {text: "KAFFEE-SOLL", x: 160, y: 116, g: 14, f: kaffee, fett: true, sperrung: 2, anker: m}
+      - {rect: [20, 280, 134, 64], r: 32, f: grund, rand: knopfrand, randbreite: 2}
+      - {rect: [166, 280, 134, 64], r: 32, f: kaffee}
+      - {symbol: minus, x: 67, y: 292, g: 40, f: text, strich: 2.4}
+      - {symbol: plus, x: 213, y: 292, g: 40, f: dunkel, strich: 2.4}
+    soll_dampf:
+      - {rect: [20, 44, 280, 48], r: 24, f: grund, rand: linie, randbreite: 2}
+      - {rect: [162, 49, 133, 38], r: 19, f: dampf}
+      - {text: "Kaffee", x: 91.5, y: 74, g: 18, f: gedaempft, fett: true, anker: m}
+      - {text: "Dampf", x: 228.5, y: 74, g: 18, f: dunkel, fett: true, anker: m}
+      - {text: "DAMPF-SOLL", x: 160, y: 116, g: 14, f: dampf, fett: true, sperrung: 2, anker: m}
+      - {rect: [20, 280, 134, 64], r: 32, f: grund, rand: knopfrand, randbreite: 2}
+      - {rect: [166, 280, 134, 64], r: 32, f: dampf}
+      - {symbol: minus, x: 67, y: 292, g: 40, f: text, strich: 2.4}
+      - {symbol: plus, x: 213, y: 292, g: 40, f: dunkel, strich: 2.4}
+      - {rect: [20, 356, 280, 48], r: 24, f: kachel}
+      - {text: "Dampfkessel benutzen", x: 34, y: 385, g: 16, f: text, fett: true}
+    info:
+      - {rect: [12, 48, 296, 52], r: 18, f: kachel}
+      - {text: "Bedienung sperren", x: 28, y: 80, g: 17, f: text, fett: true}
+      - {rect: [12, 108, 296, 64], r: 18, f: kachel}
+      - {text: "WARTUNG", x: 28, y: 130, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+      - {rect: [12, 180, 296, 112], r: 18, f: kachel}
+      - {text: "LETZTE MELDUNGEN", x: 28, y: 202, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+      - {text: "AUSSEHEN AM DISPLAY", x: 28, y: 308, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+      - {text: "Display-Satz {version} · Aussehen Crema", x: 160, y: 404, g: 12, f: gedaempft, fett: true, anker: m}
+    shot:
+      - {text: "Bezug läuft", x: 20, y: 72, g: 18, f: text, fett: true}
+      - {text: "Letzter", x: 96, y: 457, g: 16, f: gedaempft, fett: true, anker: r}
+    ergebnis:
+      - {text: "Ergebnis", x: 20, y: 72, g: 18, f: text, fett: true}
+      - {text: "Antippen schließt", x: 160, y: 457, g: 15, f: gedaempft, fett: true, anker: m}
+    fehler:
+      - {rect: [0, 0, 320, 480], f: fehler_grund}
+      - {symbol: warn, x: 132, y: 94, g: 56, f: fehler, strich: 1.8}
+    standby:
+      - {text: ":", x: 154, y: 169, g: 56, f: gedaempft}
+      - {symbol: moon, x: 112, y: 186, g: 22, f: gedaempft}
+      - {text: "Standby", x: 140, y: 204, g: 18, f: gedaempft, fett: true}
+      - {rect: [62, 236, 52, 84], r: 18, f: linie}
+      - {rect: [64, 238, 48, 80], r: 16, f: glasinnen}
+      - {rect: [172, 266, 120, 24], r: 12, f: linie}
+      - {rect: [174, 268, 116, 20], r: 10, f: glasinnen}
+    # Wie Display D (b_28_aus): Symbol gedämpft, Titel in Milchschaum
+    aus:
+      - {symbol: power, x: 138, y: 192, g: 44, f: gedaempft}
+      - {text: "Maschine aus", x: 160, y: 272, g: 20, f: text, fett: true, anker: m}
+    keine_daten:
+      - {symbol: unlink, x: 140, y: 168, g: 40, f: gedaempft}
+      - {text: "Keine Daten von der Maschine", x: 160, y: 236, g: 18, f: text, fett: true, anker: m}
+      - {text: "Letzte Daten um", x: 200, y: 267, g: 16, f: gedaempft, fett: true, anker: r}
+      - {text: ":", x: 229, y: 266, g: 18, f: text, fett: true, sperrung: 1.1}
+      - {text: "Kabel zur Maschine prüfen", x: 160, y: 304, g: 15, f: gedaempft, fett: true, anker: m}
+  # Beispielwerte, die in B anders sind als in A (je Name aus demo)
+  demo:
+    info: {aussehen: b}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Aussehen C „Glimmlicht“ (Konzept §4 C und §5 DWIN; Vorbild: Display D, firmware/display/bilder/c_*.png und
+# firmware/display/src/app/c_*.c; Entwürfe …/bilder/C_display_*.png). Seiten 40–50 in 32.ICL, Icons in 57.ICL.
+# Schwarzes Glas, keine Kacheln: Hairlines, Leuchtsegmente mit 3 px Lücke, Beschriftungen in Versalien mit Sperrung,
+# Tasten als dünne Rahmen (Rundung 6), Zustand oben rechts als Punkt und Wort. Der Schein der großen Ziffern ist in die
+# Icons gerechnet (`glimm`: Liste [Sigma, Deckkraft], wie schrift_pil.schein von Display D). Bei Zahlenpaaren leuchtet
+# über die feste Kante der gemittelte Nachbar hinein (`naht`), damit dort keine Stufe im Schein entsteht.
+# Schrift: Ziffern und Versalien aus Roboto Condensed (schriften: unten, Apache 2.0, Lizenz in
+# firmware/dwin/schriften/lizenzen/RobotoCondensed/); lange Texte in Montserrat, Symbole der Vollbilder aus Font Awesome
+# wie bei Display D. Für eine andere Schrift (P12) nur die Dateinamen ziffern und versal unter `schriften` tauschen.
+# Felder ohne Ort zeigt C nicht: heute_*, letzter_a/b, kaffee_zusatz, dampf_zusatz, dampf_soll_k, dampf_balken,
+# urteil, ziel_marke_* (siehe firmware/dwin/LIESMICH.md, Abweichungen von Display D).
+glimm:
+  schriften: {ziffern: &ziffern RobotoCondensed-Regular.ttf, versal: &versal RobotoCondensed-Bold.ttf,
+              symbole: &symbole FontAwesome5-Solid+Brands+Regular.woff}
+  # Schein: große Ziffern 160 px, Ziffern 60 px, Versalien, Zustandspunkt, Rahmen
+  schein: {g160: &g160 [[9, 0.55], [2, 0.35]], g60: &g60 [[4, 0.5], [1.5, 0.3]], gv: &gv [[3, 0.4]],
+           gp: &gp [[3, 0.7]], gr: &gr [[5, 0.3]]}
+  datei: icons_c
+  luecke: leer             # Seiten 31–39 in 32.ICL (nie angesprungen): leeres Glas statt Seite 0 von A
+  # JPEG-Qualität der Icons 80 (Untergrenze aus Plan P11), der Seitenbilder 85 (A und B: 90): C hat die meisten großen
+  # Ziffern, Block 57–61 hat 1,25 MB und das ganze DWIN_SET höchstens 4 MB
+  jpeg_qualitaet: 80
+  jpeg_qualitaet_seiten: 85
+  farben:
+    grund: "#000000"         # Glas
+    kachel: "#000000"
+    linie: "#2A1B0A"         # Hairline
+    text: "#FFE7C2"          # Weißglut
+    dampf: "#FFE7C2"
+    gedaempft: "#B07A32"     # Beschriftung
+    kaffee: "#FFB347"        # Bernstein
+    glut: "#FF6A2B"
+    heizt: "#FF6A2B"
+    bereit: "#8EE08C"        # Bereit, Ziel
+    fehler: "#FF5A4A"
+    inaktiv: "#6E4A1E"       # Leiste, Rahmen, Schalter aus
+    seg_aus: "#1E1308"       # Leuchtsegment aus
+    seg_zone: "#23421F"      # Zielsegment aus
+    dim_kaffee: "#66481C"    # Bernstein auf 40 % (Standby)
+    dim_text: "#665C4E"      # Weißglut auf 40 %
+    dim_gedaempft: "#6A491E" # Beschriftung auf 60 %
+    dunkel: "#000000"
+    fehler_grund: "#000000"
+    heizt_grund: "#000000"
+    bereit_grund: "#000000"
+    bezug_grund: "#000000"
+    ziel_grund: "#000000"
+  # Statuszeile: Doppelpunkt der Uhr (Versalien 20, Sperrung 3 wie c_kopf), Leiste: Hairline, Versalien 16, Leuchtstrich
+  status: {x: 46, y: 30, g: 20, schrift: *versal, f: gedaempft, sperrung: 3}
+  leiste: {linie: linie, strich: [60, 3], aktiv: kaffee, inaktiv: inaktiv, glimm: *gv, grundlinie: 454,
+           stil: {g: 16, schrift: *versal, sperrung: 1}}
+  iconsaetze:
+    # Uhr: Ziffern gleich breit, die Stunden sind deshalb die Minuten-Icons 0–23 (wie), links bündig in ihrer Zelle.
+    # Auch für „Letzte Daten um“ auf Keine Daten.
+    uhr_mm: {zelle: [26, 22], x: 0, grundlinie: 16, stil: {g: 20, schrift: *versal, f: gedaempft, sperrung: 3, fett: false},
+             werte: [{name: strich, t: "–"}]}
+    uhr_hh: {wie: uhr_mm}
+    # Verbindung nur bei einer Störung (wie c_kopf)
+    verbindung: {zelle: [22, 22], werte: [{name: verbunden},
+                                          {name: getrennt, form: [{symbol: unlink, x: 2, y: 2, g: 18, f: glut}]}]}
+    # Zustand oben rechts als Punkt und Wort (c_kopf_zustand): hell mit Schein, gedämpft ohne
+    pille_l: {art: text, zelle: [192, 30], grund: grund, ausrichtung: rechts, x: 184, grundlinie: 24,
+              stil: {g: 20, schrift: *versal, f: gedaempft, sperrung: 4, fett: false}, punkt_glimm: *gp, punkt_r: 4.5,
+              werte: [
+        {name: unbekannt, t: "–"},
+        {name: start, t: "STARTET", punkt: gedaempft, punkt_glimm: null},
+        {name: aus, t: "AUS", punkt: gedaempft, punkt_glimm: null},
+        {name: standby, t: "STANDBY", punkt: gedaempft, punkt_glimm: null},
+        {name: eco, t: "ECO", punkt: gedaempft, punkt_glimm: null},
+        {name: heizt, t: "HEIZT AUF", f: glut, punkt: glut, stil: {glimm: *gv}},
+        {name: fast, t: "FAST BEREIT", f: glut, punkt: glut, stil: {glimm: *gv}},
+        {name: bereit, t: "BEREIT", f: bereit, punkt: bereit, stil: {glimm: *gv}},
+        {name: bezug, t: "BEZUG", f: kaffee, punkt: kaffee, stil: {glimm: *gv}},
+        {name: fehler, t: "FEHLER", f: fehler, punkt: fehler, stil: {glimm: *gv}}]}
+    # Rechte Spalte auf Maschine: „BEREIT IN ETWA“ und „7 min“ (Ziffern 60 px mit Schein)
+    pille_r: {art: text, zelle: [150, 90], grund: grund, ausrichtung: rechts, x: 144, grundlinie: 80,
+              stil: {g: 60, schrift: *ziffern, f: text, fett: false, sperrung: 0, glimm: *g60}, schein_rand: [0, 6, 6, 6],
+              zahl_form: [{text: "BEREIT IN ETWA", x: 147, y: 20, anker: r, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}],
+              zahl: [{t: "{n}"}, {t: "min", g: 20, schrift: *versal, vor: 4, glimm: null}],
+              werte: [
+        {name: leer_grau}, {name: leer_heizt}, {name: leer_bereit}, {name: leer_bezug}, {name: leer_fehler},
+        {name: min15, lauf: [{t: "15"}, {t: "min", g: 20, schrift: *versal, vor: 4, glimm: null}],
+         form: [{text: "BEREIT IN ETWA", x: 147, y: 20, anker: r, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}]},
+        {name: min20, lauf: [{t: "20"}, {t: "min", g: 20, schrift: *versal, vor: 4, glimm: null}],
+         form: [{text: "BEREIT IN ETWA", x: 147, y: 20, anker: r, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}]},
+        {name: min25, lauf: [{t: "25"}, {t: "min", g: 20, schrift: *versal, vor: 4, glimm: null}],
+         form: [{text: "BEREIT IN ETWA", x: 147, y: 20, anker: r, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}]},
+        {name: min30, lauf: [{t: "30"}, {t: "min", g: 20, schrift: *versal, vor: 4, glimm: null}],
+         form: [{text: "BEREIT IN ETWA", x: 147, y: 20, anker: r, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}]},
+        {name: ueber30, lauf: [{t: "30"}, {t: "min", g: 20, schrift: *versal, vor: 4, glimm: null}],
+         form: [{text: "BEREIT IN ÜBER", x: 147, y: 20, anker: r, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}]}]}
+    # „KAFFEE · SOLL 93°“ über der großen Zahl: Wort im Seitenbild, Zahl als Icon (Dampfwerte schreibt N hier nie)
+    soll_k: {zelle: [46, 20], grund: grund, ausrichtung: links, x: 0.5, grundlinie: 18,
+             stil: {g: 16, schrift: *versal, f: gedaempft, sperrung: 3, fett: false},
+             werte: [{name: strich, t: "–"}], zahl: [{t: "{n}°"}], nur_zahlen: [90, 100]}
+    # Kaffee groß (160 px) mit Ton des Zustands, Paar an der Kante x 148 (zweistellig mittig wie c_zahl, dreistellig
+    # rücken die vorderen Ziffern um 12 px zusammen wie max_b bei Display D)
+    ist_ton_a: {zelle: [148, 133], grund: grund, ausrichtung: rechts, x: 148, grundlinie: 126,
+                stil: {g: 160, schrift: *ziffern, f: kaffee, fett: false, glimm: *g160}, ton_f: {bernstein: kaffee, glut: glut},
+                zahl_eng: {ab: 10, vor: -12}, naht: {partner: ist_ton_b, seite: rechts, leer: true}, naht_breite: 110,
+                schein_rand: [8, 0, 0, 0]}
+    ist_ton_b: {zelle: [140, 133], grund: grund, ausrichtung: links, x: 0, grundlinie: 126,
+                stil: {g: 160, schrift: *ziffern, f: kaffee, fett: false, glimm: *g160}, ton_f: {bernstein: kaffee, glut: glut},
+                werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}],
+                zahl: [{t: "{n}"}, {t: "°", g: 60, vor: 2, hoch: 40, glimm: *g60}],
+                naht: {partner: ist_ton_a, seite: links}, naht_breite: 150, schein_rand: [8, 8, 0, 0]}
+    # Leuchtbalken 24 × 9 px (c_balken), Bernstein
+    balken_kaffee: {art: segmente, zelle: [285, 24], grund: grund, n: 24, seg_b: 9, abstand: 3, stufen: 20,
+                    farbe: kaffee, aus: seg_aus}
+    # Dampf auf Maschine: 60 px Weißglut mit Schein, Kante x 79 (dreistellig bündig am Rand 20)
+    c_d_a: {erbt: ist_a, zelle: [65, 66], grund: grund, x: 65, grundlinie: 56,
+            stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60},
+            naht: {partner: c_d_b, seite: rechts, leer: true}, naht_breite: 50, schein_rand: [6, 0, 6, 6]}
+    c_d_b: {erbt: ist_b, zelle: [56, 66], grund: grund, grundlinie: 56,
+            stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60},
+            werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}],
+            zahl: [{t: "{n}"}, {t: "°", g: 20, schrift: *versal, vor: 2, hoch: 16.5, glimm: *gv}],
+            naht: {partner: c_d_a, seite: links}, naht_breite: 70, schein_rand: [6, 6, 6, 0]}
+    # Taste unten auf Maschine: Rahmen inaktiv, Versalien Bernstein; Hinweise in Montserrat, Rahmen im Ton
+    haupttaste: {art: taste, zelle: [280, 48], grund: grund, flaeche: grund, rand: inaktiv, randbreite: 2, radius: 6,
+                 stil: {g: 20, schrift: *versal, f: kaffee, sperrung: 5, fett: false}, kappe: 0.355, werte: [
+        {name: einschalten, t: "EINSCHALTEN"},
+        {name: standby, t: "STANDBY"},
+        {name: einschalten_aus, t: "EINSCHALTEN", f: inaktiv},
+        {name: standby_aus, t: "STANDBY", f: inaktiv},
+        {name: schaltet_ein, t: "Schaltet ein …", stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: geht_standby, t: "Geht in Standby …", stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: gesperrt, t: "Gesperrt", rand: fehler, stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: bedienung, t: "Bedienung gesperrt", rand: fehler, stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: maschine_aus, t: "Maschine ist aus", stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: weg, t: "Weg noch unbekannt", stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: laeuft, t: "Läuft schon", stil: {g: 15, schrift: null, sperrung: 0, f: text}},
+        {name: gescheitert, t: "Nicht ausgeführt", rand: fehler, stil: {g: 15, schrift: null, sperrung: 0, f: text}}]}
+    # Soll groß: Kaffee Bernstein (Kante 148 wie auf Maschine), Dampf Weißglut (immer dreistellig, Kante 187 = mittig)
+    c_sk_a: {erbt: soll_a, zelle: [148, 133], x: 148, grundlinie: 126,
+             stil: {g: 160, schrift: *ziffern, f: kaffee, fett: false, glimm: *g160}, zahl_eng: {ab: 10, vor: -12},
+             nur_zahlen: [9, 10], naht: {partner: c_sk_b, seite: rechts}, naht_breite: 110, schein_rand: [8, 0, 0, 0]}
+    c_sk_b: {erbt: soll_b, zelle: [140, 133], grundlinie: 126,
+             stil: {g: 160, schrift: *ziffern, f: kaffee, fett: false, glimm: *g160},
+             werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}],
+             zahl: [{t: "{n}"}, {t: "°", g: 60, vor: 2, hoch: 40, glimm: *g60}],
+             naht: {partner: c_sk_a, seite: links}, naht_breite: 150, schein_rand: [8, 8, 0, 0]}
+    c_sd_a: {erbt: soll_a, zelle: [187, 133], x: 187, grundlinie: 126,
+             stil: {g: 160, schrift: *ziffern, f: text, fett: false, glimm: *g160},
+             nur_zahlen: [11, 12], naht: {partner: c_sd_b, seite: rechts}, naht_breite: 110, schein_rand: [8, 0, 0, 0]}
+    c_sd_b: {erbt: soll_b, zelle: [133, 133], grundlinie: 126,
+             stil: {g: 160, schrift: *ziffern, f: text, fett: false, glimm: *g160},
+             werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}],
+             zahl: [{t: "{n}"}, {t: "°", g: 60, vor: 2, hoch: 40, glimm: *g60}],
+             naht: {partner: c_sd_a, seite: links}, naht_breite: 190, schein_rand: [8, 8, 0, 0]}
+    # Skala unter dem Soll: 24 Segmente, Anteil im Bereich (Kaffee Bernstein, Dampf Weißglut)
+    soll_skala: {art: segmente, zelle: [285, 24], grund: grund, n: 24, seg_b: 9, abstand: 3, aus: seg_aus, farbe: kaffee,
+                 farbe_je_bereich: [kaffee, text]}
+    # „IST 93°“ in der Skalenzeile, Paar an der Kante x 174 (zweistellig mittig)
+    c_ist_a: {erbt: ist_a, zelle: [70, 19], grund: grund, x: 70, grundlinie: 16,
+              stil: {g: 16, schrift: *versal, f: gedaempft, sperrung: 3, fett: false},
+              werte: [{name: leer, t: "IST "}], zahl: [{t: "IST {n}"}]}
+    c_ist_b: {erbt: ist_b, zelle: [40, 19], grund: grund, grundlinie: 16,
+              stil: {g: 16, schrift: *versal, f: gedaempft, sperrung: 3, fett: false},
+              werte: [{name: strich, t: "–"}], zahl: [{t: "{n}°"}]}
+    # Hinweis 18 px hoch: unten endet er vor dem Schein der Tasten − und + (Soll-Seiten), sonst schnitte er ihn ab
+    hinweis: {zelle: [280, 18], x: 140, grundlinie: 14, stil: {g: 14, f: gedaempft, fett: false}}
+    # Schalter als Rahmen (c_schalter): Dampfkessel an = Weißglut, Sperre an = Bernstein mit Titel und Zustand
+    schalter: {art: schalter_rahmen, zelle: [64, 38], grund: grund, an: text, inaktiv: inaktiv, glimm: *gp,
+               schalter_xy: [6, 4]}
+    c_sperre: {art: schalter_rahmen, zelle: [286, 48], grund: grund, an: kaffee, inaktiv: inaktiv, glimm: *gp,
+               schalter_xy: [228, 8], werte: [aus, an, unbekannt, gesperrt],
+               form: [{text: "Sperre", x: 0, y: 19, g: 18, f: text}],
+               form_je: {aus: [{text: "Bedienung frei", x: 0, y: 40, g: 14, f: gedaempft}],
+                         an: [{text: "Bedienung gesperrt", x: 0, y: 40, g: 14, f: kaffee}],
+                         unbekannt: [{text: "–", x: 0, y: 40, g: 14, f: gedaempft}],
+                         gesperrt: [{text: "nicht änderbar", x: 0, y: 40, g: 14, f: gedaempft}]}}
+    # Wartung als zwei Zeilen wie c_info: Titel Weißglut, Zustand darunter in seinem Ton
+    wartung: {zelle: [160, 48], grund: grund, werte: [
+        {name: ok, form: [{text: "Wartung", x: 0, y: 21, g: 18, f: text}, {text: "alles in Ordnung", x: 0, y: 42, g: 14, f: bereit}]},
+        {name: rueckspuelen, form: [{text: "Rückspülen", x: 0, y: 21, g: 18, f: text}, {text: "fällig", x: 0, y: 42, g: 14, f: glut}]},
+        {name: filter, form: [{text: "Wasserfilter", x: 0, y: 21, g: 18, f: text}, {text: "fällig", x: 0, y: 42, g: 14, f: glut}]},
+        {name: entkalken, form: [{text: "Entkalken", x: 0, y: 21, g: 18, f: text}, {text: "fällig", x: 0, y: 42, g: 14, f: glut}]},
+        {name: strich, form: [{text: "Wartung", x: 0, y: 21, g: 18, f: text}, {text: "–", x: 0, y: 42, g: 14, f: gedaempft}]},
+        {name: festlegen, form: [{text: "Wartung", x: 0, y: 21, g: 18, f: text},
+                                 {text: "in der App festlegen", x: 0, y: 42, g: 14, f: gedaempft}]}]}
+    erledigt: {art: taste, zelle: [124, 48], grund: grund, flaeche: grund, rand: kaffee, randbreite: 2, radius: 6,
+               einzug: 6, glimm: *gr, stil: {g: 16, schrift: *versal, f: kaffee, sperrung: 3, fett: false}, kappe: 0.355,
+               werte: [{name: leer, ohne_flaeche: true}, {name: frei, t: "ERLEDIGT"},
+                       {name: aus, t: "ERLEDIGT", f: dim_kaffee, rand: dim_kaffee, glimm: null}]}
+    meldung: {zelle: [280, 22], grund: grund, grundlinie: 16, stil: {g: 14, f: text, fett: false}}
+    aussehen: {art: reiter, zelle: [296, 40], grund: grund, optionen: [KLAR, CREMA, GLIMMLICHT], x: [54.7, 148, 241.3],
+               grundlinie: 24, strich_y: 32, strich_h: 3, aktiv: kaffee, inaktiv: inaktiv, glimm: *gv,
+               stil: {g: 16, schrift: *versal, sperrung: 1}}
+    # Shot: Temperatur oben rechts „91°“ (Versalien 20, Bernstein), Paar an der Kante x 278
+    shot_temp_a: {zelle: [40, 20], grund: grund, ausrichtung: rechts, x: 40, grundlinie: 16,
+                  stil: {g: 20, schrift: *versal, f: kaffee, sperrung: 3, fett: false},
+                  werte: [{name: leer}], zahl: [{t: "{n}"}]}
+    shot_temp_b: {zelle: [30, 20], grund: grund, ausrichtung: links, x: 0, grundlinie: 16,
+                  stil: {g: 20, schrift: *versal, f: kaffee, sperrung: 3, fett: false},
+                  werte: [{name: strich, t: "–"}], zahl: [{t: "{n}°"}]}
+    # Sekunden groß (160 px Weißglut), Kante x 160: zweistellig mittig
+    timer_a: {zelle: [100, 160], x: 100, grundlinie: 128,
+              stil: {g: 160, schrift: *ziffern, f: text, fett: false, glimm: *g160},
+              naht: {partner: timer_b, seite: rechts, leer: true}, naht_breite: 110, schein_rand: [8, 0, 8, 8]}
+    timer_b: {zelle: [110, 160], grundlinie: 128,
+              stil: {g: 160, schrift: *ziffern, f: text, fett: false, glimm: *g160},
+              werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}], zahl: [{t: "{n}"}],
+              naht: {partner: timer_a, seite: links}, naht_breite: 110, schein_rand: [8, 8, 8, 0]}
+    ziel_info: {zelle: [280, 20], x: 140, grundlinie: 15, stil: {g: 14, f: gedaempft, fett: false}}
+    # Shot-Leiste: 40 Segmente à 4 px mit 3 px Lücke (c_balken 40 × 4), Zielsegmente grün umrandet
+    zeitleiste: {art: segment, zelle: [7, 24], grund: grund, farbe: kaffee, aus: seg_aus, ziel: bereit, ziel_aus: seg_zone}
+    # Letzter Shot unten rechts (60 px Weißglut), rechtsbündig am Rand 300
+    letzter_shot_a: {zelle: [44, 64], grund: grund, x: 44, grundlinie: 52,
+                     stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60},
+                     naht: {partner: letzter_shot_b, seite: rechts, leer: true}, naht_breite: 40, schein_rand: [6, 0, 6, 6]}
+    letzter_shot_b: {zelle: [44, 64], grund: grund, grundlinie: 52,
+                     stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60},
+                     werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}], zahl: [{t: "{n}"}],
+                     naht: {partner: letzter_shot_a, seite: links}, naht_breite: 40, schein_rand: [6, 6, 6, 0]}
+    # Ergebnis: Zustand oben rechts („● FERTIG“ im Ton des Urteils) und die Zeile unter den Sekunden
+    c_urteil_kopf: {erbt: urteil_gross, zelle: [192, 30], grund: grund, ausrichtung: rechts, x: 184, grundlinie: 24,
+                    stil: {g: 20, schrift: *versal, f: kaffee, sperrung: 4, fett: false, glimm: *gv}, punkt_glimm: *gp,
+                    punkt_r: 4.5, werte: [
+        {name: leer, t: "FERTIG", punkt: kaffee}, {name: im_ziel, t: "FERTIG", f: bereit, punkt: bereit},
+        {name: zu_kurz, t: "FERTIG", f: glut, punkt: glut}, {name: zu_lang, t: "FERTIG", f: glut, punkt: glut},
+        {name: ohne, t: "FERTIG", punkt: kaffee}]}
+    c_urteil_zeile: {erbt: urteil_gross, zelle: [280, 22], grund: grund, ausrichtung: mitte, x: 142, grundlinie: 16,
+                     stil: {g: 16, schrift: *versal, f: gedaempft, sperrung: 4, fett: false}, werte: [
+        {name: leer, t: "SEKUNDEN"},
+        {name: im_ziel, lauf: [{t: "SEKUNDEN · "}, {t: "IM ZIEL", f: bereit, glimm: *gv}]},
+        {name: zu_kurz, lauf: [{t: "SEKUNDEN · "}, {t: "ZU KURZ", f: glut, glimm: *gv}]},
+        {name: zu_lang, lauf: [{t: "SEKUNDEN · "}, {t: "ZU LANG", f: glut, glimm: *gv}]},
+        {name: ohne, t: "SEKUNDEN"}]}
+    # Fehler wie das Vollbild von Display D, Schrift kleiner (Titel 19 statt 24 px, Handlung 15 statt 18 px: Speicher)
+    fehler_titel: {zelle: [296, 72], zeilenhoehe: 25, zeilen: 3, stil: {g: 19, f: text, fett: false}}
+    fehler_tun: {zelle: [280, 92], zeilenhoehe: 21, zeilen: 4, stil: {g: 15, f: text, fett: false}}
+    nummer_a: {zelle: [90, 20], x: 90, grundlinie: 15, stil: {g: 14, f: gedaempft, fett: false},
+               werte: [{name: leer}, {name: code, t: "Fehler Nr. "}], zahl: [{t: "Fehler Nr. {n}"}]}
+    nummer_b: {zelle: [20, 20], grundlinie: 15, stil: {g: 14, f: gedaempft, fett: false}}
+    # Standby: Uhr 96 px auf 40 % (c_vollbild), Temperaturen 60 px gedämpft ohne Schein
+    sb_mm: {zelle: [97, 80], x: 0.25, grundlinie: 74, stil: {g: 96, schrift: *ziffern, f: dim_kaffee, fett: false},
+            werte: [{name: strich, t: "–"}]}
+    sb_hh: {wie: sb_mm}
+    c_sbk_a: {erbt: ist_a, zelle: [50, 56], grund: grund, x: 50, grundlinie: 50, zahl_eng: {ab: 10, vor: -12},
+              stil: {g: 60, schrift: *ziffern, f: dim_kaffee, fett: false}}
+    c_sbk_b: {erbt: ist_b, zelle: [50, 56], grund: grund, grundlinie: 50,
+              stil: {g: 60, schrift: *ziffern, f: dim_kaffee, fett: false},
+              werte: [{name: strich, lauf: [{t: "–", f: dim_gedaempft}]}],
+              zahl: [{t: "{n}"}, {t: "°", g: 20, schrift: *versal, vor: 2, hoch: 16.5}]}
+    c_sbd_a: {erbt: ist_a, zelle: [60, 56], grund: grund, x: 60, grundlinie: 50,
+              stil: {g: 60, schrift: *ziffern, f: dim_text, fett: false}}
+    c_sbd_b: {erbt: ist_b, zelle: [42, 56], grund: grund, grundlinie: 50,
+              stil: {g: 60, schrift: *ziffern, f: dim_text, fett: false},
+              werte: [{name: strich, lauf: [{t: "–", f: dim_gedaempft}]}],
+              zahl: [{t: "{n}"}, {t: "°", g: 20, schrift: *versal, vor: 2, hoch: 16.5}]}
+    sb_hinweis: {zelle: [280, 22], x: 140, grundlinie: 16, stil: {g: 14, f: gedaempft, fett: false}}
+    # Verbinden: Leuchtbalken 24 × 9 × 12 px als Fortschritt
+    fortschritt: {art: segmente, zelle: [285, 12], grund: grund, n: 24, seg_b: 9, abstand: 3, farbe: kaffee, aus: seg_aus}
+  orte:
+    uhr_hh: [{seiten: [1, 2, 3, 4, 5, 6], x: [20], y: 14}]
+    uhr_mm: [{seiten: [1, 2, 3, 4, 5, 6], x: [55], y: 14}]
+    verbindung: [{seiten: [1, 2, 3, 4, 5, 6], x: [88], y: 13}]
+    pille_l: [{seiten: [1], x: [120], y: 6}]
+    pille_r: [{seiten: [1], x: [156], y: 240}]
+    kaffee_soll_k: [{seiten: [1], x: [216], y: 46}]
+    kaffee_ton_a: [{seiten: [1], x: [0], y: 66}]
+    kaffee_ton_b: [{seiten: [1], x: [148], y: 66}]
+    kaffee_balken: [{seiten: [1], x: [17], y: 200}]
+    dampf_ist_a: [{seiten: [1], x: [14], y: 264, satz: c_d_a}, {seiten: [3], x: [104], y: 268, satz: c_ist_a},
+                  {seiten: [8], x: [201], y: 302, satz: c_sbd_a}]
+    dampf_ist_b: [{seiten: [1], x: [79], y: 264, satz: c_d_b}, {seiten: [3], x: [174], y: 268, satz: c_ist_b},
+                  {seiten: [8], x: [261], y: 302, satz: c_sbd_b}]
+    kaffee_ist_a: [{seiten: [2], x: [104], y: 268, satz: c_ist_a}, {seiten: [8], x: [0], y: 302, satz: c_sbk_a}]
+    kaffee_ist_b: [{seiten: [2], x: [174], y: 268, satz: c_ist_b}, {seiten: [8], x: [50], y: 302, satz: c_sbk_b}]
+    haupttaste: [{seiten: [1], x: [20], y: 344}]
+    soll_a: [{seiten: [2], x: [0], y: 106, satz: c_sk_a}, {seiten: [3], x: [0], y: 106, satz: c_sd_a}]
+    soll_b: [{seiten: [2], x: [148], y: 106, satz: c_sk_b}, {seiten: [3], x: [187], y: 106, satz: c_sd_b}]
+    soll_skala: [{seiten: [2, 3], x: [17], y: 240}]
+    hinweis: [{seiten: [2, 3], x: [20], y: 287}, {seiten: [4], x: [20], y: 375}]
+    dampfkessel: [{seiten: [3], x: [242], y: 373}]
+    sperre: [{seiten: [4], x: [20], y: 46, satz: c_sperre}]
+    wartung: [{seiten: [4], x: [20], y: 100}]
+    erledigt: [{seiten: [4], x: [182], y: 100}]
+    meldung: [{seiten: [4], x: [20, 20, 20], y: [188, 212, 236]}]
+    aussehen: [{seiten: [4], x: [12], y: 306}]
+    shot_temp_a: [{seiten: [5, 6], x: [238], y: 52}]
+    shot_temp_b: [{seiten: [5, 6], x: [278], y: 52}]
+    timer_a: [{seiten: [5, 6], x: [60], y: 72}]
+    timer_b: [{seiten: [5, 6], x: [160], y: 72}]
+    ziel_info: [{seiten: [5], x: [20], y: 326}]
+    zeitleiste:
+      - seiten: [5, 6]
+        y: 268
+        x: [21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 91, 98, 105, 112, 119, 126, 133, 140, 147, 154,
+            161, 168, 175, 182, 189, 196, 203, 210, 217, 224, 231, 238, 245, 252, 259, 266, 273, 280, 287, 294]
+    letzter_shot_a: [{seiten: [5], x: [227], y: 376}]
+    letzter_shot_b: [{seiten: [5], x: [271], y: 376}]
+    urteil_gross: [{seiten: [6], x: [120], y: 6, satz: c_urteil_kopf}, {seiten: [6], x: [20], y: 232, satz: c_urteil_zeile}]
+    fehler_titel: [{seiten: [7], x: [12], y: 126}]
+    fehler_tun: [{seiten: [7], x: [20], y: 204}]
+    nummer_a: [{seiten: [7], x: [102], y: 312}]
+    nummer_b: [{seiten: [7], x: [192], y: 312}]
+    sb_hh: [{seiten: [8], x: [54], y: 126}]
+    sb_mm: [{seiten: [8], x: [172], y: 126}]
+    sb_hinweis: [{seiten: [8], x: [20], y: 436}]
+    kd_hh: [{seiten: [10], x: [131], y: 264}]
+    kd_mm: [{seiten: [10], x: [166], y: 264}]
+    fortschritt: [{seiten: [0], x: [17], y: 232}]
+  tasten:
+    karte_kaffee: [8, 40, 311, 227]
+    karte_dampf: [8, 236, 159, 331]
+    haupttaste: [20, 344, 299, 391]
+    blatt_kaffee: [20, 40, 159, 87]
+    blatt_dampf: [160, 40, 299, 87]
+    kaffee_minus: [20, 312, 151, 359]
+    kaffee_plus: [168, 312, 299, 359]
+    dampf_minus: [20, 312, 151, 359]
+    dampf_plus: [168, 312, 299, 359]
+    dampfkessel: [20, 371, 299, 407]
+    sperre: [20, 46, 299, 93]
+    wartung_erledigt: [188, 106, 299, 141]
+    aussehen_a: [20, 306, 112, 345]
+    aussehen_b: [113, 306, 206, 345]
+    aussehen_c: [207, 306, 299, 345]
+  hintergrund:
+    verbinden:
+      - {text: "ROCKET R58", x: 163, y: 208, g: 20, schrift: *versal, sperrung: 6, f: kaffee, anker: m, glimm: *gv}
+      - {text: "Verbinde mit der Steuerung …", x: 160, y: 280, g: 14, f: gedaempft, anker: m}
+      - {text: "Display-Satz {version}", x: 160, y: 456, g: 14, f: gedaempft, anker: m}
+    maschine:
+      - {text: "KAFFEE · SOLL ", x: 75.5, y: 64, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}
+      - {text: "DAMPF", x: 20, y: 260, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}
+    soll_kaffee:
+      - {text: "SOLL", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: gedaempft, punkt: gedaempft}
+      - {text: "KAFFEE", x: 92.5, y: 66, anker: m, g: 20, schrift: *versal, sperrung: 5, f: kaffee, glimm: *gv}
+      - {text: "DAMPF", x: 232.5, y: 66, anker: m, g: 20, schrift: *versal, sperrung: 5, f: inaktiv}
+      - {rect: [47, 76, 86, 3], r: 1, f: kaffee, glimm: *gv}
+      - {text: "KAFFEE-SOLL", x: 161.5, y: 102, anker: m, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: "90", x: 17, y: 284, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "100", x: 304, y: 284, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {rect: [20, 312, 132, 48], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+      - {rect: [168, 312, 132, 48], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+      - {rect: [73, 334.5, 26, 3], r: 1, f: kaffee}
+      - {rect: [221, 334.5, 26, 3], r: 1, f: kaffee}
+      - {rect: [232.5, 323, 3, 26], r: 1, f: kaffee}
+    soll_dampf:
+      - {text: "SOLL", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: gedaempft, punkt: gedaempft}
+      - {text: "KAFFEE", x: 92.5, y: 66, anker: m, g: 20, schrift: *versal, sperrung: 5, f: inaktiv}
+      - {text: "DAMPF", x: 232.5, y: 66, anker: m, g: 20, schrift: *versal, sperrung: 5, f: text, glimm: *gv}
+      - {rect: [190, 76, 80, 3], r: 1, f: text, glimm: *gv}
+      - {text: "DAMPF-SOLL", x: 161.5, y: 102, anker: m, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: "117", x: 17, y: 284, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "126", x: 304, y: 284, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {rect: [20, 312, 132, 48], r: 6, f: grund, rand: text, randbreite: 2, glimm: *gr}
+      - {rect: [168, 312, 132, 48], r: 6, f: grund, rand: text, randbreite: 2, glimm: *gr}
+      - {rect: [73, 334.5, 26, 3], r: 1, f: text}
+      - {rect: [221, 334.5, 26, 3], r: 1, f: text}
+      - {rect: [232.5, 323, 3, 26], r: 1, f: text}
+      - {linie: [20, 370, 299, 370], f: linie}
+      - {text: "DAMPFKESSEL", x: 20, y: 398, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+    info:
+      - {text: "INFO", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: gedaempft, punkt: gedaempft}
+      - {linie: [20, 95, 299, 95], f: linie}
+      - {linie: [20, 151, 299, 151], f: linie}
+      - {text: "MELDUNGEN", x: 20, y: 180, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {linie: [20, 270, 299, 270], f: linie}
+      - {text: "AUSSEHEN AM DISPLAY", x: 20, y: 298, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: "Display-Satz {version} · Glimmlicht", x: 160, y: 366, g: 14, f: gedaempft, anker: m}
+    shot:
+      - {text: "LÄUFT", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: kaffee, glimm: *gv,
+         punkt: kaffee, punkt_glimm: *gp}
+      - {text: "KAFFEE", x: 20, y: 68, g: 20, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: "SEKUNDEN", x: 162, y: 248, anker: m, g: 16, schrift: *versal, sperrung: 4, f: gedaempft}
+      - {text: "0", x: 21, y: 316, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "10", x: 91.25, y: 316, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "20", x: 160.5, y: 316, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "40 s", x: 300, y: 316, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "LETZTER", x: 303, y: 364, anker: r, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+    ergebnis:
+      - {text: "KAFFEE", x: 20, y: 68, g: 20, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: "0", x: 21, y: 316, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "10", x: 91.25, y: 316, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "20", x: 160.5, y: 316, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+      - {text: "40 s", x: 300, y: 316, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+    fehler:
+      - {text: "FEHLER", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: fehler, glimm: *gv,
+         punkt: fehler, punkt_glimm: *gp}
+      - {text: "\uF071", x: 160, y: 112, anker: m, g: 40, schrift: *symbole, f: fehler, glimm: *g60}
+    standby:
+      - {text: ":", x: 149.25, y: 200, g: 96, schrift: *ziffern, f: dim_kaffee}
+      - {text: "STANDBY", x: 161.5, y: 240, anker: m, g: 16, schrift: *versal, sperrung: 3, f: dim_gedaempft}
+      - {linie: [20, 264, 299, 264], f: linie}
+      - {text: "KAFFEE", x: 20, y: 296, g: 16, schrift: *versal, sperrung: 3, f: dim_gedaempft}
+      - {text: "DAMPF", x: 303, y: 296, anker: r, g: 16, schrift: *versal, sperrung: 3, f: dim_gedaempft}
+    aus:
+      - {text: "\uF011", x: 160, y: 168, anker: m, g: 40, schrift: *symbole, f: inaktiv}
+      - {text: "MASCHINE AUS", x: 162, y: 216, anker: m, g: 20, schrift: *versal, sperrung: 4, f: text}
+      - {rect: [20, 400, 280, 56], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+      - {text: "EINSCHALTEN", x: 162.5, y: 435, anker: m, g: 20, schrift: *versal, sperrung: 5, f: kaffee}
+    keine_daten:
+      - {text: "\uF127", x: 160, y: 176, anker: m, g: 40, schrift: *symbole, f: glut}
+      - {text: "KEINE DATEN", x: 162, y: 216, anker: m, g: 20, schrift: *versal, sperrung: 4, f: text}
+      - {text: "LETZTE DATEN UM", x: 161.5, y: 252, anker: m, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: ":", x: 157, y: 280, g: 20, schrift: *versal, sperrung: 3, f: gedaempft}
+      - {text: "Kabel zur Maschine prüfen", x: 160, y: 316, g: 14, f: gedaempft, anker: m}
+  # Beispielwerte, die in C anders sind als in A: Kaffee groß mit Ton, Aussehen C gewählt (dann ohne „noch nicht gebaut“)
+  demo:
+    heizt: {kaffee_ton_a: "glut:7", kaffee_ton_b: "glut:4"}
+    bereit: {kaffee_ton_a: "bernstein:9", kaffee_ton_b: "bernstein:3"}
+    standby_wach: {kaffee_ton_a: "bernstein:4", kaffee_ton_b: "bernstein:1"}
+    soll_kaffee: {kaffee_ist_a: 9, kaffee_ist_b: 3}
+    soll_dampf: {dampf_ist_a: 12, dampf_ist_b: 4}
+    info: {aussehen: c}
+    info_ruhig: {hinweis: leer}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# DWIN T5: derselbe Satz für den T5 (24-Bit-BMP je Seite, ICO mit RGB565, keine CFG).
+#   Bauen:   python3 firmware/dwin/dwin_bau.py --chip t5     → firmware/dwin/T5/DWIN_SET, protokoll/erzeugt/dwin_t5.h
+#   Prüfen:  python3 firmware/dwin/dwin_pruef.py firmware/dwin/T5/DWIN_SET --yaml protokoll/dwin.yaml
+# Der T5L-Satz oben liest diesen Block nie, 32/48/52/57.ICL und dwin.h bleiben gleich. dwin_esp_t5.py › quelle() legt ihn
+# über die Quelle (Namen wie oben): iconsaetze Schlüssel für Schlüssel (stil zusammengeführt, werte_dazu hängt Werte hinten
+# an), felder hinten an (VPs laufen weiter), orte und hintergrund je Feld bzw. Seite ersetzt, tasten nach Name (nur
+# Rechteck) oder neu; crema und glimm ebenso für B und C. weich: Verläufe und Leuchtschein auf RGB565 dithern.
+# spalten/streifen: Icon in Kacheln teilen, gleiche Kacheln verschiedener Werte liegen im ICO nur einmal. kacheln: n sucht
+# sich die Schnitte selbst (dwin_t5.py › kacheln_legen), höchstens n Kacheln, also n Elemente je Seite.
+# zahlen: Orte der Zahlenpaare. <feld>_b trägt hier die ganze Zahl (Index der 0 + n), <feld>_a zeigt nichts. Am Ort steht
+# links, mitte oder rechts mit dem x, an dem die Tinte beginnt, um das Zahl und Einheit mittig stehen oder an dem sie enden;
+# die Plätze der Icons rechnet dwin_zahl.py aus. y und Sätze <satz>_a/<satz>_b wie sonst (ohne `satz`: die des Felds).
+#   von: kleinste Zahl · ab_100: Schriftgröße der Ziffern ab 100 · kacheln: wie bei den Sätzen, für jedes Element der Zahl
+#   ganz: jede Zahl ganz gezeichnet (spart Elemente, kostet Speicher)
+#   genau: jede Zahl für sich ausgerichtet, die Einheit direkt dahinter, auch nach einer „1“. Für Zahlen, die nicht laufen;
+#   sonst stehen bei mitte und rechts alle Ziffern außer der ersten in gleich breiten Stellen
+#   einzeln: [von, bis]: dieser Bereich wie bei genau, mit zwei Elementen je Zahl, fast ohne Speicher (die einstellbaren
+#   Sollwerte, wie soll_k › bereiche)
+#   eins_bis: nur 11, 21, 31 … bis dahin wie bei genau (kostet keine Elemente, je Zahl ein eigenes Bild)
+# hintergrund_weg: Texte, die im T5-Satz ein Feld zeigt (Beschriftung der Skala), nicht mehr im Seitenbild.
+t5:
+  ico_ab: 24               # erster Block der Icon-Dateien; 0–22 geschützt (Schriften, 12/13/14–17/22), ab 128 Audio
+  ico_bloecke_max: 16      # je ICO-Datei höchstens 16 Blöcke à 256 KB (am Gerät belegt: 4 MB je Datei)
+  seiten_bis: 99           # Seiten 0–99 wie der Satz direkt an der Rocket (am Gerät belegt); freie Seiten zeigen Seite 0
+  # Helligkeit 0082: oberes Byte 0–63, unteres 0, zweites Wort 0 (3F00 0000 und 0A00 0000)
+  helligkeit_max: 63
+  # Farben, die genau auf RGB565 fallen. Die übrigen legt dwin_esp_t5.py › farbe_565 auf den ähnlichsten Wert; die Grautöne
+  # von Aussehen A würden dabei bläulich (#1C1C1F → #181C21)
+  farben: {kachel: "#212021", linie: "#313031"}
+  crc: true                # die Original-CFG bleibt im Display: jeder Rahmen mit CRC16/Modbus, Tasten nur auf Abfrage
+  # Seite „Shot-Ziel“ (Info › Shot-Ziel): von, bis und „zu lang ab“ mit − und +. Der ESP rechnet und schreibt alles, auch
+  # Zeitleiste und Zielmarken der Vorschau; nichts davon liegt im Display.
+  seiten:
+    - {id: 11, name: ziel}
+  tasten:
+    - {name: ziel,            code: 0x0701, seiten: [4],  rechteck: [12, 166, 307, 211]}
+    - {name: ziel_von_minus,  code: 0x0702, seiten: [11], rechteck: [152, 144, 229, 227]}
+    - {name: ziel_von_plus,   code: 0x0703, seiten: [11], rechteck: [230, 144, 307, 227]}
+    - {name: ziel_bis_minus,  code: 0x0704, seiten: [11], rechteck: [152, 236, 229, 319]}
+    - {name: ziel_bis_plus,   code: 0x0705, seiten: [11], rechteck: [230, 236, 307, 319]}
+    - {name: ziel_warn_minus, code: 0x0706, seiten: [11], rechteck: [152, 328, 229, 411]}
+    - {name: ziel_warn_plus,  code: 0x0707, seiten: [11], rechteck: [230, 328, 307, 411]}
+    # Pfeil zurück: derselbe Code wie Info in der Leiste, N zeigt dann Info
+    - {name: ziel_zurueck, wie: nav_info, seiten: [11], rechteck: [0, 0, 99, 55]}
+    - {name: sperre,           rechteck: [12, 44, 307, 89]}
+    - {name: wartung_erledigt, rechteck: [200, 98, 307, 157]}
+    - {name: aussehen_a,       rechteck: [12, 348, 110, 391]}
+    - {name: aussehen_b,       rechteck: [111, 348, 209, 391]}
+    - {name: aussehen_c,       rechteck: [210, 348, 307, 391]}
+  iconsaetze:
+    # Speicher: Kacheln, wo sie viel sparen und die Seite noch Platz für Elemente hat (Zahlen in LIESMICH.md)
+    fehler_titel: {kacheln: 28}
+    fehler_tun: {kacheln: 28}
+    haupttaste: {kacheln: 8}
+    pille_r: {kacheln: 3}
+    soll_k: {kacheln: 4}
+    meldung: {kacheln: 6}
+    pille_l: {kacheln: 2}
+    wartung: {kacheln: 2}
+    aussehen: {kacheln: 3}
+    # Ganze Zahl in <feld>_b (siehe zahlen): bis zur größten, die das Paar zeigt (<satz>_a › bereiche)
+    ist_b: {bereiche: [[0, 139]]}
+    ist_ton_b: {bereiche: [[0, 139]]}
+    heute_b: {bereiche: [[0, 99]]}
+    letzter_b: {bereiche: [[0, 99]]}
+    soll_b: {bereiche: [[0, 129]]}
+    shot_temp_b: {bereiche: [[0, 139]]}
+    timer_b: {bereiche: [[0, 99]]}
+    letzter_shot_b: {bereiche: [[0, 99]]}
+    nummer_b: {bereiche: [[0, 99]]}
+    sb_hh: {kacheln: 6}
+    sb_mm: {kacheln: 10}
+    hinweis: {kacheln: 4, werte_dazu: [
+        {name: ziel_mit,    t: "Nachbarwert mitgezogen"},
+        {name: ziel_grenze, t: "Grenze erreicht", f: heizt},
+        {name: ziel_app,    t: "Erst in der App festlegen"},
+        {name: ziel_rezept, t: "Rezept hat ein eigenes Ziel"}]}
+    # Info: dieselbe Zeile, in Ruhe steht dort die Version (auf Soll und Shot-Ziel bleibt „leer“ leer)
+    hinweis_info: {erbt: hinweis, kacheln: 6, werte_statt: {leer: {t: "Display-Satz {version} · Aussehen Klar", stil: {g: 12}}}}
+    urteil: {werte_dazu: [{name: zu_lang_rot, t: "zu lang", f: fehler}]}
+    urteil_gross: {kacheln: 3, werte_dazu: [{name: zu_lang_rot, t: "Zu lang", f: fehler}]}
+    # Zielfenster 10–60 s (protokoll.yaml › shot.ziel_von_s, ziel_bis_s). Die Skala hat zwei Stufen: kurz 0–40 s, lang
+    # 0–60 s (Feld skala). Die Zahl am Glas steht auf der Höhe ihrer Sekunde, deshalb gibt es jede Zielmarke je Stufe:
+    # Wert = Stufe · DW_ZIEL_MARKE_JE_TON + Wert wie bisher. Die Texte auf denselben VPs sehen in beiden Stufen gleich aus.
+    skala: {art: text, zelle: [220, 16], grund: grund, werte: [
+        {name: kurz, form: [
+            {text: "10", x: 10, y: 13, g: 14, f: gedaempft, fett: true, anker: m},
+            {text: "20", x: 80, y: 13, g: 14, f: gedaempft, fett: true, anker: m},
+            {text: "30", x: 150, y: 13, g: 14, f: gedaempft, fett: true, anker: m},
+            {text: "40 s", x: 220, y: 13, g: 14, f: gedaempft, fett: true, anker: r}]},
+        {name: lang, form: [
+            {text: "15", x: 10, y: 13, g: 14, f: gedaempft, fett: true, anker: m},
+            {text: "30", x: 80, y: 13, g: 14, f: gedaempft, fett: true, anker: m},
+            {text: "45", x: 150, y: 13, g: 14, f: gedaempft, fett: true, anker: m},
+            {text: "60 s", x: 220, y: 13, g: 14, f: gedaempft, fett: true, anker: r}]}]}
+    ziel_marke: {bereiche: [[10, 60]], toene: [kurz, lang], skala_bis: 40, skala_je_ton: {kurz: 40, lang: 60}}
+    # „Ziel 25–30 s“ auf Shot: zwei Icons an der festen Kante x 176, auf den VPs der Zielmarken. Ohne Ziel zeigen beide
+    # zusammen „Kein Zielfenster“ (Galerie), jedes seine Hälfte. tabelle: alle Ziffern gleich breit, der Text steht für
+    # jedes Ziel mittig.
+    ziel_text_von: {kacheln: 2, zelle: [164, 22], grund: grund, ausrichtung: rechts, x: 164, grundlinie: 17,
+                    stil: {g: 18, f: gedaempft, fett: true}, tabelle: true, zahl: [{t: "Ziel {n}–"}], bereiche: [[10, 60]],
+                    toene: [kurz, lang], werte: [
+        {name: leer, form: [{text: "Kein Zielfenster", x: 148, y: 17, g: 18, f: gedaempft, fett: true, anker: m}]}]}
+    ziel_text_bis: {kacheln: 2, zelle: [132, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 17,
+                    stil: {g: 18, f: gedaempft, fett: true}, tabelle: true, zahl: [{t: "{n} s"}], bereiche: [[10, 60]],
+                    toene: [kurz, lang], werte: [
+        {name: leer, form: [{text: "Kein Zielfenster", x: -16, y: 17, g: 18, f: gedaempft, fett: true, anker: m}]}]}
+    # „25–30 s“ in der Zeile Shot-Ziel auf Info, rechtsbündig vor dem Pfeil
+    ziel_zeile_von: {kacheln: 3, zelle: [36, 22], grund: kachel, ausrichtung: rechts, x: 36, grundlinie: 17,
+                     stil: {g: 17, f: text, fett: true}, tabelle: true, zahl: [{t: "{n}–"}], bereiche: [[10, 60]],
+                     toene: [kurz, lang], werte: [{name: leer}]}
+    ziel_zeile_bis: {kacheln: 3, zelle: [40, 22], grund: kachel, ausrichtung: links, x: 0, grundlinie: 17,
+                     stil: {g: 17, f: text, fett: true}, tabelle: true, zahl: [{t: "{n} s"}], bereiche: [[10, 60]],
+                     toene: [kurz, lang], werte: [
+        {name: leer, form: [{text: "–", x: 34, y: 17, g: 17, f: gedaempft, fett: true, anker: r}]}]}
+    ziel_zahl_a: {zelle: [30, 34], grund: kachel, ausrichtung: rechts, x: 30, grundlinie: 32, stil: {g: 40, f: text, fett: 0.6},
+                  werte: [{name: leer}], bereiche: [[1, 9]], zahl: [{t: "{n}"}]}
+    ziel_zahl_b: {zelle: [50, 34], grund: kachel, ausrichtung: links, x: 0, grundlinie: 32, stil: {g: 40, f: text, fett: 0.6},
+                  werte: [{name: strich, t: "–", f: gedaempft}], bereiche: [[0, 99]],
+                  zahl: [{t: "{n}"}, {t: "s", g: 19, f: gedaempft, vor: 4, fett: true}]}
+  # Hinten an die Felder oben (0x515F–0x5164): Zahlenpaare wie timer_a/timer_b, Werte der Einstellung bzw. des Entwurfs.
+  # 0x5165: Stufe der Skala, Beschriftung unter der Leiste (A und C; an der Tasse in B stehen nur die Zielmarken)
+  felder:
+    - {name: ziel_von_a,  satz: ziel_zahl_a, stellen: 1, start: 0, orte: []}
+    - {name: ziel_von_b,  satz: ziel_zahl_b, stellen: 1, start: 0, orte: []}
+    - {name: ziel_bis_a,  satz: ziel_zahl_a, stellen: 1, start: 0, orte: []}
+    - {name: ziel_bis_b,  satz: ziel_zahl_b, stellen: 1, start: 0, orte: []}
+    - {name: ziel_warn_a, satz: ziel_zahl_a, stellen: 1, start: 0, orte: []}
+    - {name: ziel_warn_b, satz: ziel_zahl_b, stellen: 1, start: 0, orte: []}
+    - {name: skala,       satz: skala,       stellen: 1, start: 0, orte: [{seiten: [5, 6], x: [80], y: 339}, {seiten: [11], x: [80], y: 108}]}
+  zahlen:
+    kaffee_ist: [{seiten: [1], mitte: 160, y: 128, genau: true, kacheln: 7}, {seiten: [8], mitte: 83, y: 334, genau: true, kacheln: 7}]
+    dampf_ist: [{seiten: [1], mitte: 160, y: 246, genau: true, kacheln: 7}, {seiten: [8], mitte: 237, y: 334, genau: true, kacheln: 7}]
+    heute: [{seiten: [1], links: 18, y: 329, ganz: true, kacheln: 3}]
+    letzter: [{seiten: [1], rechts: 295, y: 329}]
+    soll: [{seiten: [2], mitte: 160, y: 138, von: 90, einzeln: [90, 100], kacheln: 4}, {seiten: [3], mitte: 160, y: 138, von: 90, einzeln: [117, 126], kacheln: 4}]
+    shot_temp: [{seiten: [5, 6], rechts: 297, y: 56}]
+    timer: [{seiten: [5], mitte: 160, y: 104}, {seiten: [6], mitte: 160, y: 104, eins_bis: 59}]
+    letzter_shot: [{seiten: [5], rechts: 274, y: 400}]
+    nummer: [{seiten: [7], mitte: 160, y: 348, genau: true, kacheln: 4}]
+    ziel_von: [{seiten: [11], links: 28.5, y: 178, von: 10, ganz: true, kacheln: 3}]
+    ziel_bis: [{seiten: [11], links: 28.5, y: 270, von: 10, ganz: true, kacheln: 3}]
+    ziel_warn: [{seiten: [11], links: 28.5, y: 362, von: 10, ganz: true, kacheln: 3}]
+  hintergrund_weg:
+    shot: ["10", "20", "30", "40 s"]
+    ergebnis: ["10", "20", "30", "40 s"]
+  orte:
+    hinweis: [{seiten: [2, 3], x: [12], y: 226}, {seiten: [4], x: [12], y: 394, satz: hinweis_info}, {seiten: [11], x: [12], y: 430}]
+    sperre: [{seiten: [4], x: [240], y: 51}]
+    wartung: [{seiten: [4], x: [28], y: 126}]
+    erledigt: [{seiten: [4], x: [212], y: 110}]
+    meldung: [{seiten: [4], x: [28, 28, 28], y: [247, 271, 295]}]
+    aussehen: [{seiten: [4], x: [12], y: 348}]
+    ziel_info: []
+    ziel_marke_von: [{seiten: [5], x: [12], y: 262, satz: ziel_text_von}, {seiten: [4], x: [198], y: 178, satz: ziel_zeile_von}]
+    ziel_marke_bis: [{seiten: [5], x: [176], y: 262, satz: ziel_text_bis}, {seiten: [4], x: [234], y: 178, satz: ziel_zeile_bis}]
+    zeitleiste:
+      - {seiten: [5, 6], y: 311, x: &leiste_x [
+          20, 27, 34, 41, 48, 55, 62, 69, 76, 83, 90, 97, 104, 111, 118, 125, 132, 139, 146, 153,
+          160, 167, 174, 181, 188, 195, 202, 209, 216, 223, 230, 237, 244, 251, 258, 265, 272, 279, 286, 293]}
+      - {seiten: [11], y: 80, x: *leiste_x}
+  hintergrund:
+    info:
+      - {rect: [12, 44, 296, 46], r: 18, f: kachel}
+      - {text: "Bedienung sperren", x: 28, y: 73, g: 17, f: text, fett: true}
+      - {rect: [12, 98, 296, 60], r: 18, f: kachel}
+      - {text: "Wartung", x: 28, y: 119, g: 14, f: gedaempft, fett: true}
+      - {rect: [12, 166, 296, 46], r: 18, f: kachel}
+      - {text: "Shot-Ziel", x: 28, y: 195, g: 17, f: text, fett: true}
+      - {symbol: weiter, x: 276, y: 179, g: 20, f: gedaempft, strich: 2.2}
+      - {rect: [12, 220, 296, 104], r: 18, f: kachel}
+      - {text: "Letzte Meldungen", x: 28, y: 240, g: 14, f: gedaempft, fett: true}
+      - {text: "Aussehen am Display", x: 28, y: 341, g: 14, f: gedaempft, fett: true}
+    ziel:
+      - {symbol: zurueck, x: 18, y: 20, g: 24, f: text, strich: 2.0}
+      - {text: "Shot-Ziel", x: 160, y: 39, g: 18, f: text, fett: true, anker: m}
+      - {rect: [20, 80, 280, 22], r: 7, f: kachel}
+      - {text: "0", x: 20, y: 121, g: 14, f: gedaempft, fett: true}
+      - {rect: [12, 144, 296, 84], r: 18, f: kachel}
+      - {rect: [12, 236, 296, 84], r: 18, f: kachel}
+      - {rect: [12, 328, 296, 84], r: 18, f: kachel}
+      - {text: "Ziel von", x: 28, y: 170, g: 15, f: gedaempft, fett: true}
+      - {text: "Ziel bis", x: 28, y: 262, g: 15, f: gedaempft, fett: true}
+      - {text: "Zu lang ab", x: 28, y: 354, g: 15, f: gedaempft, fett: true}
+      - {rect: [164, 156, 60, 60], r: 22, f: linie}
+      - {rect: [236, 156, 60, 60], r: 22, f: kaffee}
+      - {rect: [164, 248, 60, 60], r: 22, f: linie}
+      - {rect: [236, 248, 60, 60], r: 22, f: kaffee}
+      - {rect: [164, 340, 60, 60], r: 22, f: linie}
+      - {rect: [236, 340, 60, 60], r: 22, f: kaffee}
+      - {symbol: minus, x: 178, y: 170, g: 32, f: text, strich: 2.2}
+      - {symbol: plus, x: 250, y: 170, g: 32, f: dunkel, strich: 2.2}
+      - {symbol: minus, x: 178, y: 262, g: 32, f: text, strich: 2.2}
+      - {symbol: plus, x: 250, y: 262, g: 32, f: dunkel, strich: 2.2}
+      - {symbol: minus, x: 178, y: 354, g: 32, f: text, strich: 2.2}
+      - {symbol: plus, x: 250, y: 354, g: 32, f: dunkel, strich: 2.2}
+  # Aussehen B: Tasse wie auf Shot, auf der Seite Shot-Ziel mit 3 px je Sekunde statt 4 (Platz für drei Zeilen)
+  crema:
+    tasten:
+      sperre: [12, 44, 307, 89]
+      wartung_erledigt: [200, 98, 307, 157]
+      aussehen_a: [12, 346, 110, 389]
+      aussehen_b: [111, 346, 209, 389]
+      aussehen_c: [210, 346, 307, 389]
+      ziel_von_minus: [152, 226, 229, 295]
+      ziel_von_plus: [230, 226, 307, 295]
+      ziel_bis_minus: [152, 297, 229, 366]
+      ziel_bis_plus: [230, 297, 307, 366]
+      ziel_warn_minus: [152, 368, 229, 437]
+      ziel_warn_plus: [230, 368, 307, 437]
+    iconsaetze:
+      hinweis_info: {werte_statt: {leer: {t: "Display-Satz {version} · Aussehen Crema", stil: {g: 12}}}}
+      b_glas: {weich: true, streifen: 59}
+      b_roehre: {weich: true, kacheln: 2}
+      soll_skala: {weich: true, kacheln: 8}
+      b_schuss_ende: {weich: true}
+      b_schuss_mitte: {weich: true}
+      b_schuss_klein_ende: {erbt_block: b_schuss_ende, zelle: [240, 18], ende: 18, reihe: 3, kacheln: 2}
+      b_schuss_klein_mitte: {erbt_block: b_schuss_mitte, zelle: [240, 3], ende: 18, reihe: 3}
+      # Zelle bis Sekunde 10 der langen Skala; streifen: der leere Teil liegt nur einmal
+      ziel_marke: {zelle: [20, 168], x: 10, streifen: 84}
+      b_marke_klein: {erbt: ziel_marke, zelle: [20, 132], streifen: 66, glas_y: 8, ende: 18, reihe: 3}
+      ziel_zahl_a: {zelle: [28, 32], grund: grund, x: 28, grundlinie: 29, stil: {g: 36}}
+      ziel_zahl_b: {zelle: [46, 32], grund: grund, grundlinie: 29, stil: {g: 36},
+                    zahl: [{t: "{n}"}, {t: "s", g: 18, f: gedaempft, vor: 4, fett: true}]}
+    orte:
+      hinweis: [{seiten: [2, 3], x: [12], y: 248}, {seiten: [4], x: [12], y: 392, satz: hinweis_info}, {seiten: [11], x: [12], y: 446}]
+      sperre: [{seiten: [4], x: [240], y: 51}]
+      wartung: [{seiten: [4], x: [28], y: 126}]
+      erledigt: [{seiten: [4], x: [212], y: 110}]
+      meldung: [{seiten: [4], x: [28, 28, 28], y: [247, 271, 295]}]
+      aussehen: [{seiten: [4], x: [12], y: 346}]
+      ziel_info: []
+      ziel_marke_von: [{seiten: [5, 6], x: [14], y: 219}, {seiten: [5], x: [12], y: 190, satz: ziel_text_von},
+                       {seiten: [4], x: [198], y: 178, satz: ziel_zeile_von}, {seiten: [11], x: [14], y: 52, satz: b_marke_klein}]
+      ziel_marke_bis: [{seiten: [5, 6], x: [286], y: 219}, {seiten: [5], x: [176], y: 190, satz: ziel_text_bis},
+                       {seiten: [4], x: [234], y: 178, satz: ziel_zeile_bis}, {seiten: [11], x: [286], y: 52, satz: b_marke_klein}]
+      zeitleiste_dazu:
+        - seiten: [11]
+          x: [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40,
+              40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40]
+          y: [192, 189, 186, 183, 180, 177, 174, 171, 168, 165, 162, 159, 156, 153, 150, 147, 144, 141, 138, 135,
+              132, 129, 126, 123, 120, 117, 114, 111, 108, 105, 102, 99, 96, 93, 90, 87, 84, 81, 78, 60]
+          satz: [b_schuss_klein_ende, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte,
+                 b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_mitte, b_schuss_klein_ende]
+    # Kaffee ab 100 °C kleiner: „°C“ bleibt überall mindestens 16 px vom Kessel (x 196) weg
+    zahlen:
+      kaffee_ist: [{seiten: [1], links: 21, y: 126, satz: b_ist_k, ab_100: 72}, {seiten: [8], mitte: 88, y: 338, satz: [b_sb_kaffee_a, b_sb_b_kaffee]}]
+      dampf_ist: [{seiten: [1], links: 21, y: 292, satz: b_ist_d}, {seiten: [8], mitte: 232, y: 338, satz: [b_sb_dampf_a, b_sb_b_dampf]}]
+      soll: [{seiten: [2], mitte: 160, y: 124, von: 90, einzeln: [90, 100], kacheln: 4}, {seiten: [3], mitte: 160, y: 124, von: 90, einzeln: [117, 126], kacheln: 4}]
+      shot_temp: [{seiten: [5, 6], rechts: 297, y: 56}]
+      timer: [{seiten: [5], mitte: 160, y: 84}, {seiten: [6], mitte: 160, y: 84, eins_bis: 59}]
+      letzter_shot: [{seiten: [5], links: 102, y: 440, ganz: true}]
+      nummer: [{seiten: [7], mitte: 160, y: 348, genau: true, kacheln: 4}]
+      ziel_von: [{seiten: [11], links: 20.25, y: 253, von: 10, ganz: true, kacheln: 3}]
+      ziel_bis: [{seiten: [11], links: 20.25, y: 324, von: 10, ganz: true, kacheln: 3}]
+      ziel_warn: [{seiten: [11], links: 20.25, y: 395, von: 10, ganz: true, kacheln: 3}]
+    hintergrund:
+      info:
+        - {rect: [12, 44, 296, 46], r: 18, f: kachel}
+        - {text: "Bedienung sperren", x: 28, y: 73, g: 17, f: text, fett: true}
+        - {rect: [12, 98, 296, 60], r: 18, f: kachel}
+        - {text: "WARTUNG", x: 28, y: 119, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+        - {rect: [12, 166, 296, 46], r: 18, f: kachel}
+        - {text: "Shot-Ziel", x: 28, y: 195, g: 17, f: text, fett: true}
+        - {symbol: weiter, x: 276, y: 179, g: 20, f: gedaempft, strich: 2.2}
+        - {rect: [12, 220, 296, 104], r: 18, f: kachel}
+        - {text: "LETZTE MELDUNGEN", x: 28, y: 240, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+        - {text: "AUSSEHEN AM DISPLAY", x: 28, y: 339, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+      ziel:
+        - {symbol: zurueck, x: 18, y: 18, g: 24, f: text, strich: 2.0}
+        - {text: "Shot-Ziel", x: 160, y: 37, g: 18, f: text, fett: true, anker: m}
+        - {text: "ZIEL VON", x: 20, y: 244, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+        - {text: "ZIEL BIS", x: 20, y: 315, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+        - {text: "ZU LANG AB", x: 20, y: 386, g: 12, f: kaffee, fett: true, sperrung: 1.6}
+        - {linie: [20, 296, 299, 296], f: trenner}
+        - {linie: [20, 367, 299, 367], f: trenner}
+        - {rect: [160, 233, 64, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+        - {rect: [236, 233, 64, 56], r: 28, f: kaffee}
+        - {rect: [160, 304, 64, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+        - {rect: [236, 304, 64, 56], r: 28, f: kaffee}
+        - {rect: [160, 375, 64, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+        - {rect: [236, 375, 64, 56], r: 28, f: kaffee}
+        - {symbol: minus, x: 176, y: 245, g: 32, f: text, strich: 2.4}
+        - {symbol: plus, x: 252, y: 245, g: 32, f: dunkel, strich: 2.4}
+        - {symbol: minus, x: 176, y: 316, g: 32, f: text, strich: 2.4}
+        - {symbol: plus, x: 252, y: 316, g: 32, f: dunkel, strich: 2.4}
+        - {symbol: minus, x: 176, y: 387, g: 32, f: text, strich: 2.4}
+        - {symbol: plus, x: 252, y: 387, g: 32, f: dunkel, strich: 2.4}
+  # Aussehen C: Ziel unten links auf Shot wie bei Display D („ZIEL / 25–30“), Seite Shot-Ziel mit der Segmentleiste
+  glimm:
+    weich: true
+    tasten:
+      ziel: [20, 148, 299, 197]
+      ziel_zurueck: [0, 0, 99, 49]
+      sperre: [20, 44, 299, 91]
+      wartung_erledigt: [172, 95, 299, 144]
+      dampfkessel: [20, 364, 299, 411]
+      aussehen_a: [20, 326, 112, 369]
+      aussehen_b: [113, 326, 206, 369]
+      aussehen_c: [207, 326, 299, 369]
+      ziel_von_minus: [144, 126, 223, 221]
+      ziel_von_plus: [224, 126, 307, 221]
+      ziel_bis_minus: [144, 224, 223, 319]
+      ziel_bis_plus: [224, 224, 307, 319]
+      ziel_warn_minus: [144, 322, 223, 417]
+      ziel_warn_plus: [224, 322, 307, 417]
+    iconsaetze:
+      pille_r: {kacheln: 6}
+      c_sperre: {kacheln: 3}
+      balken_kaffee: {spalten: 48}
+      soll_skala: {spalten: 48}
+      # Auf Shot und Ergebnis ohne die 30 bzw. 45 wie in der Galerie
+      skala: {zelle: [220, 18], werte: [
+          {name: kurz, form: [
+              {text: "10", x: 11.25, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "20", x: 80.5, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "30", x: 150, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "40 s", x: 220, y: 15, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}]},
+          {name: lang, form: [
+              {text: "15", x: 11.25, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "30", x: 80.5, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "45", x: 150, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "60 s", x: 220, y: 15, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}]}]}
+      c_skala_shot: {erbt: skala, zelle: [220, 18], werte: [
+          {name: kurz, form: [
+              {text: "10", x: 11.25, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "20", x: 80.5, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "40 s", x: 220, y: 15, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}]},
+          {name: lang, form: [
+              {text: "15", x: 11.25, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "30", x: 80.5, y: 15, anker: m, g: 16, schrift: *versal, sperrung: 2, f: gedaempft},
+              {text: "60 s", x: 220, y: 15, anker: r, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}]}]}
+      hinweis_info: {erbt_block: hinweis, werte_statt: {leer: {t: "Display-Satz {version} · Glimmlicht"}}}
+      c_urteil_kopf: {werte_dazu: [{name: zu_lang_rot, t: "FERTIG", f: fehler, punkt: fehler}]}
+      c_urteil_zeile: {werte_dazu: [{name: zu_lang_rot, lauf: [{t: "SEKUNDEN · "}, {t: "ZU LANG", f: fehler, glimm: *gv}]}]}
+      c_ziel_von: {erbt: ziel_marke, art: text, kacheln: 4, zelle: [103, 90], grund: grund, ausrichtung: rechts, x: 103, grundlinie: 78,
+                   stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60}, schein_rand: [0, 0, 6, 6],
+                   tabelle: true, zahl: [{t: "{n}–"}], erste_links: {1: 4, 2: 2, 3: 2, 4: 1, 5: 3.5, 6: 3},  # beginnt unter „ZIEL“
+                   zahl_form: [{text: "ZIEL", x: 10, y: 14, g: 16, schrift: *versal, f: gedaempft, sperrung: 3}],
+                   werte: [{name: leer, form: [
+                       {text: "ZIEL", x: 10, y: 14, g: 16, schrift: *versal, f: gedaempft, sperrung: 3},
+                       {text: "–", x: 5.75, y: 78, g: 60, schrift: *ziffern, f: gedaempft}]}],
+                   naht: {partner: c_ziel_bis, seite: rechts}, naht_breite: 40}
+      c_ziel_bis: {erbt: ziel_marke, art: text, kacheln: 3, zelle: [66, 90], grund: grund, ausrichtung: links, x: 0, grundlinie: 78,
+                   stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60}, schein_rand: [0, 6, 6, 0],
+                   zahl: [{t: "{n}"}], naht: {partner: c_ziel_von, seite: links}, naht_breite: 100}
+      ziel_zeile_von: {zelle: [40, 22], grund: grund, x: 40, grundlinie: 17,
+                       stil: {g: 16, schrift: *versal, f: kaffee, sperrung: 2, fett: false}}
+      ziel_zeile_bis: {zelle: [40, 22], grund: grund, grundlinie: 17,
+                       stil: {g: 16, schrift: *versal, f: kaffee, sperrung: 2, fett: false}, werte: [
+          {name: leer, form: [{text: "–", x: 34, y: 17, g: 16, schrift: *versal, f: gedaempft, anker: r}]}]}
+      ziel_zahl_a: {zelle: [44, 64], grund: grund, x: 44, grundlinie: 52,
+                    stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60},
+                    naht: {partner: ziel_zahl_b, seite: rechts}, naht_breite: 40, schein_rand: [6, 0, 6, 6]}
+      ziel_zahl_b: {zelle: [70, 64], grund: grund, grundlinie: 52,
+                    stil: {g: 60, schrift: *ziffern, f: text, fett: false, glimm: *g60},
+                    werte: [{name: strich, lauf: [{t: "–", f: gedaempft, glimm: null}]}],
+                    zahl: [{t: "{n}"}, {t: "s", g: 20, schrift: *versal, f: gedaempft, vor: 6, glimm: null}],
+                    naht: {partner: ziel_zahl_a, seite: links}, naht_breite: 40, schein_rand: [6, 6, 6, 0]}
+    orte:
+      hinweis: [{seiten: [2, 3], x: [20], y: 287}, {seiten: [4], x: [20], y: 384, satz: hinweis_info}, {seiten: [11], x: [20], y: 442}]
+      sperre: [{seiten: [4], x: [20], y: 43, satz: c_sperre}]
+      wartung: [{seiten: [4], x: [20], y: 95}]
+      erledigt: [{seiten: [4], x: [182], y: 96}]
+      meldung: [{seiten: [4], x: [20, 20, 20], y: [230, 252, 274]}]
+      aussehen: [{seiten: [4], x: [12], y: 328}]
+      ziel_info: []
+      ziel_marke_von: [{seiten: [5], x: [10], y: 350, satz: c_ziel_von}, {seiten: [4], x: [198], y: 161, satz: ziel_zeile_von}]
+      ziel_marke_bis: [{seiten: [5], x: [113], y: 350, satz: c_ziel_bis}, {seiten: [4], x: [238], y: 161, satz: ziel_zeile_bis}]
+      zeitleiste_dazu:
+        - seiten: [11]
+          y: 60
+          x: [21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 91, 98, 105, 112, 119, 126, 133, 140, 147, 154,
+              161, 168, 175, 182, 189, 196, 203, 210, 217, 224, 231, 238, 245, 252, 259, 266, 273, 280, 287, 294]
+      skala: [{seiten: [5, 6], x: [80], y: 301, satz: c_skala_shot}, {seiten: [11], x: [80], y: 93}]
+    zahlen:
+      kaffee_ton: [{seiten: [1], mitte: 160, y: 66, kacheln: 2}]
+      kaffee_ist: [{seiten: [2], mitte: 160, y: 268, satz: c_ist}, {seiten: [8], links: 21, y: 302, satz: c_sbk, kacheln: 5}]
+      dampf_ist: [{seiten: [1], links: 21, y: 264, satz: c_d, kacheln: 2}, {seiten: [3], mitte: 160, y: 268, satz: c_ist}, {seiten: [8], rechts: 299.75, y: 302, satz: c_sbd, kacheln: 5}]
+      soll: [{seiten: [2], mitte: 160, y: 106, satz: c_sk, von: 90, kacheln: 2}, {seiten: [3], mitte: 160, y: 106, satz: c_sd, von: 90, kacheln: 2}]
+      shot_temp: [{seiten: [5, 6], rechts: 299.75, y: 52}]
+      timer: [{seiten: [5], mitte: 160, y: 72}, {seiten: [6], mitte: 160, y: 72, eins_bis: 59}]
+      letzter_shot: [{seiten: [5], rechts: 299.75, y: 376, genau: true, kacheln: 4}]
+      nummer: [{seiten: [7], mitte: 160, y: 312, genau: true, kacheln: 4}]
+      ziel_von: [{seiten: [11], links: 20.5, y: 156, von: 10}]
+      ziel_bis: [{seiten: [11], links: 20.5, y: 254, von: 10}]
+      ziel_warn: [{seiten: [11], links: 20.5, y: 352, von: 10}]
+    hintergrund_weg:
+      shot: ["10", "20", "40 s"]
+      ergebnis: ["10", "20", "40 s"]
+    demo:
+      ohne_werte: {kaffee_ton_a: "bernstein:leer", kaffee_ton_b: "bernstein:strich"}
+    hintergrund:
+      info:
+        - {text: "INFO", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: gedaempft, punkt: gedaempft}
+        - {linie: [20, 93, 299, 93], f: linie}
+        - {linie: [20, 146, 299, 146], f: linie}
+        - {text: "Shot-Ziel", x: 20, y: 179, g: 18, f: text}
+        - {symbol: weiter, x: 280, y: 162, g: 20, f: gedaempft, strich: 2.2}
+        - {linie: [20, 199, 299, 199], f: linie}
+        - {text: "MELDUNGEN", x: 20, y: 222, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+        - {linie: [20, 302, 299, 302], f: linie}
+        - {text: "AUSSEHEN AM DISPLAY", x: 20, y: 324, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+      ziel:
+        - {symbol: zurueck, x: 18, y: 11, g: 24, f: gedaempft, strich: 2.2}
+        - {text: "SHOT-ZIEL", x: 304, y: 30, anker: r, g: 20, schrift: *versal, sperrung: 4, f: gedaempft, punkt: gedaempft}
+        - {text: "0", x: 21, y: 108, g: 16, schrift: *versal, sperrung: 2, f: gedaempft}
+        - {linie: [20, 124, 299, 124], f: linie}
+        - {linie: [20, 222, 299, 222], f: linie}
+        - {linie: [20, 320, 299, 320], f: linie}
+        - {text: "ZIEL VON", x: 20, y: 150, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+        - {text: "ZIEL BIS", x: 20, y: 248, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+        - {text: "ZU LANG AB", x: 20, y: 346, g: 16, schrift: *versal, sperrung: 3, f: gedaempft}
+        - {rect: [152, 147, 66, 52], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+        - {rect: [234, 147, 66, 52], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+        - {rect: [152, 245, 66, 52], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+        - {rect: [234, 245, 66, 52], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+        - {rect: [152, 343, 66, 52], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+        - {rect: [234, 343, 66, 52], r: 6, f: grund, rand: kaffee, randbreite: 2, glimm: *gr}
+        - {rect: [172, 171.5, 26, 3], r: 1, f: kaffee}
+        - {rect: [254, 171.5, 26, 3], r: 1, f: kaffee}
+        - {rect: [265.5, 160, 3, 26], r: 1, f: kaffee}
+        - {rect: [172, 269.5, 26, 3], r: 1, f: kaffee}
+        - {rect: [254, 269.5, 26, 3], r: 1, f: kaffee}
+        - {rect: [265.5, 258, 3, 26], r: 1, f: kaffee}
+        - {rect: [172, 367.5, 26, 3], r: 1, f: kaffee}
+        - {rect: [254, 367.5, 26, 3], r: 1, f: kaffee}
+        - {rect: [265.5, 356, 3, 26], r: 1, f: kaffee}
+  # Vorschau: Werte zu den Beispielen oben dazu (nach Name) und neue Beispiele. shot: [Sekunden, von, bis, zu lang ab] füllt
+  # Zeitleiste, Zielmarken und die Zahlen der Einstellung so, wie N sie schreibt (null = nicht gesetzt).
+  demo:
+    - {name: shot, shot: [18, 25, 30, 35]}
+    - {name: ergebnis, shot: [27, 25, 30, 35]}
+    - {name: ergebnis_ohne_ziel, shot: [34, null, null, null]}
+    - {name: info, shot: [null, 25, 30, 35]}
+    - {name: info_ruhig, shot: [null, null, null, null], werte: {hinweis: leer}}
+    - {name: shot_20_25, seite: shot, shot: [22, 20, 25, 30], werte: {shot_temp_a: 9, shot_temp_b: 1, timer_a: 2, timer_b: 2,
+        letzter_shot_a: 1, letzter_shot_b: 8, urteil: zu_kurz}}
+    - {name: shot_ohne_ziel, seite: shot, shot: [12, null, null, null], werte: {shot_temp_a: 9, shot_temp_b: 2, timer_a: 1, timer_b: 2,
+        letzter_shot_a: 2, letzter_shot_b: 7, urteil: ohne}}
+    - {name: shot_erster, seite: shot, shot: [7, 25, 30, 35], werte: {shot_temp_a: 9, shot_temp_b: 2, timer_a: leer, timer_b: 7,
+        letzter_shot_a: leer, letzter_shot_b: strich, urteil: leer}}
+    - {name: ohne_werte, seite: maschine, werte: {verbindung: getrennt, pille_l: unbekannt, pille_r: leer_grau, kaffee_ist_a: leer,
+        kaffee_ist_b: strich, dampf_ist_a: leer, dampf_ist_b: strich, kaffee_soll_k: strich, dampf_soll_k: strich,
+        kaffee_balken: 0, dampf_balken: 0, haupttaste: weg}}
+    - {name: shot_ziel_45_50, seite: shot, shot: [38, 45, 50, 60], werte: {shot_temp_a: 9, shot_temp_b: 1, timer_a: 3, timer_b: 8,
+        letzter_shot_a: 6, letzter_shot_b: 4, urteil: zu_lang_rot}}
+    - {name: ergebnis_zu_lang, seite: ergebnis, shot: [38, 25, 30, 35], werte: {shot_temp_a: 9, shot_temp_b: 2, timer_a: 3, timer_b: 8,
+        urteil_gross: zu_lang_rot}}
+    - {name: ziel_25_30, seite: ziel, shot: [null, 25, 30, 35], werte: {hinweis: leer}}
+    - {name: ziel_20_25, seite: ziel, shot: [null, 20, 25, 30], werte: {hinweis: ziel_mit}}
+    - {name: ziel_30_35, seite: ziel, shot: [null, 30, 35, 40], werte: {hinweis: ziel_rezept}}
+    - {name: ziel_offen, seite: ziel, shot: [null, null, null, null], werte: {hinweis: ziel_app}}

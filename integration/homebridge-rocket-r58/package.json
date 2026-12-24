@@ -1,0 +1,18 @@
+{
+  "name": "homebridge-rocket-r58",
+  "displayName": "Homebridge Rocket R58",
+  "version": "0.1.0",
+  "description": "Rocket R58 Espressomaschine mit ESP32-Umbau in Apple Home: Ein/Standby, Kessel, Bereit, Störung, Wartung, Mühle. Lokal über die REST-API.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "keywords": ["homebridge-plugin", "supports-hap", "espresso", "rocket r58"],
+  "engines": {
+    "homebridge": "^1.8.0 || ^2.0.0",
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0"
+  },
+  "files": ["index.js", "lib/", "config.schema.json", "LIESMICH.md"],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

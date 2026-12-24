@@ -1,0 +1,55 @@
+# FIKTIV – nur für Simulator und Demo. Nichts hiervon ist gemessen.
+#
+# Zweck:
+# 1. Der Simulator braucht für die unbekannten Größen (heizt, ECO, Standby, Bezug …)
+#    einen Platz in den Rohvariablen, sonst kann er sie nicht „senden“. Er schreibt sie
+#    IMMER hierhin, egal ob echter oder Demo-Vertrag gilt.
+# 2. `--demo` legt diese Belegungen über protokoll.yaml (→ protokoll_demo.json). Dann zeigen
+#    Web-Oberfläche und Display jede Seite vollständig, mit Banner „Demo-Annahmen aktiv“.
+#
+# Ohne `--demo` gilt nur protokoll.yaml: Die fiktiven Rohwerte kommen zwar an, werden aber
+# nicht gedeutet. Genau so verhält sich später der echte N vor der Belegung.
+#
+# Probe „nur Daten nachtragen“: In protokoll.yaml bei kessel.kaffee.heizt
+#   quelle: {vp: 0x1016, bit: 0}  status: wahrscheinlich
+# eintragen, Generator laufen lassen, Simulator ohne --demo neu starten → Heizanzeige erscheint.
+
+werte:
+  kessel.kaffee.heizt: {quelle: {vp: 0x1016, bit: 0}, status: wahrscheinlich}
+  kessel.dampf.heizt:  {quelle: {vp: 0x1016, bit: 1}, status: wahrscheinlich}
+  maschine.standby:    {quelle: {vp: 0x1010, bit: 0}, status: wahrscheinlich}
+  eco.an:              {quelle: {vp: 0x1010, bit: 1}, status: wahrscheinlich}
+  kessel.dampf.an:     {quelle: {vp: 0x1010, bit: 2}, status: wahrscheinlich}
+  maschine.wasser_niedrig: {quelle: {vp: 0x1010, bit: 3}, status: wahrscheinlich}
+  kalender_rocket.an:  {quelle: {vp: 0x1010, bit: 4}, status: wahrscheinlich}
+  maschine.einheit:    {quelle: {vp: 0x1105, abbildung: {1: C, 2: F}}, status: wahrscheinlich}
+  bezug.laeuft:        {quelle: {vp: 0x101E, ungleich: 1000}, status: wahrscheinlich}
+  bezug.dauer_s:       {status: wahrscheinlich}
+  bezug.heute:         {status: wahrscheinlich}
+  bezug.woche:         {status: wahrscheinlich}
+  bezug.gesamt:        {status: wahrscheinlich}
+  bezug.kaffee_g_heute: {status: wahrscheinlich}
+  bezug.letzter:       {status: wahrscheinlich}
+  wartung.rueckspuelen.seit:    {status: wahrscheinlich}   # wie bezug.gesamt
+  wartung.rueckspuelen.faellig: {status: wahrscheinlich}
+  netz.leistung_w:     {status: wahrscheinlich}
+  netz.energie_heute_kwh: {status: wahrscheinlich}
+  netz.warmhalten_w:   {status: wahrscheinlich}
+  netz.steckdose_an:   {status: wahrscheinlich}
+  box.modus:           {status: wahrscheinlich}
+  box.freigabe:        {status: wahrscheinlich}
+  box.latch:           {status: wahrscheinlich}
+  box.gesperrt:        {status: wahrscheinlich}
+  box.original_schalter: {status: wahrscheinlich}
+
+# Absichten bekommen im Demo-Vertrag einen fiktiven Weg, damit sie bei passender --stufe
+# ausführbar sind. Der Simulator führt sie direkt in seinem Modell aus.
+absichten:
+  ein:          {weg: [{taste: 900, auf_seite: 2}], status: wahrscheinlich}
+  standby:      {weg: [{taste: 901, auf_seite: 2}], status: wahrscheinlich}
+  eco:          {weg: [{taste: 9, auf_seite: 4}], status: wahrscheinlich}
+  dampfkessel:  {weg: [{taste: 902, auf_seite: 5}], status: wahrscheinlich}
+  soll_kaffee:  {weg: [{taste: 903, auf_seite: 5}], status: wahrscheinlich}
+  soll_dampf:   {weg: [{taste: 904, auf_seite: 5}], status: wahrscheinlich}
+  uhr_stellen:  {weg: [{taste: 13, auf_seite: 4}, {taste: 26, auf_seite: 12}, {taste: 22, auf_seite: 16}, {taste: 21, auf_seite: 16}, {taste: 43, auf_seite: 16}, {taste: 22, auf_seite: 17}, {taste: 21, auf_seite: 17}, {taste: 25, auf_seite: 17}], status: wahrscheinlich}
+  freigabe:     {status: wahrscheinlich}

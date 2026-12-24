@@ -1,0 +1,19 @@
+# ESP32-C3 SuperMini (4 MB Flash). Bauen: siehe LIESMICH.md, „ESP32-C3“
+CONFIG_IDF_TARGET="esp32c3"
+
+# Eine App, übliche Tabelle. Was vorher auf dem Board war, kommt aus der Vollsicherung zurück (aufspielen.sh c3-zurueck)
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP=y
+
+# Die Bitzeiten rechnen mit 160 MHz (esp/components/bdm_kern/port/bdm_port.h prüft das)
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# Neustart unter 2,92 V, über den 2,7 V, die der MC9S08PA32A zum Lesen des Flash braucht
+CONFIG_ESP_BROWNOUT_DET=y
+CONFIG_ESP_BROWNOUT_DET_LVL_SEL_4=y
+
+# Nur USB, keine Meldungen dazwischen
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y

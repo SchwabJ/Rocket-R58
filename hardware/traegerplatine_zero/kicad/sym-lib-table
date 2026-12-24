@@ -1,0 +1,8 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "traegerplatine")(type "KiCad")(uri "${KIPRJMOD}/traegerplatine.kicad_sym")(options "")(descr "Projektsymbole"))
+  (lib (name "Connector_Generic")(type "KiCad")(uri "${KICAD10_SYMBOL_DIR}/Connector_Generic.kicad_sym")(options "")(descr "KiCad-Standard"))
+  (lib (name "Device")(type "KiCad")(uri "${KICAD10_SYMBOL_DIR}/Device.kicad_sym")(options "")(descr "KiCad-Standard"))
+  (lib (name "Jumper")(type "KiCad")(uri "${KICAD10_SYMBOL_DIR}/Jumper.kicad_sym")(options "")(descr "KiCad-Standard"))
+  (lib (name "power")(type "KiCad")(uri "${KICAD10_SYMBOL_DIR}/power.kicad_sym")(options "")(descr "KiCad-Standard"))
+)

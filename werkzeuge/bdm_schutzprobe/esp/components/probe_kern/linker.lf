@@ -1,0 +1,5 @@
+# Bitübertragung und Schreibfolgen liegen samt Konstanten im RAM: Ein Nachladen aus dem Flash mitten im Bit verdürbe die Zeiten.
+[mapping:probe_kern]
+archive: libprobe_kern.a
+entries:
+    probe_kern (noflash)

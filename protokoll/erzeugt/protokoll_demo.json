@@ -1,0 +1,3173 @@
+{
+ "version": 1,
+ "stand": "2026-12-10",
+ "art": "demo",
+ "link_version": 1,
+ "status_stufen": [
+  "offen",
+  "hypothese",
+  "wahrscheinlich",
+  "belegt",
+  "geplant"
+ ],
+ "herkunft_arten": [
+  "gemessen",
+  "abgeleitet",
+  "geschaetzt"
+ ],
+ "leitung": {
+  "baud": 115200,
+  "format": "8N1",
+  "crc": "modbus",
+  "master": "maschine",
+  "takt_ms": 160
+ },
+ "stufen": [
+  {
+   "id": "1a",
+   "label": "nur lesen, Matter-Anzeige"
+  },
+  {
+   "id": "1b",
+   "label": "Box: Ein, Aus, Standby, auch über Matter"
+  },
+  {
+   "id": "2",
+   "label": "Einspeisen: Uhr, ECO"
+  },
+  {
+   "id": "3",
+   "label": "Komfort: Sollwerte, Homebridge"
+  },
+  {
+   "id": "4",
+   "label": "eigenes Display"
+  },
+  {
+   "id": "5",
+   "label": "Proxy"
+  }
+ ],
+ "vps": [
+  {
+   "adr": 130,
+   "richtung": "M→D",
+   "wort": 2,
+   "name": "dwin_helligkeit",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "DWIN-System: Helligkeit/Standby (3F00 0000)",
+   "adr_hex": "0082"
+  },
+  {
+   "adr": 132,
+   "richtung": "M→D",
+   "wort": 2,
+   "name": "dwin_seitenwechsel",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "DWIN-System: Seitenwechsel 5A01 <Seite>",
+   "adr_hex": "0084"
+  },
+  {
+   "adr": 4096,
+   "richtung": "D↔M",
+   "name": "tastencode",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "Tastencode des Displays, Maschine quittiert mit 0",
+   "wort": 1,
+   "adr_hex": "1000"
+  },
+  {
+   "adr": 4097,
+   "richtung": "D↔M",
+   "name": "seite",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "aktuelle Seite",
+   "wort": 1,
+   "adr_hex": "1001"
+  },
+  {
+   "adr": 4098,
+   "richtung": "D↔M",
+   "name": "vp1002",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "drittes Wort der Abfrage",
+   "wort": 1,
+   "adr_hex": "1002"
+  },
+  {
+   "adr": 4112,
+   "richtung": "M→D",
+   "name": "vp1010",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "Temperatureinheit 0 = °C, 1 = °F. In °F kommen Temperaturen und Sollwerte OHNE +1000, das rechnet der Kern noch nicht",
+   "wort": 1,
+   "adr_hex": "1010"
+  },
+  {
+   "adr": 4113,
+   "richtung": "M→D",
+   "name": "temp_a",
+   "umrechnung": "minus1000",
+   "status": "wahrscheinlich",
+   "text": "Kesseltemperatur = 1000 + °C",
+   "wort": 1,
+   "adr_hex": "1011"
+  },
+  {
+   "adr": 4114,
+   "richtung": "M→D",
+   "name": "temp_b",
+   "umrechnung": "minus1000",
+   "status": "wahrscheinlich",
+   "text": "Kesseltemperatur des anderen Kessels",
+   "wort": 1,
+   "adr_hex": "1012"
+  },
+  {
+   "adr": 4115,
+   "richtung": "M→D",
+   "name": "puffer_wort4",
+   "umrechnung": "ignorieren",
+   "status": "belegt",
+   "text": "ohne Bedeutung",
+   "wort": 1,
+   "adr_hex": "1013"
+  },
+  {
+   "adr": 4116,
+   "richtung": "M→D",
+   "name": "puffer_wort5",
+   "umrechnung": "ignorieren",
+   "status": "belegt",
+   "text": "ohne Bedeutung",
+   "wort": 1,
+   "adr_hex": "1014"
+  },
+  {
+   "adr": 4117,
+   "richtung": "M→D",
+   "name": "fehlernummer",
+   "umrechnung": "direkt",
+   "status": "wahrscheinlich",
+   "text": "Fehlernummer, 1 = Kesselfüllzeit überschritten",
+   "wort": 1,
+   "adr_hex": "1015"
+  },
+  {
+   "adr": 4118,
+   "richtung": "M→D",
+   "name": "vp1016",
+   "umrechnung": "direkt",
+   "status": "wahrscheinlich",
+   "text": "1 = Kaffeekessel heizt",
+   "wort": 1,
+   "adr_hex": "1016"
+  },
+  {
+   "adr": 4119,
+   "richtung": "M→D",
+   "name": "vp1017",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "nicht ausgewertet",
+   "wort": 1,
+   "adr_hex": "1017"
+  },
+  {
+   "adr": 4120,
+   "richtung": "M→D",
+   "name": "wochentag",
+   "umrechnung": "direkt",
+   "status": "wahrscheinlich",
+   "text": "Wochentag, Sonntag = 1, Montag = 2",
+   "wort": 1,
+   "adr_hex": "1018"
+  },
+  {
+   "adr": 4121,
+   "richtung": "M→D",
+   "name": "uhr_minute",
+   "umrechnung": "minus100",
+   "status": "belegt",
+   "text": "Minute + 100",
+   "wort": 1,
+   "adr_hex": "1019"
+  },
+  {
+   "adr": 4122,
+   "richtung": "M→D",
+   "name": "uhr_stunde",
+   "umrechnung": "minus100",
+   "status": "belegt",
+   "text": "Stunde + 100",
+   "wort": 1,
+   "adr_hex": "101A"
+  },
+  {
+   "adr": 4123,
+   "richtung": "M→D",
+   "name": "uhr_tag",
+   "umrechnung": "minus100",
+   "status": "belegt",
+   "text": "Tag + 100",
+   "wort": 1,
+   "adr_hex": "101B"
+  },
+  {
+   "adr": 4124,
+   "richtung": "M→D",
+   "name": "uhr_monat",
+   "umrechnung": "minus100",
+   "status": "belegt",
+   "text": "Monat + 100",
+   "wort": 1,
+   "adr_hex": "101C"
+  },
+  {
+   "adr": 4125,
+   "richtung": "M→D",
+   "name": "uhr_jahr",
+   "umrechnung": "jahr2000",
+   "status": "wahrscheinlich",
+   "text": "Jahr (26 = 2026)",
+   "wort": 1,
+   "adr_hex": "101D"
+  },
+  {
+   "adr": 4126,
+   "richtung": "M→D",
+   "name": "vp101e",
+   "umrechnung": "minus1000",
+   "status": "belegt",
+   "text": "Shot-Timer 1000 + s. Bleibt nach dem Bezug stehen",
+   "wort": 1,
+   "adr_hex": "101E"
+  },
+  {
+   "adr": 4161,
+   "richtung": "M→D",
+   "wort": 2,
+   "name": "startkennung",
+   "umrechnung": "direkt",
+   "status": "hypothese",
+   "text": "Startrahmen",
+   "adr_hex": "1041"
+  },
+  {
+   "adr": 4352,
+   "richtung": "D↔M",
+   "name": "einst_1100",
+   "umrechnung": "direkt",
+   "status": "wahrscheinlich",
+   "text": "Auswahl für Sprache und Wassereinlauf",
+   "wort": 1,
+   "adr_hex": "1100"
+  },
+  {
+   "adr": 4353,
+   "richtung": "D↔M",
+   "name": "einst_1101",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "ECO-Einstellung. Heißt nur: Maschine schaltet nach einer Zeit selbst ab, nicht ECO aktiv",
+   "wort": 1,
+   "adr_hex": "1101"
+  },
+  {
+   "adr": 4354,
+   "richtung": "D↔M",
+   "name": "einst_1102",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "Kalender an",
+   "wort": 1,
+   "adr_hex": "1102"
+  },
+  {
+   "adr": 4355,
+   "richtung": "D↔M",
+   "name": "soll_kaffee",
+   "umrechnung": "direkt",
+   "status": "wahrscheinlich",
+   "text": "Kaffee-Soll °C (96)",
+   "wort": 1,
+   "adr_hex": "1103"
+  },
+  {
+   "adr": 4356,
+   "richtung": "D↔M",
+   "name": "soll_dampf",
+   "umrechnung": "direkt",
+   "status": "wahrscheinlich",
+   "text": "Dampf-Soll °C (124)",
+   "wort": 1,
+   "adr_hex": "1104"
+  },
+  {
+   "adr": 4357,
+   "richtung": "D↔M",
+   "name": "einst_1105",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "Dampfkessel an",
+   "wort": 1,
+   "adr_hex": "1105"
+  },
+  {
+   "adr": 4358,
+   "richtung": "D↔M",
+   "name": "einst_1106",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "Einstellung (1)",
+   "wort": 1,
+   "adr_hex": "1106"
+  },
+  {
+   "adr": 4359,
+   "richtung": "D↔M",
+   "name": "einst_1107",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "nicht ausgewertet",
+   "wort": 1,
+   "adr_hex": "1107"
+  },
+  {
+   "adr": 4360,
+   "richtung": "D↔M",
+   "name": "einst_1108",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "nicht ausgewertet",
+   "wort": 1,
+   "adr_hex": "1108"
+  },
+  {
+   "adr": 4361,
+   "richtung": "D↔M",
+   "name": "einst_1109",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "nicht ausgewertet",
+   "wort": 1,
+   "adr_hex": "1109"
+  },
+  {
+   "adr": 4368,
+   "richtung": "M→D",
+   "name": "kal_wochentag",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "Kalender: Wochentag (2 = Montag)",
+   "wort": 1,
+   "adr_hex": "1110"
+  },
+  {
+   "adr": 4369,
+   "richtung": "M→D",
+   "wort": 2,
+   "name": "kal_1111",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "nicht ausgewertet",
+   "adr_hex": "1111"
+  },
+  {
+   "adr": 4371,
+   "richtung": "M→D",
+   "wort": 8,
+   "name": "kal_zeiten",
+   "umrechnung": "minus100",
+   "status": "belegt",
+   "text": "Kalender: ON/OFF-Zeiten Stunde/Minute",
+   "adr_hex": "1113"
+  },
+  {
+   "adr": 4379,
+   "richtung": "M→D",
+   "name": "kal_uhrzeit1_an",
+   "umrechnung": "direkt",
+   "status": "belegt",
+   "text": "Kalender, Schalter Uhrzeit 1",
+   "wort": 1,
+   "adr_hex": "111B"
+  },
+  {
+   "adr": 4608,
+   "richtung": "M→D",
+   "wort": 5,
+   "name": "uhr_puffer",
+   "umrechnung": "minus100",
+   "status": "belegt",
+   "text": "Bearbeitungspuffer Datum/Uhrzeit (Jahr ohne +100)",
+   "adr_hex": "1200"
+  },
+  {
+   "adr": 8192,
+   "richtung": "M→D",
+   "wort": 52,
+   "name": "init_tabelle",
+   "umrechnung": "direkt",
+   "status": "offen",
+   "text": "Tabelle beim Start",
+   "adr_hex": "2000"
+  }
+ ],
+ "werte": [
+  {
+   "id": "maschine.zustand",
+   "typ": "enum",
+   "werte": [
+    "aus",
+    "start",
+    "standby",
+    "eco",
+    "aufheizen",
+    "bereit",
+    "bezug",
+    "fehler",
+    "unbekannt"
+   ],
+   "quelle": {
+    "abgeleitet": "zustandsautomat"
+   },
+   "status": "wahrscheinlich",
+   "label": "Zustand",
+   "text": "aus = keine Rahmen; start = Startschleife; standby/eco erst, wenn maschine.standby/eco.an belegt sind",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel zustandsautomat",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "maschine.standby",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4112,
+    "bit": 0
+   },
+   "status": "wahrscheinlich",
+   "label": "Standby",
+   "text": "Seite 1 = Standby, Display gedimmt (VP 0082 = 0A00)",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1010 Bit 0",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "maschine.seite",
+   "typ": "int",
+   "quelle": {
+    "vp": 4097
+   },
+   "status": "belegt",
+   "label": "Seite am Original",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1001",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "maschine.laufzeit_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "seit_ein_flanke"
+   },
+   "status": "wahrscheinlich",
+   "label": "Läuft seit",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel seit_ein_flanke",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "maschine.uhr",
+   "typ": "datetime",
+   "quelle": {
+    "abgeleitet": "uhr_aus_1019_101d"
+   },
+   "status": "belegt",
+   "label": "Uhr der Maschine",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel uhr_aus_1019_101d",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "maschine.uhr_abweichung_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "uhr_minus_ntp"
+   },
+   "status": "belegt",
+   "label": "Uhrabweichung",
+   "text": "Auflösung 1 min, die Maschine sendet keine Sekunden",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel uhr_minus_ntp",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "maschine.wochentag",
+   "typ": "int",
+   "quelle": {
+    "vp": 4120
+   },
+   "status": "wahrscheinlich",
+   "label": "Wochentag (Maschine)",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1018",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "maschine.einheit",
+   "typ": "enum",
+   "werte": [
+    "C",
+    "F"
+   ],
+   "quelle": {
+    "vp": 4357,
+    "abbildung": {
+     "1": "C",
+     "2": "F"
+    }
+   },
+   "status": "wahrscheinlich",
+   "label": "Temperatureinheit",
+   "text": "gemessen",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1105 (Abbildung)",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "maschine.wasser_niedrig",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4112,
+    "bit": 3
+   },
+   "status": "wahrscheinlich",
+   "label": "Wasser niedrig",
+   "text": "nur bei Tankbetrieb",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1010 Bit 3",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "maschine.leck",
+   "typ": "bool",
+   "quelle": null,
+   "status": "offen",
+   "label": "Wasser im Gerät",
+   "text": "Lecksensor der Ersatzplatine meldet Wasser (Fehler F14), nur mit eingeschaltetem und angelerntem Lecksensor",
+   "herkunft": null,
+   "quelle_text": null,
+   "hinweis": "noch unbekannt"
+  },
+  {
+   "id": "maschine.gefahr",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "fehlerbits"
+   },
+   "status": "wahrscheinlich",
+   "label": "Gefahr: Netzstecker ziehen",
+   "text": "F04, F05, F10 oder F11: ein Kessel ist zu heiß oder eine Heizung schaltet nicht ab. Nur mit eigener Software auf der Platine",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel fehlerbits",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.kaffee.ist",
+   "typ": "float",
+   "einheit": "°C",
+   "quelle": {
+    "vp": 4113
+   },
+   "status": "wahrscheinlich",
+   "label": "Kaffee",
+   "text": "Kleiner Kessel für die Brühgruppe (Soll 96 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.kaffee.am_soll",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1011",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.kaffee.soll",
+   "typ": "int",
+   "einheit": "°C",
+   "quelle": {
+    "vp": 4355
+   },
+   "status": "belegt",
+   "label": "Kaffee-Soll",
+   "bereich": [
+    40,
+    100
+   ],
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1103",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "kessel.kaffee.heizt",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4118,
+    "bit": 0
+   },
+   "status": "wahrscheinlich",
+   "label": "Kaffeekessel heizt",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1016 Bit 0",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.dampf.ist",
+   "typ": "float",
+   "einheit": "°C",
+   "quelle": {
+    "vp": 4114
+   },
+   "status": "wahrscheinlich",
+   "label": "Dampf",
+   "text": "Großer Kessel für die Milch (bis 126 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.dampf.am_soll",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1012",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.dampf.soll",
+   "typ": "int",
+   "einheit": "°C",
+   "quelle": {
+    "vp": 4356
+   },
+   "status": "wahrscheinlich",
+   "label": "Dampf-Soll",
+   "bereich": [
+    40,
+    126
+   ],
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1104",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.dampf.heizt",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4118,
+    "bit": 1
+   },
+   "kandidaten": [
+    4119
+   ],
+   "status": "wahrscheinlich",
+   "label": "Dampfkessel heizt",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1016 Bit 1",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt",
+   "kandidaten_hex": [
+    "1017"
+   ]
+  },
+  {
+   "id": "kessel.dampf.an",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4112,
+    "bit": 2
+   },
+   "status": "wahrscheinlich",
+   "label": "Dampfkessel an",
+   "text": "gemessen",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1010 Bit 2",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.kaffee.am_soll",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "am_soll"
+   },
+   "status": "wahrscheinlich",
+   "label": "Kaffee am Soll",
+   "text": "true: Ist = bekanntes Soll, die Maschine meldet dann den Sollwert statt einer Messung; false: Ist < Soll (Messung); null: Soll oder Ist unbekannt. Ist > Soll: false und einmal ins Journal. Nach einem Sollwechsel kommt der neue Ist-Wert erst mit dem nächsten Takt; steht er bis dahin auf dem alten Soll, ist am_soll null",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel am_soll",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.kaffee.am_soll_seit",
+   "typ": "datetime",
+   "quelle": {
+    "abgeleitet": "am_soll"
+   },
+   "status": "wahrscheinlich",
+   "label": "Kaffee am Soll seit",
+   "text": "Moment, ab dem kessel.kaffee.am_soll true ist; sonst null",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel am_soll",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.dampf.am_soll",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "am_soll"
+   },
+   "status": "wahrscheinlich",
+   "label": "Dampf am Soll",
+   "text": "wie kessel.kaffee.am_soll für den Dampfkessel",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel am_soll",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "kessel.dampf.am_soll_seit",
+   "typ": "datetime",
+   "quelle": {
+    "abgeleitet": "am_soll"
+   },
+   "status": "wahrscheinlich",
+   "label": "Dampf am Soll seit",
+   "text": "Moment, ab dem kessel.dampf.am_soll true ist; sonst null",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel am_soll",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "eco.einstellung",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4353,
+    "gleich": 1
+   },
+   "status": "wahrscheinlich",
+   "label": "ECO-Einstellung",
+   "text": "VP 1101. Nur die Einstellung „Maschine schaltet nach einer Zeit selbst ab“, nicht ECO aktiv (eco.an)",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1101 = 1",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "eco.an",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4112,
+    "bit": 1
+   },
+   "kandidaten": [],
+   "status": "wahrscheinlich",
+   "label": "ECO-Modus",
+   "text": "ECO AKTIV (Schriftzug „ECO“ auf der Hauptseite). Nicht VP 1101: das ist nur die Einstellung, und der Kern hielte die Maschine sonst für aus",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1010 Bit 1",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt",
+   "kandidaten_hex": []
+  },
+  {
+   "id": "kalender_rocket.an",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4112,
+    "bit": 4
+   },
+   "status": "wahrscheinlich",
+   "label": "Rocket-Kalender",
+   "text": "soll aus bleiben, Zeitpläne laufen auf N",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1010 Bit 4",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.laeuft",
+   "typ": "bool",
+   "quelle": {
+    "vp": 4126,
+    "ungleich": 1000
+   },
+   "status": "wahrscheinlich",
+   "label": "Bezug läuft",
+   "text": "Seite 3, die Maschine schaltet selbst; endet etwa 5 s nach dem Bezug",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 101E ≠ 1000",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.dauer_s",
+   "typ": "float",
+   "einheit": "s",
+   "quelle": {
+    "vp": 4126
+   },
+   "status": "wahrscheinlich",
+   "label": "Shot-Timer",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 101E",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.heute",
+   "typ": "int",
+   "quelle": {
+    "abgeleitet": "bezugszaehler"
+   },
+   "status": "wahrscheinlich",
+   "label": "Bezüge heute",
+   "text": "zählt Flanken von bezug.laeuft (Seite 3)",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugszaehler",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.woche",
+   "typ": "int",
+   "quelle": {
+    "abgeleitet": "bezugszaehler"
+   },
+   "status": "wahrscheinlich",
+   "label": "Bezüge 7 Tage",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugszaehler",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.gesamt",
+   "typ": "int",
+   "quelle": {
+    "abgeleitet": "bezugszaehler"
+   },
+   "status": "wahrscheinlich",
+   "label": "Bezüge gesamt",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugszaehler",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.kaffee_g_heute",
+   "typ": "int",
+   "einheit": "g",
+   "quelle": {
+    "abgeleitet": "bezugszaehler"
+   },
+   "status": "wahrscheinlich",
+   "label": "Kaffee heute",
+   "text": "Bezüge × Dosis (Regel shot.dosis_doppelt_g)",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugszaehler",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.letzter",
+   "typ": "objekt",
+   "quelle": {
+    "abgeleitet": "bezugsliste"
+   },
+   "status": "wahrscheinlich",
+   "label": "Letzter Bezug",
+   "text": "{nr, start_ms, dauer_s, klasse, kaffee_start, kaffee_min, bewertung, erholung_s}",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugsliste",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.letzter.urteil",
+   "typ": "enum",
+   "werte": [
+    "kurz",
+    "ziel",
+    "lang",
+    "warnung"
+   ],
+   "quelle": {
+    "abgeleitet": "bezugsliste"
+   },
+   "status": "wahrscheinlich",
+   "label": "Urteil",
+   "text": "Dauer des letzten Bezugs gegen shot.ziel_von_s, shot.ziel_bis_s, shot.warn_ab_s; null bei Spülen, Wasser, Reinigung",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugsliste",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.letzter.erholung_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "bezugsliste"
+   },
+   "status": "wahrscheinlich",
+   "label": "Erholung",
+   "text": "Sekunden vom Ende des letzten Bezugs (Start + Dauer), bis der Kaffeekessel wieder mindestens Soll − 1 K hat; null, solange er darunter liegt",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugsliste",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.schnitt_s",
+   "typ": "float",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "bezugsliste"
+   },
+   "status": "wahrscheinlich",
+   "label": "Schnitt",
+   "text": "Mittel der letzten 20 Bezüge der Klasse Bezug (so viele, wie N gespeichert hat), auf 0,1 s",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugsliste",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bezug.letzte",
+   "typ": "objekt",
+   "quelle": {
+    "abgeleitet": "bezugsliste"
+   },
+   "status": "wahrscheinlich",
+   "label": "Letzte Bezüge",
+   "text": "die letzten 5 Bezüge der Klasse Bezug, älteste zuerst: [{dauer_s, urteil}] (Display: Balkenreihe)",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bezugsliste",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.phase",
+   "typ": "enum",
+   "werte": [
+    "aus",
+    "aufheizen",
+    "gruppe",
+    "bereit",
+    "kuehlt"
+   ],
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "status": "wahrscheinlich",
+   "label": "Bereitschaft",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.rest_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Bereit in",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.noch_min",
+   "typ": "int",
+   "einheit": "min",
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Noch etwa",
+   "text": "nur Phase aufheizen: rest_s in Minuten, aufgerundet, 1–99. Fällt sofort, steigt erst ab 2 min Abstand, der 30 s anliegt",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.fortschritt",
+   "typ": "float",
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Fortschritt",
+   "text": "0…1",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.bereit_um",
+   "typ": "datetime",
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Bereit gegen",
+   "text": "Uhr von N + bereitschaft.rest_s, auf die Minute gerundet; nur beim Aufheizen (Phase aufheizen oder gruppe)",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.teilung",
+   "typ": "float",
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Teilung",
+   "text": "Anteil des Kesselabschnitts am zweiteiligen Balken (0…1): 1 − Wartezeit der Brühgruppe / erwartete Aufheizzeit (vergangen + rest); nur beim Aufheizen",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bereitschaft.bereit_seit",
+   "typ": "datetime",
+   "quelle": {
+    "abgeleitet": "bereitschaftsregel"
+   },
+   "status": "wahrscheinlich",
+   "label": "Bereit seit",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bereitschaftsregel",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "aufheizen.letzte_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "aufheizungen"
+   },
+   "status": "wahrscheinlich",
+   "label": "Letzte Aufwärmzeit",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel aufheizungen",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "aufheizen.erwartet_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "aufheizungen"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Erwartete Aufwärmzeit",
+   "text": "Mittel der letzten Kaltstarts, für „bereit um“",
+   "quelle_text": "Regel aufheizungen",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "plan.naechster",
+   "typ": "objekt",
+   "quelle": {
+    "abgeleitet": "plaene"
+   },
+   "status": "belegt",
+   "label": "Nächster Plan",
+   "text": "{ms, art: ein|standby, zeit: HH:MM, bereit_um: HH:MM|null, plan, name}; nächster Eintrag der aktiven Pläne, null bei Zeitplan aus oder ohne Eintrag in 8 Tagen. Abwesend überspringt bis zum Ende",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel plaene",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "fehler.nummer",
+   "typ": "int",
+   "quelle": {
+    "vp": 4117
+   },
+   "status": "wahrscheinlich",
+   "label": "Fehlernummer",
+   "herkunft": "gemessen",
+   "quelle_text": "VP 1015",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "fehler.text",
+   "typ": "text",
+   "quelle": {
+    "abgeleitet": "fehlertabelle"
+   },
+   "status": "wahrscheinlich",
+   "label": "Fehler",
+   "text": "Titel aus der Fehlertabelle; Text und was zu tun ist liest die Oberfläche nach fehler.nummer aus dem Protokoll",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel fehlertabelle",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "fehler.seit",
+   "typ": "datetime",
+   "quelle": {
+    "abgeleitet": "fehlerflanke"
+   },
+   "status": "wahrscheinlich",
+   "label": "Fehler seit",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel fehlerflanke",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "netz.leistung_w",
+   "typ": "float",
+   "einheit": "W",
+   "quelle": {
+    "shelly": "apower"
+   },
+   "status": "wahrscheinlich",
+   "label": "Leistung",
+   "herkunft": "gemessen",
+   "quelle_text": "Shelly apower",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "netz.energie_heute_kwh",
+   "typ": "float",
+   "einheit": "kWh",
+   "quelle": {
+    "shelly": "aenergy"
+   },
+   "status": "wahrscheinlich",
+   "label": "Energie heute",
+   "herkunft": "gemessen",
+   "quelle_text": "Shelly aenergy",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "netz.warmhalten_w",
+   "typ": "float",
+   "einheit": "W",
+   "quelle": {
+    "abgeleitet": "warmhalten"
+   },
+   "status": "wahrscheinlich",
+   "label": "Warmhalten",
+   "text": "mittlere Leistung im Zustand bereit ohne Bezug",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel warmhalten",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "netz.steckdose_an",
+   "typ": "bool",
+   "quelle": {
+    "shelly": "output"
+   },
+   "status": "wahrscheinlich",
+   "label": "Steckdose",
+   "herkunft": "gemessen",
+   "quelle_text": "Shelly output",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "box.modus",
+   "typ": "enum",
+   "werte": [
+    "PASSIV",
+    "INLINE_W",
+    "SCHREIB_G",
+    "PROXY",
+    "LESEN_OHNE_BOX"
+   ],
+   "quelle": {
+    "box": "modus"
+   },
+   "status": "wahrscheinlich",
+   "label": "Box-Modus",
+   "herkunft": "gemessen",
+   "quelle_text": "Box modus",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "box.freigabe",
+   "typ": "enum",
+   "werte": [
+    "unscharf",
+    "scharf",
+    "unbeaufsichtigt"
+   ],
+   "quelle": {
+    "box": "freigabe"
+   },
+   "status": "wahrscheinlich",
+   "label": "Fern-Ein",
+   "herkunft": "gemessen",
+   "quelle_text": "Box freigabe",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "box.latch",
+   "typ": "bool",
+   "quelle": {
+    "box": "latch"
+   },
+   "status": "wahrscheinlich",
+   "label": "Sperre nach Schutzaktion",
+   "herkunft": "gemessen",
+   "quelle_text": "Box latch",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "box.gesperrt",
+   "typ": "bool",
+   "quelle": {
+    "box": "gesperrt"
+   },
+   "status": "wahrscheinlich",
+   "label": "Gesperrt",
+   "herkunft": "gemessen",
+   "quelle_text": "Box gesperrt",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "box.original_schalter",
+   "typ": "bool",
+   "quelle": {
+    "box": "original_schalter"
+   },
+   "status": "wahrscheinlich",
+   "label": "Schalter „Original“",
+   "herkunft": "gemessen",
+   "quelle_text": "Box original_schalter",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "wartung.rueckspuelen.seit",
+   "typ": "int",
+   "einheit": "Bezüge",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "wahrscheinlich",
+   "label": "Bezüge seit Rückspülen",
+   "text": "aus bezug.gesamt, braucht bezug.laeuft",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "wartung.rueckspuelen.faellig",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "wahrscheinlich",
+   "label": "Rückspülen fällig",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "wartung.filter.seit_tage",
+   "typ": "int",
+   "einheit": "Tage",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "belegt",
+   "label": "Tage seit Filterwechsel",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "wartung.filter.faellig",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "belegt",
+   "label": "Wasserfilter fällig",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "wartung.entkalken.seit_tage",
+   "typ": "int",
+   "einheit": "Tage",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "belegt",
+   "label": "Tage seit Entkalken",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "wartung.entkalken.faellig",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "belegt",
+   "label": "Entkalken fällig",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "wartung.faellig",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "wartung"
+   },
+   "status": "belegt",
+   "label": "Wartung fällig",
+   "text": "mindestens eine Erinnerung ist fällig; zählt nur Erinnerungen, deren Grundlage verwertbar ist",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel wartung",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "leerlauf.phase",
+   "typ": "enum",
+   "werte": [
+    "inaktiv",
+    "bereit",
+    "abgesenkt"
+   ],
+   "quelle": {
+    "abgeleitet": "leerlauf"
+   },
+   "status": "wahrscheinlich",
+   "label": "Leerlauf",
+   "text": "inaktiv = Maschine läuft nicht oder Automatik gesperrt; abgesenkt = beobachtete Sollwerte unter den gemerkten normalen",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel leerlauf",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "leerlauf.rest_s",
+   "typ": "int",
+   "einheit": "s",
+   "quelle": {
+    "abgeleitet": "leerlauf"
+   },
+   "herkunft": "geschaetzt",
+   "status": "wahrscheinlich",
+   "label": "Nächste Stufe in",
+   "text": "bis „abgesenkt“ bzw. Standby; null in einem Zeitfenster bereit/abgesenkt",
+   "quelle_text": "Regel leerlauf",
+   "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
+  },
+  {
+   "id": "bootschutz.aktiv",
+   "typ": "bool",
+   "quelle": {
+    "abgeleitet": "bootschutz"
+   },
+   "status": "belegt",
+   "label": "Sicherer Modus",
+   "text": "true = sicherer Modus nach Abstürzen: N bedient die Maschine nur noch wie das Original-Display (Anzeige und Tasten am Display laufen durch). Automationen, Zeitpläne, Fern-Ein und Sollwerte aus, Web und Matter nur lesend",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bootschutz",
+   "hinweis": "belegt"
+  },
+  {
+   "id": "bootschutz.neustarts",
+   "typ": "int",
+   "quelle": {
+    "abgeleitet": "bootschutz"
+   },
+   "status": "belegt",
+   "label": "Neustarts in Folge",
+   "text": "unerwartete Neustarts, seit N zuletzt sicherheit.bootschutz_fenster_min am Stück lief",
+   "herkunft": "abgeleitet",
+   "quelle_text": "Regel bootschutz",
+   "hinweis": "belegt"
+  }
+ ],
+ "absichten": [
+  {
+   "art": "ein",
+   "wert": null,
+   "label": "Einschalten",
+   "stufe": "1b",
+   "ziel": {
+    "maschine.standby": false
+   },
+   "weg": [
+    {
+     "taste": 900,
+     "auf_seite": 2
+    }
+   ],
+   "quellen": [
+    "lokal",
+    "web",
+    "mqtt",
+    "homekit",
+    "matter",
+    "zeitplan"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "aus ECO nicht erprobt",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "standby",
+   "wert": null,
+   "label": "Standby",
+   "stufe": "1b",
+   "ziel": {
+    "maschine.standby": true
+   },
+   "weg": [
+    {
+     "taste": 901,
+     "auf_seite": 2
+    }
+   ],
+   "quellen": [
+    "lokal",
+    "web",
+    "mqtt",
+    "homekit",
+    "matter",
+    "zeitplan",
+    "system"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "am Gerät nicht erprobt",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "eco",
+   "wert": "bool",
+   "label": "ECO-Modus",
+   "stufe": "2",
+   "ziel": {
+    "eco.einstellung": "wert"
+   },
+   "weg": [
+    {
+     "taste": 9,
+     "auf_seite": 4
+    }
+   ],
+   "kippen": true,
+   "quellen": [
+    "lokal",
+    "web"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "Gemeint ist die ECO-Einstellung, nicht „ECO aktiv“",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "dampfkessel",
+   "wert": "bool",
+   "label": "Dampfkessel",
+   "stufe": "3",
+   "ziel": {
+    "kessel.dampf.an": "wert"
+   },
+   "weg": [
+    {
+     "taste": 902,
+     "auf_seite": 5
+    }
+   ],
+   "kippen": true,
+   "quellen": [
+    "lokal",
+    "web",
+    "mqtt"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "am Gerät nicht erprobt",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "soll_kaffee",
+   "wert": "int",
+   "einheit": "°C",
+   "bereich": [
+    40,
+    100
+   ],
+   "tasten_bereich": [
+    90,
+    98
+   ],
+   "schritt": 1,
+   "label": "Kaffee-Soll",
+   "stufe": "3",
+   "ziel": {
+    "kessel.kaffee.soll": "wert"
+   },
+   "weg": [
+    {
+     "taste": 903,
+     "auf_seite": 5
+    }
+   ],
+   "quellen": [
+    "lokal",
+    "web",
+    "mqtt",
+    "zeitplan",
+    "system"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "am Gerät nicht erprobt",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "soll_dampf",
+   "wert": "int",
+   "einheit": "°C",
+   "bereich": [
+    40,
+    126
+   ],
+   "tasten_bereich": [
+    117,
+    126
+   ],
+   "schritt": 1,
+   "label": "Dampf-Soll",
+   "stufe": "3",
+   "ziel": {
+    "kessel.dampf.soll": "wert"
+   },
+   "weg": [
+    {
+     "taste": 904,
+     "auf_seite": 5
+    }
+   ],
+   "quellen": [
+    "lokal",
+    "web",
+    "mqtt",
+    "zeitplan",
+    "system"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "am Gerät nicht erprobt",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "uhr_stellen",
+   "wert": null,
+   "label": "Uhr stellen (NTP)",
+   "stufe": "2",
+   "ziel": {
+    "maschine.uhr_abweichung_s": 0
+   },
+   "weg": [
+    {
+     "taste": 13,
+     "auf_seite": 4
+    },
+    {
+     "taste": 26,
+     "auf_seite": 12
+    },
+    {
+     "taste": 22,
+     "auf_seite": 16
+    },
+    {
+     "taste": 21,
+     "auf_seite": 16
+    },
+    {
+     "taste": 43,
+     "auf_seite": 16
+    },
+    {
+     "taste": 22,
+     "auf_seite": 17
+    },
+    {
+     "taste": 21,
+     "auf_seite": 17
+    },
+    {
+     "taste": 25,
+     "auf_seite": 17
+    }
+   ],
+   "quellen": [
+    "system",
+    "web"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "am Gerät nicht erprobt",
+   "intern": false,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "freigabe",
+   "wert": "enum",
+   "werte": [
+    "unscharf",
+    "scharf"
+   ],
+   "label": "Fern-Ein freigeben",
+   "stufe": "1b",
+   "ziel": {
+    "box.freigabe": "wert"
+   },
+   "weg": null,
+   "intern": true,
+   "quellen": [
+    "lokal"
+   ],
+   "status": "wahrscheinlich",
+   "luecke": "Box-Taster oder verdrahtetes Display, nie über die API",
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "sperre",
+   "wert": "bool",
+   "label": "Sperren",
+   "stufe": "1a",
+   "ziel": null,
+   "weg": null,
+   "intern": true,
+   "quellen": [
+    "lokal",
+    "web"
+   ],
+   "status": "belegt",
+   "luecke": null,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "abwesend_bis",
+   "wert": "datetime",
+   "label": "Abwesend bis",
+   "stufe": "1a",
+   "ziel": null,
+   "weg": null,
+   "intern": true,
+   "quellen": [
+    "lokal",
+    "web",
+    "homekit"
+   ],
+   "status": "belegt",
+   "luecke": null,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "zeitplan_aktiv",
+   "wert": "bool",
+   "label": "Zeitplan aktiv",
+   "stufe": "1a",
+   "ziel": null,
+   "weg": null,
+   "intern": true,
+   "quellen": [
+    "lokal",
+    "web",
+    "homekit"
+   ],
+   "status": "belegt",
+   "luecke": null,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "wartung_erledigt",
+   "wert": "enum",
+   "werte": [
+    "rueckspuelen",
+    "filter",
+    "entkalken"
+   ],
+   "label": "Wartung erledigt",
+   "stufe": "1a",
+   "ziel": null,
+   "weg": null,
+   "intern": true,
+   "quellen": [
+    "lokal",
+    "web"
+   ],
+   "status": "belegt",
+   "luecke": null,
+   "weg_vollstaendig": true
+  },
+  {
+   "art": "bootschutz_zuruecksetzen",
+   "wert": null,
+   "label": "Sicheren Modus beenden",
+   "stufe": "1a",
+   "ziel": null,
+   "weg": null,
+   "intern": true,
+   "quellen": [
+    "lokal",
+    "web"
+   ],
+   "status": "belegt",
+   "luecke": null,
+   "weg_vollstaendig": true
+  }
+ ],
+ "seiten": [
+  {
+   "nr": 2,
+   "name": "Hauptseite",
+   "status": "belegt"
+  },
+  {
+   "nr": 4,
+   "name": "Menü",
+   "status": "belegt"
+  },
+  {
+   "nr": 5,
+   "name": "Heizkessel",
+   "status": "wahrscheinlich"
+  },
+  {
+   "nr": 7,
+   "name": "unbekannt (nach Taste 2)",
+   "status": "offen"
+  },
+  {
+   "nr": 11,
+   "name": "unbekannt (Display wechselt selbst)",
+   "status": "offen"
+  },
+  {
+   "nr": 12,
+   "name": "Datum / Uhrzeit",
+   "status": "belegt"
+  },
+  {
+   "nr": 13,
+   "name": "unbekannt (Display wechselt selbst)",
+   "status": "offen"
+  },
+  {
+   "nr": 16,
+   "name": "Datum / Uhrzeit, Stunde gewählt",
+   "status": "belegt"
+  },
+  {
+   "nr": 17,
+   "name": "Datum / Uhrzeit, Minute gewählt",
+   "status": "belegt"
+  },
+  {
+   "nr": 21,
+   "name": "Kalender",
+   "status": "belegt"
+  },
+  {
+   "nr": 23,
+   "name": "Seitenmenü",
+   "status": "wahrscheinlich"
+  },
+  {
+   "nr": 54,
+   "name": "Fehler Kesselfüllzeit",
+   "status": "belegt"
+  }
+ ],
+ "seitenwechsel_lokal": [
+  {
+   "von": 2,
+   "nach": 23
+  },
+  {
+   "von": 23,
+   "nach": 4
+  },
+  {
+   "von": 4,
+   "nach": 2
+  },
+  {
+   "von": 12,
+   "nach": 16
+  },
+  {
+   "von": 16,
+   "nach": 17
+  }
+ ],
+ "tasten": [
+  {
+   "code": 1,
+   "seite": 4,
+   "wirkung": "Menü → Heizkessel (Seite 5)",
+   "status": "wahrscheinlich"
+  },
+  {
+   "code": 2,
+   "seite": 2,
+   "wirkung": "Hauptseite „•••“ → Seite 7",
+   "status": "wahrscheinlich"
+  },
+  {
+   "code": 9,
+   "seite": 4,
+   "wirkung": "Schalter im Menü, VP 1101 kippt",
+   "status": "belegt"
+  },
+  {
+   "code": 12,
+   "seite": 13,
+   "wirkung": "Übernehmen: Maschine liest VP 1100 ×10",
+   "status": "belegt"
+  },
+  {
+   "code": 13,
+   "seite": 4,
+   "wirkung": "Menü → Datum / Uhrzeit, füllt VP 1200–1204",
+   "status": "belegt"
+  },
+  {
+   "code": 21,
+   "seite": 16,
+   "wirkung": "Minus",
+   "status": "belegt"
+  },
+  {
+   "code": 22,
+   "seite": 16,
+   "wirkung": "Plus",
+   "status": "belegt"
+  },
+  {
+   "code": 25,
+   "seite": 16,
+   "wirkung": "Zurück, übernimmt die Uhr",
+   "status": "belegt"
+  },
+  {
+   "code": 26,
+   "seite": null,
+   "wirkung": "unbekannt",
+   "status": "offen"
+  },
+  {
+   "code": 43,
+   "seite": null,
+   "wirkung": "unbekannt",
+   "status": "offen"
+  },
+  {
+   "code": 47,
+   "seite": 7,
+   "wirkung": "zurück zur Hauptseite / zum Menü",
+   "status": "wahrscheinlich"
+  }
+ ],
+ "fehler": [
+  {
+   "nummer": 1,
+   "titel": "Kessel füllt nicht",
+   "text": "Die Maschine hat zu lange Wasser in den Kessel gefüllt und die Heizung abgeschaltet.",
+   "tun": "Wasserzulauf und Hahn prüfen, dann die Maschine aus- und wieder einschalten.",
+   "seite": 54,
+   "status": "belegt"
+  }
+ ],
+ "regeln": [
+  {
+   "id": "heizung.kaffee_w",
+   "standard": 1400,
+   "bereich": [
+    500,
+    3000
+   ],
+   "einheit": "W",
+   "label": "Heizleistung Kaffee",
+   "nur_lesen": false
+  },
+  {
+   "id": "heizung.dampf_w",
+   "standard": 1400,
+   "bereich": [
+    500,
+    3000
+   ],
+   "einheit": "W",
+   "label": "Heizleistung Dampf",
+   "nur_lesen": false
+  },
+  {
+   "id": "bereitschaft.z_offset_k",
+   "standard": -1,
+   "bereich": [
+    -5,
+    0
+   ],
+   "einheit": "K",
+   "label": "Schwelle Z unter Soll",
+   "nur_lesen": false
+  },
+  {
+   "id": "bereitschaft.warm_ab_c",
+   "standard": 50,
+   "bereich": [
+    30,
+    90
+   ],
+   "einheit": "°C",
+   "label": "Vorgewärmt ab",
+   "text": "Liegt der Kaffeekessel beim Einschalten darüber, entfällt das Durchwärmen",
+   "nur_lesen": false
+  },
+  {
+   "id": "bereitschaft.n_min",
+   "standard": 10,
+   "bereich": [
+    0,
+    60
+   ],
+   "einheit": "min",
+   "label": "Durchwärmen",
+   "text": "Timer ab dem Erreichen aller Temperaturen, danach gilt die Maschine als durchgewärmt",
+   "nur_lesen": false
+  },
+  {
+   "id": "bereitschaft.rueckfall_k",
+   "standard": 3,
+   "bereich": [
+    1,
+    10
+   ],
+   "einheit": "K",
+   "label": "Rückfall unter Z",
+   "text": "zurück auf „aufheizen“, wenn T < Z − x außerhalb eines Bezugs",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.ziel_von_s",
+   "standard": null,
+   "bereich": [
+    10,
+    60
+   ],
+   "einheit": "s",
+   "label": "Zielfenster ab",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Zielfenster keine Bewertung der Shots",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.ziel_bis_s",
+   "standard": null,
+   "bereich": [
+    10,
+    60
+   ],
+   "einheit": "s",
+   "label": "Zielfenster bis",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.warn_ab_s",
+   "standard": null,
+   "bereich": [
+    15,
+    90
+   ],
+   "einheit": "s",
+   "label": "Warnung ab",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.dosis_doppelt_g",
+   "standard": null,
+   "bereich": [
+    12,
+    25
+   ],
+   "einheit": "g",
+   "nachkomma": 1,
+   "label": "Dosis je Bezug",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Dosis keine Gramm-Angaben",
+   "nur_lesen": false
+  },
+  {
+   "id": "bezugsklassen.geste_bis_s",
+   "standard": 1,
+   "bereich": [
+    0,
+    3
+   ],
+   "einheit": "s",
+   "label": "Geste bis",
+   "nur_lesen": false
+  },
+  {
+   "id": "bezugsklassen.spuelen_bis_s",
+   "standard": 8,
+   "bereich": [
+    3,
+    15
+   ],
+   "einheit": "s",
+   "label": "Spülen bis",
+   "nur_lesen": false
+  },
+  {
+   "id": "bezugsklassen.bezug_bis_s",
+   "standard": 60,
+   "bereich": [
+    30,
+    120
+   ],
+   "einheit": "s",
+   "label": "Bezug bis",
+   "text": "darüber: Wasser",
+   "nur_lesen": false
+  },
+  {
+   "id": "leerlauf.absenken_nach_min",
+   "standard": 0,
+   "bereich": [
+    0,
+    85
+   ],
+   "einheit": "min",
+   "label": "Abgesenkt nach Leerlauf",
+   "text": "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display) seit dem Ein. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus",
+   "nur_lesen": false
+  },
+  {
+   "id": "leerlauf.standby_nach_min",
+   "standard": 0,
+   "bereich": [
+    0,
+    85
+   ],
+   "einheit": "min",
+   "label": "Standby nach Leerlauf",
+   "text": "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Kleiner als die ECO-Zeit der Maschine wählen. Als zweite Stufe nach „abgesenkt“",
+   "nur_lesen": false
+  },
+  {
+   "id": "leerlauf.abgesenkt_kaffee_c",
+   "standard": 90,
+   "bereich": [
+    40,
+    100
+   ],
+   "einheit": "°C",
+   "label": "Kaffee-Soll abgesenkt",
+   "text": "nie über dem normalen Soll; Bereich wie die Absicht soll_kaffee",
+   "nur_lesen": false
+  },
+  {
+   "id": "leerlauf.abgesenkt_dampf_c",
+   "standard": 117,
+   "bereich": [
+    40,
+    126
+   ],
+   "einheit": "°C",
+   "label": "Dampf-Soll abgesenkt",
+   "text": "nie über dem normalen Soll; Bereich wie die Absicht soll_dampf",
+   "nur_lesen": false
+  },
+  {
+   "id": "sicherheit.bootschutz_neustarts",
+   "standard": 3,
+   "bereich": [
+    2,
+    10
+   ],
+   "label": "Sicherer Modus nach Neustarts",
+   "text": "so viele unerwartete Neustarts in Folge (Absturz, Watchdog, Brownout) schalten N in den sicheren Modus. Einschalten der Maschine zählt nicht",
+   "nur_lesen": true
+  },
+  {
+   "id": "sicherheit.bootschutz_fenster_min",
+   "standard": 10,
+   "bereich": [
+    1,
+    60
+   ],
+   "einheit": "min",
+   "label": "Sicherer Modus: stabil nach",
+   "text": "läuft N so lange am Stück, beginnt die Zählung neu",
+   "nur_lesen": true
+  },
+  {
+   "id": "sicherheit.unbeaufsichtigt_max_min",
+   "standard": 60,
+   "bereich": [
+    15,
+    90
+   ],
+   "einheit": "min",
+   "label": "Laufzeitgrenze ohne Bedienung",
+   "text": "Sicherheitsparameter, nur anzeigen",
+   "nur_lesen": true
+  },
+  {
+   "id": "fern_ein.modus",
+   "standard": "frei",
+   "werte": [
+    "frei",
+    "A"
+   ],
+   "label": "Fern-Ein",
+   "text": "frei = Ein aus der Ferne (Matter, Web, HomeKit, Zeitplan) ohne Freigabe am Gerät, wie die eingebaute Zeitschaltung der Maschine. A = nur nach Freigabe am Gerät, als Option. Sperre und Fehler verhindern Ein weiterhin",
+   "nur_lesen": true
+  },
+  {
+   "id": "wartung.rueckspuelen_bezuege",
+   "standard": null,
+   "bereich": [
+    0,
+    500
+   ],
+   "einheit": "Bezüge",
+   "label": "Rückspülen nach",
+   "text": "mit Reiniger, 0 = aus. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen",
+   "nur_lesen": false
+  },
+  {
+   "id": "wartung.filter_monate",
+   "standard": null,
+   "bereich": [
+    0,
+    24
+   ],
+   "einheit": "Monate",
+   "label": "Wasserfilter nach",
+   "text": "Festwasser-Filterkartusche, 0 = aus. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen",
+   "nur_lesen": false
+  },
+  {
+   "id": "wartung.entkalken_monate",
+   "standard": null,
+   "bereich": [
+    0,
+    60
+   ],
+   "einheit": "Monate",
+   "label": "Entkalken prüfen nach",
+   "text": "0 = aus. Eine Kesselmaschine alle 2 bis 3 Jahre. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen",
+   "nur_lesen": false
+  },
+  {
+   "id": "energie.preis_ct_kwh",
+   "standard": null,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "ct/kWh",
+   "nachkomma": 2,
+   "label": "Strompreis",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Preis keine Kosten",
+   "nur_lesen": false
+  },
+  {
+   "id": "energie.pumpe_w",
+   "standard": 150,
+   "bereich": [
+    0,
+    500
+   ],
+   "einheit": "W",
+   "label": "Pumpe",
+   "text": "Schätzwert für Pumpe samt Ventil, solange sie läuft. Das Typenschild ist nicht erfasst",
+   "nur_lesen": false
+  },
+  {
+   "id": "energie.grundlast_w",
+   "standard": 3,
+   "bereich": [
+    0,
+    20
+   ],
+   "einheit": "W",
+   "label": "Ruheverbrauch",
+   "text": "Schätzwert für Netzteil, Platine und Displays. Das Netzteil gibt höchstens 5 W ab",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.temperatur",
+   "standard": "C",
+   "werte": [
+    "C",
+    "F"
+   ],
+   "label": "Temperatur in",
+   "text": "C = °C, F = °F. Gilt für App und großes Display",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.druck",
+   "standard": "bar",
+   "werte": [
+    "bar",
+    "psi"
+   ],
+   "label": "Druck in",
+   "text": "Gilt für die App",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.helligkeit_tag",
+   "standard": 100,
+   "bereich": [
+    5,
+    100
+   ],
+   "einheit": "%",
+   "label": "Helligkeit Tag",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.helligkeit_nacht",
+   "standard": 40,
+   "bereich": [
+    5,
+    100
+   ],
+   "einheit": "%",
+   "label": "Helligkeit Nacht",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.helligkeit_standby",
+   "standard": 15,
+   "bereich": [
+    5,
+    100
+   ],
+   "einheit": "%",
+   "label": "Helligkeit im Standby",
+   "text": "Originalplatine ab Software 1.9: großes Display im Standby",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.nacht_von",
+   "standard": "22:00",
+   "label": "Nacht ab",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.nacht_bis",
+   "standard": "06:00",
+   "label": "Nacht bis",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.schoner_min",
+   "standard": 10,
+   "bereich": [
+    1,
+    60
+   ],
+   "einheit": "min",
+   "label": "Bildschirmschoner nach",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.bezug_rueckkehr_s",
+   "standard": 30,
+   "bereich": [
+    5,
+    120
+   ],
+   "einheit": "s",
+   "label": "Bezugsseite schließen nach",
+   "text": "Shot-Vollbild: Knopf „Fertig“ oder nach dieser Zeit zurück",
+   "nur_lesen": false
+  },
+  {
+   "id": "led.an",
+   "standard": "aus",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Status-LED",
+   "nur_lesen": false
+  },
+  {
+   "id": "led.standby",
+   "standard": "aus",
+   "werte": [
+    "aus",
+    "an",
+    "blinkt"
+   ],
+   "label": "Status-LED im Standby",
+   "text": "an = leuchtet; blinkt = alle 4 s kurz",
+   "nur_lesen": false
+  },
+  {
+   "id": "led.aufheizen",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Status-LED blinkt beim Aufheizen",
+   "nur_lesen": false
+  },
+  {
+   "id": "led.fehler",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Status-LED blinkt bei Fehlern",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.aussehen",
+   "standard": "A",
+   "werte": [
+    "A",
+    "B",
+    "C"
+   ],
+   "label": "Aussehen am Display",
+   "text": "A = Klar, B = Crema, C = Glimmlicht. Gilt für das DWIN-Display (Seitensatz, protokoll/dwin.yaml › aussehen) und Display D",
+   "nur_lesen": false
+  },
+  {
+   "id": "web.aussehen",
+   "standard": "B",
+   "werte": [
+    "A",
+    "B",
+    "C"
+   ],
+   "label": "Aussehen der App",
+   "text": "A = Klar, B = Crema, C = Glimmlicht. Gilt für die Web-App; in N gespeichert, damit jedes Handy dasselbe zeigt",
+   "nur_lesen": false
+  },
+  {
+   "id": "platine.software",
+   "standard": "auto",
+   "werte": [
+    "auto",
+    "original",
+    "eigen"
+   ],
+   "label": "Software der Platine",
+   "text": "auto = N hört zu und erkennt selbst, ob die Originalsoftware oder unsere eigene Software antwortet; original und eigen legen es fest. Gesendet wird in jedem Fall erst, wenn die Software zu hören ist, und nur mit Sendefreigabe. Nur Trägerplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "muehle.einschalten",
+   "standard": "aufgeheizt",
+   "werte": [
+    "hand",
+    "maschine",
+    "aufgeheizt"
+   ],
+   "label": "Mühle einschalten",
+   "text": "hand = nur von Hand; maschine = mit der Maschine; aufgeheizt = wenn die Maschine durchgewärmt ist",
+   "nur_lesen": false
+  },
+  {
+   "id": "muehle.aus_mit_standby",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Mühle: mit Standby aus",
+   "text": "Geht die Maschine in den Standby, geht die Mühle aus, egal wie sie eingeschaltet wurde",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.ausbeute_g",
+   "standard": null,
+   "bereich": [
+    10,
+    200
+   ],
+   "einheit": "g",
+   "nachkomma": 1,
+   "label": "Zielgewicht im Becher",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Nur Ersatzplatine mit Waage. Gewogen wird, was seit Bezugsbeginn dazukommt",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.bei_ziel_beenden",
+   "standard": 0,
+   "bereich": [
+    0,
+    1
+   ],
+   "label": "Bei Zielgewicht beenden",
+   "text": "0 = aus (Werk), 1 = die Pumpe geht aus, sobald das Zielgewicht abzüglich Vorlauf erreicht ist. Nur Ersatzplatine mit Waage und Zielgewicht",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.vorlauf_g",
+   "standard": 0,
+   "bereich": [
+    0,
+    10
+   ],
+   "einheit": "g",
+   "nachkomma": 1,
+   "label": "Vorlauf vor dem Ziel",
+   "text": "so viele Gramm vor dem Zielgewicht geht die Pumpe aus, damit das Nachtropfen das Ziel trifft. 0 = kein Vorlauf. Das Nachtropfen der Maschine ist nicht gemessen: am Gerät ermitteln",
+   "nur_lesen": false
+  },
+  {
+   "id": "wartung.entkalken_liter",
+   "standard": null,
+   "bereich": [
+    0,
+    20000
+   ],
+   "einheit": "Liter",
+   "label": "Entkalken nach",
+   "text": "gemessene Bezugsmenge seit dem letzten Entkalken, 0 = aus. Braucht einen Durchflussmesser (fluss_impulse_pro_l). Kein belegter Wert, ab Werk nicht gesetzt. Nur Ersatzplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "wartung.filter_liter",
+   "standard": null,
+   "bereich": [
+    0,
+    20000
+   ],
+   "einheit": "Liter",
+   "label": "Wasserfilter nach",
+   "text": "gemessene Bezugsmenge seit dem letzten Filterwechsel, 0 = aus. Braucht einen Durchflussmesser. Kein belegter Wert, ab Werk nicht gesetzt. Nur Ersatzplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_heizstrom",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: Heizstrom",
+   "text": "Warnt, wenn der gemessene Heizstrom (Kaffee- und Dampfheizung getrennt) mehrmals in Folge vom gelernten Heizstrom abweicht. Entwarnung erst bei weniger als der halben Schwelle. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_heizstrom_prozent",
+   "standard": 25,
+   "bereich": [
+    5,
+    100
+   ],
+   "einheit": "%",
+   "label": "Heizstrom: Abweichung ab",
+   "text": "Abweichung der Messung vom gelernten Heizstrom in Prozent (nach oben und unten). Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_heizstrom_messungen",
+   "standard": 3,
+   "bereich": [
+    2,
+    10
+   ],
+   "label": "Heizstrom: Messungen in Folge",
+   "text": "so viele Messungen nacheinander müssen über der Schwelle liegen, eine Messung unter der Schwelle setzt die Zählung zurück. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_nullpunkt",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: Nullpunkt Stromsensor",
+   "text": "Warnt, wenn der Nullpunkt des Stromsensors U14 (bei offenem Hauptrelais) gegen die erste Messung wandert. Entwarnung erst bei weniger als der halben Schwelle. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_nullpunkt_mv",
+   "standard": 100,
+   "bereich": [
+    10,
+    500
+   ],
+   "einheit": "mV",
+   "label": "Nullpunkt: Drift ab",
+   "text": "Betrag der Drift (letzte gegen erste Messung) in mV. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_neustarts",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: gehäufte Neustarts",
+   "text": "Warnt bei gehäuften unerwarteten Neustarts: Regelrechner (Watchdog, Software, Unterspannung, unbekannt; nicht Einschalten) und Netzrechner (Absturz, Watchdog, Unterspannung). Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_neustarts_anzahl",
+   "standard": 3,
+   "bereich": [
+    1,
+    10
+   ],
+   "label": "Neustarts: mehr als",
+   "text": "Warnung bei mehr als so vielen unerwarteten Neustarts je Rechner im Zeitfenster. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_neustarts_stunden",
+   "standard": 24,
+   "bereich": [
+    1,
+    168
+   ],
+   "einheit": "h",
+   "label": "Neustarts: Zeitfenster",
+   "text": "Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_fehler",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: gehäufte Fehler",
+   "text": "Warnt, wenn derselbe Fehler (F-Nummer) im Zeitfenster mehrfach aufgetreten ist. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_fehler_anzahl",
+   "standard": 3,
+   "bereich": [
+    1,
+    10
+   ],
+   "label": "Fehler: mehr als",
+   "text": "Warnung bei mehr als so vielen Auftreten desselben Fehlers im Zeitfenster. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_fehler_stunden",
+   "standard": 24,
+   "bereich": [
+    1,
+    168
+   ],
+   "einheit": "h",
+   "label": "Fehler: Zeitfenster",
+   "text": "Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. ",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_fuellventil",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: Füllventil",
+   "text": "Warnt, wenn der Dampfkessel in mehreren Bezügen hintereinander so viel Wärme verliert, als liefe kaltes Wasser hinein. Dann schließt vermutlich das Füllventil nicht mehr",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_fuellventil_bezuege",
+   "standard": 3,
+   "bereich": [
+    2,
+    10
+   ],
+   "einheit": "Bezüge",
+   "label": "Füllventil: Bezüge in Folge",
+   "text": "so viele Bezüge ab 12 s hintereinander müssen auffallen. Ein gewöhnlicher Bezug oder eine Nachfüllung setzt die Zählung zurück",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_fuellventil_k_min",
+   "standard": 9,
+   "bereich": [
+    4,
+    60
+   ],
+   "einheit": "K/min",
+   "label": "Füllventil: Wärmeverlust ab",
+   "text": "Wärmeverlust des Dampfkessels im Bezug, die Heizung herausgerechnet. 9 K/min sind rund 1 ml kaltes Wasser je Sekunde und das 3,5-Fache des größten gemessenen Abkühlens",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_nachfuellen",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: Nachfüllen",
+   "text": "Warnt, wenn viel Wasser verdampft ist und die Maschine trotzdem nie nachfüllt. Dann meldet die Sonde im Dampfkessel vermutlich immer Wasser",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_nachfuellen_ml",
+   "standard": 400,
+   "bereich": [
+    200,
+    1500
+   ],
+   "einheit": "ml",
+   "label": "Nachfüllen: verdampft ab",
+   "text": "verdampftes Wasser seit der letzten Nachfüllung, berechnet aus der Heizleistung. Zwischen zwei Nachfüllungen fehlen höchstens 386 ml: längste beobachtete Nachfüllung 5 s, stärkste übliche Pumpe 200 l/h, dazu die Ausdehnung beim Aufheizen",
+   "nur_lesen": false
+  },
+  {
+   "id": "diagnose.warn_zulauf",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Warnung: Wasserzufuhr",
+   "text": "Warnt, wenn die Kaffeetemperatur in drei Bezügen ab 20 s hintereinander kaum fällt. Dann fließt vermutlich kein Wasser",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.modus",
+   "standard": "zustand",
+   "werte": [
+    "aus",
+    "fest",
+    "zustand"
+   ],
+   "label": "Unterbodenlicht",
+   "text": "aus; fest = eine Farbe; zustand = nach Maschinenzustand (Aufheizen pulsiert, bereit ruhig, Bezug heller, Fehler rot blinkend). Im Standby und bei Netzschalter aus ist das Licht immer aus. Die Stromgrenze nach der Temperatur am Netzteil gilt immer",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.rot",
+   "standard": 255,
+   "bereich": [
+    0,
+    255
+   ],
+   "label": "Licht Rot",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.gruen",
+   "standard": 170,
+   "bereich": [
+    0,
+    255
+   ],
+   "label": "Licht Grün",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.blau",
+   "standard": 80,
+   "bereich": [
+    0,
+    255
+   ],
+   "label": "Licht Blau",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.helligkeit_tag",
+   "standard": 60,
+   "bereich": [
+    1,
+    100
+   ],
+   "einheit": "%",
+   "label": "Licht Helligkeit Tag",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.helligkeit_nacht",
+   "standard": 10,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "%",
+   "label": "Licht Helligkeit Nacht",
+   "text": "0 = Licht nachts aus",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.bezug_plus",
+   "standard": 30,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "%",
+   "label": "Licht im Bezug heller um",
+   "text": "Prozentpunkte auf die Helligkeit, nur im Modus „zustand“",
+   "nur_lesen": false
+  },
+  {
+   "id": "licht.anzahl",
+   "standard": 25,
+   "bereich": [
+    1,
+    25
+   ],
+   "label": "Anzahl LEDs Unterboden",
+   "text": "höchstens 25 (Vorgabe). Die Stromgrenze rechnet mit dieser Zahl: mit weniger LEDs als eingetragen leuchtet der Streifen schwächer als möglich, mit mehr als eingetragen wäre die Grenze zu hoch",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.modus",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Summer",
+   "text": "aus = nie ein Ton",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.lautstaerke",
+   "standard": 30,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "%",
+   "label": "Summer Lautstärke Tag",
+   "text": "über den Tastgrad, 100 % = Tastgrad 1/2 (Höchstpegel, Datenblatt XHXDZ-8530-5V: 2700 Hz bei Vo-p = 1/2 duty); 0 = stumm",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.lautstaerke_nacht",
+   "standard": 0,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "%",
+   "label": "Summer Lautstärke Nacht",
+   "text": "0 = nachts stumm (Nachtruhe), auch der Fehlerton",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.bereit",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Ton: bereit",
+   "text": "zwei kurze Töne, wenn die Maschine bereit ist",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.ziel_erreicht",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Ton: Zielgewicht erreicht",
+   "text": "ein langer Ton, wenn der Bezug sein Zielgewicht erreicht hat",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.bezug_ende",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Ton: Bezug zu Ende",
+   "text": "drei sehr kurze Töne",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.fehler",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Ton: Fehler",
+   "text": "vier lange Töne",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.erinnerung",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Ton: Erinnerung",
+   "text": "kurz, kurz, lang (Wartung, Hinweise)",
+   "nur_lesen": false
+  },
+  {
+   "id": "summer.taste",
+   "standard": "aus",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Ton: Tastenklick",
+   "text": "ein ganz kurzer Klick",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.protokoll",
+   "standard": "keins",
+   "werte": [
+    "keins"
+   ],
+   "label": "Mini-Display: Protokoll",
+   "text": "Das Protokoll des Original-OLEDs (Shot-Timer, Stecker CN9) ist NICHT bekannt. Solange keins gewählt ist, sendet N nie ein Byte dorthin",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.baud",
+   "standard": 115200,
+   "bereich": [
+    1200,
+    921600
+   ],
+   "einheit": "Baud",
+   "label": "Mini-Display: Baudrate",
+   "text": "UNBELEGT: 115200 ist nur der Startwert für den Mitschnitt, keine Angabe aus einer Quelle. Rahmen 8N1, Pegel invertiert (Platine). Fehlerzähler im Mitschnitt helfen, die richtige Rate zu finden",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.mitschnitt",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Mini-Display: Mitschnitt",
+   "text": "zeichnet empfangene Bytes mit Zeitstempel auf (Ringpuffer im RAM)",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.helligkeit_tag",
+   "standard": 100,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "%",
+   "label": "Mini-Display Helligkeit Tag",
+   "text": "wirkt erst mit einem gewählten Protokoll",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.an",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Kleines Display",
+   "text": "Originalplatine: Shot-Timer an CN9. aus = Glas bleibt dunkel",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.timer",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Kleines Display: Shot-Timer",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.heizen",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Kleines Display: Heizen",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.pumpe",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Kleines Display: Pumpe und Füllen",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.bereit",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Kleines Display: Bereit",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.halten_s",
+   "standard": 20,
+   "bereich": [
+    0,
+    60
+   ],
+   "einheit": "s",
+   "label": "Kleines Display: letzte Zeit bleibt",
+   "text": "so lange steht die Zeit nach dem Bezug",
+   "nur_lesen": false
+  },
+  {
+   "id": "mini.helligkeit_nacht",
+   "standard": 30,
+   "bereich": [
+    0,
+    100
+   ],
+   "einheit": "%",
+   "label": "Mini-Display Helligkeit Nacht",
+   "text": "wirkt erst mit einem gewählten Protokoll",
+   "nur_lesen": false
+  }
+ ],
+ "matter": {
+  "stand": "2026-12-08",
+  "geraet": {
+   "name": "Rocket R58",
+   "hersteller": "Eigenbau",
+   "vendor_id": 65521,
+   "product_id": 32768,
+   "test_ids": true,
+   "entdeckung": [
+    "ble"
+   ],
+   "vendor_id_hex": "0xFFF1",
+   "product_id_hex": "0x8000",
+   "entdeckung_bits": 2
+  },
+  "typen": {
+   "temperatursensor": {
+    "geraetetyp": 770,
+    "geraetetyp_name": "Temperature Sensor",
+    "cluster": 1026,
+    "cluster_name": "Temperature Measurement",
+    "attribut": "MeasuredValue",
+    "einheit": "0,01 °C (int16)",
+    "geraetetyp_hex": "0x0302",
+    "cluster_hex": "0x0402"
+   },
+   "ein_aus": {
+    "geraetetyp": 266,
+    "geraetetyp_name": "On/Off Plug-in Unit",
+    "cluster": 6,
+    "cluster_name": "On/Off",
+    "attribut": "OnOff",
+    "einheit": "bool",
+    "geraetetyp_hex": "0x010A",
+    "cluster_hex": "0x0006"
+   },
+   "kontaktsensor": {
+    "geraetetyp": 21,
+    "geraetetyp_name": "Contact Sensor",
+    "cluster": 69,
+    "cluster_name": "Boolean State",
+    "attribut": "StateValue",
+    "einheit": "bool, true = geschlossen",
+    "geraetetyp_hex": "0x0015",
+    "cluster_hex": "0x0045"
+   },
+   "wassermelder": {
+    "geraetetyp": 67,
+    "geraetetyp_name": "Water Leak Detector",
+    "cluster": 69,
+    "cluster_name": "Boolean State",
+    "attribut": "StateValue",
+    "einheit": "bool, true = Wasser erkannt",
+    "geraetetyp_hex": "0x0043",
+    "cluster_hex": "0x0045"
+   },
+   "energiesensor": {
+    "geraetetyp": 1296,
+    "geraetetyp_name": "Electrical Sensor",
+    "cluster": 144,
+    "cluster_name": "Electrical Power Measurement",
+    "attribut": "ActivePower",
+    "einheit": "mW (int64); dazu Energie in mWh (Cluster 0x0091)",
+    "geraetetyp_hex": "0x0510",
+    "cluster_hex": "0x0090"
+   }
+  },
+  "endpunkte": [
+   {
+    "id": 1,
+    "name": "Kaffeekessel",
+    "typ": "temperatursensor",
+    "wert": "kessel.kaffee.ist",
+    "stufe": "1a",
+    "geplant": false,
+    "text": null
+   },
+   {
+    "id": 2,
+    "name": "Dampfkessel",
+    "typ": "temperatursensor",
+    "wert": "kessel.dampf.ist",
+    "stufe": "1a",
+    "geplant": false,
+    "text": null
+   },
+   {
+    "id": 3,
+    "name": "Bereit",
+    "typ": "kontaktsensor",
+    "wert": "bereitschaft.phase",
+    "stufe": "1a",
+    "geplant": false,
+    "text": "geschlossen = bereit (Brühgruppe durchgewärmt), für Automationen wie „Benachrichtige mich, wenn bereit“. Bleibt beim Bezug geschlossen, anders als maschine.zustand",
+    "gleich": "bereit"
+   },
+   {
+    "id": 4,
+    "name": "Rocket",
+    "typ": "ein_aus",
+    "wert": "maschine.standby",
+    "stufe": "1b",
+    "geplant": false,
+    "text": "Ein = Absicht ein, Aus = Standby, der Netzschalter bleibt an. An = nicht im Standby, ECO zählt als an",
+    "gleich": false,
+    "ein": {
+     "absicht": "ein",
+     "wert": null
+    },
+    "aus": {
+     "absicht": "standby",
+     "wert": null
+    }
+   },
+   {
+    "id": 5,
+    "name": "ECO",
+    "typ": "ein_aus",
+    "wert": "eco.an",
+    "stufe": "2",
+    "geplant": true,
+    "text": "braucht matter in den Quellen der Absicht eco",
+    "gleich": true,
+    "ein": {
+     "absicht": "eco",
+     "wert": true
+    },
+    "aus": {
+     "absicht": "eco",
+     "wert": false
+    }
+   },
+   {
+    "id": 6,
+    "name": "Kaffeekessel heizt",
+    "typ": "kontaktsensor",
+    "wert": "kessel.kaffee.heizt",
+    "stufe": "1a",
+    "geplant": true,
+    "text": "sobald heizt belegt ist; geschlossen = heizt",
+    "gleich": true
+   },
+   {
+    "id": 7,
+    "name": "Wartung fällig",
+    "typ": "kontaktsensor",
+    "wert": "wartung.faellig",
+    "stufe": "1a",
+    "geplant": false,
+    "text": "OFFEN = eine Wartung ist fällig, geschlossen = nichts fällig. Offen, weil Apple Home offene Kontakte hervorhebt und beim Öffnen benachrichtigen kann",
+    "gleich": false
+   },
+   {
+    "id": 8,
+    "name": "Wasser im Gerät",
+    "typ": "wassermelder",
+    "wert": "maschine.leck",
+    "stufe": "1a",
+    "geplant": false,
+    "text": "Water Leak Detector, Boolean State: wahr = Wasser erkannt. Nur auf der Ersatzplatine mit Lecksensor; sonst bleibt der Zustand auf „trocken“",
+    "gleich": true
+   },
+   {
+    "id": 9,
+    "name": "Energie",
+    "typ": "energiesensor",
+    "wert": "netz.leistung_w",
+    "stufe": "1a",
+    "geplant": false,
+    "text": "Electrical Sensor: Leistung (ActivePower, mW) und seit Einbau aufsummierte Energie (CumulativeEnergyImported, mWh). Nur auf der Ersatzplatine (Gesamtstrom von U14); Leistung = Strom × 230 V Nennspannung, die Netzspannung wird nicht gemessen, darum abgeleitet. Ohne Regelrechner gibt es den Endpunkt nicht"
+   },
+   {
+    "id": 10,
+    "name": "Gefahr Heizung",
+    "typ": "kontaktsensor",
+    "wert": "maschine.gefahr",
+    "stufe": "1a",
+    "geplant": false,
+    "text": "OFFEN = Netzstecker ziehen (F04, F05, F10, F11), Apple Home kann beim Öffnen benachrichtigen. Solange die Platine noch nichts gemeldet hat, geschlossen, sonst gäbe jeder Start des ESP einen Fehlalarm",
+    "gleich": false
+   }
+  ]
+ },
+ "wartung": [
+  {
+   "art": "rueckspuelen",
+   "label": "Rückspülen",
+   "grundlage": "bezuege",
+   "regel": "wartung.rueckspuelen_bezuege",
+   "seit": "wartung.rueckspuelen.seit",
+   "faellig": "wartung.rueckspuelen.faellig",
+   "text": "Brühgruppe mit Blindsieb und Reiniger rückspülen"
+  },
+  {
+   "art": "filter",
+   "label": "Wasserfilter",
+   "grundlage": "monate",
+   "regel": "wartung.filter_monate",
+   "seit": "wartung.filter.seit_tage",
+   "faellig": "wartung.filter.faellig",
+   "text": "Filterkartusche im Festwasser-Zulauf tauschen"
+  },
+  {
+   "art": "entkalken",
+   "label": "Entkalken",
+   "grundlage": "monate",
+   "regel": "wartung.entkalken_monate",
+   "seit": "wartung.entkalken.seit_tage",
+   "faellig": "wartung.entkalken.faellig",
+   "text": "Kalk prüfen bzw. entkalken lassen"
+  }
+ ]
+}

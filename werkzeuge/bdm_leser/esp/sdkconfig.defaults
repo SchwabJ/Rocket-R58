@@ -1,0 +1,23 @@
+# ESP32-S3-Zero N8R8 (8 MB Flash, PSRAM bleibt aus)
+CONFIG_IDF_TARGET="esp32s3"
+
+# Partitionen und Tabellenadresse genau wie firmware/n, damit Aufspielen und Zurückspielen das NVS von N nicht berühren
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0xC000
+
+# Die Bitzeiten rechnen mit 240 MHz (esp/components/bdm_kern/port/bdm_port.h prüft das)
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# Spannungseinbruch unter etwa 2,84 V: Der Zero startet neu, der Versuch gilt als gescheitert. Das liegt über den 2,7 V,
+# die der MC9S08PA32A zum Lesen des Flash braucht
+CONFIG_ESP_BROWNOUT_DET=y
+CONFIG_ESP_BROWNOUT_DET_LVL_SEL_4=y
+
+# Nur USB, keine Meldungen dazwischen
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y

@@ -1,0 +1,5 @@
+# Die Bitübertragung liegt samt Konstanten im RAM: Ein Nachladen aus dem Flash mitten im Bit verdürbe die Zeiten.
+[mapping:bdm_kern]
+archive: libbdm_kern.a
+entries:
+    bdm_kern (noflash)

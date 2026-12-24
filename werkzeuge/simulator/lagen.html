@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulator: Lagen der Originalplatine</title>
+<style>
+  body { font: 16px/1.4 -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; background: #14110f; color: #efe9e2 }
+  main { max-width: 900px; margin: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px }
+  h1 { font-size: 20px; max-width: 900px; margin: 0 auto 4px } h2 { font-size: 15px; margin: 0 0 8px; color: #b9aa9a }
+  section { background: #1f1a17; border-radius: 12px; padding: 14px } a { color: #e0a470 }
+  button, select { font: inherit; width: 100%; margin: 0 0 6px; padding: 9px 12px; border: 0; border-radius: 8px; background: #302823; color: inherit; text-align: left }
+  button:hover { background: #40352e } #stand { max-width: 900px; margin: 0 auto 16px; color: #b9aa9a; min-height: 1.4em }
+</style>
+<h1>Lagen der Originalplatine <a href="/" target="_blank">Oberfläche öffnen</a></h1>
+<p id="stand" role="status"></p>
+<main></main>
+<script>
+  const stand = document.querySelector("#stand"), main = document.querySelector("main");
+  const neu = (art, text) => { const e = document.createElement(art); e.textContent = text; return e; };
+  async function lage(name, wert) {
+    const r = await fetch("/api/v1/sim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aktion: "lage", name, wert }) });
+    const o = await r.json();
+    stand.textContent = o.text || o.fehler;
+  }
+  fetch("/api/v1/sim/lagen").then(async r => {
+    if (!r.ok) { stand.textContent = "Nur mit --platine cn4 oder --lage"; return; }
+    const d = await r.json(), kasten = {};
+    for (const l of d.lagen) {
+      const k = kasten[l.gruppe] ||= main.appendChild(document.createElement("section"));
+      if (!k.childNodes.length) k.append(neu("h2", l.gruppe));
+      let wahl = null;
+      if (l.wert) {
+        wahl = k.appendChild(document.createElement("select"));
+        wahl.setAttribute("aria-label", l.text);
+        for (const x of l.wert === "nr" ? d.fehler : d.schritte)
+          wahl.append(Object.assign(neu("option", x.titel || `F${String(x.nr).padStart(2, "0")} ${x.name}`), { value: x.id || x.nr }));
+      }
+      const b = k.appendChild(neu("button", l.text));
+      b.onclick = () => lage(l.name, !wahl ? null : l.wert === "nr" ? Number(wahl.value) : wahl.value);
+    }
+  });
+</script>
+</html>

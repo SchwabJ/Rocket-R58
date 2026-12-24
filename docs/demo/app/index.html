@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de" data-aussehen="B">
+<head>
+<meta charset="utf-8">
+<script src="demo.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#150D09">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Rocket R58</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23000'/%3E%3Cpath d='M9 12h12v7a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z' fill='%23E0A868'/%3E%3Cpath d='M21 14h2a2.5 2.5 0 0 1 0 5h-2' stroke='%23E0A868' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<script>
+// Aussehen der App (web.aussehen) bis zum Laden der Regeln: zuletzt gewählter Wert, damit nichts flackert. Nur A, B oder C,
+// sonst bleibt der Werkswert B. Der frühere Schlüssel r58.aussehen hielt auch den alten Werkswert A ohne Wahl fest: aus ihm
+// gelten nur B und C.
+try {
+  let a = localStorage.getItem("r58.aussehen2");
+  if (!/^[ABC]$/.test(a || "")) { a = localStorage.getItem("r58.aussehen"); if (!/^[BC]$/.test(a || "")) a = "B"; }
+  document.documentElement.dataset.aussehen = a;
+  if (a !== "B") document.querySelector('meta[name="theme-color"]').content = "#000000";
+} catch (e) { /* ohne Speicher bleibt B */ }
+</script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav id="reiter" aria-label="Navigation"></nav>
+<div id="baender" aria-live="polite"></div>
+<main id="inhalt" tabindex="-1"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

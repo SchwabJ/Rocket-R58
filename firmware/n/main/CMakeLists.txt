@@ -1,0 +1,89 @@
+# N (Plattform): Leitung (Mithören oder Brücke), DWIN, Web, SSE, Matter. Der Kern liegt in components/n_kern.
+set(N_WEB "${CMAKE_CURRENT_LIST_DIR}/../web")
+set(N_PROTOKOLL "${CMAKE_CURRENT_LIST_DIR}/../../../protokoll/erzeugt")
+set(N_WEB_C "${CMAKE_CURRENT_BINARY_DIR}/web_daten.c")
+
+idf_component_register(
+    SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "cnp.c" "cnp_funk.cpp" "wache.c" "muehle.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
+    INCLUDE_DIRS "."
+    EMBED_TXTFILES "${N_PROTOKOLL}/protokoll.json")
+
+# Probe-Abbild, das beim Start stehen bleibt: idf.py -D N_PROBE_HAENGER=1 … (nie ausliefern, flashen_platine.sh lehnt es ab)
+if(N_PROBE_HAENGER)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_PROBE_HAENGER=1)
+endif()
+
+# Oberfläche packen (firmware/n/web bleibt unverändert)
+# (nach idf_component_register: die Abhängigkeitsauflösung von IDF liest diese Datei im Skriptmodus)
+file(GLOB_RECURSE N_WEB_DATEIEN CONFIGURE_DEPENDS "${N_WEB}/*")
+idf_build_get_property(python PYTHON)
+add_custom_command(
+    OUTPUT "${N_WEB_C}"
+    COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/web_packen.py" "${N_WEB}" "${N_WEB_C}"
+    DEPENDS ${N_WEB_DATEIEN} "${CMAKE_CURRENT_LIST_DIR}/web_packen.py"
+    VERBATIM)
+set_property(DIRECTORY "${COMPONENT_DIR}" APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${N_WEB_C}")
+
+# Abbild des Regelrechners (Ersatzplatine): Liegt firmware/regel/build/regel.bin beim Konfigurieren vor, wird es eingebettet
+# (Update des STM32 über regel.c, n_stm_flash.c). Danach nach dem Bauen von firmware/regel neu konfigurieren (idf.py reconfigure).
+if(NOT N_STM32_BIN)   # mit -D N_STM32_BIN=<Datei> überschreibbar
+    set(N_STM32_BIN "${CMAKE_CURRENT_LIST_DIR}/../../regel/build/regel.bin")
+endif()
+if(EXISTS "${N_STM32_BIN}")
+    target_add_binary_data(${COMPONENT_LIB} "${N_STM32_BIN}" BINARY)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_STM32_ABBILD=1)
+    message(STATUS "STM32-Abbild eingebettet: ${N_STM32_BIN}")
+else()
+    message(STATUS "STM32-Abbild fehlt (${N_STM32_BIN}): Update des Regelrechners nicht möglich")
+endif()
+
+# Software der Originalplatine: Liegt ihr Freigabe-Abbild beim Konfigurieren vor, wird es eingebettet (abbild_original.c)
+if(NOT N_ORIGINAL_APP)   # mit -D N_ORIGINAL_APP=<Datei> überschreibbar, der Name muss rocket_app.bin bleiben
+    set(N_ORIGINAL_APP "${CMAKE_CURRENT_LIST_DIR}/../../original/bau/freigabe/rocket_app.bin")
+endif()
+if(EXISTS "${N_ORIGINAL_APP}")
+    target_add_binary_data(${COMPONENT_LIB} "${N_ORIGINAL_APP}" BINARY)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_ORIGINAL_ABBILD=1)
+    message(STATUS "Abbild der Originalplatine eingebettet: ${N_ORIGINAL_APP}")
+else()
+    message(STATUS "Abbild der Originalplatine fehlt (${N_ORIGINAL_APP}): mitgeliefert = null")
+endif()
+
+# Software des kleinen Displays (Shot-Timer) für das Update über die Hauptplatine: „make abbild“ in firmware/shot_timer
+if(NOT N_MINI_BIN)   # mit -D N_MINI_BIN=<Datei> überschreibbar, der Name muss shot_timer_update.bin bleiben
+    set(N_MINI_BIN "${CMAKE_CURRENT_LIST_DIR}/../../shot_timer/bau/shot_timer_update.bin")
+endif()
+if(EXISTS "${N_MINI_BIN}")
+    target_add_binary_data(${COMPONENT_LIB} "${N_MINI_BIN}" BINARY)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_MINI_ABBILD=1)
+    message(STATUS "Software des kleinen Displays eingebettet: ${N_MINI_BIN}")
+else()
+    message(STATUS "Software des kleinen Displays fehlt (${N_MINI_BIN}): kein Update möglich")
+endif()
+
+# Dieselbe Software für das erste Aufspielen über CNP (cnp.c): alle drei Dateien des Freigabe-Baus, beim Konfigurieren geprüft und
+# gepackt. Ohne sie kann das Webinterface den Chip nur ansehen.
+set(N_CNP_BIN "${CMAKE_CURRENT_BINARY_DIR}/cnp_abbild.bin")
+execute_process(COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/../../../werkzeuge/bdm_loescher/abbild_esp.py" "${N_CNP_BIN}" ERROR_VARIABLE N_CNP_GRUND)
+if(EXISTS "${N_CNP_BIN}")
+    target_add_binary_data(${COMPONENT_LIB} "${N_CNP_BIN}" BINARY)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_CNP_ABBILD=1)
+    message(STATUS "Software für CNP eingebettet")
+else()
+    message(STATUS "Keine Software für CNP: ${N_CNP_GRUND}")
+endif()
+
+target_compile_options(${COMPONENT_LIB} PRIVATE "-DCHIP_HAVE_CONFIG_H")
+# Eigener Code ohne Warnungen (der erzeugte Web-Datensatz ist reine Daten)
+set_source_files_properties("main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "cnp.c" "cnp_funk.cpp" "muehle.c" "mqtt_n.c" "zugang.c"
+    PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wframe-larger-than=1700;-Wno-unused-parameter;-Wno-missing-field-initializers")
+
+# Vertrag und sdkconfig müssen dieselben Matter-IDs haben (protokoll.yaml, matter.geraet)
+file(READ "${N_PROTOKOLL}/protokoll.json" N_VERTRAG)
+string(JSON N_VID GET "${N_VERTRAG}" matter geraet vendor_id)
+string(JSON N_PID GET "${N_VERTRAG}" matter geraet product_id)
+math(EXPR N_CFG_VID "${CONFIG_DEVICE_VENDOR_ID}")
+math(EXPR N_CFG_PID "${CONFIG_DEVICE_PRODUCT_ID}")
+if(NOT N_VID EQUAL N_CFG_VID OR NOT N_PID EQUAL N_CFG_PID)
+    message(FATAL_ERROR "Matter-IDs: Vertrag ${N_VID}/${N_PID}, sdkconfig ${N_CFG_VID}/${N_CFG_PID}")
+endif()

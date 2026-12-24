@@ -1,0 +1,56 @@
+# Build-Ergebnisse und heruntergeladene Komponenten (ESP-IDF, PlatformIO)
+build/
+managed_components/
+dependencies.lock.bak
+sdkconfig.old
+.pio/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store
+
+# KiCad
+*-backups/
+fp-info-cache
+*.lck
+
+
+
+# Host-Tests der Firmware (Programme und Debug-Symbole)
+firmware/gemeinsam/test/rr_test
+firmware/regel/test/rk_test
+*.dSYM/
+firmware/n/build_*/
+firmware/n/sdkconfig.std
+firmware/n/sdkconfig.cn4*
+firmware/regel/test/hal_test
+firmware/regel/test/hal_regtest
+firmware/regel/test/hal_regtest.dSYM
+firmware/regel/test/hal_test.dSYM/
+firmware/integration/integ_test
+firmware/integration/integ_test.dSYM/
+firmware/integration/*.o
+
+# Protokolle und Sicherungen der Chip-Werkzeuge, bleiben lokal
+chip_protokolle/
+werkzeuge/bdm_leser/esp/sdkconfig
+werkzeuge/bdm_leser/sicherung_n/
+werkzeuge/bdm_leser/sicherung_n.neu/
+werkzeuge/bdm_leser/esp/sdkconfig.c3
+werkzeuge/bdm_leser/esp/build_c3/
+werkzeuge/bdm_leser/sicherung_c3/
+werkzeuge/bdm_leser/sicherung_c3.neu/
+
+# Fertige Pakete zum Aufspielen (werkzeuge/aufspielen)
+pakete/
+
+# Großes Display: der Satz, der gerade darauf liegt (werkzeuge/display_update), und der Fortschritt eines Updates
+firmware/dwin/auf_dem_display/
+werkzeuge/display_update/stand.json
+
+# Eigene ESP-Boards (werkzeuge/boards.beispiel)
+werkzeuge/boards.eigen

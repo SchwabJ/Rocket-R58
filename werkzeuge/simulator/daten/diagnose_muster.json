@@ -1,0 +1,241 @@
+{
+ "quelle": "Ausgabe des echten Kerns (firmware/n/components/n_kern) nach den Szenarien in firmware/n/test/diag_test.c, erzeugt 18.12.2026; regel/diagnose mit Warnungen (Heizstrom Kaffee, gehäufte Fehler) neu erzeugt. Musterdaten für die Anzeige im Simulator, keine Messwerte.",
+ "antworten": {
+  "regel/diagnose": {
+   "warnungen": [
+    {
+     "id": "diag_heiz_kaffee",
+     "text": "Heizstrom Kaffeekessel weicht ab: zuletzt +50 % gegen den gelernten Heizstrom (3 Messungen in Folge über 25 %). Heizelement, Anschlüsse und Halbleiterrelais prüfen; nach einem Tausch der Heizung den Heizstrom in der Einrichtung neu lernen. Die Maschine schaltet deshalb nichts ab; der Schutz bleibt beim Regelrechner.",
+     "seit_ms": 1797077305800
+    },
+    {
+     "id": "diag_fehler",
+     "text": "Gehäufte Fehler in 24 Stunden: F05 4 × (Warnung ab mehr als 3). Ursache des Fehlers beheben, Handbuch und Diagnose zeigen den Weg. Die Maschine schaltet deshalb nichts ab; der Schutz bleibt beim Regelrechner.",
+     "seit_ms": 1797077297200
+    }
+   ],
+   "schaltspiele": {
+    "pumpe_k1": 4,
+    "fuellventil_k2": 1,
+    "einlass_k3": 2,
+    "hauptrelais_k6": 4,
+    "lebensdauer": null,
+    "hinweis": "Zählt Einschaltflanken seit dem ersten Start mit dieser Version. Eine Lebensdauerzahl der Relais steht nicht in den Projektquellen."
+   },
+   "heizleistung": {
+    "kaffee": {
+     "messungen": 16,
+     "soll_ma": 4000,
+     "letzt_ma": 6000,
+     "mittel_ma": 5381,
+     "min_ma": 4000,
+     "max_ma": 6000,
+     "abweichung_prozent": 50,
+     "abweichung_mittel_prozent": 34.5
+    },
+    "dampf": {
+     "messungen": 0,
+     "soll_ma": null,
+     "letzt_ma": null,
+     "mittel_ma": null,
+     "min_ma": null,
+     "max_ma": null,
+     "abweichung_prozent": null,
+     "abweichung_mittel_prozent": null
+    },
+    "verfahren": "Strom 1,0 bis 1,4 s nach dem Einschalten des SSR gegen den Strom davor; nur Einschaltphasen von mindestens 1,4 s, ohne Schalten anderer Ausgänge. Soll = gelernter Heizstrom (Einrichtung)."
+   },
+   "nullpunkt": {
+    "aktuell_mv": 1512,
+    "min_mv": 1500,
+    "max_mv": 1620,
+    "proben": 7,
+    "erst_mv": 1500,
+    "erst_ms": 1796805756800,
+    "letzt_mv": 1512,
+    "drift_mv": 12,
+    "soll_mv": null
+   },
+   "dampfwasser": {
+    "verdampft_ml": 38,
+    "groesste_ml": 81,
+    "laengste_fuellung_s": 3,
+    "bezuege_kalt": 0,
+    "bezug_k_min": 0.1,
+    "fuellung_k_min": 243.6
+   },
+   "neustarts": {
+    "s3_starts": 1,
+    "s3_unerwartet": 0,
+    "stm32_beobachtet": 6,
+    "stm32_letzte_ursache": "unbekannt",
+    "stm32_aktuelle_ursache": "netz_ein",
+    "stm32_ursachen": {
+     "netz_ein": 1,
+     "reset_pin": 0,
+     "watchdog": 0,
+     "software": 0,
+     "unterspannung": 0,
+     "unbekannt": 5
+    }
+   },
+   "fehler": [
+    {
+     "nr": 5,
+     "text": "Übertemperatur Dampfkessel",
+     "anzahl": 8
+    },
+    {
+     "nr": 14,
+     "text": "Wasser unter der Maschine (Lecksensor)",
+     "anzahl": 2
+    }
+   ],
+   "pflege": {
+    "durchflussmesser": false,
+    "liter_gesamt": 8,
+    "entkalken": {
+     "seit_l": 0,
+     "intervall_l": 3,
+     "faellig": false
+    },
+    "filter": {
+     "seit_l": 8,
+     "intervall_l": null,
+     "faellig": false
+    }
+   },
+   "messfahrt": {
+    "zustand": "aus",
+    "proben": 0,
+    "takt_s": 5,
+    "maximal": 720,
+    "aufheizen_gesehen": true,
+    "letzte": {
+     "ms": 1796805800000,
+     "dauer_s": 35,
+     "t_start": 30,
+     "t_max": 60,
+     "t_ende": 60,
+     "strom_max_ma": 6400,
+     "ende": "bereit"
+    }
+   },
+   "energie": {
+    "leistung_aus": "Gesamtstrom × 230 V (Nennspannung, Netzspannung wird nicht gemessen)",
+    "nennspannung_v": 230
+   }
+  },
+  "regel/waage": {
+   "da": true,
+   "bezug": false,
+   "netto_g": null,
+   "ziel_g": null,
+   "ziel_quelle": null,
+   "dosis_g": 18,
+   "verhaeltnis": null,
+   "ziel_verhaeltnis": null,
+   "fluss_gs": null,
+   "beenden": true,
+   "vorlauf_g": 2,
+   "stopp_gesendet": false,
+   "stopp_abgelehnt": false,
+   "ziel_erreicht": false,
+   "energie_wh": null,
+   "letzter": {
+    "start_ms": 1796805751400,
+    "nr": 3,
+    "dauer_s": 3,
+    "energie_wh": 0.96,
+    "kosten_ct": 0.03,
+    "ml": null,
+    "netto_g": 29,
+    "ziel_g": null,
+    "ziel_quelle": null,
+    "stopp": false,
+    "ziel_erreicht": false
+   }
+  },
+  "regel/bezug_plus": {
+   "bezuege": [
+    {
+     "start_ms": 1796805751400,
+     "nr": 3,
+     "dauer_s": 3,
+     "energie_wh": 0.96,
+     "kosten_ct": 0.03,
+     "ml": null,
+     "netto_g": 29,
+     "ziel_g": null,
+     "ziel_quelle": null,
+     "stopp": false,
+     "ziel_erreicht": false
+    },
+    {
+     "start_ms": 1796805746200,
+     "nr": 2,
+     "dauer_s": 4.3,
+     "energie_wh": 1.37,
+     "kosten_ct": 0.04,
+     "ml": 4000,
+     "netto_g": 40,
+     "ziel_g": 36,
+     "ziel_quelle": "regel",
+     "stopp": false,
+     "ziel_erreicht": true
+    },
+    {
+     "start_ms": 1796805740200,
+     "nr": 1,
+     "dauer_s": 4,
+     "energie_wh": 1.28,
+     "kosten_ct": 0.04,
+     "ml": 4000,
+     "netto_g": 39.8,
+     "ziel_g": 36,
+     "ziel_quelle": "regel",
+     "stopp": true,
+     "ziel_erreicht": true
+    }
+   ],
+   "hinweis": "Energie = Gesamtstrom × 230 V (Nennspannung) über die Dauer des Bezugs, seit dem Neustart von N"
+  },
+  "mini/mitschnitt": {
+   "baud": 115200,
+   "protokoll": "keins",
+   "unbelegt": true,
+   "bytes_gesamt": 0,
+   "eintraege_gesamt": 0,
+   "verloren": 0,
+   "fehler": {
+    "rahmen": 0,
+    "paritaet": 0,
+    "break": 0,
+    "ueberlauf": 0
+   },
+   "eintraege": [],
+   "naechste": 1
+  },
+  "mini/status": {
+   "licht": {
+    "rot": 0,
+    "gruen": 0,
+    "blau": 0,
+    "anzahl": 0,
+    "strom_ma": 0,
+    "grenze_ma": 0,
+    "t_platine": 0,
+    "gesperrt": false
+   },
+   "summer": {
+    "signal": 0,
+    "wartend": 3
+   },
+   "mini": {
+    "baud": 115200,
+    "protokoll": "keins",
+    "bytes": 0
+   }
+  }
+ }
+}

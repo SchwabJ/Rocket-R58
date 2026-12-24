@@ -1,0 +1,14 @@
+# Zusatz zu sdkconfig.defaults.traeger: Trägerplatine Z1 an CN4 der Originalplatine, Display direkt an CN5. Aufruf:
+#   idf.py -B build_cn4 -D SDKCONFIG=sdkconfig.cn4 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger;sdkconfig.defaults.traeger_cn4" set-target esp32s3 build
+CONFIG_N_BRUECKE_DISPLAY_KEINS=y
+# Stufe: ab „1b“ gelten Ein und Standby, ab „2“ Eco, ab „3“ Dampfkessel und Sollwerte (protokoll.yaml, stufen und absichten). An CN4
+# spricht N nur mit unserer eigenen Software, nie mit Rockets: Die Grundstufe „1a“ würde alle Absichten ablehnen, auch Matter Ein/Standby.
+CONFIG_N_STUFE="3"
+# Die Sendefreigabe (CONFIG_N_SENDEFREIGABE_MASCHINE) bleibt auch hier aus: Ohne sie zeigt N nur an. Eingeschaltet wird sie erst für
+# die Inbetriebnahme, mit einem zweiten Bau und sdkconfig.defaults.senden.
+# Höchste Sendeleistung 11 statt 20 dBm: An CN4 speist der 5-V-Regler der Hauptplatine Zero und Display zusammen
+# (hardware/anschluss_zero/LIESMICH.md, 7.4). Gilt für jede Betriebsart und jeden Neustart des WLANs, auch für 802.11b
+CONFIG_ESP_PHY_MAX_WIFI_TX_POWER=11
+# Eigene Partitionstabelle mit „platine“ für das Hochladen von rocket_app.bin
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_cn4.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions_cn4.csv"

@@ -1,0 +1,983 @@
+# Grundlage des Satzes für das große Display: Seiten, Adressen, Tastencodes und Aussehen.
+# protokoll/dwin_rocket_eigen.yaml baut darauf auf und ergänzt die Seiten der eigenen Software.
+#
+# Erzeugen:  python3 firmware/dwin/dwin_bau.py --quelle protokoll/dwin_rocket_eigen.yaml --chip t5
+
+art: rocket_direkt
+version: 1
+
+anzeige:
+  breite: 320
+  hoehe: 480
+  drehung: 90
+  baud: 115200
+  helligkeit: 100
+  touch_ton: true
+  touch_auto_upload: false
+  crc: true
+
+dateien:
+  seitenbilder: 32
+  icons: 48
+
+speicher:
+  seitenbilder: [32, 47]
+  icons: [48, 63]
+  gesamt_max: 4194304
+
+t5:
+  ico_ab: 24
+  ico_bloecke_max: 16
+  einfach: []
+  sprache:
+    vp: 0x1100
+    werte: {it: 0, en: 1, de: 2, fr: 3, sv: 4}
+    standard: de
+    bis: 15
+    neutral_icons: ["ECO", "s"]
+    texte:
+      "Rocket R58": gleich
+      "OK": gleich
+      "s": gleich
+      "Italiano": gleich
+      "English": gleich
+      "Deutsch": gleich
+      "Français": gleich
+      "Svenska": gleich
+      "Helligkeit": {en: "Brightness", it: "Luminosità", fr: "Luminosité", sv: "Ljusstyrka"}
+      "Standby": {en: "Standby", it: "Standby", fr: "Veille", sv: "Viloläge"}
+      "Antippen zum Aufwecken": {en: "Tap to wake up", it: "Tocca per riattivare", fr: "Toucher pour réveiller", sv: "Tryck för att väcka"}
+      "Menü": {en: "Menu", it: "Menu", fr: "Menu", sv: "Meny"}
+      "Heizkessel": {en: "Boiler", it: "Caldaia", fr: "Chaudière", sv: "Panna"}
+      "ECO-Modus": {en: "ECO mode", it: "Modalità ECO", fr: "Mode ECO", sv: "ECO-läge"}
+      "Kalender": {en: "Calendar", it: "Calendario", fr: "Calendrier", sv: "Kalender"}
+      "Datum / Uhrzeit": {en: "Date / Time", it: "Data / Ora", fr: "Date / Heure", sv: "Datum / Tid"}
+      "Wassereinlauf": {en: "Water supply", it: "Ingresso acqua", fr: "Arrivée d’eau", sv: "Vattentillförsel"}
+      "Sprache": {en: "Language", it: "Lingua", fr: "Langue", sv: "Språk"}
+      "KAFFEE": {en: "COFFEE", it: "CAFFÈ", fr: "CAFÉ", sv: "KAFFE"}
+      "DAMPF": {en: "STEAM", it: "VAPORE", fr: "VAPEUR", sv: "ÅNGA"}
+      "Soll": {en: "Set", it: "Set", fr: "Cible", sv: "Mål"}
+      "AUS": {en: "OFF", it: "SPENTO", fr: "ARRÊT", sv: "AV"}
+      "Maschine": {en: "Machine", it: "Macchina", fr: "Machine", sv: "Maskin"}
+      "Zurück": {en: "Back", it: "Indietro", fr: "Retour", sv: "Tillbaka"}
+      "Bezug läuft": {en: "Brewing", it: "Erogazione", fr: "Extraction", sv: "Bryggning"}
+      "Ziel": {en: "Target", it: "Obiettivo", fr: "Cible", sv: "Mål"}
+      "Shot-Ziel": {en: "Shot target", it: "Obiettivo shot", fr: "Cible shot", sv: "Shotmål"}
+      "ZIEL VON": {en: "TARGET FROM", it: "OBIETTIVO DA", fr: "CIBLE DE", sv: "MÅL FRÅN"}
+      "ZIEL BIS": {en: "TARGET TO", it: "OBIETTIVO A", fr: "CIBLE À", sv: "MÅL TILL"}
+      "Kaffee": {en: "Coffee", it: "Caffè", fr: "Café", sv: "Kaffe"}
+      "Dampf": {en: "Steam", it: "Vapore", fr: "Vapeur", sv: "Ånga"}
+      "KAFFEE-SOLL": {en: "COFFEE SET", it: "SET CAFFÈ", fr: "CIBLE CAFÉ", sv: "MÅL KAFFE"}
+      "DAMPF-SOLL": {en: "STEAM SET", it: "SET VAPORE", fr: "CIBLE VAPEUR", sv: "MÅL ÅNGA"}
+      "Bereich": {en: "Range", it: "Campo", fr: "Plage", sv: "Intervall"}
+      "Dampfkessel": {en: "Steam boiler", it: "Caldaia vapore", fr: "Chaudière vapeur", sv: "Ångpanna"}
+      "Einheit": {en: "Unit", it: "Unità", fr: "Unité", sv: "Enhet"}
+      "Uhrzeit 1": {en: "Time 1", it: "Orario 1", fr: "Horaire 1", sv: "Tid 1"}
+      "Uhrzeit 2": {en: "Time 2", it: "Orario 2", fr: "Horaire 2", sv: "Tid 2"}
+      "Mo": {en: "Mo", it: "Lu", fr: "Lu", sv: "Må"}
+      "Di": {en: "Tu", it: "Ma", fr: "Ma", sv: "Ti"}
+      "Mi": {en: "We", it: "Me", fr: "Me", sv: "On"}
+      "Do": {en: "Th", it: "Gi", fr: "Je", sv: "To"}
+      "Fr": {en: "Fr", it: "Ve", fr: "Ve", sv: "Fr"}
+      "Sa": {en: "Sa", it: "Sa", fr: "Sa", sv: "Lö"}
+      "So": {en: "Su", it: "Do", fr: "Di", sv: "Sö"}
+      "Zeiten kopieren?": {en: "Copy times?", it: "Copiare gli orari?", fr: "Copier les horaires ?", sv: "Kopiera tider?"}
+      "Kopieren": {en: "Copy", it: "Copia", fr: "Copier", sv: "Kopiera"}
+      "Kopiert": {en: "Copied", it: "Copiato", fr: "Copié", sv: "Kopierat"}
+      "Bei Kalender an": {en: "With calendar on", it: "Con calendario attivo", fr: "Calendrier actif :", sv: "Med kalender på"}
+      "kein ECO-Modus": {en: "no ECO mode", it: "niente modalità ECO", fr: "pas de mode ECO", sv: "inget ECO-läge"}
+      "Tag": {en: "Day", it: "Giorno", fr: "Jour", sv: "Dag"}
+      "Monat": {en: "Month", it: "Mese", fr: "Mois", sv: "Månad"}
+      "Jahr": {en: "Year", it: "Anno", fr: "Année", sv: "År"}
+      "Stunde": {en: "Hour", it: "Ora", fr: "Heure", sv: "Timme"}
+      "Minute": {en: "Minute", it: "Minuto", fr: "Minute", sv: "Minut"}
+      "Wassernetz": {en: "Mains water", it: "Rete idrica", fr: "Réseau d’eau", sv: "Vattennät"}
+      "Behälter": {en: "Tank", it: "Serbatoio", fr: "Réservoir", sv: "Tank"}
+      "Fehler": {en: "Error", it: "Errore", fr: "Erreur", sv: "Fel"}
+      "Seite": {en: "Page", it: "Pagina", fr: "Page", sv: "Sida"}
+      "Kessel füllt nicht": {en: "Boiler not filling", it: "Caldaia non si carica", fr: "Échec remplissage", sv: "Pannan fylls inte"}
+      "Wasserzulauf und Hahn prüfen, dann die Maschine aus- und wieder einschalten.": {
+        en: "Check the water supply and tap, then switch the machine off and on again.",
+        it: "Controllare l’acqua e il rubinetto, poi spegnere e riaccendere la macchina.",
+        fr: "Vérifier l’arrivée d’eau et le robinet, puis éteindre et rallumer la machine.",
+        sv: "Kontrollera vattentillförsel och kran, stäng sedan av och slå på maskinen igen."}
+  galerie:
+    ziel:
+      von: {vp: 0x6000, standard: 25, min: 15, max: 27}
+      bis: {vp: 0x6001, standard: 30, min: 28, max: 45}
+      skala: 48
+    iconsaetze:
+      g_ist_gross: {zelle: [186, 60], spalten: 62, grund: grund, ausrichtung: links, x: 0, grundlinie: 58,
+                    stil: {g: 80, f: text, fett: 0.6}, toene: [c, f], werte: [{name: strich, t: "–"}],
+                    bereiche: [[0, 299]],
+                    zahl_je_ton: {c: [{t: "{n}"}, {t: "°C", g: 24, f: gedaempft, vor: 6, fett: true}],
+                                  f: [{t: "{n}"}, {t: "°F", g: 24, f: gedaempft, vor: 6, fett: true}]},
+                    nur_bereiche: {c: [[0, 199]], f: [[0, 299]]}, sonst: "–"}
+      g_saeule: {vorlage: crema.iconsaetze.b_glas, art: pegel, zelle: [72, 156], radius: 22, streifen: 52,
+                 toene: [c, f], skala: {c: [[20, 100]], f: [[68, 212]]}, werte: [{name: strich}], bereiche: [[0, 299]]}
+      g_saeule_dampf: {vorlage: crema.iconsaetze.b_glas, art: pegel, zelle: [72, 156], radius: 22, streifen: 52,
+                       fuellung: [[0, "#F5EBDD"], [1, "#CFC2AE"]], crema: null,
+                       toene: [c, f], skala: {c: [[20, 130]], f: [[68, 266]]}, werte: [{name: strich}],
+                       bereiche: [[0, 299]]}
+      g_soll_klein: {zelle: [64, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 17,
+                     stil: {g: 17, f: text, fett: true}, werte: [{name: strich, t: "–"}], bereiche: [[0, 299]],
+                     zahl: [{t: "{n}"}], nur_bereiche: [[40, 100, "{n} °C"], [104, 212, "{n} °F"]], sonst: "–"}
+      g_soll_klein_dampf: {zelle: [36, 22], grund: grund, ausrichtung: rechts, x: 36, grundlinie: 17,
+                           stil: {g: 17, f: text, fett: true}, werte: [{name: strich, t: "–"}], bereiche: [[0, 299]],
+                           zahl: [{t: "{n}"}], nur_bereiche: [[40, 259, "{n}"]], sonst: "–"}
+      g_einheit_klein: {zelle: [22, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 17,
+                        stil: {g: 17, f: text, fett: true}, werte: [{name: c, t: "°C"}, {name: f, t: "°F"}]}
+      g_dampf_aus_zeile: {zelle: [119, 23], grund: grund, werte: [{name: aus}]}
+      g_dampf_an_schild: {zelle: [82, 27], grund: grund, werte: [{name: an}]}
+      g_sb_zeit: {art: zahl_fest, zelle: [108, 80], spalten: 54, grund: grund, ausrichtung: mitte, x: 54, grundlinie: 72,
+                  stil: {g: 76, f: text, fett: 0}, werte: [{name: strich, t: "–"}], bereiche: [[0, 59]],
+                  zahl: [{t: "{n:02d}"}]}
+      g_soll_gross: {art: zahl_fest, zelle: [192, 76], spalten: 64, grund: grund, ausrichtung: rechts, feld: 64, x: 192,
+                     strich_x: 128, grundlinie: 73, stil: {g: 100, f: text},
+                     werte: [{name: strich, t: "–"}], bereiche: [[0, 299]], zahl: [{t: "{n}"}], sonst: "–",
+                     nur_bereiche: [[40, 259, "{n}"]]}
+      g_einheit_gross: {zelle: [42, 76], grund: grund, ausrichtung: links, x: 0, grundlinie: 73,
+                        stil: {g: 32, f: gedaempft, fett: true}, werte: [{name: c, t: "°C"}, {name: f, t: "°F"}]}
+      g_balken_kaffee: {vorlage: [iconsaetze.soll_skala, crema.iconsaetze.soll_skala], art: pegel, fuellung_nr: 0,
+                        ab_eins: true, spalten: 33, skala: [[40, 98], [104, 208]], werte: [{name: strich}], bereiche: [[0, 299]]}
+      g_balken_dampf: {vorlage: [iconsaetze.soll_skala, crema.iconsaetze.soll_skala], art: pegel, fuellung_nr: 1,
+                       ab_eins: true, spalten: 33, skala: [[40, 126], [104, 258]], werte: [{name: strich}], bereiche: [[0, 299]]}
+      g_bereich_kaffee: {zelle: [128, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 16,
+                         stil: {g: 15, f: gedaempft, fett: true},
+                         werte: [{name: c, t: "40–98 °C"}, {name: f, t: "104–208 °F"}]}
+      g_bereich_dampf: {zelle: [128, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 16,
+                        stil: {g: 15, f: gedaempft, fett: true},
+                        werte: [{name: c, t: "40–126 °C"}, {name: f, t: "104–259 °F"}]}
+      g_schalter: {art: schalter, zelle: [52, 30], grund: grund, an: schalter_an, knopf_an: schalter_knopf,
+                   aus: schalter_aus, knopf_aus: gedaempft, werte: [aus, an]}
+      g_einheit_wahl: {art: umschalter, zelle: [96, 30], grund: grund, flaeche: grund, rand: knopf_rand, randbreite: 2,
+                       aktiv: akzent, aktiv_schrift: auf_akzent, g: 14, optionen: ["°C", "°F"], werte: [{name: c}, {name: f}]}
+      g_shot_kaffee: {zelle: [60, 24], grund: grund, ausrichtung: links, x: 0, grundlinie: 18,
+                      stil: {g: 18, f: kaffee, fett: true}, toene: [c, f], werte: [{name: strich, t: "–"}],
+                      bereiche: [[0, 299]], zahl_je_ton: {c: [{t: "{n} °C"}], f: [{t: "{n} °F"}]},
+                      nur_bereiche: {c: [[0, 199]], f: [[0, 299]]}, sonst: "–"}
+      g_timer: {zelle: [176, 96], grund: grund, ausrichtung: rechts, x: 176, grundlinie: 92, stil: {g: 120, f: text},
+                werte: [{name: strich, t: "–"}], bereiche: [[0, 299]], zahl: [{t: "{n}"}], nur_bereiche: [[0, 99]],
+                sonst: [{t: "99+", g: 92}]}
+      g_tasse: {vorlage: crema.iconsaetze.b_schuss_mitte, art: pegel, zelle: [240, 196], richtung: v, stufen: 48,
+                skala: [[0, 48]], streifen: 28, werte: [{name: strich}], bereiche: [[0, 299]]}
+      g_ziel_von: {zelle: [22, 22], grund: grund, ausrichtung: rechts, x: 22, grundlinie: 16,
+                   stil: {g: 16, f: gedaempft, fett: true}, werte: [], bereiche: [[15, 27]], zahl: [{t: "{n}"}]}
+      g_ziel_bis: {zelle: [44, 22], grund: grund, ausrichtung: links, x: 0, grundlinie: 16,
+                   stil: {g: 16, f: gedaempft, fett: true}, werte: [], bereiche: [[28, 45]], zahl: [{t: "–{n} s"}]}
+      g_ziel_linie: {art: zielstrich, zelle: [232, 2], innen: glasinnen, ziel: bereit, einzug: 2, strich: 6, luecke: 4,
+                     werte: [{name: linie}]}
+      g_ziel_marke_von: {art: zielmarke, zelle: [28, 68], ab: 76, glas: 196, skala: 48, grund: grund,
+                         ausrichtung: rechts, x: 28, stil: {g: 16, f: bereit, fett: true}, werte: [],
+                         bereiche: [[15, 27]], zahl: [{t: "{n}"}]}
+      g_ziel_marke_bis: {art: zielmarke, zelle: [28, 88], ab: 4, glas: 196, skala: 48, grund: grund,
+                         ausrichtung: links, x: 0, stil: {g: 16, f: bereit, fett: true}, werte: [],
+                         bereiche: [[28, 45]], zahl: [{t: "{n}"}]}
+      g_ziel_zone_von: &zielzone
+        {art: zielzone, zelle: [240, 52], ab: 84, band: oben, glas: 196, skala: 48, radius: 22, randbreite: 2,
+         grund: grund, rand: linie, innen: glasinnen, ziel: bereit, einzug: 2, strich: 6, luecke: 4, streifen: 13,
+         werte: [], bereiche: [[15, 27]]}
+      g_ziel_zone_bis:
+        {<<: *zielzone, zelle: [240, 72], ab: 12, band: unten, streifen: 12, bereiche: [[28, 45]]}
+      g_ziel_zahl: {zelle: [112, 40], grund: grund, ausrichtung: links, x: 0, grundlinie: 36,
+                    stil: {g: 44, f: text, fett: 0.6}, werte: [], bereiche: [[15, 45]],
+                    zahl: [{t: "{n}"}, {t: "s", g: 20, f: gedaempft, vor: 6, fett: true}]}
+      sp_marke_it: {art: wahl, wahl: 0, zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 15]]}
+      sp_marke_en: {art: wahl, wahl: 1, zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 15]]}
+      sp_marke_de: {art: wahl, wahl: 2, zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 15]]}
+      sp_marke_fr: {art: wahl, wahl: 3, zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 15]]}
+      sp_marke_sv: {art: wahl, wahl: 4, zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 15]]}
+      wasser_behaelter: {art: wahl, wahl: 0, bekannt: [0, 1], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 15]]}
+      wasser_netz: {art: wahl, wahl: 1, bekannt: [0, 1], sonst: true, zelle: [36, 36], grund: grund, werte: [],
+                    bereiche: [[0, 15]]}
+      t5_tagmarke: {zelle: [252, 8], grund: grund, werte: [{name: strich},
+          {name: t1, form: [{rect: [6, 2, 24, 4], r: 2, f: akzent}]}, {name: t2, form: [{rect: [42, 2, 24, 4], r: 2, f: akzent}]},
+          {name: t3, form: [{rect: [78, 2, 24, 4], r: 2, f: akzent}]}, {name: t4, form: [{rect: [114, 2, 24, 4], r: 2, f: akzent}]},
+          {name: t5, form: [{rect: [150, 2, 24, 4], r: 2, f: akzent}]}, {name: t6, form: [{rect: [186, 2, 24, 4], r: 2, f: akzent}]},
+          {name: t7, form: [{rect: [222, 2, 24, 4], r: 2, f: akzent}]}]}
+      t5_helligkeit: {art: stufen, zelle: [280, 44], n: 6, breite: 40, abstand: 48, y: 2, hoehe: 40, r: 12, grund: grund,
+                      voll: akzent, rand: knopfrand, randbreite: 2,
+                      werte: [{name: s1}, {name: s2}, {name: s3}, {name: s4}, {name: s5}, {name: s6}]}
+      t5_fehlernr: {zelle: [48, 44], grund: fehler_flaeche, ausrichtung: mitte, x: 24, grundlinie: 36,
+                    stil: {g: 34, f: text, fett: 0.6}, werte: [{name: keiner}], bereiche: [[1, 99]], zahl: [{t: "{n}"}]}
+    bausteine:
+      g_leiste:
+        - {rect: [0, 416, 320, 64], f: leiste_grund}
+        - {linie: [0, 416, 319, 416], f: trenner}
+      g_tab_maschine:
+        - {symbol: cup, x: 40, y: 425, g: 26, f: kaffee}
+        - {text: "Maschine", x: 53, y: 467, g: 14, f: kaffee, fett: true, anker: m}
+      g_tab_soll:
+        - {symbol: thermo, x: 147, y: 425, g: 26, f: gedaempft}
+        - {text: "Soll", x: 160, y: 467, g: 14, f: gedaempft, fett: true, anker: m}
+      g_tab_soll_an:
+        - {symbol: thermo, x: 147, y: 425, g: 26, f: kaffee}
+        - {text: "Soll", x: 160, y: 467, g: 14, f: kaffee, fett: true, anker: m}
+      g_tab_menue:
+        - {symbol: menue, x: 254, y: 425, g: 26, f: gedaempft}
+        - {text: "Menü", x: 267, y: 467, g: 14, f: gedaempft, fett: true, anker: m}
+      g_tab_zurueck:
+        - {symbol: zurueck, x: 40, y: 425, g: 26, f: gedaempft, strich: 2.0}
+        - {text: "Zurück", x: 53, y: 467, g: 14, f: gedaempft, fett: true, anker: m}
+      g_segment:
+        - {rect: [20, 44, 280, 48], r: 24, f: grund, rand: linie, randbreite: 2}
+      g_soll_unten:
+        - {text: "Dampfkessel", x: 20, y: 353, g: 16, f: text, fett: true}
+        - {linie: [20, 369, 299, 369], f: trenner}
+        - {text: "Einheit", x: 20, y: 398, g: 16, f: text, fett: true}
+        - {text: "Bereich", x: 148, y: 252, g: 15, f: gedaempft, fett: true, anker: r}
+        - {rect: [20, 266, 134, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+        - {symbol: minus, x: 67, y: 274, g: 40, f: text, strich: 2.4}
+      kal_tasten:
+        - {rect: [20, 396, 134, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+        - {rect: [166, 396, 134, 56], r: 28, f: kaffee}
+        - {symbol: minus, x: 67, y: 404, g: 40, f: text, strich: 2.4}
+        - {symbol: plus, x: 213, y: 404, g: 40, f: dunkel, strich: 2.4}
+        - {symbol: kopieren, x: 276, y: 20, g: 24, f: text, strich: 2.0}
+      zeit_tasten:
+        - {rect: [20, 312, 134, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+        - {rect: [166, 312, 134, 56], r: 28, f: kaffee}
+        - {symbol: minus, x: 67, y: 320, g: 40, f: text, strich: 2.4}
+        - {symbol: plus, x: 213, y: 320, g: 40, f: dunkel, strich: 2.4}
+    seiten:
+      - {id: 1, name: standby, elemente: [
+          {verlauf: [0, 270, 320, 210], radial: [160, 560, 330, 290],
+           stopps: [[0, "#C98A4E"], [0.28, "#8E5326"], [0.6, "#44260F"], [1, grund]]},
+          {schwung: [[143, 398], [138, 381], [146, 363], [140, 346], [145, 331]], f: crema, breite: 2.2,
+           deckkraft: [0.75, 0]},
+          {schwung: [[156, 398], [151, 378], [159, 358], [153, 338], [158, 318]], f: crema, breite: 2.2,
+           deckkraft: [0.85, 0]},
+          {schwung: [[169, 398], [164, 382], [172, 365], [167, 350]], f: crema, breite: 2.2, deckkraft: [0.7, 0]},
+          {symbol: tasse, x: 124, y: 378, g: 76, f: crema, strich: 1.5},
+          {text: ":", x: 160, y: 176, g: 76, f: text, anker: m},
+          {symbol: power, x: 143, y: 216, g: 34, f: kaffee, strich: 1.8},
+          {text: "Standby", x: 160, y: 284, g: 16, f: gedaempft, fett: true, anker: m}]}
+      - {id: 2, name: haupt, status: true, elemente: [
+          {symbol: power, x: 148, y: 11, g: 24, f: text, strich: 2.0},
+          {text: "KAFFEE", x: 108, y: 80, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {text: "Soll", x: 108, y: 192, g: 17, f: gedaempft},
+          {linie: [20, 228, 299, 228], f: trenner},
+          {text: "DAMPF", x: 20, y: 268, g: 14, f: dampf, fett: true, sperrung: 2, schrift: versal},
+          {text: "Soll", x: 20, y: 380, g: 17, f: gedaempft},
+          {text: "AUS", x: 100, y: 268, g: 12, f: gedaempft, fett: true, sperrung: 1, schrift: versal,
+           schild: {rand_x: 9, hoehe: 20, r: 6}},
+          {baustein: g_leiste}, {baustein: g_tab_maschine}, {baustein: g_tab_soll}, {baustein: g_tab_menue}]}
+      - {id: 3, name: bezug, status: true, elemente: [
+          {text: "Bezug läuft", x: 20, y: 72, g: 18, f: text, fett: true},
+          {text: "s", x: 216, y: 176, g: 34, f: gedaempft, fett: true},
+          {text: "Ziel", x: 145, y: 208, g: 16, f: gedaempft, fett: true, anker: r},
+          {text: "Kaffee", x: 247, y: 72, g: 18, f: kaffee, fett: true, anker: r},
+          {icon: g_tasse, wert: strich, x: 40, y: 224}]}
+      - {id: 4, name: menue, kopf: "Menü", elemente: [
+          {reihe: 68, hoehe: 44, symbol: thermo, text: "Heizkessel", weiter: true},
+          {reihe: 112, hoehe: 44, symbol: stoppuhr, text: "Shot-Ziel", weiter: true},
+          {reihe: 156, hoehe: 44, symbol: blatt, text: "ECO-Modus"},
+          {reihe: 200, hoehe: 44, symbol: kalender, text: "Kalender"},
+          {reihe: 244, hoehe: 44, symbol: uhr, text: "Datum / Uhrzeit", weiter: true},
+          {reihe: 288, hoehe: 44, symbol: tropfen, text: "Wassereinlauf", weiter: true},
+          {reihe: 332, hoehe: 44, symbol: globus, text: "Sprache", weiter: true, ohne_linie: true}]}
+      - {id: 99, name: shot_ziel, kopf: "Shot-Ziel", elemente: [
+          {icon: g_tasse, wert: strich, x: 40, y: 76},
+          {text: "ZIEL VON", x: 20, y: 310, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {rect: [160, 300, 64, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2},
+          {symbol: minus, x: 174, y: 310, g: 36, f: text, strich: 2.4},
+          {rect: [236, 300, 64, 56], r: 28, f: kaffee},
+          {symbol: plus, x: 250, y: 310, g: 36, f: dunkel, strich: 2.4},
+          {linie: [20, 376, 299, 376], f: trenner},
+          {text: "ZIEL BIS", x: 20, y: 406, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {rect: [160, 396, 64, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2},
+          {symbol: minus, x: 174, y: 406, g: 36, f: text, strich: 2.4},
+          {rect: [236, 396, 64, 56], r: 28, f: kaffee},
+          {symbol: plus, x: 250, y: 406, g: 36, f: dunkel, strich: 2.4}]}
+      - {id: 5, name: heizkessel, status: true, elemente: [
+          {baustein: g_segment}, {rect: [25, 49, 133, 38], r: 19, f: kaffee},
+          {text: "Kaffee", x: 91.5, y: 74, g: 18, f: dunkel, fett: true, anker: m},
+          {text: "Dampf", x: 228.5, y: 74, g: 18, f: gedaempft, fett: true, anker: m},
+          {text: "KAFFEE-SOLL", x: 160, y: 112, g: 14, f: kaffee, fett: true, sperrung: 2, anker: m, schrift: versal},
+          {baustein: g_soll_unten}, {rect: [166, 266, 134, 56], r: 28, f: kaffee},
+          {symbol: plus, x: 213, y: 274, g: 40, f: dunkel, strich: 2.4},
+          {baustein: g_leiste}, {baustein: g_tab_zurueck}, {baustein: g_tab_soll_an}, {baustein: g_tab_menue}]}
+      - {id: 6, name: heizkessel_dampf_aus, status: true, elemente: [
+          {baustein: g_segment}, {rect: [25, 49, 133, 38], r: 19, f: kaffee},
+          {text: "Kaffee", x: 91.5, y: 74, g: 18, f: dunkel, fett: true, anker: m},
+          {text: "Dampf", x: 228.5, y: 74, g: 18, f: schwach, fett: true, anker: m},
+          {text: "KAFFEE-SOLL", x: 160, y: 112, g: 14, f: kaffee, fett: true, sperrung: 2, anker: m, schrift: versal},
+          {baustein: g_soll_unten}, {rect: [166, 266, 134, 56], r: 28, f: kaffee},
+          {symbol: plus, x: 213, y: 274, g: 40, f: dunkel, strich: 2.4},
+          {baustein: g_leiste}, {baustein: g_tab_zurueck}, {baustein: g_tab_soll_an}, {baustein: g_tab_menue}]}
+      - {id: 7, name: heizkessel_dampf_soll, status: true, elemente: [
+          {baustein: g_segment}, {rect: [162, 49, 133, 38], r: 19, f: dampf},
+          {text: "Kaffee", x: 91.5, y: 74, g: 18, f: gedaempft, fett: true, anker: m},
+          {text: "Dampf", x: 228.5, y: 74, g: 18, f: dunkel, fett: true, anker: m},
+          {text: "DAMPF-SOLL", x: 160, y: 112, g: 14, f: dampf, fett: true, sperrung: 2, anker: m, schrift: versal},
+          {baustein: g_soll_unten}, {rect: [166, 266, 134, 56], r: 28, f: dampf},
+          {symbol: plus, x: 213, y: 274, g: 40, f: dunkel, strich: 2.4},
+          {baustein: g_leiste}, {baustein: g_tab_zurueck}, {baustein: g_tab_soll_an}, {baustein: g_tab_menue}]}
+      - {id: 11, name: sprache, kopf: "Sprache", elemente: [
+          {reihe: 64, text: "Italiano"}, {reihe: 116, text: "English"}, {reihe: 168, text: "Deutsch"},
+          {reihe: 220, text: "Français"}, {reihe: 272, text: "Svenska", ohne_linie: true}]}
+      - {id: 13, name: wassereinlauf, kopf: "Wassereinlauf", elemente: [
+          {reihe: 64, text: "Behälter"}, {reihe: 116, text: "Wassernetz", ohne_linie: true}]}
+      - {id: 9, name: kopieren_frage, kopf: "Kalender", elemente: [
+          {symbol: kopieren, x: 136, y: 128, g: 48, f: kaffee},
+          {text: "Zeiten kopieren?", x: 160, y: 246, g: 20, f: text, fett: true, anker: m},
+          {rect: [60, 342, 200, 56], r: 28, f: kaffee},
+          {text: "Kopieren", x: 160, y: 377, g: 20, f: dunkel, fett: true, anker: m}]}
+      - {id: 24, name: hinweis_kalender, kopf: "Kalender", elemente: [
+          {symbol: kalender, x: 136, y: 128, g: 48, f: kaffee},
+          {text: "Bei Kalender an", x: 160, y: 232, g: 20, f: text, fett: true, anker: m},
+          {text: "kein ECO-Modus", x: 160, y: 262, g: 20, f: text, fett: true, anker: m},
+          {rect: [60, 342, 200, 56], r: 28, f: kaffee},
+          {text: "OK", x: 160, y: 377, g: 20, f: dunkel, fett: true, anker: m}]}
+      - {id: 23, name: seitenmenue, kopf: "", elemente: [
+          {rect: [20, 168, 280, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2},
+          {symbol: power, x: 100, y: 182, g: 28, f: text},
+          {text: "Standby", x: 140, y: 203, g: 20, f: text, fett: true},
+          {rect: [20, 240, 280, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2},
+          {symbol: menue, x: 100, y: 254, g: 28, f: text},
+          {text: "Menü", x: 140, y: 275, g: 20, f: text, fett: true}]}
+    zusatz:
+      - {seiten: [21], elemente: [
+          {text: "Mo", x: 36, y: 94, g: 15, f: text, fett: true, anker: m}, {text: "Di", x: 72, y: 94, g: 15, f: text, fett: true, anker: m},
+          {text: "Mi", x: 108, y: 94, g: 15, f: text, fett: true, anker: m}, {text: "Do", x: 144, y: 94, g: 15, f: text, fett: true, anker: m},
+          {text: "Fr", x: 180, y: 94, g: 15, f: text, fett: true, anker: m}, {text: "Sa", x: 216, y: 94, g: 15, f: text, fett: true, anker: m},
+          {text: "So", x: 252, y: 94, g: 15, f: text, fett: true, anker: m}]}
+      - {seiten: [4], elemente: [
+          {linie: [20, 375, 299, 375], f: trenner},
+          {symbol: sonne, x: 20, y: 387, g: 22, f: zeile_symbol, strich: 1.8},
+          {text: "Helligkeit", x: 56, y: 404, g: 17, f: text, fett: true},
+          {rect: [20, 424, 40, 40], r: 12, f: grund, rand: knopfrand, randbreite: 2},
+          {rect: [68, 424, 40, 40], r: 12, f: grund, rand: knopfrand, randbreite: 2},
+          {rect: [116, 424, 40, 40], r: 12, f: grund, rand: knopfrand, randbreite: 2},
+          {rect: [164, 424, 40, 40], r: 12, f: grund, rand: knopfrand, randbreite: 2},
+          {rect: [212, 424, 40, 40], r: 12, f: grund, rand: knopfrand, randbreite: 2},
+          {rect: [260, 424, 40, 40], r: 12, f: grund, rand: knopfrand, randbreite: 2}]}
+    helligkeit: {vp: 0x0082, stufen: [10, 21, 31, 42, 52, 63]}
+    system_vps: [0x0082]
+    auffang: {name: auffang, elemente: [
+        {rect: [0, 0, 320, 480], f: fehler_flaeche},
+        {symbol: warn, x: 132, y: 96, g: 56, f: fehler, strich: 1.8, glimm: gv},
+        {text: "Fehler", x: 160, y: 228, g: 26, f: text, fett: true, schrift: versal, anker: m, rolle: titel},
+        {symbol: zurueck, x: 18, y: 20, g: 24, f: text, strich: 2.0},
+        {text: "Seite", x: 160, y: 436, g: 14, f: gedaempft, fett: true, anker: m, rolle: seite},
+        {text: "{seite}", x: 160, y: 456, g: 14, f: gedaempft, fett: true, anker: m, rolle: seite}]}
+    felder:
+      - {name: g_uhr_stunde, vp: 0x101A, satz: uhr_hh, elemente: [{versatz: 100, namen: {strich: 99}}],
+         orte: [{seiten: [2, 3, 5, 6, 7], x: 14, y: 14}]}
+      - {name: g_uhr_minute, vp: 0x1019, satz: uhr_mm, elemente: [{versatz: 100, namen: {strich: 99}}],
+         orte: [{seiten: [2, 3, 5, 6, 7], x: 51, y: 14}]}
+      - {name: g_kaffee_ist, vp: 0x1011, satz: g_shot_kaffee,
+         elemente: [{versatz: 1000, namen: {strich: 999}, ton: c}, {versatz: 0, ton: f}], orte: [{seiten: [3], x: 253, y: 54}]}
+      - {name: g_kaffee_zahl, vp: 0x1011, satz: g_ist_gross,
+         elemente: [{versatz: 1000, namen: {strich: 999}, ton: c}, {versatz: 0, ton: f}], orte: [{seiten: [2], x: 108, y: 96}]}
+      - {name: g_kaffee_saeule, vp: 0x1011, satz: g_saeule,
+         elemente: [{versatz: 1000, namen: {strich: 999}, ton: c}, {versatz: 0, ton: f}], orte: [{seiten: [2], x: 20, y: 56}]}
+      - {name: g_dampf_zahl, vp: 0x1012, satz: g_ist_gross,
+         elemente: [{versatz: 1000, namen: {strich: 999}, ton: c}, {versatz: 0, ton: f}], orte: [{seiten: [2], x: 20, y: 284}]}
+      - {name: g_dampf_saeule, vp: 0x1012, satz: g_saeule_dampf,
+         elemente: [{versatz: 1000, namen: {strich: 999}, ton: c}, {versatz: 0, ton: f}], orte: [{seiten: [2], x: 228, y: 244}]}
+      - {name: g_sb_stunde, vp: 0x101A, satz: g_sb_zeit, elemente: [{versatz: 100, namen: {strich: 99}, bis: 23}],
+         orte: [{seiten: [1], x: 42, y: 110}]}
+      - {name: g_sb_minute, vp: 0x1019, satz: g_sb_zeit, elemente: [{versatz: 100, namen: {strich: 99}, bis: 59}],
+         orte: [{seiten: [1], x: 170, y: 110}]}
+      - {name: g_heizen, vp: 0x1016, satz: heizzeichen, elemente: [{namen: {aus: 0, an: 1}}], status: wahrscheinlich,
+         orte: [{seiten: [2, 3], x: 103, y: 12}]}
+      - {name: g_eco, vp: 0x1101, satz: eco, elemente: [{namen: {aus: 0, an: 1}}],
+         orte: [{seiten: [2, 3], x: 255, y: 12}, {seiten: [4], satz: g_schalter, x: 248, y: 163}]}
+      - {name: g_kalender, vp: 0x1102, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
+         orte: [{seiten: [4], x: 248, y: 207}]}
+      - {name: g_einheit, vp: 0x1010, satz: g_einheit_wahl, elemente: [{namen: {c: 0, f: 1}}],
+         orte: [{seiten: [5, 6, 7], x: 204, y: 377},
+                {seiten: [5, 6], satz: g_bereich_kaffee, x: 152, y: 236}, {seiten: [7], satz: g_bereich_dampf, x: 152, y: 236},
+                {seiten: [5, 6], satz: g_einheit_gross, x: 212, y: 121}, {seiten: [7], satz: g_einheit_gross, x: 240, y: 121},
+                {seiten: [2], satz: g_einheit_klein, x: 111, y: 363}]}
+      - {name: g_kaffee_soll, vp: 0x1103, satz: g_soll_gross, elemente: [{versatz: 0}],
+         orte: [{seiten: [5, 6], x: 14, y: 121}, {seiten: [5, 6], satz: g_balken_kaffee, x: 28, y: 206},
+                {seiten: [2], satz: g_soll_klein, x: 159, y: 175}]}
+      - {name: g_dampf_soll, vp: 0x1104, satz: g_soll_gross, elemente: [{versatz: 0}],
+         orte: [{seiten: [7], x: 42, y: 121}, {seiten: [7], satz: g_balken_dampf, x: 28, y: 206},
+                {seiten: [2], satz: g_soll_klein_dampf, x: 71, y: 363}]}
+      - {name: g_dampfkessel, vp: 0x1105, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
+         orte: [{seiten: [5, 6, 7], x: 248, y: 332}]}
+      - {name: g_dampf_aus_zeile, vp: 0x1105, satz: g_dampf_aus_zeile, elemente: [{namen: {aus: 0}}],
+         orte: [{seiten: [2], x: 17, y: 362, ueber: true}]}
+      - {name: g_dampf_an_schild, vp: 0x1105, satz: g_dampf_an_schild, elemente: [{namen: {an: 1}}],
+         orte: [{seiten: [2], x: 96, y: 250, ueber: true}]}
+      - {name: g_bezug_zeit, vp: 0x101E, satz: g_timer, elemente: [{versatz: 1000, namen: {strich: 999}}],
+         orte: [{seiten: [3], x: 34, y: 84}]}
+      - {name: g_bezug_tasse, vp: 0x101E, satz: g_tasse, elemente: [{versatz: 1000, namen: {strich: 999}}],
+         orte: [{seiten: [3], x: 40, y: 224}]}
+      - {name: g_ziel_von, vp: 0x6000, satz: g_ziel_von, start: 0, elemente: [{abstand: 25, von: 15, bis: 27}],
+         orte: [{seiten: [3], x: 146, y: 192}, {seiten: [4], x: 214, y: 124},
+                {seiten: [3], satz: g_ziel_linie, x: 44, je_wert: [417, -4]},
+                {seiten: [3], satz: g_ziel_marke_von, x: 6, y: 300}, {seiten: [99], satz: g_ziel_marke_von, x: 6, y: 152},
+                {seiten: [99], satz: g_ziel_zone_von, x: 40, y: 160}, {seiten: [99], satz: g_ziel_zahl, x: 20, y: 318}]}
+      - {name: g_ziel_bis, vp: 0x6001, satz: g_ziel_bis, start: 0, elemente: [{abstand: 30, von: 28, bis: 45}],
+         orte: [{seiten: [3], x: 168, y: 192}, {seiten: [4], x: 236, y: 124},
+                {seiten: [3], satz: g_ziel_linie, x: 44, je_wert: [417, -4]},
+                {seiten: [3], satz: g_ziel_marke_bis, x: 286, y: 228}, {seiten: [99], satz: g_ziel_marke_bis, x: 286, y: 80},
+                {seiten: [99], satz: g_ziel_zone_bis, x: 40, y: 88}, {seiten: [99], satz: g_ziel_zahl, x: 20, y: 414}]}
+      - {name: sprache_it, vp: 0x1100, satz: sp_marke_it, elemente: [{versatz: 0}], start: 2, orte: [{seiten: [11], x: 272, y: 72}]}
+      - {name: sprache_en, vp: 0x1100, satz: sp_marke_en, elemente: [{versatz: 0}], start: 2, orte: [{seiten: [11], x: 272, y: 124}]}
+      - {name: sprache_de, vp: 0x1100, satz: sp_marke_de, elemente: [{versatz: 0}], start: 2, orte: [{seiten: [11], x: 272, y: 176}]}
+      - {name: sprache_fr, vp: 0x1100, satz: sp_marke_fr, elemente: [{versatz: 0}], start: 2, orte: [{seiten: [11], x: 272, y: 228}]}
+      - {name: sprache_sv, vp: 0x1100, satz: sp_marke_sv, elemente: [{versatz: 0}], start: 2, orte: [{seiten: [11], x: 272, y: 280}]}
+      - {name: wasser_behaelter, vp: 0x1106, satz: wasser_behaelter, elemente: [{versatz: 0}], start: 1,
+         orte: [{seiten: [13], x: 272, y: 72}]}
+      - {name: wasser_netz, vp: 0x1106, satz: wasser_netz, elemente: [{versatz: 0}], start: 1, orte: [{seiten: [13], x: 272, y: 124}]}
+      - {name: helligkeit, vp: 0x0082, satz: t5_helligkeit, start: 16128,
+         elemente: [{namen: {s1: 2560}}, {namen: {s2: 5376}}, {namen: {s3: 7936}}, {namen: {s4: 10752}}, {namen: {s5: 13312}}, {namen: {s6: 16128}}],
+         orte: [{seiten: [4], x: 20, y: 422}]}
+      - {name: kal_tag, vp: 0x1111, satz: t5_tagmarke,
+         elemente: [{namen: {strich: 0, t1: 1, t2: 2, t3: 3, t4: 4, t5: 5, t6: 6, t7: 7}}],
+         orte: [{seiten: [10, 18, 19, 20, 21], x: 18, y: 101}]}
+      - {name: kal_uhrzeit1, vp: 0x111B, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
+         orte: [{seiten: [10, 18, 19, 20, 21], x: 248, y: 135}]}
+      - {name: kal_uhrzeit2, vp: 0x111C, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
+         orte: [{seiten: [10, 18, 19, 20, 21], x: 248, y: 263}]}
+      - {name: fehler, vp: 0x1015, satz: t5_fehlernr, elemente: [{versatz: 0, namen: {keiner: 0}}],
+         orte: [{seiten: auffang, x: 136, y: 240}]}
+    tasten:
+      - {name: g_wecken, seiten: [1], rechteck: [0, 0, 319, 479], code: 11}
+      - {name: g_standby, seiten: [2], rechteck: [108, 0, 211, 47], code: 10, beleg: abgeleitet}
+      - {name: g_kaffee_soll, seiten: [2], rechteck: [0, 48, 319, 227], code: 1, beleg: "am Gerät geprüft"}
+      - {name: g_dampf_soll, seiten: [2], rechteck: [0, 228, 319, 415], code: 2}
+      - {name: g_leiste_soll, seiten: [2], rechteck: [106, 416, 212, 479], code: 1, beleg: "am Gerät geprüft"}
+      - {name: g_leiste_menue_2, seiten: [2], rechteck: [213, 416, 319, 479], seite: 4, beleg: abgeleitet}
+      - {name: g_blatt_kaffee, seiten: [7], rechteck: [12, 40, 159, 95], code: 1, beleg: "am Gerät geprüft"}
+      - {name: g_blatt_dampf, seiten: [5], rechteck: [160, 40, 307, 95], code: 2}
+      - {name: g_kaffee_minus, seiten: [5, 6], rechteck: [12, 262, 159, 323], code: 4}
+      - {name: g_kaffee_plus, seiten: [5, 6], rechteck: [160, 262, 307, 323], code: 3}
+      - {name: g_dampf_minus, seiten: [7], rechteck: [12, 262, 159, 323], code: 6}
+      - {name: g_dampf_plus, seiten: [7], rechteck: [160, 262, 307, 323], code: 5}
+      - {name: g_dampfkessel, seiten: [5, 6, 7], rechteck: [0, 325, 319, 369], code: 8}
+      - {name: g_einheit, seiten: [5, 6, 7], rechteck: [0, 370, 319, 414], code: 7}
+      - {name: g_leiste_zurueck, seiten: [5, 6, 7], rechteck: [0, 416, 105, 479], code: 47}
+      - {name: g_leiste_menue, seiten: [5, 6, 7], rechteck: [213, 416, 319, 479], seite: 4, beleg: abgeleitet}
+      - {name: menue_zurueck, seiten: [4], rechteck: [0, 0, 99, 63], seite: 2}
+      - {name: heizkessel, seiten: [4], rechteck: [0, 64, 319, 111], code: 1}
+      - {name: shot_ziel, seiten: [4], rechteck: [0, 112, 319, 155], seite: 4, folge: 99, beleg: abgeleitet}
+      - {name: eco, seiten: [4], rechteck: [0, 156, 319, 199], code: 9}
+      - {name: kalender_oeffnen, seiten: [4], rechteck: [0, 200, 223, 243], code: 26}
+      - {name: kalender_schalter, seiten: [4], rechteck: [224, 200, 319, 243], code: 44}
+      - {name: datum_uhrzeit, seiten: [4], rechteck: [0, 244, 319, 287], code: 13}
+      - {name: wassereinlauf, seiten: [4], rechteck: [0, 288, 319, 331], seite: 13}
+      - {name: sprache, seiten: [4], rechteck: [0, 332, 319, 375], seite: 11}
+      - {name: shot_ziel_zurueck, seiten: [99], rechteck: [0, 0, 99, 63], seite: 4, beleg: abgeleitet}
+      - {name: ziel_von_minus, seiten: [99], rechteck: [152, 294, 229, 361], vp: 0x6000, schritt: -1, grenzen: [-10, 2], beleg: abgeleitet}
+      - {name: ziel_von_plus, seiten: [99], rechteck: [230, 294, 307, 361], vp: 0x6000, schritt: 1, grenzen: [-10, 2], beleg: abgeleitet}
+      - {name: ziel_bis_minus, seiten: [99], rechteck: [152, 390, 229, 457], vp: 0x6001, schritt: -1, grenzen: [-2, 15], beleg: abgeleitet}
+      - {name: ziel_bis_plus, seiten: [99], rechteck: [230, 390, 307, 457], vp: 0x6001, schritt: 1, grenzen: [-2, 15], beleg: abgeleitet}
+      - {name: sprache_it, seiten: [11], rechteck: [0, 64, 319, 115], vp: 0x1100, code: 0, beleg: abgeleitet}
+      - {name: sprache_en, seiten: [11], rechteck: [0, 116, 319, 167], vp: 0x1100, code: 1}
+      - {name: sprache_de, seiten: [11], rechteck: [0, 168, 319, 219], vp: 0x1100, code: 2}
+      - {name: sprache_fr, seiten: [11], rechteck: [0, 220, 319, 271], vp: 0x1100, code: 3, beleg: abgeleitet}
+      - {name: sprache_sv, seiten: [11], rechteck: [0, 272, 319, 323], vp: 0x1100, code: 4, beleg: abgeleitet}
+      - {name: helligkeit_1, seiten: [4], rechteck: [16, 418, 63, 471], vp: 0x0082, code: 2560, beleg: abgeleitet}
+      - {name: helligkeit_2, seiten: [4], rechteck: [64, 418, 111, 471], vp: 0x0082, code: 5376, beleg: abgeleitet}
+      - {name: helligkeit_3, seiten: [4], rechteck: [112, 418, 159, 471], vp: 0x0082, code: 7936, beleg: abgeleitet}
+      - {name: helligkeit_4, seiten: [4], rechteck: [160, 418, 207, 471], vp: 0x0082, code: 10752, beleg: abgeleitet}
+      - {name: helligkeit_5, seiten: [4], rechteck: [208, 418, 255, 471], vp: 0x0082, code: 13312, beleg: abgeleitet}
+      - {name: helligkeit_6, seiten: [4], rechteck: [256, 418, 303, 471], vp: 0x0082, code: 16128, beleg: abgeleitet}
+      - {name: wasser_behaelter, seiten: [13], rechteck: [0, 64, 319, 115], vp: 0x1106, code: 0, beleg: abgeleitet}
+      - {name: wasser_netz, seiten: [13], rechteck: [0, 116, 319, 167], vp: 0x1106, code: 1, beleg: abgeleitet}
+      - {name: auswahl_zurueck, seiten: [11, 13], rechteck: [0, 0, 99, 63], code: 12}
+      - {name: kopieren_ja, seiten: [9], rechteck: [52, 332, 267, 407], code: 46}
+      - {name: kopieren_zurueck, seiten: [9], rechteck: [0, 0, 99, 63], code: 43, beleg: abgeleitet}
+      - {name: kalender_ok, seiten: [24], rechteck: [52, 332, 267, 407], code: 27}
+      - {name: hinweis_zurueck, seiten: [24], rechteck: [0, 0, 99, 63], seite: 4, beleg: abgeleitet}
+      - {name: seitenmenue_zu, seiten: [23], rechteck: [0, 0, 99, 63], seite: 2}
+      - {name: standby, seiten: [23], rechteck: [12, 160, 307, 231], code: 10}
+      - {name: menue, seiten: [23], rechteck: [12, 232, 307, 303], seite: 4}
+      - {name: fehler_zurueck, seiten: [54], rechteck: [0, 0, 99, 63], seite: 2, beleg: abgeleitet}
+      - {name: auffang_zurueck, seiten: auffang, rechteck: [0, 0, 99, 63], seite: 2, beleg: abgeleitet}
+    abgeleitet:
+      - {vp: 0x0082, werte: [2560, 5376, 7936, 10752, 13312, 16128], seiten: [4], grund: "abgeleitet"}
+      - {vp: 0x1100, werte: [0, 3, 4], seiten: [11], grund: "abgeleitet"}
+      - {vp: 0x1106, werte: [0, 1], seiten: [13], grund: "abgeleitet"}
+      - {seite_nach: 4, seiten_von: [4, 99], grund: "abgeleitet"}
+      - {vp: 0x6000, werte: [-10, 2], seiten: [99], grund: "Ziel von: Grenzen von − und +; Touch-Typ 02 mit
+         Vorzeichen nach DGUS-Leitfaden V4.3 §7.4 und §1.3, am T5 prüfen"}
+      - {vp: 0x6001, werte: [-2, 15], seiten: [99], grund: "Ziel bis, wie Ziel von"}
+      - {code: 43, seite: 9, grund: "abgeleitet"}
+      - {seite_nach: 4, seiten_von: [24], grund: "abgeleitet"}
+      - {seite_nach: 2, seiten_von: [54, auffang], grund: "abgeleitet"}
+    gedeutet:
+      0x1106: {name: wassereinlauf, status: wahrscheinlich, anzeigen: true}
+      0x0082: {name: helligkeit, status: belegt, anzeigen: true}
+      0x6000: {name: shot_ziel_von, status: display_eigen, anzeigen: true}
+      0x6001: {name: shot_ziel_bis, status: display_eigen, anzeigen: true}
+    einstellung_tasten: {0x1106: [13]}
+    ersetzt_selbst: [{von: 2, nach: 23, durch: 4, grund: "abgeleitet"}]
+    vorschau:
+      - {name: galerie_bereit, seite: 2, mitschnitt: beispiel.log, zeit: "00:00:00",
+         werte: {0x1011: 1093, 0x1103: 93, 0x1012: 1124, 0x1016: 1, 0x1010: 0}}
+      - {name: galerie_shot, seite: 3, mitschnitt: beispiel.log, zeit: "00:00:00",
+         werte: {0x101E: 1018, 0x1011: 1091, 0x1010: 0}}
+      - {name: galerie_soll, seite: 5, mitschnitt: beispiel.log, zeit: "00:00:00",
+         werte: {0x1103: 93, 0x1010: 0}}
+      - {name: shot_ziel, seite: 99, mitschnitt: beispiel.log, zeit: "00:00:00", werte: {0x6000: 0, 0x6001: 0}}
+      - {name: shot_ziel_verstellt, seite: 99, mitschnitt: beispiel.log, zeit: "00:00:00",
+         werte: {0x6000: 0xFFFD, 0x6001: 5}}
+      - {name: shot_mit_anderem_ziel, seite: 3, mitschnitt: beispiel.log, zeit: "00:00:00",
+         werte: {0x101E: 1033, 0x1011: 1091, 0x1010: 0, 0x6000: 0xFFFD, 0x6001: 5}}
+      - {name: haupt_fahrenheit, seite: 2, mitschnitt: beispiel.log, zeit: "00:00:00"}
+      - {name: dampf_soll_fahrenheit, seite: 7, mitschnitt: beispiel.log, zeit: "00:00:00"}
+      - {name: shot_ueber_99, seite: 3, mitschnitt: beispiel.log, zeit: "00:00:00",
+         werte: {0x101E: 1112, 0x1011: 1100, 0x1010: 0}}
+
+seiten_bis: 99
+
+vp:
+  taste: 0x1000
+  seite: 0x1001
+  auswahl: 0x1100
+
+reserviert:
+  esp_extras: [0x3000, 0x3FFF]
+  display_eigen: [0x6000, 0x600F]
+
+gedeutet:
+  0x1010: {name: einheit, status: belegt, anzeigen: true}
+  0x1011: {name: kaffee_ist, status: wahrscheinlich, anzeigen: true}
+  0x1012: {name: dampf_ist, status: wahrscheinlich, anzeigen: true}
+  0x1013: {name: puffer_wort4, status: artefakt, anzeigen: false, grund: "abgeleitet"}
+  0x1014: {name: puffer_wort5, status: artefakt, anzeigen: false, grund: "abgeleitet"}
+  0x1015: {name: fehlernummer, status: wahrscheinlich, anzeigen: true}
+  0x1016: {name: heizen, status: wahrscheinlich, anzeigen: true}
+  0x1017: {name: vp1017, status: offen, anzeigen: false, grund: "abgeleitet"}
+  0x1018: {name: wochentag, status: wahrscheinlich, anzeigen: false, grund: "Hauptseite zeigt nur die Uhr (Grundsatz 1)"}
+  0x1019: {name: uhr_minute, status: belegt, anzeigen: true}
+  0x101A: {name: uhr_stunde, status: belegt, anzeigen: true}
+  0x101B: {name: uhr_tag, status: belegt, anzeigen: false, grund: "Hauptseite zeigt nur die Uhr (Grundsatz 1)"}
+  0x101C: {name: uhr_monat, status: belegt, anzeigen: false, grund: "Hauptseite zeigt nur die Uhr (Grundsatz 1)"}
+  0x101D: {name: uhr_jahr, status: wahrscheinlich, anzeigen: false, grund: "Hauptseite zeigt nur die Uhr (Grundsatz 1)"}
+  0x101E: {name: bezug_zeit, status: belegt, anzeigen: true}
+  0x1100: {name: auswahl, status: belegt, anzeigen: true}
+  0x1101: {name: eco, status: belegt, anzeigen: true}
+  0x1102: {name: kalender, status: belegt, anzeigen: true}
+  0x1103: {name: kaffee_soll, status: belegt, anzeigen: true}
+  0x1104: {name: dampf_soll, status: belegt, anzeigen: true}
+  0x1105: {name: dampfkessel, status: belegt, anzeigen: true}
+  0x1106: {name: einst_1106, status: offen, anzeigen: false, grund: "abgeleitet"}
+  0x1107: {name: einst_1107, status: offen, anzeigen: false, grund: "abgeleitet"}
+  0x1108: {name: einst_1108, status: offen, anzeigen: false, grund: "abgeleitet"}
+  0x1109: {name: einst_1109, status: offen, anzeigen: false, grund: "abgeleitet"}
+  0x1110: {name: kal_wochentag, status: belegt, anzeigen: false, grund: "abgeleitet"}
+  0x1111: {name: kal_tag, status: belegt, anzeigen: true}
+  0x1112: {name: kal_feld, status: belegt, anzeigen: true}
+  0x1113: {name: kal_ein1_h, status: belegt, anzeigen: true}
+  0x1114: {name: kal_ein1_m, status: belegt, anzeigen: true}
+  0x1115: {name: kal_aus1_h, status: belegt, anzeigen: true}
+  0x1116: {name: kal_aus1_m, status: belegt, anzeigen: true}
+  0x1117: {name: kal_ein2_h, status: belegt, anzeigen: true}
+  0x1118: {name: kal_ein2_m, status: belegt, anzeigen: true}
+  0x1119: {name: kal_aus2_h, status: belegt, anzeigen: true}
+  0x111A: {name: kal_aus2_m, status: belegt, anzeigen: true}
+  0x111B: {name: kal_uhrzeit1, status: belegt, anzeigen: true}
+  0x111C: {name: kal_uhrzeit2, status: belegt, anzeigen: true}
+  0x1200: {name: datum_tag, status: belegt, anzeigen: true}
+  0x1201: {name: datum_monat, status: belegt, anzeigen: true}
+  0x1202: {name: datum_jahr, status: belegt, anzeigen: true}
+  0x1203: {name: zeit_stunde, status: belegt, anzeigen: true}
+  0x1204: {name: zeit_minute, status: belegt, anzeigen: true}
+
+aussehen:
+  A:
+    name: Klar
+    farben: farben
+    jpeg_qualitaet: 85
+    rollen: {flaeche: kachel, trenner: linie, knopf_flaeche: kachel, knopf_rand: kachel, akzent: kaffee,
+             akzent_dampf: dampf, auf_akzent: dunkel, schalter_an: bereit, schalter_knopf: text, schalter_aus: linie,
+             tun: text, schwach: "mix(gedaempft, grund, 0.55)", eco_aus: "mix(gedaempft, grund, 0.4)",
+             fehler_flaeche: fehler_grund, zeile_symbol: kaffee}
+  B:
+    name: Crema
+    farben: crema.farben
+    jpeg_qualitaet: 84
+    rollen: {flaeche: kachel, trenner: trenner, knopf_flaeche: grund, knopf_rand: knopfrand, akzent: kaffee,
+             akzent_dampf: dampf, auf_akzent: dunkel, schalter_an: crema, schalter_knopf: dunkel, schalter_aus: linie,
+             tun: crema, schwach: "mix(gedaempft, grund, 0.55)", eco_aus: "mix(gedaempft, grund, 0.4)",
+             fehler_flaeche: fehler_grund, zeile_symbol: kaffee}
+  C:
+    name: Glimmlicht
+    farben: glimm.farben
+    jpeg_qualitaet: 80
+    jpeg_qualitaet_seiten: 85
+    schriften: {versal: RobotoCondensed-Bold.ttf, ziffern: RobotoCondensed-Regular.ttf}
+    schein: glimm.schein
+    rollen: {flaeche: grund, trenner: linie, knopf_flaeche: grund, knopf_rand: inaktiv, akzent: kaffee,
+             akzent_dampf: text, auf_akzent: dunkel, schalter_an: kaffee, schalter_knopf: dunkel, schalter_aus: inaktiv,
+             tun: text, schwach: inaktiv, eco_aus: inaktiv, fehler_flaeche: grund, zeile_symbol: kaffee}
+    iconsaetze:
+      zahl_held: {stil: {g: 116, schrift: ziffern, fett: 0, f: kaffee, glimm: g160}, schein_rand: [0, 0, 0, 10]}
+      zahl_mittel: {stil: {g: 52, schrift: ziffern, fett: 0, glimm: g60}, schein_rand: [0, 0, 0, 6]}
+      uhr_hh: {stil: {g: 20, schrift: versal, f: gedaempft, fett: false, sperrung: 2}}
+      uhr_mm: {stil: {g: 20, schrift: versal, f: gedaempft, fett: false, sperrung: 2}}
+      zwei: {stil: {schrift: ziffern, fett: 0, g: 42}}
+      schalter: {art: schalter_rahmen, an: kaffee, inaktiv: inaktiv, glimm: gp, schalter_xy: [4, 6]}
+
+iconsaetze:
+  uhr_hh: {zelle: [30, 20], grund: grund, ausrichtung: rechts, x: 30, grundlinie: 16,
+           stil: {g: 18, f: text, fett: true, sperrung: 1.1}, werte: [{name: strich, t: "––"}],
+           bereiche: [[0, 23]], zahl: [{t: "{n:02d}"}]}
+  uhr_mm: {zelle: [30, 20], grund: grund, ausrichtung: links, x: 0, grundlinie: 16,
+           stil: {g: 18, f: text, fett: true, sperrung: 1.1}, werte: [{name: strich, t: "––"}],
+           bereiche: [[0, 59]], zahl: [{t: "{n:02d}"}]}
+  heizzeichen: {zelle: [24, 24], grund: grund, werte: [
+      {name: aus}, {name: an, form: [{symbol: flame, x: 2, y: 2, g: 20, f: kaffee, glimm: gv}]}]}
+  eco: {zelle: [46, 24], grund: grund, werte: [
+      {name: aus, form: [{rect: [1, 2, 44, 20], r: 6, f: grund, rand: eco_aus, randbreite: 1.5},
+                         {text: "ECO", x: 23, y: 16.5, g: 12, f: eco_aus, fett: true, sperrung: 1, anker: m, schrift: versal}]},
+      {name: an, form: [{rect: [1, 2, 44, 20], r: 6, f: grund, rand: text, randbreite: 1.5},
+                        {text: "ECO", x: 23, y: 16.5, g: 12, f: text, fett: true, sperrung: 1, anker: m, schrift: versal}]}]}
+  zahl_held: {zelle: [196, 100], grund: grund, ausrichtung: rechts, x: 194, grundlinie: 88,
+              stil: {g: 96, f: text, fett: 0.6}, werte: [{name: strich, t: "–"}], bereiche: [[0, 299]], zahl: [{t: "{n}"}]}
+  einheit_held: {zelle: [64, 100], grund: grund, ausrichtung: links, x: 6, grundlinie: 88,
+                 stil: {g: 28, f: gedaempft, fett: true}, werte: [{name: c, t: "°C"}, {name: f, t: "°F"}]}
+  zahl_mittel: {zelle: [96, 48], grund: grund, ausrichtung: rechts, x: 94, grundlinie: 42,
+                stil: {g: 44, f: text, fett: 0.6}, werte: [{name: strich, t: "–"}], bereiche: [[0, 299]], zahl: [{t: "{n}"}]}
+  einheit_mittel: {zelle: [44, 48], grund: grund, ausrichtung: links, x: 4, grundlinie: 42,
+                   stil: {g: 18, f: gedaempft, fett: true}, werte: [{name: c, t: "°C"}, {name: f, t: "°F"}]}
+  wert_klein: {zelle: [40, 26], grund: grund, ausrichtung: rechts, x: 40, grundlinie: 19,
+               stil: {g: 18, f: text, fett: true}, werte: [{name: strich, t: "–"}], bereiche: [[0, 299]],
+               zahl: [{t: "{n}"}]}
+  einheit_klein: {zelle: [34, 26], grund: grund, ausrichtung: links, x: 4, grundlinie: 19,
+                  stil: {g: 18, f: text, fett: true}, werte: [{name: c, t: "°C"}, {name: f, t: "°F"}]}
+  dampf_aus: {zelle: [140, 26], grund: grund, ausrichtung: links, x: 0, grundlinie: 19,
+              stil: {g: 15, f: gedaempft, fett: true}, werte: [{name: aus, t: "Dampfkessel aus"}, {name: an}]}
+  schalter: {art: schalter, zelle: [64, 40], grund: grund, an: schalter_an, knopf_an: schalter_knopf, aus: schalter_aus,
+             knopf_aus: gedaempft, werte: [aus, an]}
+  einheit_wahl: {art: umschalter, zelle: [108, 38], grund: grund, flaeche: grund, rand: knopf_rand, randbreite: 2,
+                 aktiv: akzent, aktiv_schrift: auf_akzent, g: 15, optionen: ["°C", "°F"], werte: [{name: c}, {name: f}]}
+  auswahl: {zelle: [36, 36], grund: grund, werte: [
+      {name: w0, form: [{kreis: [18, 18, 10], f: gedaempft}, {kreis: [18, 18, 8], f: grund}]},
+      {name: w1, form: [{kreis: [18, 18, 10], f: gedaempft}, {kreis: [18, 18, 8], f: grund}]},
+      {name: deutsch, form: [{kreis: [18, 18, 10], f: akzent}, {kreis: [18, 18, 8], f: grund}, {kreis: [18, 18, 5], f: akzent}]},
+      {name: w3, form: [{kreis: [18, 18, 10], f: gedaempft}, {kreis: [18, 18, 8], f: grund}]},
+      {name: w4, form: [{kreis: [18, 18, 10], f: gedaempft}, {kreis: [18, 18, 8], f: grund}]}]}
+  wochentag: {zelle: [200, 34], grund: grund, ausrichtung: mitte, x: 100, grundlinie: 25,
+              stil: {g: 22, f: text, fett: true}, werte: [
+      {name: strich, t: "–"}, {name: mo, t: "Montag"}, {name: di, t: "Dienstag"}, {name: mi, t: "Mittwoch"},
+      {name: do, t: "Donnerstag"}, {name: fr, t: "Freitag"}, {name: sa, t: "Samstag"}, {name: so, t: "Sonntag"}]}
+  marke_u1: {zelle: [288, 8], grund: grund, werte: [
+      {name: m0, form: [{rect: [8, 2, 40, 4], r: 2, f: akzent}]}, {name: m1, form: [{rect: [72, 2, 40, 4], r: 2, f: akzent}]},
+      {name: m2, form: [{rect: [176, 2, 40, 4], r: 2, f: akzent}]}, {name: m3, form: [{rect: [240, 2, 40, 4], r: 2, f: akzent}]},
+      {name: m4}, {name: m5}, {name: m6}, {name: m7}]}
+  marke_u2: {zelle: [288, 8], grund: grund, werte: [
+      {name: m0}, {name: m1}, {name: m2}, {name: m3},
+      {name: m4, form: [{rect: [8, 2, 40, 4], r: 2, f: akzent}]}, {name: m5, form: [{rect: [72, 2, 40, 4], r: 2, f: akzent}]},
+      {name: m6, form: [{rect: [176, 2, 40, 4], r: 2, f: akzent}]}, {name: m7, form: [{rect: [240, 2, 40, 4], r: 2, f: akzent}]}]}
+  zwei: {art: zahl_fest, zelle: [56, 46], grund: grund, ausrichtung: mitte, x: 28, grundlinie: 38,
+         stil: {g: 36, f: text, fett: 0.6}, werte: [{name: strich, t: "–"}], bereiche: [[0, 99]], zahl: [{t: "{n:02d}"}]}
+  fehlerblock: {art: fehlerblock, zelle: [288, 124], grund: fehler_flaeche, streifen: 31, werte: [{name: keiner, titel: "Fehler"},
+                {name: f1, fehler: 1}], bereiche: [[2, 99]], zahl: [{t: "Fehler {n}"}],
+                titel: {g: 26, f: text, fett: true, schrift: versal}, tun: {g: 16, f: tun, fett: true}, zeilenhoehe: 23}
+
+felder:
+  - {name: uhr_stunde, vp: 0x101A, satz: uhr_hh, elemente: [{versatz: 100, namen: {strich: 99}}],
+     orte: [{seiten: [2, 3], x: 14, y: 14}]}
+  - {name: uhr_minute, vp: 0x1019, satz: uhr_mm, elemente: [{versatz: 100, namen: {strich: 99}}],
+     orte: [{seiten: [2, 3], x: 51, y: 14}]}
+  - {name: sb_stunde, vp: 0x101A, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}, bis: 23}],
+     orte: [{seiten: [1], x: 98, y: 172}]}
+  - {name: sb_minute, vp: 0x1019, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}, bis: 59}],
+     orte: [{seiten: [1], x: 166, y: 172}]}
+  - {name: heizen, vp: 0x1016, satz: heizzeichen, elemente: [{namen: {aus: 0, an: 1}}], status: wahrscheinlich,
+     orte: [{seiten: [2, 3], x: 234, y: 12}]}
+  - {name: eco, vp: 0x1101, satz: eco, elemente: [{namen: {aus: 0, an: 1}}],
+     orte: [{seiten: [2, 3], x: 262, y: 12}, {seiten: [4], satz: schalter, x: 240, y: 122}]}
+  - {name: kaffee_ist, vp: 0x1011, satz: zahl_held, elemente: [{versatz: 1000, namen: {strich: 999}}, {versatz: 0}],
+     orte: [{seiten: [2], x: 4, y: 100}, {seiten: [3], satz: zahl_mittel, x: 160, y: 316}]}
+  - {name: dampf_ist, vp: 0x1012, satz: zahl_mittel, elemente: [{versatz: 1000, namen: {strich: 999}}, {versatz: 0}],
+     orte: [{seiten: [2], x: 160, y: 292}]}
+  - {name: einheit, vp: 0x1010, satz: einheit_held, elemente: [{namen: {c: 0, f: 1}}],
+     orte: [{seiten: [2, 5, 6, 7], x: 200, y: 100}, {seiten: [2], satz: einheit_mittel, x: 256, y: 292},
+            {seiten: [3], satz: einheit_mittel, x: 256, y: 316}, {seiten: [2], satz: einheit_klein, x: 200, y: 208},
+            {seiten: [5, 7], satz: einheit_klein, x: 226, y: 289},
+            {seiten: [5, 6, 7], satz: einheit_wahl, x: 192, y: 387}]}
+  - {name: kaffee_soll, vp: 0x1103, satz: zahl_held, elemente: [{versatz: 0}],
+     orte: [{seiten: [5, 6], x: 4, y: 100}, {seiten: [2], satz: wert_klein, x: 160, y: 208},
+            {seiten: [7], satz: wert_klein, x: 186, y: 289}]}
+  - {name: dampf_soll, vp: 0x1104, satz: zahl_held, elemente: [{versatz: 0}],
+     orte: [{seiten: [7], x: 4, y: 100}, {seiten: [5], satz: wert_klein, x: 186, y: 289}]}
+  - {name: dampfkessel, vp: 0x1105, satz: schalter, elemente: [{namen: {aus: 0, an: 1}}],
+     orte: [{seiten: [5, 6, 7], x: 240, y: 334}, {seiten: [2], satz: dampf_aus, x: 20, y: 340}]}
+  - {name: kalender, vp: 0x1102, satz: schalter, elemente: [{namen: {aus: 0, an: 1}}],
+     orte: [{seiten: [4], x: 240, y: 174}]}
+  - {name: kal_uhrzeit1, vp: 0x111B, satz: schalter, elemente: [{namen: {aus: 0, an: 1}}],
+     orte: [{seiten: [10, 18, 19, 20, 21], x: 240, y: 130}]}
+  - {name: kal_uhrzeit2, vp: 0x111C, satz: schalter, elemente: [{namen: {aus: 0, an: 1}}],
+     orte: [{seiten: [10, 18, 19, 20, 21], x: 240, y: 258}]}
+  - {name: kal_feld_u1, vp: 0x1112, satz: marke_u1,
+     elemente: [{namen: {m0: 0, m1: 1, m2: 2, m3: 3, m4: 4, m5: 5, m6: 6, m7: 7}}], orte: [{seiten: [10, 18, 19, 20], x: 16, y: 234}]}
+  - {name: kal_feld_u2, vp: 0x1112, satz: marke_u2,
+     elemente: [{namen: {m0: 0, m1: 1, m2: 2, m3: 3, m4: 4, m5: 5, m6: 6, m7: 7}}], orte: [{seiten: [10, 18, 19, 20], x: 16, y: 356}]}
+  - {name: bezug_zeit, vp: 0x101E, satz: zahl_held, elemente: [{versatz: 1000, namen: {strich: 999}}],
+     orte: [{seiten: [3], x: 4, y: 112}]}
+  - {name: sprache, vp: 0x1100, satz: auswahl, elemente: [{namen: {w0: 0, w1: 1, deutsch: 2, w3: 3, w4: 4}}],
+     orte: [{seiten: [11], x: 270, y: 72}]}
+  - {name: kal_tag, vp: 0x1111, satz: wochentag,
+     elemente: [{namen: {strich: 0, mo: 1, di: 2, mi: 3, do: 4, fr: 5, sa: 6, so: 7}}],
+     orte: [{seiten: [10, 18, 19, 20, 21], x: 60, y: 76}]}
+  - {name: kal_ein1_h, vp: 0x1113, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 16, y: 186}]}
+  - {name: kal_ein1_m, vp: 0x1114, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 80, y: 186}]}
+  - {name: kal_aus1_h, vp: 0x1115, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 184, y: 186}]}
+  - {name: kal_aus1_m, vp: 0x1116, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 248, y: 186}]}
+  - {name: kal_ein2_h, vp: 0x1117, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 16, y: 308}]}
+  - {name: kal_ein2_m, vp: 0x1118, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 80, y: 308}]}
+  - {name: kal_aus2_h, vp: 0x1119, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 184, y: 308}]}
+  - {name: kal_aus2_m, vp: 0x111A, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [10, 18, 19, 20, 21], x: 248, y: 308}]}
+  - {name: datum_tag, vp: 0x1200, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [12, 14, 15, 16, 17], x: 36, y: 104}]}
+  - {name: datum_monat, vp: 0x1201, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [12, 14, 15, 16, 17], x: 132, y: 104}]}
+  - {name: datum_jahr, vp: 0x1202, satz: zwei, elemente: [{versatz: 0}], orte: [{seiten: [12, 14, 15, 16, 17], x: 228, y: 104}]}
+  - {name: zeit_stunde, vp: 0x1203, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [12, 14, 15, 16, 17], x: 59, y: 214}]}
+  - {name: zeit_minute, vp: 0x1204, satz: zwei, elemente: [{versatz: 100, namen: {strich: 99}}], orte: [{seiten: [12, 14, 15, 16, 17], x: 205, y: 214}]}
+  - {name: fehler, vp: 0x1015, satz: fehlerblock, elemente: [{versatz: 0, namen: {keiner: 0, f1: 1}}],
+     orte: [{seiten: auffang, x: 16, y: 176}]}
+
+tasten:
+  - {name: wecken, seiten: [1], rechteck: [0, 0, 319, 479], code: 11}
+  - {name: kaffee_soll_direkt, seiten: [2], rechteck: [0, 64, 319, 265], code: 1, beleg: "am Gerät geprüft"}
+  - {name: dampf_soll_direkt, seiten: [2], rechteck: [0, 266, 319, 371], code: 2}
+  - {name: seitenmenue, seiten: [2], rechteck: [12, 384, 307, 467], seite: 23}
+  - {name: seitenmenue_zu, seiten: [23], rechteck: [0, 0, 99, 63], seite: 2}
+  - {name: standby, seiten: [23], rechteck: [12, 146, 307, 225], code: 10}
+  - {name: menue, seiten: [23], rechteck: [12, 242, 307, 321], seite: 4}
+  - {name: menue_zurueck, seiten: [4], rechteck: [0, 0, 99, 63], seite: 2}
+  - {name: heizkessel, seiten: [4], rechteck: [0, 64, 319, 115], code: 1}
+  - {name: eco, seiten: [4], rechteck: [0, 116, 319, 167], code: 9}
+  - {name: kalender_oeffnen, seiten: [4], rechteck: [0, 168, 223, 219], code: 26}
+  - {name: kalender_schalter, seiten: [4], rechteck: [224, 168, 319, 219], code: 44}
+  - {name: datum_uhrzeit, seiten: [4], rechteck: [0, 220, 319, 271], code: 13}
+  - {name: wassereinlauf, seiten: [4], rechteck: [0, 272, 319, 323], seite: 13}
+  - {name: sprache, seiten: [4], rechteck: [0, 324, 319, 375], seite: 11}
+  - {name: kaffee_minus, seiten: [5, 6], rechteck: [12, 204, 159, 271], code: 4}
+  - {name: kaffee_plus, seiten: [5, 6], rechteck: [160, 204, 307, 271], code: 3}
+  - {name: dampf_minus, seiten: [7], rechteck: [12, 204, 159, 271], code: 6}
+  - {name: dampf_plus, seiten: [7], rechteck: [160, 204, 307, 271], code: 5}
+  - {name: dampf_soll_waehlen, seiten: [5], rechteck: [0, 276, 319, 327], code: 2}
+  - {name: kaffee_soll_waehlen, seiten: [7], rechteck: [0, 276, 319, 327], code: 1, beleg: "am Gerät geprüft"}
+  - {name: dampfkessel, seiten: [5, 6, 7], rechteck: [0, 328, 319, 379], code: 8}
+  - {name: einheit, seiten: [5, 6, 7], rechteck: [0, 380, 319, 431], code: 7}
+  - {name: heizkessel_zurueck, seiten: [5, 6, 7], rechteck: [0, 0, 99, 63], code: 47}
+  - {name: kalender_zurueck, seiten: [10, 18, 19, 20, 21], rechteck: [0, 0, 99, 63], code: 43}
+  - {name: kal_kopieren, seiten: [10, 18, 19, 20], rechteck: [220, 0, 319, 63], code: 42}
+  - {name: kal_naechster_tag, seiten: [10, 18, 19, 20, 21], rechteck: [0, 64, 319, 117], code: 28}
+  - {name: uhrzeit1, seiten: [10, 18, 19, 20, 21], rechteck: [0, 124, 319, 175], code: 30}
+  - {name: uhrzeit2, seiten: [10, 18, 19, 20, 21], rechteck: [0, 252, 319, 303], code: 31}
+  - {name: kal_ein1_m, seiten: [10, 18, 19, 20], rechteck: [76, 180, 139, 245], code: 33}
+  - {name: kal_aus1_h, seiten: [10, 18, 19, 20], rechteck: [180, 180, 243, 245], code: 34}
+  - {name: kal_aus1_m, seiten: [10, 18, 19, 20], rechteck: [244, 180, 307, 245], code: 35}
+  - {name: kal_ein2_h, seiten: [10, 18, 19, 20], rechteck: [12, 304, 75, 369], code: 36}
+  - {name: kal_ein2_m, seiten: [10, 18, 19, 20], rechteck: [76, 304, 139, 369], code: 37}
+  - {name: kal_aus2_h, seiten: [10, 18, 19, 20], rechteck: [180, 304, 243, 369], code: 38}
+  - {name: kal_aus2_m, seiten: [10, 18, 19, 20], rechteck: [244, 304, 307, 369], code: 39}
+  - {name: kal_minus, seiten: [10, 18, 19, 20], rechteck: [12, 384, 159, 463], code: 40}
+  - {name: kal_plus, seiten: [10, 18, 19, 20], rechteck: [160, 384, 307, 463], code: 41}
+  - {name: kopieren_ja, seiten: [9], rechteck: [52, 332, 267, 407], code: 46}
+  - {name: kalender_ok, seiten: [24], rechteck: [52, 332, 267, 407], code: 27}
+  - {name: sprache_deutsch, seiten: [11], rechteck: [0, 64, 319, 115], vp: 0x1100, code: 2}
+  - {name: auswahl_zurueck, seiten: [11, 13], rechteck: [0, 0, 99, 63], code: 12}
+  - {name: tag_waehlen, seiten: [14, 15, 16, 17], rechteck: [16, 72, 111, 167], seite: 12}
+  - {name: monat_waehlen, seiten: [12, 15, 16, 17], rechteck: [112, 72, 207, 167], seite: 14}
+  - {name: jahr_waehlen, seiten: [12, 14, 16, 17], rechteck: [208, 72, 303, 167], seite: 15}
+  - {name: stunde_waehlen, seiten: [12, 14, 15, 17], rechteck: [12, 180, 159, 291], seite: 16}
+  - {name: minute_waehlen, seiten: [12, 14, 15, 16], rechteck: [160, 180, 307, 291], seite: 17}
+  - {name: tag_minus, seiten: [12], rechteck: [12, 304, 159, 375], code: 15}
+  - {name: tag_plus, seiten: [12], rechteck: [160, 304, 307, 375], code: 14}
+  - {name: monat_minus, seiten: [14], rechteck: [12, 304, 159, 375], code: 17}
+  - {name: monat_plus, seiten: [14], rechteck: [160, 304, 307, 375], code: 16}
+  - {name: jahr_minus, seiten: [15], rechteck: [12, 304, 159, 375], code: 19}
+  - {name: jahr_plus, seiten: [15], rechteck: [160, 304, 307, 375], code: 18}
+  - {name: stunde_minus, seiten: [16], rechteck: [12, 304, 159, 375], code: 21}
+  - {name: stunde_plus, seiten: [16], rechteck: [160, 304, 307, 375], code: 20}
+  - {name: minute_minus, seiten: [17], rechteck: [12, 304, 159, 375], code: 23}
+  - {name: minute_plus, seiten: [17], rechteck: [160, 304, 307, 375], code: 22}
+  - {name: datum_zurueck, seiten: [12, 14, 15, 16, 17], rechteck: [0, 0, 99, 63], code: 25}
+
+abgeleitet:
+  - {code: 7, seite: 7, grund: "abgeleitet"}
+  - {seite_nach: 4, seiten_von: [2, 5, 6, 7], grund: "abgeleitet"}
+  - {code: 10, seite: 2, grund: "abgeleitet"}
+  - {code: 43, seiten: [10, 18, 19, 20], grund: "abgeleitet"}
+  - {code: 28, seiten: [18, 19], grund: "abgeleitet"}
+  - {code: 30, seiten: [19, 20], grund: "abgeleitet"}
+  - {code: 31, seiten: [18, 20], grund: "abgeleitet"}
+  - {code: 42, seiten: [10, 18, 20], grund: "abgeleitet"}
+  - {code: 33, seiten: [18, 19, 20], grund: "abgeleitet"}
+  - {code: 34, seiten: [18, 19, 20], grund: "abgeleitet"}
+  - {code: 35, seiten: [10, 19, 20], grund: "abgeleitet"}
+  - {code: 36, seiten: [10, 18, 20], grund: "abgeleitet"}
+  - {code: 37, seiten: [10, 18, 20], grund: "abgeleitet"}
+  - {code: 38, seiten: [10, 18], grund: "abgeleitet"}
+  - {code: 39, seiten: [10, 18, 19], grund: "abgeleitet"}
+  - {code: 25, seiten: [14, 15, 16], grund: "abgeleitet"}
+  - {seite_nach: 12, seiten_von: [14, 15, 16, 17], grund: "abgeleitet"}
+  - {seite_nach: 14, seiten_von: [15, 16, 17], grund: "wie oben"}
+  - {seite_nach: 15, seiten_von: [12, 16, 17], grund: "wie oben"}
+  - {seite_nach: 16, seiten_von: [14, 17], grund: "wie oben"}
+  - {seite_nach: 17, seiten_von: [12, 14, 15], grund: "wie oben"}
+
+bausteine:
+  soll_tasten:
+    - {rect: [20, 208, 134, 60], r: 30, f: knopf_flaeche, rand: knopf_rand, randbreite: 2}
+    - {symbol: minus, x: 69, y: 220, g: 36, f: text, strich: 2.4}
+    - {symbol: plus, x: 215, y: 220, g: 36, f: auf_akzent, strich: 2.4}
+  heizkessel_zeilen:
+    - {reihe: 328, text: "Dampfkessel"}
+    - {reihe: 380, text: "Einheit", ohne_linie: true}
+  kaffee_soll:
+    - {text: "KAFFEE-SOLL", x: 160, y: 92, g: 14, f: kaffee, fett: true, sperrung: 2, anker: m, schrift: versal}
+    - {rect: [166, 208, 134, 60], r: 30, f: akzent}
+  datum:
+    - {text: "Tag", x: 64, y: 96, g: 13, f: gedaempft, fett: true, anker: m}
+    - {text: "Monat", x: 160, y: 96, g: 13, f: gedaempft, fett: true, anker: m}
+    - {text: "Jahr", x: 256, y: 96, g: 13, f: gedaempft, fett: true, anker: m}
+    - {text: ".", x: 112, y: 142, g: 36, f: gedaempft, fett: true, anker: m}
+    - {text: ".", x: 208, y: 142, g: 36, f: gedaempft, fett: true, anker: m}
+    - {linie: [20, 172, 299, 172], f: trenner}
+    - {text: "Stunde", x: 87, y: 196, g: 13, f: gedaempft, fett: true, anker: m}
+    - {text: "Minute", x: 233, y: 196, g: 13, f: gedaempft, fett: true, anker: m}
+    - {text: ":", x: 160, y: 250, g: 36, f: gedaempft, fett: true, anker: m}
+  kal_tasten:
+    - {rect: [20, 392, 134, 64], r: 32, f: knopf_flaeche, rand: knopf_rand, randbreite: 2}
+    - {rect: [166, 392, 134, 64], r: 32, f: akzent}
+    - {symbol: minus, x: 69, y: 406, g: 36, f: text, strich: 2.4}
+    - {symbol: plus, x: 215, y: 406, g: 36, f: auf_akzent, strich: 2.4}
+    - {symbol: kopieren, x: 276, y: 20, g: 24, f: text, strich: 2.0}
+  zeit_tasten:
+    - {rect: [20, 308, 134, 64], r: 32, f: knopf_flaeche, rand: knopf_rand, randbreite: 2}
+    - {rect: [166, 308, 134, 64], r: 32, f: akzent}
+    - {symbol: minus, x: 69, y: 322, g: 36, f: text, strich: 2.4}
+    - {symbol: plus, x: 215, y: 322, g: 36, f: auf_akzent, strich: 2.4}
+
+seiten:
+  - {id: 0, name: start, elemente: [
+      {symbol: cup, x: 136, y: 168, g: 48, f: kaffee, glimm: gv},
+      {text: "Rocket R58", x: 160, y: 262, g: 34, f: kaffee, fett: true, anker: m, glimm: gv}]}
+  - {id: 1, name: standby, elemente: [
+      {text: ":", x: 160, y: 208, g: 36, f: text, fett: true, anker: m, schrift: ziffern},
+      {symbol: moon, x: 112, y: 258, g: 22, f: gedaempft},
+      {text: "Standby", x: 142, y: 276, g: 18, f: gedaempft, fett: true},
+      {text: "Antippen zum Aufwecken", x: 160, y: 440, g: 15, f: schwach, fett: true, anker: m}]}
+  - {id: 2, name: haupt, status: true, elemente: [
+      {text: "KAFFEE", x: 20, y: 96, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+      {text: "Soll", x: 155, y: 227, g: 18, f: gedaempft, anker: r},
+      {linie: [20, 252, 299, 252], f: trenner},
+      {text: "DAMPF", x: 20, y: 333, g: 14, f: dampf, fett: true, sperrung: 2, schrift: versal},
+      {rect: [20, 392, 280, 58], r: 29, f: knopf_flaeche, rand: knopf_rand, randbreite: 2},
+      {kreis: [146, 421, 3.5], f: text}, {kreis: [160, 421, 3.5], f: text}, {kreis: [174, 421, 3.5], f: text}]}
+  - {id: 3, name: bezug, status: true, elemente: [
+      {text: "BEZUG", x: 20, y: 96, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+      {text: "s", x: 206, y: 200, g: 28, f: gedaempft, fett: true},
+      {linie: [20, 286, 299, 286], f: trenner},
+      {text: "KAFFEE", x: 20, y: 357, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal}]}
+  - {id: 4, name: menue, kopf: "Menü", elemente: [
+      {reihe: 64, symbol: thermo, text: "Heizkessel", weiter: true},
+      {reihe: 116, symbol: blatt, text: "ECO-Modus"},
+      {reihe: 168, symbol: kalender, text: "Kalender"},
+      {reihe: 220, symbol: uhr, text: "Datum / Uhrzeit", weiter: true},
+      {reihe: 272, symbol: tropfen, text: "Wassereinlauf", weiter: true},
+      {reihe: 324, symbol: globus, text: "Sprache", weiter: true, ohne_linie: true}]}
+  - {id: 5, name: heizkessel, kopf: "Heizkessel", elemente: [
+      {baustein: kaffee_soll}, {baustein: soll_tasten}, {baustein: heizkessel_zeilen},
+      {reihe: 276, text: "Dampf-Soll", weiter: true}]}
+  - {id: 6, name: heizkessel_dampf_aus, kopf: "Heizkessel", elemente: [
+      {baustein: kaffee_soll}, {baustein: soll_tasten}, {baustein: heizkessel_zeilen},
+      {reihe: 276, text: "Dampf-Soll", f: schwach}]}
+  - {id: 7, name: heizkessel_dampf_soll, kopf: "Heizkessel", elemente: [
+      {text: "DAMPF-SOLL", x: 160, y: 92, g: 14, f: dampf, fett: true, sperrung: 2, anker: m, schrift: versal},
+      {rect: [166, 208, 134, 60], r: 30, f: akzent_dampf},
+      {baustein: soll_tasten}, {baustein: heizkessel_zeilen},
+      {reihe: 276, text: "Kaffee-Soll"}]}
+  - {id: 8, name: kopiert, elemente: [
+      {symbol: check, x: 136, y: 168, g: 48, f: kaffee, strich: 2.2},
+      {text: "Kopiert", x: 160, y: 262, g: 22, f: text, fett: true, anker: m}]}
+  - {id: 9, name: kopieren_frage, elemente: [
+      {symbol: kopieren, x: 136, y: 128, g: 48, f: kaffee},
+      {text: "Zeiten kopieren?", x: 160, y: 246, g: 20, f: text, fett: true, anker: m},
+      {rect: [60, 340, 200, 60], r: 30, f: akzent},
+      {text: "Kopieren", x: 160, y: 377, g: 20, f: auf_akzent, fett: true, anker: m}]}
+  - {id: 10, name: kalender_ein1, basis: kalender, elemente: [{baustein: kal_tasten}]}
+  - {id: 11, name: sprache, kopf: "Sprache", elemente: [{reihe: 64, text: "Deutsch", ohne_linie: true}]}
+  - {id: 12, name: datum_tag, kopf: "Datum / Uhrzeit", elemente: [
+      {baustein: datum}, {rect: [44, 156, 40, 4], r: 2, f: akzent}, {baustein: zeit_tasten}]}
+  - {id: 13, name: wassereinlauf, kopf: "Wassereinlauf", elemente: [
+      {reihe: 64, text: "Wassernetz", f: schwach, ring: true},
+      {reihe: 116, text: "Behälter", f: schwach, ring: true, ohne_linie: true}]}
+  - {id: 14, name: datum_monat, kopf: "Datum / Uhrzeit", elemente: [
+      {baustein: datum}, {rect: [140, 156, 40, 4], r: 2, f: akzent}, {baustein: zeit_tasten}]}
+  - {id: 15, name: datum_jahr, kopf: "Datum / Uhrzeit", elemente: [
+      {baustein: datum}, {rect: [236, 156, 40, 4], r: 2, f: akzent}, {baustein: zeit_tasten}]}
+  - {id: 16, name: datum_stunde, kopf: "Datum / Uhrzeit", elemente: [
+      {baustein: datum}, {rect: [67, 266, 40, 4], r: 2, f: akzent}, {baustein: zeit_tasten}]}
+  - {id: 17, name: datum_minute, kopf: "Datum / Uhrzeit", elemente: [
+      {baustein: datum}, {rect: [213, 266, 40, 4], r: 2, f: akzent}, {baustein: zeit_tasten}]}
+  - {id: 18, name: kalender_aus1, basis: kalender, elemente: [{baustein: kal_tasten}]}
+  - {id: 19, name: kalender_ein2, basis: kalender, elemente: [{baustein: kal_tasten}]}
+  - {id: 20, name: kalender_aus2, basis: kalender, elemente: [{baustein: kal_tasten}]}
+  - {id: 21, name: kalender, kopf: "Kalender", elemente: [
+      {symbol: weiter, x: 280, y: 81, g: 20, f: text, strich: 2.0},
+      {linie: [20, 118, 299, 118], f: trenner},
+      {text: "Uhrzeit 1", x: 20, y: 156, g: 18, f: text, fett: true},
+      {text: ":", x: 76, y: 220, g: 36, f: text, fett: true, anker: m, schrift: ziffern},
+      {text: "–", x: 160, y: 218, g: 22, f: gedaempft, fett: true, anker: m},
+      {text: ":", x: 244, y: 220, g: 36, f: text, fett: true, anker: m, schrift: ziffern},
+      {linie: [20, 250, 299, 250], f: trenner},
+      {text: "Uhrzeit 2", x: 20, y: 284, g: 18, f: text, fett: true},
+      {text: ":", x: 76, y: 342, g: 36, f: text, fett: true, anker: m, schrift: ziffern},
+      {text: "–", x: 160, y: 340, g: 22, f: gedaempft, fett: true, anker: m},
+      {text: ":", x: 244, y: 342, g: 36, f: text, fett: true, anker: m, schrift: ziffern}]}
+  - {id: 23, name: seitenmenue, kopf: "", elemente: [
+      {rect: [20, 150, 280, 72], r: 36, f: knopf_flaeche, rand: knopf_rand, randbreite: 2},
+      {symbol: power, x: 100, y: 172, g: 28, f: text},
+      {text: "Standby", x: 140, y: 195, g: 20, f: text, fett: true},
+      {rect: [20, 246, 280, 72], r: 36, f: knopf_flaeche, rand: knopf_rand, randbreite: 2},
+      {symbol: menue, x: 100, y: 268, g: 28, f: text},
+      {text: "Menü", x: 140, y: 291, g: 20, f: text, fett: true}]}
+  - {id: 24, name: hinweis_kalender, elemente: [
+      {symbol: kalender, x: 136, y: 128, g: 48, f: kaffee},
+      {text: "Bei Kalender an", x: 160, y: 232, g: 20, f: text, fett: true, anker: m},
+      {text: "kein ECO-Modus", x: 160, y: 262, g: 20, f: text, fett: true, anker: m},
+      {rect: [60, 340, 200, 60], r: 30, f: akzent},
+      {text: "OK", x: 160, y: 377, g: 20, f: auf_akzent, fett: true, anker: m}]}
+  - {id: 54, name: fehler_kesselfuellzeit, fehler: 1}
+
+auffang: {name: auffang, elemente: [
+    {rect: [0, 0, 320, 480], f: fehler_flaeche},
+    {symbol: warn, x: 132, y: 96, g: 56, f: fehler, strich: 1.8, glimm: gv},
+    {text: "Seite {seite}", x: 160, y: 452, g: 14, f: gedaempft, fett: true, anker: m}]}
+
+vorschau:
+  - {name: start, seite: 0, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: haupt_heizt, seite: 2, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: haupt_bereit, seite: 2, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: haupt_eco_kalt, seite: 2, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: haupt_dampfkessel_aus, seite: 2, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: bezug, seite: 3, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: standby, seite: 1, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: seitenmenue, seite: 23, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: menue, seite: 4, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: heizkessel, seite: 5, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: heizkessel_fahrenheit, seite: 5, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: heizkessel_dampf_aus, seite: 6, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: heizkessel_dampf_soll, seite: 7, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kalender, seite: 21, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kalender_ein1, seite: 10, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kalender_aus1, seite: 18, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kalender_ein2, seite: 19, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kalender_aus2, seite: 20, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kopieren_frage, seite: 9, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: kopiert, seite: 8, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: hinweis_kalender, seite: 24, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: sprache, seite: 11, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: wassereinlauf, seite: 13, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: datum_tag, seite: 12, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: datum_monat, seite: 14, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: datum_jahr, seite: 15, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: datum_stunde, seite: 16, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: datum_minute, seite: 17, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: fehler_54, seite: 54, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: auffang_fehler_1, seite: 57, mitschnitt: beispiel.log, zeit: "00:00:00"}
+  - {name: auffang_unbekannt, seite: 61, mitschnitt: beispiel.log, zeit: "00:00:00", werte: {0x1015: 7}}

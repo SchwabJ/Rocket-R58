@@ -1,0 +1,478 @@
+# Rocket R58 – Datenvertrag (einzige Quelle)
+#
+# Aus dieser Datei erzeugt `werkzeuge/protokoll_gen.py`:
+#   protokoll/erzeugt/protokoll.json        Simulator, Web-Oberfläche, später N
+#   protokoll/erzeugt/protokoll_demo.json   dasselbe plus die FIKTIVEN Belegungen aus demo_annahmen.yaml
+#   protokoll/erzeugt/protokoll.h / .c      Display-Software (und später B/N)
+# Der Generator prüft die Datei und bricht bei Tippfehlern ab (unbekannter Status,
+# doppelte VP, Quelle auf eine VP, die es nicht gibt, …).
+#
+# „Nur noch Daten nachtragen“ heißt: Ergibt eine Messung (T0, Marken) eine Bedeutung,
+# wird hier `quelle` ergänzt und `status` hochgestuft, dann `python3 werkzeuge/protokoll_gen.py`.
+# Web-Oberfläche und Display zeigen den Wert danach ohne Codeänderung an.
+# Beispiel: kessel.kaffee.heizt  quelle: {vp: 0x1016, bit: 0}  status: wahrscheinlich
+#
+# Zwei getrennte Angaben je Wert:
+#   status   = Wie sicher ist die Bedeutung?
+#     offen          Bedeutung oder Quelle unbekannt. Display und Web zeigen den Wert nicht.
+#     hypothese      Vermutung ohne Beleg. Display und Web zeigen den Wert nicht, nur die Analyse zeigt den Rohwert.
+#     wahrscheinlich passt zu allen Beobachtungen, ein gezielter Beleg fehlt. Display und Web zeigen den Wert ohne Marker.
+#     belegt         gemessen oder durch Doku bestätigt.
+#     geplant        Quelle kommt mit späterer Hardware (Shelly, Box) oder Software. Display und Web zeigen den Wert nicht.
+#   Den Status selbst sehen nur Entwickler (Analyse), Endbenutzer nie.
+#   herkunft = Woher kommt die Zahl? (ergibt sich meist aus der Quelle, nur `geschaetzt` steht explizit)
+#     gemessen       direkt von der Leitung, der Messsteckdose oder der Box
+#     abgeleitet     von N aus gemessenen Werten berechnet
+#     geschaetzt     Prognose (z. B. „bereit in 7 min“)
+#
+# Quellen:
+#   {vp: <adr>}                       Wert der Rohvariable nach ihrer Umrechnung
+#   {vp: <adr>, bit: n}               bool: Bit n des Rohworts
+#   {vp: <adr>, gleich: k}            bool: Rohwort == k
+#   {vp: <adr>, ungleich: k}          bool: Rohwort != k
+#   {vp: <adr>, abbildung: {roh: wert, …}}   Aufzählung
+#   {abgeleitet: <regel>}             von N berechnet (Regeln in docs/schnittstellen.md §6)
+#   {shelly: <feld>} / {box: <feld>}  spätere Hardware
+#   null                              Quelle noch unbekannt; `kandidaten` nennt, was T0 prüfen soll
+#
+# Matter (Abschnitt 6, ab 08.12.2026): Endpunkte für Apple Home, Google Home, Home Assistant …
+#   Ein Endpunkt ist „aktiv“, wenn alle Bedingungen gelten, sonst „wartet“ mit dem ersten
+#   zutreffenden Grund (Prüfung in dieser Reihenfolge):
+#     1. Er ist nicht `geplant`                      sonst „geplant: <text>“
+#     2. Systemstufe ≥ `stufe` des Endpunkts         sonst „ab Stufe X (Label)“
+#     3. Status des Werts zur Laufzeit ist `belegt` oder `wahrscheinlich` (`geplant` zählt nicht)
+#                                                    sonst „<Label>: noch unbekannt“ usw.
+#     4. Nur `ein_aus`: beide Absichten (ein/aus) sind für die Quelle `matter` GRUNDSÄTZLICH
+#        verfügbar, d. h. Schritte 1–3 aus docs/schnittstellen.md §7 (Quelle erlaubt, Stufe, Weg
+#        vollständig)                                sonst „<Label der Absicht>: <Grund>“
+#   Die Lage im Moment (Schritte 4–6: Sperre, Maschine aus/läuft schon, Fern-Ein) macht einen
+#   Endpunkt NICHT zu „wartet“. Sie lehnt nur den einzelnen Befehl ab (Matter-Befehl scheitert,
+#   der Ein/Aus-Zustand bleibt, wie er ist). Ein Wert `null` (z. B. Maschine aus) lässt den
+#   Endpunkt aktiv, er meldet dann „unbekannt“.
+#   Jeder Matter-Befehl ist eine Absicht mit Quelle `matter`. `matter` gilt wie jede Quelle außer
+#   `lokal` als Fern-Ein (§7 Schritt 6), das darf nie aufgeweicht werden.
+#
+
+version: 1
+stand: "2026-12-10"
+
+leitung:
+  baud: 115200
+  format: 8N1
+  crc: modbus
+  master: maschine
+  takt_ms: 160          # Lesen VP 1000 ×3, Mittel 160,6 ms (154–181)
+
+# Ausbaustufen. Eine Absicht ist erst ab ihrer Stufe verfügbar.
+stufen:
+  - {id: "1a", label: "nur lesen, Matter-Anzeige"}   # Matter Pflicht ab Stufe 1
+  - {id: "1b", label: "Box: Ein, Aus, Standby, auch über Matter"}   # 08.12.2026: Grundsatz in Stufe 1
+  - {id: "2",  label: "Einspeisen: Uhr, ECO"}
+  - {id: "3",  label: "Komfort: Sollwerte, Homebridge"}
+  - {id: "4",  label: "eigenes Display"}
+  - {id: "5",  label: "Proxy"}
+
+# ---------------------------------------------------------------------------
+# 1. Rohvariablen der DGUS-Leitung (was B/N dekodieren)
+#    adr: VP-Adresse, wort: Anzahl Wörter (Standard 1)
+#    richtung: M→D (Maschine schreibt), D→M, D↔M
+#    umrechnung: minus1000 | minus100 | direkt | jahr2000 | ignorieren
+# ---------------------------------------------------------------------------
+vps:
+  - {adr: 0x0082, richtung: M→D, wort: 2, name: dwin_helligkeit, umrechnung: direkt, status: belegt, text: "DWIN-System: Helligkeit/Standby (3F00 0000)"}
+  - {adr: 0x0084, richtung: M→D, wort: 2, name: dwin_seitenwechsel, umrechnung: direkt, status: belegt, text: "DWIN-System: Seitenwechsel 5A01 <Seite>"}
+  - {adr: 0x1000, richtung: D↔M, name: tastencode, umrechnung: direkt, status: belegt, text: "Tastencode des Displays, Maschine quittiert mit 0"}
+  - {adr: 0x1001, richtung: D↔M, name: seite, umrechnung: direkt, status: belegt, text: "aktuelle Seite"}
+  - {adr: 0x1002, richtung: D↔M, name: vp1002, umrechnung: direkt, status: offen, text: "drittes Wort der Abfrage"}
+  - {adr: 0x1010, richtung: M→D, name: vp1010, umrechnung: direkt, status: belegt, text: "Temperatureinheit 0 = °C, 1 = °F. In °F kommen Temperaturen und Sollwerte OHNE +1000, das rechnet der Kern noch nicht"}
+  - {adr: 0x1011, richtung: M→D, name: temp_a, umrechnung: minus1000, status: wahrscheinlich, text: "Kesseltemperatur = 1000 + °C"}
+  - {adr: 0x1012, richtung: M→D, name: temp_b, umrechnung: minus1000, status: wahrscheinlich, text: "Kesseltemperatur des anderen Kessels"}
+  - {adr: 0x1013, richtung: M→D, name: puffer_wort4, umrechnung: ignorieren, status: belegt, text: "ohne Bedeutung"}
+  - {adr: 0x1014, richtung: M→D, name: puffer_wort5, umrechnung: ignorieren, status: belegt, text: "ohne Bedeutung"}
+  - {adr: 0x1015, richtung: M→D, name: fehlernummer, umrechnung: direkt, status: wahrscheinlich, text: "Fehlernummer, 1 = Kesselfüllzeit überschritten"}
+  - {adr: 0x1016, richtung: M→D, name: vp1016, umrechnung: direkt, status: wahrscheinlich, text: "1 = Kaffeekessel heizt"}
+  - {adr: 0x1017, richtung: M→D, name: vp1017, umrechnung: direkt, status: offen, text: "nicht ausgewertet"}
+  - {adr: 0x1018, richtung: M→D, name: wochentag, umrechnung: direkt, status: wahrscheinlich, text: "Wochentag, Sonntag = 1, Montag = 2"}
+  - {adr: 0x1019, richtung: M→D, name: uhr_minute, umrechnung: minus100, status: belegt, text: "Minute + 100"}
+  - {adr: 0x101A, richtung: M→D, name: uhr_stunde, umrechnung: minus100, status: belegt, text: "Stunde + 100"}
+  - {adr: 0x101B, richtung: M→D, name: uhr_tag, umrechnung: minus100, status: belegt, text: "Tag + 100"}
+  - {adr: 0x101C, richtung: M→D, name: uhr_monat, umrechnung: minus100, status: belegt, text: "Monat + 100"}
+  - {adr: 0x101D, richtung: M→D, name: uhr_jahr, umrechnung: jahr2000, status: wahrscheinlich, text: "Jahr (26 = 2026)"}
+  - {adr: 0x101E, richtung: M→D, name: vp101e, umrechnung: minus1000, status: belegt, text: "Shot-Timer 1000 + s. Bleibt nach dem Bezug stehen"}
+  - {adr: 0x1041, richtung: M→D, wort: 2, name: startkennung, umrechnung: direkt, status: hypothese, text: "Startrahmen"}
+  - {adr: 0x1100, richtung: D↔M, name: einst_1100, umrechnung: direkt, status: wahrscheinlich, text: "Auswahl für Sprache und Wassereinlauf"}
+  - {adr: 0x1101, richtung: D↔M, name: einst_1101, umrechnung: direkt, status: belegt, text: "ECO-Einstellung. Heißt nur: Maschine schaltet nach einer Zeit selbst ab, nicht ECO aktiv"}
+  - {adr: 0x1102, richtung: D↔M, name: einst_1102, umrechnung: direkt, status: belegt, text: "Kalender an"}
+  - {adr: 0x1103, richtung: D↔M, name: soll_kaffee, umrechnung: direkt, status: wahrscheinlich, text: "Kaffee-Soll °C (96)"}
+  - {adr: 0x1104, richtung: D↔M, name: soll_dampf, umrechnung: direkt, status: wahrscheinlich, text: "Dampf-Soll °C (124)"}
+  - {adr: 0x1105, richtung: D↔M, name: einst_1105, umrechnung: direkt, status: belegt, text: "Dampfkessel an"}
+  - {adr: 0x1106, richtung: D↔M, name: einst_1106, umrechnung: direkt, status: offen, text: "Einstellung (1)"}
+  - {adr: 0x1107, richtung: D↔M, name: einst_1107, umrechnung: direkt, status: offen, text: "nicht ausgewertet"}
+  - {adr: 0x1108, richtung: D↔M, name: einst_1108, umrechnung: direkt, status: offen, text: "nicht ausgewertet"}
+  - {adr: 0x1109, richtung: D↔M, name: einst_1109, umrechnung: direkt, status: offen, text: "nicht ausgewertet"}
+  - {adr: 0x1110, richtung: M→D, name: kal_wochentag, umrechnung: direkt, status: belegt, text: "Kalender: Wochentag (2 = Montag)"}
+  - {adr: 0x1111, richtung: M→D, wort: 2, name: kal_1111, umrechnung: direkt, status: offen, text: "nicht ausgewertet"}
+  - {adr: 0x1113, richtung: M→D, wort: 8, name: kal_zeiten, umrechnung: minus100, status: belegt, text: "Kalender: ON/OFF-Zeiten Stunde/Minute"}
+  - {adr: 0x111B, richtung: M→D, name: kal_uhrzeit1_an, umrechnung: direkt, status: belegt, text: "Kalender, Schalter Uhrzeit 1"}
+  - {adr: 0x1200, richtung: M→D, wort: 5, name: uhr_puffer, umrechnung: minus100, status: belegt, text: "Bearbeitungspuffer Datum/Uhrzeit (Jahr ohne +100)"}
+  - {adr: 0x2000, richtung: M→D, wort: 52, name: init_tabelle, umrechnung: direkt, status: offen, text: "Tabelle beim Start"}
+
+# ---------------------------------------------------------------------------
+# 2. Logische Werte (was Web-Oberfläche und Display anzeigen)
+#    id = Schlüssel in zustand.werte (docs/schnittstellen.md)
+#    typ: float | int | bool | enum | text | datetime | objekt
+# ---------------------------------------------------------------------------
+werte:
+  # Maschine
+  - {id: maschine.zustand, typ: enum, werte: [aus, start, standby, eco, aufheizen, bereit, bezug, fehler, unbekannt], quelle: {abgeleitet: zustandsautomat}, status: wahrscheinlich, label: "Zustand", text: "aus = keine Rahmen; start = Startschleife; standby/eco erst, wenn maschine.standby/eco.an belegt sind"}
+  - {id: maschine.standby, typ: bool, quelle: {vp: 0x1001, gleich: 1}, status: belegt, label: "Standby", text: "Seite 1 = Standby, Display gedimmt (VP 0082 = 0A00)"}
+  - {id: maschine.seite, typ: int, quelle: {vp: 0x1001}, status: belegt, label: "Seite am Original"}
+  - {id: maschine.laufzeit_s, typ: int, einheit: s, quelle: {abgeleitet: seit_ein_flanke}, status: wahrscheinlich, label: "Läuft seit"}
+  - {id: maschine.uhr, typ: datetime, quelle: {abgeleitet: uhr_aus_1019_101d}, status: belegt, label: "Uhr der Maschine"}
+  - {id: maschine.uhr_abweichung_s, typ: int, einheit: s, quelle: {abgeleitet: uhr_minus_ntp}, status: belegt, label: "Uhrabweichung", text: "Auflösung 1 min, die Maschine sendet keine Sekunden"}
+  - {id: maschine.wochentag, typ: int, quelle: {vp: 0x1018}, status: wahrscheinlich, label: "Wochentag (Maschine)"}
+  - {id: maschine.einheit, typ: enum, werte: [C, F], quelle: {vp: 0x1010, abbildung: {0: C, 1: F}}, status: belegt, label: "Temperatureinheit", text: "gemessen"}
+  - {id: maschine.wasser_niedrig, typ: bool, quelle: null, status: offen, label: "Wasser niedrig", text: "nur bei Tankbetrieb"}
+  - {id: maschine.leck, typ: bool, quelle: null, status: offen, label: "Wasser im Gerät", text: "Lecksensor der Ersatzplatine meldet Wasser (Fehler F14), nur mit eingeschaltetem und angelerntem Lecksensor"}
+
+  - {id: maschine.gefahr, typ: bool, quelle: {abgeleitet: fehlerbits}, status: wahrscheinlich, label: "Gefahr: Netzstecker ziehen", text: "F04, F05, F10 oder F11: ein Kessel ist zu heiß oder eine Heizung schaltet nicht ab. Nur mit eigener Software auf der Platine"}
+
+  # Kessel
+  - {id: kessel.kaffee.ist, typ: float, einheit: "°C", quelle: {vp: 0x1011}, status: wahrscheinlich, label: "Kaffee", text: "Kleiner Kessel für die Brühgruppe (Soll 96 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.kaffee.am_soll"}
+  - {id: kessel.kaffee.soll, typ: int, einheit: "°C", quelle: {vp: 0x1103}, status: belegt, label: "Kaffee-Soll", bereich: [40, 100]}  # 40 für heißes Wasser (Tee); was wirklich geht, meldet die Hauptplatine
+  - {id: kessel.kaffee.heizt, typ: bool, quelle: {vp: 0x1016, gleich: 1}, status: wahrscheinlich, label: "Kaffeekessel heizt"}
+  - {id: kessel.dampf.ist, typ: float, einheit: "°C", quelle: {vp: 0x1012}, status: wahrscheinlich, label: "Dampf", text: "Großer Kessel für die Milch (bis 126 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.dampf.am_soll"}
+  - {id: kessel.dampf.soll, typ: int, einheit: "°C", quelle: {vp: 0x1104}, status: wahrscheinlich, label: "Dampf-Soll", bereich: [40, 126]}  # ab 40 für heißes Wasser (Tee)
+  - {id: kessel.dampf.heizt, typ: bool, quelle: null, kandidaten: [0x1017], status: offen, label: "Dampfkessel heizt"}
+  - {id: kessel.dampf.an, typ: bool, quelle: {vp: 0x1105, gleich: 1}, status: belegt, label: "Dampfkessel an", text: "gemessen"}
+  - {id: kessel.kaffee.am_soll, typ: bool, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Kaffee am Soll", text: "true: Ist = bekanntes Soll, die Maschine meldet dann den Sollwert statt einer Messung; false: Ist < Soll (Messung); null: Soll oder Ist unbekannt. Ist > Soll: false und einmal ins Journal. Nach einem Sollwechsel kommt der neue Ist-Wert erst mit dem nächsten Takt; steht er bis dahin auf dem alten Soll, ist am_soll null"}
+  - {id: kessel.kaffee.am_soll_seit, typ: datetime, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Kaffee am Soll seit", text: "Moment, ab dem kessel.kaffee.am_soll true ist; sonst null"}
+  - {id: kessel.dampf.am_soll, typ: bool, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Dampf am Soll", text: "wie kessel.kaffee.am_soll für den Dampfkessel"}
+  - {id: kessel.dampf.am_soll_seit, typ: datetime, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Dampf am Soll seit", text: "Moment, ab dem kessel.dampf.am_soll true ist; sonst null"}
+
+  # Modi
+  - {id: eco.einstellung, typ: bool, quelle: {vp: 0x1101, gleich: 1}, status: wahrscheinlich, label: "ECO-Einstellung", text: "VP 1101. Nur die Einstellung „Maschine schaltet nach einer Zeit selbst ab“, nicht ECO aktiv (eco.an)"}
+  - {id: eco.an, typ: bool, quelle: null, kandidaten: [], status: offen, label: "ECO-Modus", text: "ECO AKTIV (Schriftzug „ECO“ auf der Hauptseite). Nicht VP 1101: das ist nur die Einstellung, und der Kern hielte die Maschine sonst für aus"}
+  - {id: kalender_rocket.an, typ: bool, quelle: {vp: 0x1102, gleich: 1}, status: belegt, label: "Rocket-Kalender", text: "soll aus bleiben, Zeitpläne laufen auf N"}
+
+  # Bezug
+  - {id: bezug.laeuft, typ: bool, quelle: {vp: 0x1001, gleich: 3}, status: belegt, label: "Bezug läuft", text: "Seite 3, die Maschine schaltet selbst; endet etwa 5 s nach dem Bezug"}
+  - {id: bezug.dauer_s, typ: float, einheit: s, quelle: {vp: 0x101E}, status: belegt, label: "Shot-Timer"}
+  - {id: bezug.heute, typ: int, quelle: {abgeleitet: bezugszaehler}, status: wahrscheinlich, label: "Bezüge heute", text: "zählt Flanken von bezug.laeuft (Seite 3)"}
+  - {id: bezug.woche, typ: int, quelle: {abgeleitet: bezugszaehler}, status: wahrscheinlich, label: "Bezüge 7 Tage"}
+  - {id: bezug.gesamt, typ: int, quelle: {abgeleitet: bezugszaehler}, status: wahrscheinlich, label: "Bezüge gesamt"}
+  - {id: bezug.kaffee_g_heute, typ: int, einheit: g, quelle: {abgeleitet: bezugszaehler}, status: wahrscheinlich, label: "Kaffee heute", text: "Bezüge × Dosis (Regel shot.dosis_doppelt_g)"}
+  - {id: bezug.letzter, typ: objekt, quelle: {abgeleitet: bezugsliste}, status: wahrscheinlich, label: "Letzter Bezug", text: "{nr, start_ms, dauer_s, klasse, kaffee_start, kaffee_min, bewertung, erholung_s}"}
+  - {id: bezug.letzter.urteil, typ: enum, werte: [kurz, ziel, lang, warnung], quelle: {abgeleitet: bezugsliste}, status: wahrscheinlich, label: "Urteil", text: "Dauer des letzten Bezugs gegen shot.ziel_von_s, shot.ziel_bis_s, shot.warn_ab_s; null bei Spülen, Wasser, Reinigung"}
+  - {id: bezug.letzter.erholung_s, typ: int, einheit: s, quelle: {abgeleitet: bezugsliste}, status: wahrscheinlich, label: "Erholung", text: "Sekunden vom Ende des letzten Bezugs (Start + Dauer), bis der Kaffeekessel wieder mindestens Soll − 1 K hat; null, solange er darunter liegt"}
+  - {id: bezug.schnitt_s, typ: float, einheit: s, quelle: {abgeleitet: bezugsliste}, status: wahrscheinlich, label: "Schnitt", text: "Mittel der letzten 20 Bezüge der Klasse Bezug (so viele, wie N gespeichert hat), auf 0,1 s"}
+  - {id: bezug.letzte, typ: objekt, quelle: {abgeleitet: bezugsliste}, status: wahrscheinlich, label: "Letzte Bezüge", text: "die letzten 5 Bezüge der Klasse Bezug, älteste zuerst: [{dauer_s, urteil}] (Display: Balkenreihe)"}
+
+  # Bereitschaft (Regel Y/Z/N)
+  - {id: bereitschaft.phase, typ: enum, werte: [aus, aufheizen, gruppe, bereit, kuehlt], quelle: {abgeleitet: bereitschaftsregel}, status: wahrscheinlich, label: "Bereitschaft"}
+  - {id: bereitschaft.rest_s, typ: int, einheit: s, quelle: {abgeleitet: bereitschaftsregel}, herkunft: geschaetzt, status: wahrscheinlich, label: "Bereit in"}
+  - {id: bereitschaft.noch_min, typ: int, einheit: min, quelle: {abgeleitet: bereitschaftsregel}, herkunft: geschaetzt, status: wahrscheinlich, label: "Noch etwa", text: "nur Phase aufheizen: rest_s in Minuten, aufgerundet, 1–99. Fällt sofort, steigt erst ab 2 min Abstand, der 30 s anliegt"}
+  - {id: bereitschaft.fortschritt, typ: float, quelle: {abgeleitet: bereitschaftsregel}, herkunft: geschaetzt, status: wahrscheinlich, label: "Fortschritt", text: "0…1"}
+  - {id: bereitschaft.bereit_um, typ: datetime, quelle: {abgeleitet: bereitschaftsregel}, herkunft: geschaetzt, status: wahrscheinlich, label: "Bereit gegen", text: "Uhr von N + bereitschaft.rest_s, auf die Minute gerundet; nur beim Aufheizen (Phase aufheizen oder gruppe)"}
+  - {id: bereitschaft.teilung, typ: float, quelle: {abgeleitet: bereitschaftsregel}, herkunft: geschaetzt, status: wahrscheinlich, label: "Teilung", text: "Anteil des Kesselabschnitts am zweiteiligen Balken (0…1): 1 − Wartezeit der Brühgruppe / erwartete Aufheizzeit (vergangen + rest); nur beim Aufheizen"}
+  - {id: bereitschaft.bereit_seit, typ: datetime, quelle: {abgeleitet: bereitschaftsregel}, status: wahrscheinlich, label: "Bereit seit"}
+  - {id: aufheizen.letzte_s, typ: int, einheit: s, quelle: {abgeleitet: aufheizungen}, status: wahrscheinlich, label: "Letzte Aufwärmzeit"}
+  - {id: aufheizen.erwartet_s, typ: int, einheit: s, quelle: {abgeleitet: aufheizungen}, herkunft: geschaetzt, status: wahrscheinlich, label: "Erwartete Aufwärmzeit", text: "Mittel der letzten Kaltstarts, für „bereit um“"}
+
+  # Pläne
+  - {id: plan.naechster, typ: objekt, quelle: {abgeleitet: plaene}, status: belegt, label: "Nächster Plan", text: "{ms, art: ein|standby, zeit: HH:MM, bereit_um: HH:MM|null, plan, name}; nächster Eintrag der aktiven Pläne, null bei Zeitplan aus oder ohne Eintrag in 8 Tagen. Abwesend überspringt bis zum Ende"}
+
+  # Fehler (Titel, Text und was zu tun ist stehen im Abschnitt fehler unten)
+  - {id: fehler.nummer, typ: int, quelle: {vp: 0x1015}, status: wahrscheinlich, label: "Fehlernummer"}
+  - {id: fehler.text, typ: text, quelle: {abgeleitet: fehlertabelle}, status: wahrscheinlich, label: "Fehler", text: "Titel aus der Fehlertabelle; Text und was zu tun ist liest die Oberfläche nach fehler.nummer aus dem Protokoll"}
+  - {id: fehler.seit, typ: datetime, quelle: {abgeleitet: fehlerflanke}, status: wahrscheinlich, label: "Fehler seit"}
+
+  # Netz (Messsteckdose)
+  - {id: netz.leistung_w, typ: float, einheit: W, quelle: {shelly: apower}, status: geplant, label: "Leistung"}
+  - {id: netz.energie_heute_kwh, typ: float, einheit: kWh, quelle: {shelly: aenergy}, status: geplant, label: "Energie heute"}
+  - {id: netz.warmhalten_w, typ: float, einheit: W, quelle: {abgeleitet: warmhalten}, status: geplant, label: "Warmhalten", text: "mittlere Leistung im Zustand bereit ohne Bezug"}
+  - {id: netz.steckdose_an, typ: bool, quelle: {shelly: output}, status: geplant, label: "Steckdose"}
+
+  # Box
+  - {id: box.modus, typ: enum, werte: [PASSIV, INLINE_W, SCHREIB_G, PROXY, LESEN_OHNE_BOX], quelle: {box: modus}, status: geplant, label: "Box-Modus"}
+  - {id: box.freigabe, typ: enum, werte: [unscharf, scharf, unbeaufsichtigt], quelle: {box: freigabe}, status: geplant, label: "Fern-Ein"}
+  - {id: box.latch, typ: bool, quelle: {box: latch}, status: geplant, label: "Sperre nach Schutzaktion"}
+  - {id: box.gesperrt, typ: bool, quelle: {box: gesperrt}, status: geplant, label: "Gesperrt"}
+  - {id: box.original_schalter, typ: bool, quelle: {box: original_schalter}, status: geplant, label: "Schalter „Original“"}
+
+  # Wartung (Erinnerungen, greifen nicht in die Maschine ein; Abschnitt 7 unten, docs/schnittstellen.md §11)
+  # Rückspülen hängt am Bezugszähler und trägt deshalb GENAU den Status von bezug.gesamt (der Generator prüft das).
+  # Filter und Entkalken rechnet N nur aus der eigenen Uhr und dem gespeicherten Datum: belegt.
+  - {id: wartung.rueckspuelen.seit, typ: int, einheit: Bezüge, quelle: {abgeleitet: wartung}, status: wahrscheinlich, label: "Bezüge seit Rückspülen", text: "aus bezug.gesamt, braucht bezug.laeuft"}
+  - {id: wartung.rueckspuelen.faellig, typ: bool, quelle: {abgeleitet: wartung}, status: wahrscheinlich, label: "Rückspülen fällig"}
+  - {id: wartung.filter.seit_tage, typ: int, einheit: Tage, quelle: {abgeleitet: wartung}, status: belegt, label: "Tage seit Filterwechsel"}
+  - {id: wartung.filter.faellig, typ: bool, quelle: {abgeleitet: wartung}, status: belegt, label: "Wasserfilter fällig"}
+  - {id: wartung.entkalken.seit_tage, typ: int, einheit: Tage, quelle: {abgeleitet: wartung}, status: belegt, label: "Tage seit Entkalken"}
+  - {id: wartung.entkalken.faellig, typ: bool, quelle: {abgeleitet: wartung}, status: belegt, label: "Entkalken fällig"}
+  - {id: wartung.faellig, typ: bool, quelle: {abgeleitet: wartung}, status: belegt, label: "Wartung fällig", text: "mindestens eine Erinnerung ist fällig; zählt nur Erinnerungen, deren Grundlage verwertbar ist"}
+
+  # Standby in Stufen (ab Stufe 3: braucht Sollwerte schreiben, docs/schnittstellen.md §11)
+  - {id: leerlauf.phase, typ: enum, werte: [inaktiv, bereit, abgesenkt], quelle: {abgeleitet: leerlauf}, status: wahrscheinlich, label: "Leerlauf", text: "inaktiv = Maschine läuft nicht oder Automatik gesperrt; abgesenkt = beobachtete Sollwerte unter den gemerkten normalen"}
+  - {id: leerlauf.rest_s, typ: int, einheit: s, quelle: {abgeleitet: leerlauf}, herkunft: geschaetzt, status: wahrscheinlich, label: "Nächste Stufe in", text: "bis „abgesenkt“ bzw. Standby; null in einem Zeitfenster bereit/abgesenkt"}
+
+  # Sicherer Modus, früher Boot-Schutz (Spiegel der Firmware von N; die Kennungen heißen weiter bootschutz.*)
+  - {id: bootschutz.aktiv, typ: bool, quelle: {abgeleitet: bootschutz}, status: belegt, label: "Sicherer Modus", text: "true = sicherer Modus nach Abstürzen: N bedient die Maschine nur noch wie das Original-Display (Anzeige und Tasten am Display laufen durch). Automationen, Zeitpläne, Fern-Ein und Sollwerte aus, Web und Matter nur lesend"}
+  - {id: bootschutz.neustarts, typ: int, quelle: {abgeleitet: bootschutz}, status: belegt, label: "Neustarts in Folge", text: "unerwartete Neustarts, seit N zuletzt sicherheit.bootschutz_fenster_min am Stück lief"}
+
+# ---------------------------------------------------------------------------
+# 3. Absichten (Befehle als Zielzustand). N meldet je Absicht `verfuegbar` (zustand.absichten). Display und Web
+#    zeigen jede gebaute Bedienung ohne Sperrgrund; kann eine Absicht gerade nicht laufen, scheitert sie mit einer
+#    kurzen Meldung. Eine Absicht zum Quittieren von Fehlern gibt es nicht.
+#    ziel: welcher Wert die Ausführung bestätigt (N wartet, bis er den Zielwert sieht).
+#    weg: Tastenfolge als Schritte {taste, auf_seite}; null = unbekannt. luecke = was fehlt.
+#         Schritt mit `wiederholen: differenz` + `minus_taste`: |Soll − Ist| / schritt mal taste (Soll > Ist) bzw. minus_taste.
+#         `kippen: true` an der Absicht: der Weg kippt nur, gilt also nur wenn Ist ≠ Soll (Ziel muss bool sein).
+#    intern: true = N oder Box erledigt das selbst, keine Tastenfolge nötig.
+#    quellen: wer darf. „lokal“ = Box-Taster oder verdrahtetes Display. „system“ = N selbst (Automatik,
+#             z. B. Leerlauf), „zeitplan“ = Pläne. Für diese beiden ist allein diese Liste maßgeblich.
+#             `ein` darf NIE `system` enthalten: N schaltet nie aus eigenem Antrieb ein (Generator prüft).
+# ---------------------------------------------------------------------------
+# tasten_bereich: engere Grenzen, solange Rockets Software läuft und der Sollwert über ihre Tasten geht.
+# Mit eigener Software zählen dazu die Grenzen, die die Hauptplatine selbst meldet (na_bereich in n_absichten.c).
+absichten:
+  - {art: ein, wert: null, label: "Einschalten", stufe: "1b", ziel: {maschine.standby: false}, weg: [{taste: 11, auf_seite: 1}], quellen: [lokal, web, mqtt, homekit, matter, zeitplan], status: wahrscheinlich, luecke: "aus ECO nicht erprobt"}
+  - {art: standby, wert: null, label: "Standby", stufe: "1b", ziel: {maschine.standby: true}, weg: [{taste: 10, auf_seite: 23}], quellen: [lokal, web, mqtt, homekit, matter, zeitplan, system], status: wahrscheinlich, luecke: "am Gerät nicht erprobt"}
+  - {art: eco, wert: bool, label: "ECO-Modus", stufe: "2", ziel: {eco.einstellung: wert}, weg: [{taste: 9, auf_seite: 4}], kippen: true, quellen: [lokal, web], status: wahrscheinlich, luecke: "Gemeint ist die ECO-Einstellung, nicht „ECO aktiv“"}
+  - {art: dampfkessel, wert: bool, label: "Dampfkessel", stufe: "3", ziel: {kessel.dampf.an: wert}, weg: [{taste: 1, auf_seite: 4}, {taste: 8, auf_seite: 5}], kippen: true, quellen: [lokal, web, mqtt], status: wahrscheinlich, luecke: "am Gerät nicht erprobt"}
+  - {art: soll_kaffee, wert: int, einheit: "°C", bereich: [40, 100], tasten_bereich: [90, 98], schritt: 1, label: "Kaffee-Soll", stufe: "3", ziel: {kessel.kaffee.soll: wert}, weg: [{taste: 1, auf_seite: 4}, {taste: 3, minus_taste: 4, auf_seite: 5, wiederholen: differenz}, {taste: 47, auf_seite: 5}], quellen: [lokal, web, mqtt, zeitplan, system], status: wahrscheinlich, luecke: "am Gerät nicht erprobt"}
+  - {art: soll_dampf, wert: int, einheit: "°C", bereich: [40, 126], tasten_bereich: [117, 126], schritt: 1, label: "Dampf-Soll", stufe: "3", ziel: {kessel.dampf.soll: wert}, weg: [{taste: 1, auf_seite: 4}, {taste: 2, auf_seite: 5}, {taste: 5, minus_taste: 6, auf_seite: 7, wiederholen: differenz}, {taste: 47, auf_seite: 7}], quellen: [lokal, web, mqtt, zeitplan, system], status: wahrscheinlich, luecke: "am Gerät nicht erprobt"}
+  - {art: uhr_stellen, wert: null, label: "Uhr stellen (NTP)", stufe: "2", ziel: {maschine.uhr_abweichung_s: 0}, weg: [{taste: 13, auf_seite: 4}, {taste: null, auf_seite: 12}, {taste: 22, auf_seite: 16}, {taste: 21, auf_seite: 16}, {taste: null, auf_seite: 16}, {taste: 22, auf_seite: 17}, {taste: 21, auf_seite: 17}, {taste: 25, auf_seite: 17}], quellen: [system, web], status: wahrscheinlich, luecke: "am Gerät nicht erprobt"}
+  - {art: freigabe, wert: enum, werte: [unscharf, scharf], label: "Fern-Ein freigeben", stufe: "1b", ziel: {box.freigabe: wert}, weg: null, intern: true, quellen: [lokal], status: geplant, luecke: "Box-Taster oder verdrahtetes Display, nie über die API"}
+  - {art: sperre, wert: bool, label: "Sperren", stufe: "1a", ziel: null, weg: null, intern: true, quellen: [lokal, web], status: belegt, luecke: null}
+  - {art: abwesend_bis, wert: datetime, label: "Abwesend bis", stufe: "1a", ziel: null, weg: null, intern: true, quellen: [lokal, web, homekit], status: belegt, luecke: null}
+  - {art: zeitplan_aktiv, wert: bool, label: "Zeitplan aktiv", stufe: "1a", ziel: null, weg: null, intern: true, quellen: [lokal, web, homekit], status: belegt, luecke: null}
+  - {art: wartung_erledigt, wert: enum, werte: [rueckspuelen, filter, entkalken], label: "Wartung erledigt", stufe: "1a", ziel: null, weg: null, intern: true, quellen: [lokal, web], status: belegt, luecke: null}
+  - {art: bootschutz_zuruecksetzen, wert: null, label: "Sicheren Modus beenden", stufe: "1a", ziel: null, weg: null, intern: true, quellen: [lokal, web], status: belegt, luecke: null}
+
+# ---------------------------------------------------------------------------
+# 4. Seiten, Tasten und Fehler der Original-Oberfläche
+# ---------------------------------------------------------------------------
+seiten:
+  - {nr: 2, name: Hauptseite, status: belegt}
+  - {nr: 4, name: Menü, status: belegt}
+  - {nr: 5, name: Heizkessel, status: wahrscheinlich}
+  - {nr: 7, name: "unbekannt (nach Taste 2)", status: offen}
+  - {nr: 11, name: "unbekannt (Display wechselt selbst)", status: offen}
+  - {nr: 12, name: "Datum / Uhrzeit", status: belegt}
+  - {nr: 13, name: "unbekannt (Display wechselt selbst)", status: offen}
+  - {nr: 16, name: "Datum / Uhrzeit, Stunde gewählt", status: belegt}
+  - {nr: 17, name: "Datum / Uhrzeit, Minute gewählt", status: belegt}
+  - {nr: 21, name: Kalender, status: belegt}
+  - {nr: 23, name: Seitenmenü, status: wahrscheinlich}
+  - {nr: 54, name: "Fehler Kesselfüllzeit", status: belegt}
+
+# Seitenwechsel, die das Display selbst macht, ohne Tastencode (Antippen im Display). Die Maschine erfährt sie nur
+# aus Wort 1 (VP 1001) der Antwort auf „Lesen VP 1000 ×3“. N meldet sie ebenso, wenn ein Weg auf einer anderen Seite
+# beginnt als der, auf der das Display steht (Durchreich-Betrieb, n_durch.c); im Betrieb „Eigenes Display“ steht jede
+# Taste ohnehin mit ihrer Seite.
+seitenwechsel_lokal:
+  - {von: 2, nach: 23}
+  - {von: 23, nach: 4}
+  - {von: 4, nach: 2}     # Menü, Pfeil zurück
+  - {von: 12, nach: 16}   # Stunde antippen
+  - {von: 16, nach: 17}   # Minute antippen
+
+tasten:
+  - {code: 1, seite: 4, wirkung: "Menü → Heizkessel (Seite 5)", status: wahrscheinlich}
+  - {code: 2, seite: 2, wirkung: "Hauptseite „•••“ → Seite 7", status: wahrscheinlich}
+  - {code: 9, seite: 4, wirkung: "Schalter im Menü, VP 1101 kippt", status: belegt}
+  - {code: 12, seite: 13, wirkung: "Übernehmen: Maschine liest VP 1100 ×10", status: belegt}
+  - {code: 13, seite: 4, wirkung: "Menü → Datum / Uhrzeit, füllt VP 1200–1204", status: belegt}
+  - {code: 21, seite: 16, wirkung: "Minus", status: belegt}
+  - {code: 22, seite: 16, wirkung: "Plus", status: belegt}
+  - {code: 25, seite: 16, wirkung: "Zurück, übernimmt die Uhr", status: belegt}
+  - {code: 26, seite: null, wirkung: "unbekannt", status: offen}
+  - {code: 43, seite: null, wirkung: "unbekannt", status: offen}
+  - {code: 47, seite: 7, wirkung: "zurück zur Hauptseite / zum Menü", status: wahrscheinlich}
+
+fehler:
+# Je Fehler: titel, text und tun in Endbenutzer-Sprache. Es gibt kein Quittieren: Ursache beheben, Maschine neu starten.
+  - {nummer: 1, titel: "Kessel füllt nicht", text: "Die Maschine hat zu lange Wasser in den Kessel gefüllt und die Heizung abgeschaltet.", tun: "Wasserzulauf und Hahn prüfen, dann die Maschine aus- und wieder einschalten.", seite: 54, status: belegt}
+
+# ---------------------------------------------------------------------------
+# 5. Regeln (in N einstellbar, innerhalb der Grenzen; Web-Seite „Regeln“)
+# ---------------------------------------------------------------------------
+regeln:
+  # Leistung je Heizung, nur zum Rechnen (Beide Heizungen zugleich, Stromverbrauch). Die 1400 W sind eine Annahme (Auftrag
+  # 24.12.2026); die Hauptplatine misst bei der Originalplatine keinen Strom.
+  heizung.kaffee_w: {standard: 1400, bereich: [500, 3000], einheit: W, label: "Heizleistung Kaffee"}
+  heizung.dampf_w: {standard: 1400, bereich: [500, 3000], einheit: W, label: "Heizleistung Dampf"}
+  bereitschaft.z_offset_k: {standard: -1, bereich: [-5, 0], einheit: K, label: "Schwelle Z unter Soll"}
+  bereitschaft.warm_ab_c: {standard: 50, bereich: [30, 90], einheit: °C, label: "Vorgewärmt ab", text: "Liegt der Kaffeekessel beim Einschalten darüber, entfällt das Durchwärmen"}
+  bereitschaft.n_min: {standard: 10, bereich: [0, 60], einheit: min, label: "Durchwärmen", text: "Timer ab dem Erreichen aller Temperaturen, danach gilt die Maschine als durchgewärmt"}
+  bereitschaft.rueckfall_k: {standard: 3, bereich: [1, 10], einheit: K, label: "Rückfall unter Z", text: "zurück auf „aufheizen“, wenn T < Z − x außerhalb eines Bezugs"}
+  shot.ziel_von_s: {standard: null, bereich: [10, 60], einheit: s, label: "Zielfenster ab", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Zielfenster keine Bewertung der Shots"}
+  shot.ziel_bis_s: {standard: null, bereich: [10, 60], einheit: s, label: "Zielfenster bis", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
+  shot.warn_ab_s: {standard: null, bereich: [15, 90], einheit: s, label: "Warnung ab", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
+  shot.dosis_doppelt_g: {standard: null, bereich: [12, 25], einheit: g, nachkomma: 1, label: "Dosis je Bezug", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Dosis keine Gramm-Angaben"}
+  bezugsklassen.geste_bis_s: {standard: 1, bereich: [0, 3], einheit: s, label: "Geste bis"}
+  bezugsklassen.spuelen_bis_s: {standard: 8, bereich: [3, 15], einheit: s, label: "Spülen bis"}
+  bezugsklassen.bezug_bis_s: {standard: 60, bereich: [30, 120], einheit: s, label: "Bezug bis", text: "darüber: Wasser"}
+  leerlauf.absenken_nach_min: {standard: 0, bereich: [0, 85], einheit: min, label: "Abgesenkt nach Leerlauf", text: "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display) seit dem Ein. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus"}
+  leerlauf.standby_nach_min: {standard: 0, bereich: [0, 85], einheit: min, label: "Standby nach Leerlauf", text: "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Kleiner als die ECO-Zeit der Maschine wählen. Als zweite Stufe nach „abgesenkt“"}
+  leerlauf.abgesenkt_kaffee_c: {standard: 90, bereich: [40, 100], einheit: "°C", label: "Kaffee-Soll abgesenkt", text: "nie über dem normalen Soll; Bereich wie die Absicht soll_kaffee"}
+  leerlauf.abgesenkt_dampf_c: {standard: 117, bereich: [40, 126], einheit: "°C", label: "Dampf-Soll abgesenkt", text: "nie über dem normalen Soll; Bereich wie die Absicht soll_dampf"}
+  sicherheit.bootschutz_neustarts: {standard: 3, bereich: [2, 10], label: "Sicherer Modus nach Neustarts", text: "so viele unerwartete Neustarts in Folge (Absturz, Watchdog, Brownout) schalten N in den sicheren Modus. Einschalten der Maschine zählt nicht", nur_lesen: true}
+  sicherheit.bootschutz_fenster_min: {standard: 10, bereich: [1, 60], einheit: min, label: "Sicherer Modus: stabil nach", text: "läuft N so lange am Stück, beginnt die Zählung neu", nur_lesen: true}
+  sicherheit.unbeaufsichtigt_max_min: {standard: 60, bereich: [15, 90], einheit: min, label: "Laufzeitgrenze ohne Bedienung", text: "Sicherheitsparameter, nur anzeigen", nur_lesen: true}
+  fern_ein.modus: {standard: frei, werte: [frei, A], label: "Fern-Ein", text: "frei = Ein aus der Ferne (Matter, Web, HomeKit, Zeitplan) ohne Freigabe am Gerät, wie die eingebaute Zeitschaltung der Maschine. A = nur nach Freigabe am Gerät, als Option. Sperre und Fehler verhindern Ein weiterhin", nur_lesen: true}
+  wartung.rueckspuelen_bezuege: {standard: null, bereich: [0, 500], einheit: Bezüge, label: "Rückspülen nach", text: "mit Reiniger, 0 = aus. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
+  wartung.filter_monate: {standard: null, bereich: [0, 24], einheit: Monate, label: "Wasserfilter nach", text: "Festwasser-Filterkartusche, 0 = aus. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
+  wartung.entkalken_monate: {standard: null, bereich: [0, 60], einheit: Monate, label: "Entkalken prüfen nach", text: "0 = aus. Eine Kesselmaschine alle 2 bis 3 Jahre. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
+  energie.preis_ct_kwh: {standard: null, bereich: [0, 100], einheit: ct/kWh, nachkomma: 2, label: "Strompreis", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Preis keine Kosten"}
+  # Schätzwerte für den Stromverbrauch der Originalplatine (keine Strommessung). Heizleistung: heizung.kaffee_w / dampf_w
+  energie.pumpe_w: {standard: 150, bereich: [0, 500], einheit: W, label: "Pumpe", text: "Schätzwert für Pumpe samt Ventil, solange sie läuft. Das Typenschild ist nicht erfasst"}
+  energie.grundlast_w: {standard: 3, bereich: [0, 20], einheit: W, label: "Ruheverbrauch", text: "Schätzwert für Netzteil, Platine und Displays. Das Netzteil gibt höchstens 5 W ab"}
+  # Einheiten für App und großes Display gemeinsam, eine Frage der Region, nicht der Sprache. Gespeichert, gerechnet
+  # und über die API übertragen wird immer °C und bar, umgerechnet wird erst in der Anzeige
+  anzeige.temperatur: {standard: C, werte: [C, F], label: "Temperatur in", text: "C = °C, F = °F. Gilt für App und großes Display"}
+  anzeige.druck: {standard: bar, werte: [bar, psi], label: "Druck in", text: "Gilt für die App"}
+  anzeige.helligkeit_tag: {standard: 100, bereich: [5, 100], einheit: "%", label: "Helligkeit Tag"}
+  anzeige.helligkeit_nacht: {standard: 40, bereich: [5, 100], einheit: "%", label: "Helligkeit Nacht"}
+  anzeige.helligkeit_standby: {standard: 15, bereich: [5, 100], einheit: "%", label: "Helligkeit im Standby", text: "Originalplatine ab Software 1.9: großes Display im Standby"}
+  anzeige.nacht_von: {standard: "22:00", label: "Nacht ab"}
+  anzeige.nacht_bis: {standard: "06:00", label: "Nacht bis"}
+  anzeige.schoner_min: {standard: 10, bereich: [1, 60], einheit: min, label: "Bildschirmschoner nach"}
+  anzeige.bezug_rueckkehr_s: {standard: 30, bereich: [5, 120], einheit: s, label: "Bezugsseite schließen nach", text: "Shot-Vollbild: Knopf „Fertig“ oder nach dieser Zeit zurück"}
+  # Status-LED an der Klemme LAMP der Originalplatine (ab deren Software 1.9, RR_B_ANZEIGE_LICHT). Ab Werk aus, bis die Verdrahtung
+  # gemessen ist. Einstellbar in der App und am großen Display (Seite 34).
+  led.an: {standard: aus, werte: [an, aus], label: "Status-LED"}
+  led.standby: {standard: aus, werte: [aus, an, blinkt], label: "Status-LED im Standby", text: "an = leuchtet; blinkt = alle 4 s kurz"}
+  led.aufheizen: {standard: an, werte: [an, aus], label: "Status-LED blinkt beim Aufheizen"}
+  led.fehler: {standard: an, werte: [an, aus], label: "Status-LED blinkt bei Fehlern"}
+  # Aussehen der Oberflächen: für die Displays und die App
+  # getrennt wählbar und jederzeit umstellbar. Beide wirken sofort ohne Neustart.
+  anzeige.aussehen: {standard: A, werte: [A, B, C], label: "Aussehen am Display", text: "A = Klar, B = Crema, C = Glimmlicht. Gilt für das DWIN-Display (Seitensatz, protokoll/dwin.yaml › aussehen) und Display D"}
+  web.aussehen: {standard: B, werte: [A, B, C], label: "Aussehen der App", text: "A = Klar, B = Crema, C = Glimmlicht. Gilt für die Web-App; in N gespeichert, damit jedes Handy dasselbe zeigt"}
+  # Trägerplatine Z1: Welche Software spricht auf der Originalplatine? Wirkt nur dort (firmware/n/components/n_kern/include/n_platine.h).
+  platine.software: {standard: auto, werte: [auto, original, eigen], label: "Software der Platine", text: "auto = N hört zu und erkennt selbst, ob die Originalsoftware oder unsere eigene Software antwortet; original und eigen legen es fest. Gesendet wird in jedem Fall erst, wenn die Software zu hören ist, und nur mit Sendefreigabe. Nur Trägerplatine"}
+  # Kaffeemühle an einer smarten Steckdose (firmware/n/components/n_kern/include/n_muehle.h). Einstellbar in der App und am
+  # großen Display (Seite 29). Ohne eingerichtete Steckdose wirken sie nicht.
+  muehle.einschalten: {standard: aufgeheizt, werte: [hand, maschine, aufgeheizt], label: "Mühle einschalten", text: "hand = nur von Hand; maschine = mit der Maschine; aufgeheizt = wenn die Maschine durchgewärmt ist"}
+  muehle.aus_mit_standby: {standard: an, werte: [an, aus], label: "Mühle: mit Standby aus", text: "Geht die Maschine in den Standby, geht die Mühle aus, egal wie sie eingeschaltet wurde"}
+  # Ersatzplatine, Bezug mit Waage und Pflege nach Litern. Ohne belegten Wert ab Werk nicht gesetzt.
+  shot.ausbeute_g: {standard: null, bereich: [10, 200], einheit: g, nachkomma: 1, label: "Zielgewicht im Becher", text: "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Nur Ersatzplatine mit Waage. Gewogen wird, was seit Bezugsbeginn dazukommt"}
+  shot.bei_ziel_beenden: {standard: 0, bereich: [0, 1], label: "Bei Zielgewicht beenden", text: "0 = aus (Werk), 1 = die Pumpe geht aus, sobald das Zielgewicht abzüglich Vorlauf erreicht ist. Nur Ersatzplatine mit Waage und Zielgewicht"}
+  shot.vorlauf_g: {standard: 0, bereich: [0, 10], einheit: g, nachkomma: 1, label: "Vorlauf vor dem Ziel", text: "so viele Gramm vor dem Zielgewicht geht die Pumpe aus, damit das Nachtropfen das Ziel trifft. 0 = kein Vorlauf. Das Nachtropfen der Maschine ist nicht gemessen: am Gerät ermitteln"}
+  wartung.entkalken_liter: {standard: null, bereich: [0, 20000], einheit: Liter, label: "Entkalken nach", text: "gemessene Bezugsmenge seit dem letzten Entkalken, 0 = aus. Braucht einen Durchflussmesser (fluss_impulse_pro_l). Kein belegter Wert, ab Werk nicht gesetzt. Nur Ersatzplatine"}
+  wartung.filter_liter: {standard: null, bereich: [0, 20000], einheit: Liter, label: "Wasserfilter nach", text: "gemessene Bezugsmenge seit dem letzten Filterwechsel, 0 = aus. Braucht einen Durchflussmesser. Kein belegter Wert, ab Werk nicht gesetzt. Nur Ersatzplatine"}
+
+  # --- Warnungen der Diagnose (firmware/n/components/n_kern/src/n_diag.c). Sie zeigen nur an (Meldung, Ton, Journal) und schalten
+  #     nichts ab: der Schutz bleibt allein beim Regelrechner (F01 bis F27). Alle Schwellen sind Startwerte ohne Quelle, vorsichtig (lieber selten warnen).
+  #     Ausnahme: warn_fuellventil, warn_nachfuellen und warn_zulauf, ihre Herkunft steht in n_wasser.c.
+  diagnose.warn_heizstrom: {standard: an, werte: [an, aus], label: "Warnung: Heizstrom", text: "Warnt, wenn der gemessene Heizstrom (Kaffee- und Dampfheizung getrennt) mehrmals in Folge vom gelernten Heizstrom abweicht. Entwarnung erst bei weniger als der halben Schwelle. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine"}
+  diagnose.warn_heizstrom_prozent: {standard: 25, bereich: [5, 100], einheit: "%", label: "Heizstrom: Abweichung ab", text: "Abweichung der Messung vom gelernten Heizstrom in Prozent (nach oben und unten). Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_heizstrom_messungen: {standard: 3, bereich: [2, 10], label: "Heizstrom: Messungen in Folge", text: "so viele Messungen nacheinander müssen über der Schwelle liegen, eine Messung unter der Schwelle setzt die Zählung zurück. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_nullpunkt: {standard: an, werte: [an, aus], label: "Warnung: Nullpunkt Stromsensor", text: "Warnt, wenn der Nullpunkt des Stromsensors U14 (bei offenem Hauptrelais) gegen die erste Messung wandert. Entwarnung erst bei weniger als der halben Schwelle. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine"}
+  diagnose.warn_nullpunkt_mv: {standard: 100, bereich: [10, 500], einheit: mV, label: "Nullpunkt: Drift ab", text: "Betrag der Drift (letzte gegen erste Messung) in mV. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_neustarts: {standard: an, werte: [an, aus], label: "Warnung: gehäufte Neustarts", text: "Warnt bei gehäuften unerwarteten Neustarts: Regelrechner (Watchdog, Software, Unterspannung, unbekannt; nicht Einschalten) und Netzrechner (Absturz, Watchdog, Unterspannung). Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine"}
+  diagnose.warn_neustarts_anzahl: {standard: 3, bereich: [1, 10], label: "Neustarts: mehr als", text: "Warnung bei mehr als so vielen unerwarteten Neustarts je Rechner im Zeitfenster. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_neustarts_stunden: {standard: 24, bereich: [1, 168], einheit: h, label: "Neustarts: Zeitfenster", text: "Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_fehler: {standard: an, werte: [an, aus], label: "Warnung: gehäufte Fehler", text: "Warnt, wenn derselbe Fehler (F-Nummer) im Zeitfenster mehrfach aufgetreten ist. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. Nur Ersatzplatine"}
+  diagnose.warn_fehler_anzahl: {standard: 3, bereich: [1, 10], label: "Fehler: mehr als", text: "Warnung bei mehr als so vielen Auftreten desselben Fehlers im Zeitfenster. Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_fehler_stunden: {standard: 24, bereich: [1, 168], einheit: h, label: "Fehler: Zeitfenster", text: "Startwert ohne Quelle, nach den ersten Wochen an der Maschine nachstellen. "}
+  diagnose.warn_fuellventil: {standard: an, werte: [an, aus], label: "Warnung: Füllventil", text: "Warnt, wenn der Dampfkessel in mehreren Bezügen hintereinander so viel Wärme verliert, als liefe kaltes Wasser hinein. Dann schließt vermutlich das Füllventil nicht mehr"}
+  diagnose.warn_fuellventil_bezuege: {standard: 3, bereich: [2, 10], einheit: "Bezüge", label: "Füllventil: Bezüge in Folge", text: "so viele Bezüge ab 12 s hintereinander müssen auffallen. Ein gewöhnlicher Bezug oder eine Nachfüllung setzt die Zählung zurück"}
+  diagnose.warn_fuellventil_k_min: {standard: 9, bereich: [4, 60], einheit: "K/min", label: "Füllventil: Wärmeverlust ab", text: "Wärmeverlust des Dampfkessels im Bezug, die Heizung herausgerechnet. 9 K/min sind rund 1 ml kaltes Wasser je Sekunde und das 3,5-Fache des größten gemessenen Abkühlens"}
+  diagnose.warn_nachfuellen: {standard: an, werte: [an, aus], label: "Warnung: Nachfüllen", text: "Warnt, wenn viel Wasser verdampft ist und die Maschine trotzdem nie nachfüllt. Dann meldet die Sonde im Dampfkessel vermutlich immer Wasser"}
+  diagnose.warn_nachfuellen_ml: {standard: 400, bereich: [200, 1500], einheit: ml, label: "Nachfüllen: verdampft ab", text: "verdampftes Wasser seit der letzten Nachfüllung, berechnet aus der Heizleistung. Zwischen zwei Nachfüllungen fehlen höchstens 386 ml: längste beobachtete Nachfüllung 5 s, stärkste übliche Pumpe 200 l/h, dazu die Ausdehnung beim Aufheizen"}
+  diagnose.warn_zulauf: {standard: an, werte: [an, aus], label: "Warnung: Wasserzufuhr", text: "Warnt, wenn die Kaffeetemperatur in drei Bezügen ab 20 s hintereinander kaum fällt. Dann fließt vermutlich kein Wasser"}
+
+  # --- Geräte der Ersatzplatine (firmware/n/components/n_kern/src/n_geraete.c): Unterbodenlicht, Summer, Mini-Display.
+  #     Nacht = anzeige.nacht_von bis anzeige.nacht_bis. Die Voreinstellungen sind Geschmack, keine belegten Werte.
+  licht.modus: {standard: zustand, werte: [aus, fest, zustand], label: "Unterbodenlicht", text: "aus; fest = eine Farbe; zustand = nach Maschinenzustand (Aufheizen pulsiert, bereit ruhig, Bezug heller, Fehler rot blinkend). Im Standby und bei Netzschalter aus ist das Licht immer aus. Die Stromgrenze nach der Temperatur am Netzteil gilt immer"}
+  licht.rot: {standard: 255, bereich: [0, 255], label: "Licht Rot"}
+  licht.gruen: {standard: 170, bereich: [0, 255], label: "Licht Grün"}
+  licht.blau: {standard: 80, bereich: [0, 255], label: "Licht Blau"}
+  licht.helligkeit_tag: {standard: 60, bereich: [1, 100], einheit: "%", label: "Licht Helligkeit Tag"}
+  licht.helligkeit_nacht: {standard: 10, bereich: [0, 100], einheit: "%", label: "Licht Helligkeit Nacht", text: "0 = Licht nachts aus"}
+  licht.bezug_plus: {standard: 30, bereich: [0, 100], einheit: "%", label: "Licht im Bezug heller um", text: "Prozentpunkte auf die Helligkeit, nur im Modus „zustand“"}
+  licht.anzahl: {standard: 25, bereich: [1, 25], label: "Anzahl LEDs Unterboden", text: "höchstens 25 (Vorgabe). Die Stromgrenze rechnet mit dieser Zahl: mit weniger LEDs als eingetragen leuchtet der Streifen schwächer als möglich, mit mehr als eingetragen wäre die Grenze zu hoch"}
+  summer.modus: {standard: an, werte: [an, aus], label: "Summer", text: "aus = nie ein Ton"}
+  summer.lautstaerke: {standard: 30, bereich: [0, 100], einheit: "%", label: "Summer Lautstärke Tag", text: "über den Tastgrad, 100 % = Tastgrad 1/2 (Höchstpegel, Datenblatt XHXDZ-8530-5V: 2700 Hz bei Vo-p = 1/2 duty); 0 = stumm"}
+  summer.lautstaerke_nacht: {standard: 0, bereich: [0, 100], einheit: "%", label: "Summer Lautstärke Nacht", text: "0 = nachts stumm (Nachtruhe), auch der Fehlerton"}
+  summer.bereit: {standard: an, werte: [an, aus], label: "Ton: bereit", text: "zwei kurze Töne, wenn die Maschine bereit ist"}
+  summer.ziel_erreicht: {standard: an, werte: [an, aus], label: "Ton: Zielgewicht erreicht", text: "ein langer Ton, wenn der Bezug sein Zielgewicht erreicht hat"}
+  summer.bezug_ende: {standard: an, werte: [an, aus], label: "Ton: Bezug zu Ende", text: "drei sehr kurze Töne"}
+  summer.fehler: {standard: an, werte: [an, aus], label: "Ton: Fehler", text: "vier lange Töne"}
+  summer.erinnerung: {standard: an, werte: [an, aus], label: "Ton: Erinnerung", text: "kurz, kurz, lang (Wartung, Hinweise)"}
+  summer.taste: {standard: aus, werte: [an, aus], label: "Ton: Tastenklick", text: "ein ganz kurzer Klick"}
+  mini.protokoll: {standard: keins, werte: [keins], label: "Mini-Display: Protokoll", text: "Das Protokoll des Original-OLEDs (Shot-Timer, Stecker CN9) ist NICHT bekannt. Solange keins gewählt ist, sendet N nie ein Byte dorthin"}
+  mini.baud: {standard: 115200, bereich: [1200, 921600], einheit: Baud, label: "Mini-Display: Baudrate", text: "UNBELEGT: 115200 ist nur der Startwert für den Mitschnitt, keine Angabe aus einer Quelle. Rahmen 8N1, Pegel invertiert (Platine). Fehlerzähler im Mitschnitt helfen, die richtige Rate zu finden"}
+  mini.mitschnitt: {standard: an, werte: [an, aus], label: "Mini-Display: Mitschnitt", text: "zeichnet empfangene Bytes mit Zeitstempel auf (Ringpuffer im RAM)"}
+  mini.helligkeit_tag: {standard: 100, bereich: [0, 100], einheit: "%", label: "Mini-Display Helligkeit Tag", text: "wirkt erst mit einem gewählten Protokoll"}
+  mini.an: {standard: an, werte: [an, aus], label: "Kleines Display", text: "Originalplatine: Shot-Timer an CN9. aus = Glas bleibt dunkel"}
+  mini.timer: {standard: an, werte: [an, aus], label: "Kleines Display: Shot-Timer"}
+  mini.heizen: {standard: an, werte: [an, aus], label: "Kleines Display: Heizen"}
+  mini.pumpe: {standard: an, werte: [an, aus], label: "Kleines Display: Pumpe und Füllen"}
+  mini.bereit: {standard: an, werte: [an, aus], label: "Kleines Display: Bereit"}
+  mini.halten_s: {standard: 20, bereich: [0, 60], einheit: s, label: "Kleines Display: letzte Zeit bleibt", text: "so lange steht die Zeit nach dem Bezug"}
+  mini.helligkeit_nacht: {standard: 30, bereich: [0, 100], einheit: "%", label: "Mini-Display Helligkeit Nacht", text: "wirkt erst mit einem gewählten Protokoll"}
+
+# ---------------------------------------------------------------------------
+# 6. Matter (Pflicht ab Stufe 1)
+#    Eine Matter-Geräteklasse „Kaffeemaschine“ gibt es nicht. N meldet deshalb einzelne Endpunkte.
+#    Regel „aktiv“/„wartet“: Kopf dieser Datei. Gerätetyp, Cluster und Attribut je `typ` setzt
+#    der Generator aus einer festen Liste (protokoll_gen.py, MATTER_TYPEN).
+#    Discriminator und Passcode gehören zum einzelnen Gerät und stehen NICHT im Vertrag
+#    (später Werkspartition von N; im Simulator feste Demo-Werte in werkzeuge/simulator/matter.py).
+#
+#    geraet      name, hersteller: erscheinen in der Home-App (Basic Information)
+#                vendor_id/product_id: hier die TEST-IDs der Matter-Spezifikation (0xFFF1…0xFFF4 =
+#                Test-Vendor). Nur Entwicklung und Eigengebrauch: Apple Home und Google Home warnen
+#                beim Koppeln vor einem nicht zertifizierten Gerät. Zertifizieren bräuchte eigene IDs.
+#                entdeckung: wie ein Controller das ungekoppelte Gerät findet (ble, softap, netzwerk)
+#    endpunkte   id      Matter-Endpunktnummer 1…65534, eindeutig (0 ist der Root-Node).
+#                        Vergabe in Reihenfolge der Stufen: Kommt ein Endpunkt dazu, behalten die
+#                        alten ihre Nummer, Räume und Automationen in der Home-App bleiben.
+#                name    Anzeigename in der Home-App, eindeutig
+#                typ     temperatursensor | ein_aus | kontaktsensor | wassermelder | energiesensor
+#                        (energiesensor: Wert in W, Leistung in mW; die Energie in mWh führt N selbst)
+#                wert    Wert-ID aus Abschnitt 2, die der Endpunkt meldet
+#                gleich  nur ein_aus, kontaktsensor und wassermelder: Bei wert == gleich ist der Endpunkt „an“
+#                        bzw. „geschlossen“. Bei bool Standard true, bei enum Pflicht.
+#                ein/aus nur ein_aus: Absicht (und bei Absichten mit Wert der Wert) für On bzw. Off.
+#                        Beide Absichten müssen `matter` in `quellen` haben.
+#                stufe   ab welcher Ausbaustufe N den Endpunkt anlegt
+#                geplant true = Idee für später, N legt ihn nicht an, Quellen werden nicht geprüft
+# ---------------------------------------------------------------------------
+matter:
+  stand: "2026-12-08"
+  geraet:
+    name: "Rocket R58"
+    hersteller: "Eigenbau"
+    vendor_id: 0xFFF1        # TEST-Vendor-ID der Matter-Spezifikation, nur Entwicklung
+    product_id: 0x8000       # TEST-Product-ID, nur Entwicklung
+    test_ids: true
+    entdeckung: [ble]        # Kopplung über Bluetooth LE, danach WLAN (ESP32-S3)
+  # name: so heißt der Endpunkt in Apple Home (höchstens 32 Byte), gelesen nur beim Koppeln. IDs 1…10, die 11 gehört dem
+  # Sammelpunkt (Aggregator), unter dem alle als überbrückte Geräte liegen (n_matter.c)
+  endpunkte:
+    - {id: 1, name: "Kaffeekessel", typ: temperatursensor, wert: kessel.kaffee.ist, stufe: "1a"}
+    - {id: 2, name: "Dampfkessel", typ: temperatursensor, wert: kessel.dampf.ist, stufe: "1a"}
+    - {id: 3, name: "Bereit", typ: kontaktsensor, wert: bereitschaft.phase, gleich: bereit, stufe: "1a", text: "geschlossen = bereit (Brühgruppe durchgewärmt), für Automationen wie „Benachrichtige mich, wenn bereit“. Bleibt beim Bezug geschlossen, anders als maschine.zustand"}
+    - {id: 4, name: "Rocket", typ: ein_aus, wert: maschine.standby, gleich: false, ein: {absicht: ein}, aus: {absicht: standby}, stufe: "1b", text: "Ein = Absicht ein, Aus = Standby, der Netzschalter bleibt an. An = nicht im Standby, ECO zählt als an"}
+    - {id: 5, name: "ECO", typ: ein_aus, wert: eco.an, ein: {absicht: eco, wert: true}, aus: {absicht: eco, wert: false}, stufe: "2", geplant: true, text: "braucht matter in den Quellen der Absicht eco"}
+    - {id: 6, name: "Kaffeekessel heizt", typ: kontaktsensor, wert: kessel.kaffee.heizt, stufe: "1a", geplant: true, text: "sobald heizt belegt ist; geschlossen = heizt"}
+    - {id: 7, name: "Wartung fällig", typ: kontaktsensor, wert: wartung.faellig, gleich: false, stufe: "1a", text: "OFFEN = eine Wartung ist fällig, geschlossen = nichts fällig. Offen, weil Apple Home offene Kontakte hervorhebt und beim Öffnen benachrichtigen kann"}
+    - {id: 8, name: "Wasser im Gerät", typ: wassermelder, wert: maschine.leck, stufe: "1a", text: "Water Leak Detector, Boolean State: wahr = Wasser erkannt. Nur auf der Ersatzplatine mit Lecksensor; sonst bleibt der Zustand auf „trocken“"}
+    - {id: 9, name: "Energie", typ: energiesensor, wert: netz.leistung_w, stufe: "1a", text: "Electrical Sensor: Leistung (ActivePower, mW) und seit Einbau aufsummierte Energie (CumulativeEnergyImported, mWh). Nur auf der Ersatzplatine (Gesamtstrom von U14); Leistung = Strom × 230 V Nennspannung, die Netzspannung wird nicht gemessen, darum abgeleitet. Ohne Regelrechner gibt es den Endpunkt nicht"}
+    - {id: 10, name: "Gefahr Heizung", typ: kontaktsensor, wert: maschine.gefahr, gleich: false, stufe: "1a", text: "OFFEN = Netzstecker ziehen (F04, F05, F10, F11), Apple Home kann beim Öffnen benachrichtigen. Solange die Platine noch nichts gemeldet hat, geschlossen, sonst gäbe jeder Start des ESP einen Fehlalarm"}
+
+# ---------------------------------------------------------------------------
+# 7. Wartung (Erinnerungen ab Stufe 1a, greifen nicht in die Maschine ein; docs/schnittstellen.md §11)
+#    art        Wert der Absicht wartung_erledigt (setzt den Stand zurück)
+#    grundlage  bezuege = Bezüge seit dem letzten Mal (aus bezug.gesamt); monate = Kalendermonate seit dem
+#               letzten Mal (Ortsdatum von N)
+#    regel      Intervall (0 = aus); seit/faellig: Werte aus Abschnitt 2
+#    Bei grundlage bezuege müssen seit/faellig den Status von bezug.gesamt tragen (Generator prüft, auch Demo).
+# ---------------------------------------------------------------------------
+wartung:
+  - {art: rueckspuelen, label: "Rückspülen", grundlage: bezuege, regel: wartung.rueckspuelen_bezuege, seit: wartung.rueckspuelen.seit, faellig: wartung.rueckspuelen.faellig, text: "Brühgruppe mit Blindsieb und Reiniger rückspülen"}
+  - {art: filter, label: "Wasserfilter", grundlage: monate, regel: wartung.filter_monate, seit: wartung.filter.seit_tage, faellig: wartung.filter.faellig, text: "Filterkartusche im Festwasser-Zulauf tauschen"}
+  - {art: entkalken, label: "Entkalken", grundlage: monate, regel: wartung.entkalken_monate, seit: wartung.entkalken.seit_tage, faellig: wartung.entkalken.faellig, text: "Kalk prüfen bzw. entkalken lassen"}

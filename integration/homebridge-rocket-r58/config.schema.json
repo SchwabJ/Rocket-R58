@@ -1,0 +1,63 @@
+{
+  "pluginAlias": "RocketR58",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Rocket R58 mit ESP32-Umbau. Das Plugin spricht nur im eigenen Netz mit der Maschine.",
+  "schema": {
+    "type": "object",
+    "required": ["name", "host"],
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Rocket R58",
+        "description": "Name in Apple Home. Die einzelnen Teile heißen z. B. „Rocket R58 Dampfkessel“."
+      },
+      "host": {
+        "title": "Adresse der Maschine",
+        "type": "string",
+        "placeholder": "192.168.1.50",
+        "description": "IP-Adresse oder Name im Heimnetz (z. B. name.local oder name.fritz.box), bei Bedarf mit :Port."
+      },
+      "pollSeconds": {
+        "title": "Abfrageabstand (Sekunden)",
+        "type": "integer",
+        "default": 10,
+        "minimum": 5,
+        "maximum": 60
+      },
+      "timeoutSeconds": {
+        "title": "Zeitlimit je Anfrage (Sekunden)",
+        "type": "integer",
+        "default": 12,
+        "minimum": 12,
+        "maximum": 60,
+        "description": "Bei schwachem WLAN höher stellen."
+      },
+      "teile": {
+        "title": "Was in Home erscheint",
+        "type": "object",
+        "properties": {
+          "maschine": { "title": "Maschine ein / Standby (Schalter)", "type": "boolean", "default": true },
+          "kaffeekessel": { "title": "Kaffeekessel (Thermostat)", "type": "boolean", "default": true },
+          "dampfkessel": { "title": "Dampfkessel (Thermostat)", "type": "boolean", "default": true },
+          "dampfschalter": { "title": "Dampfkessel ein / aus (Schalter)", "type": "boolean", "default": true },
+          "bereit": { "title": "Bereit (Sensor)", "type": "boolean", "default": true },
+          "stoerung": { "title": "Störung (Kontakt, offen = Fehler)", "type": "boolean", "default": true },
+          "gefahr": { "title": "Gefahr Heizung (Kontakt, offen = Netzstecker ziehen)", "type": "boolean", "default": true },
+          "wartung": { "title": "Wartung fällig (Kontakt, offen = fällig)", "type": "boolean", "default": true },
+          "muehle": { "title": "Mühle (Schalter, nur wenn eingerichtet)", "type": "boolean", "default": true }
+        }
+      },
+      "bereitAls": {
+        "title": "„Bereit“ als",
+        "type": "string",
+        "default": "kontakt",
+        "oneOf": [
+          { "title": "Kontaktsensor (geschlossen = bereit, wie über Matter)", "enum": ["kontakt"] },
+          { "title": "Belegungssensor (belegt = bereit)", "enum": ["belegung"] }
+        ]
+      }
+    }
+  }
+}

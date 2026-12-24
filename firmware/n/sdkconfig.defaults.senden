@@ -1,0 +1,6 @@
+# Sendefreigabe für die Trägerplatine an CN4. NUR mit
+# der eigenen Software auf der Originalplatine. Immer als letzte Datei hinter
+# sdkconfig.defaults.traeger_cn4, mit eigenem Bauordner und eigener sdkconfig:
+#   idf.py -B build_cn4_senden -D SDKCONFIG=sdkconfig.cn4_senden -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger;sdkconfig.defaults.traeger_cn4;sdkconfig.defaults.senden" set-target esp32s3 build
+# Nicht mit der Betriebsart „Eigenes DWIN“ am TFT-Stecker benutzen, dafür gibt es sdkconfig.sendetest.defaults.
+CONFIG_N_SENDEFREIGABE_MASCHINE=y

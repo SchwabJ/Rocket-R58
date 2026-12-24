@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#140d09">
+<title>Rocket R58 · Display-Demo</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face{font-family:Montserrat;src:url(../../readme/2026/Montserrat-Medium.ttf) format("truetype");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--grund:#140d09;--fl:#22160f;--rand:#3d2b1f;--text:#fff0de;--leise:#b7a18e;--kupfer:#f0a650;
+  --b:min(320px,calc(100vw - 58px))}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--grund)}
+body{min-height:100svh;color:var(--text);font:500 15px/1.4 Montserrat,system-ui,sans-serif;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:18px;padding:14px 12px calc(14px + env(safe-area-inset-bottom));
+  background:radial-gradient(120% 80% at 50% 0,#2a1b11,var(--grund) 70%) fixed;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+header{display:flex;align-items:center;gap:10px;font-size:15px;letter-spacing:.02em}
+header b{font-weight:600}
+header em{font-style:normal;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#1b110b;background:var(--kupfer);
+  border-radius:99px;padding:3px 10px 2px}
+main{display:flex;flex-direction:column;align-items:center;gap:18px}
+.geraet{position:relative;padding:14px;border-radius:30px;background:linear-gradient(155deg,#e9e6e2,#8c8781 30%,#c9c5c0 55%,#6f6a65);
+  box-shadow:0 30px 60px -20px #000c,0 2px 0 #ffffff55 inset}
+.glas{border-radius:18px;background:#050302;padding:6px}
+#flaeche{position:relative;width:var(--b);aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:#180c08}
+#lcd{display:block;width:100%;height:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.welle{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,#f0a65088,#f0a65000 70%);animation:welle .45s ease-out forwards}
+@keyframes welle{from{transform:scale(.3);opacity:1}to{transform:scale(1.5);opacity:0}}
+#hinweis{position:absolute;left:50%;top:42.6%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;background:var(--kupfer);
+  color:#1b110b;font-weight:600;font-size:14px;border-radius:99px;padding:10px 18px;box-shadow:0 8px 24px #000a;
+  animation:atmen 1.6s ease-in-out infinite;transition:opacity .25s;z-index:2}
+#hinweis.weg{opacity:0;animation:none}
+@keyframes atmen{50%{transform:translateX(-50%) scale(1.05)}}
+.klein{display:flex;justify-content:center}
+.ring{width:124px;height:124px;border-radius:50%;padding:7px;background:linear-gradient(155deg,#e9e6e2,#77726d 45%,#c9c5c0 70%,#6f6a65);
+  box-shadow:0 18px 34px -12px #000c}
+#oled{display:block;width:110px;height:110px;border-radius:50%}
+.unten{display:flex;flex-direction:column;align-items:center;gap:18px}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:360px}
+button{font:600 15px/1 Montserrat,system-ui,sans-serif;color:var(--text);background:var(--fl);border:1px solid var(--rand);
+  border-radius:99px;min-height:46px;padding:0 18px;cursor:pointer;transition:transform .08s,background .15s,opacity .15s}
+button:hover{border-color:var(--kupfer)}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:2px solid var(--kupfer);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default;border-color:var(--rand)}
+#kaffee{flex-basis:100%;background:var(--kupfer);border-color:var(--kupfer);color:#1b110b;min-height:52px}
+#kaffee.laeuft{background:var(--text);border-color:var(--text)}
+#ladefehler{display:none;color:var(--kupfer)}
+body.fehlt #ladefehler{display:block}
+body:not(.bereit) #lcd,body:not(.bereit) #hinweis{visibility:hidden}
+@media (min-width:760px){
+  body{--b:min(480px,calc((100svh - 150px) * 2 / 3))}
+  main{flex-direction:row;align-items:center;gap:56px}
+  .unten{gap:40px}
+  .ring{width:208px;height:208px;padding:10px}
+  #oled{width:188px;height:188px}
+  nav{flex-direction:column;width:220px}
+  #kaffee{flex-basis:auto}
+}
+/* Handy mit wenig Höhe (Browserleisten): kleines Display neben die Knöpfe, alles ohne Blättern sichtbar */
+@media (max-width:759px) and (max-height:860px){
+  body{--b:min(320px,calc(100vw - 58px),calc((100svh - 262px) * 2 / 3));gap:10px;padding-top:10px;justify-content:flex-start}
+  main{gap:12px}
+  .unten{flex-direction:row;gap:14px}
+  nav{flex-direction:column;gap:6px;width:210px}
+  button,#kaffee{min-height:44px;flex-basis:auto}
+}
+@media (prefers-reduced-motion:reduce){#hinweis,.welle{animation:none}.welle{display:none}}
+</style>
+</head>
+<body>
+<header><b>Rocket R58</b><em>Demo</em></header>
+<main>
+  <div class="geraet">
+    <div class="glas">
+      <div id="flaeche">
+        <canvas id="lcd" width="320" height="480" role="img" aria-label="Touchscreen der Maschine"></canvas>
+        <div id="hinweis">Tippe auf das Display</div>
+      </div>
+    </div>
+  </div>
+  <div class="unten">
+    <div class="klein"><div class="ring"><canvas id="oled" width="424" height="424" role="img" aria-label="Kleines Display mit Shot-Timer"></canvas></div></div>
+    <nav>
+      <button id="kaffee" type="button"><span>Kaffee beziehen</span></button>
+      <button id="stoerung" type="button">Störung zeigen</button>
+      <button id="zurueck" type="button">Zurücksetzen</button>
+    </nav>
+  </div>
+</main>
+<p id="ladefehler">Die Demo konnte nicht geladen werden.</p>
+<script src="display.js"></script>
+</body>
+</html>

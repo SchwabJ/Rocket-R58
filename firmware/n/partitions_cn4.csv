@@ -1,0 +1,13 @@
+# Partitionen für die Trägerplatine an CN4 (8 MB). Wie partitions.csv, aber die App-Partitionen sind je 64 KB kleiner, dafür gibt
+# es „platine“ (ein hochgeladenes rocket_app.bin, zwei Bänke zu 64 KB, n_api_flash.h). fctry und N_DATEN_ADRESSE bleiben.
+# Kommt nur per USB aufs Gerät: OTA ändert die Partitionstabelle nicht.
+# Name,          Type, SubType,  Offset,    Size,     Flags
+esp_secure_cert, 0x3F, ,         0xd000,    0x2000,   encrypted
+nvs,             data, nvs,      0x10000,   0xC000,
+nvs_keys,        data, nvs_keys, ,          0x1000,   encrypted
+otadata,         data, ota,      ,          0x2000,
+phy_init,        data, phy,      ,          0x1000,
+ota_0,           app,  ota_0,    0x20000,   0x370000,
+ota_1,           app,  ota_1,    0x390000,  0x370000,
+platine,         data, 0x40,     0x700000,  0x20000,
+fctry,           data, nvs,      0x720000,  0x6000,

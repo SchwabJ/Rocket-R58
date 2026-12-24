@@ -1,0 +1,7 @@
+# Zusatz für Boards mit ESP32-S3 N8R8 (Octal-PSRAM): Waveshare ESP32-S3-Zero, M5Stack AtomS3R. Aufruf:
+#   idf.py -B build_oktal -D SDKCONFIG=sdkconfig.oktal -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal" set-target esp32s3 build
+# Danach unter menuconfig → „Rocket R58 – N“ das Board wählen (Grundeinstellung hier: Waveshare-Zero).
+# ECC: Betrieb bis 85 °C statt 65 °C, kostet 1/16 des PSRAM. Gibt es nur bei Octal-PSRAM.
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_ECC_ENABLE=y
+CONFIG_N_BOARD_WAVESHARE_ZERO=y

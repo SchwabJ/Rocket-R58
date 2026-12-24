@@ -1,0 +1,68 @@
+Required Notice: Copyright 2026 SchwabJ (https://github.com/SchwabJ/Rocket-R58)
+
+Nutzung auf eigene Gefahr, siehe HAFTUNG.md. In der Maschine liegen 230 V, die Kessel stehen unter Druck.
+Das Projekt wird ohne jede Gewährleistung bereitgestellt, soweit das Gesetz es zulässt.
+Software, Platinen, Texte und Bilder sind mit Hilfe von KI entstanden und an genau einer
+Maschine erprobt.
+
+Lizenzen
+- Software (alles, was hier nicht anders genannt ist): PolyForm Noncommercial 1.0.0 (LICENSE)
+- Platinen unter hardware/, Anleitungen und Texte (.md, docs/) und eigene Bilder:
+  CC BY-NC-SA 4.0 (LICENSE-CC-BY-NC-SA-4.0)
+Privat nachbauen, ändern und weitergeben ist erlaubt, Geld damit verdienen nicht. Das gilt
+auch für den Verkauf von Platinen, fertigen Modulen und umgebauten Displays. Maßgeblich
+ist der Lizenztext. Für die Fremdteile unten gelten deren eigene Lizenzen.
+
+Dieses Projekt ist nicht mit Rocket Espresso Milano verbunden und wird von dort nicht
+unterstützt. Von Rockets Software ist nichts enthalten: Der Originalchip ist gegen Auslesen
+gesperrt, die Software hier ist neu geschrieben.
+
+Rocket, R58, Apple, Apple Home, HomeKit, Siri, Matter, Home Assistant, Homebridge, Shelly,
+Meross, DWIN, NXP, Espressif, Waveshare und andere Namen gehören ihren Inhabern und stehen hier
+nur zur Beschreibung. Fotos zeigen Teile des Originalgeräts samt Aufdrucken fremder Hersteller.
+
+Mitgelieferte Schriften (firmware/dwin/schriften, Lizenztexte unter lizenzen/)
+- Montserrat (auch docs/readme/2026), Copyright 2011 The Montserrat Project Authors:
+  SIL Open Font License 1.1
+- Roboto Condensed, Copyright 2011 Google Inc.: Apache License 2.0
+- Font Awesome 5 Free, Copyright Fonticons, Inc.: Schrift SIL OFL 1.1, Symbole CC BY 4.0
+Die fertigen Display-Bilder enthalten mit diesen Schriften gesetzten Text und Symbole.
+Die Liniensymbole (firmware/dwin/symbole.py, firmware/n/web) sind eigene Zeichnungen.
+
+Fremdteile in der Hardware
+- Symbole und Footprints aus den KiCad-Bibliotheken, auch in den Projektbibliotheken
+  traegerplatine.kicad_sym, traegerplatine.pretty und Anschluss.kicad_sym: CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/) mit der Ausnahme der
+  KiCad-Bibliothekslizenz für damit entworfene Schaltungen, teils angepasst
+- Waveshare ESP32-S3-Zero: fremdes Modul. Sein 3D-Modell ist nicht enthalten, Ansichten
+  unter hardware/traegerplatine_zero/bilder zeigen das Modul.
+
+Beim Bauen geholte Fremdsoftware (nicht enthalten)
+- ESP-IDF, esp-matter und led_strip (Espressif): Apache License 2.0
+- cJSON (Dave Gamble und Mitwirkende): MIT License
+- Laufzeitbibliothek von SDCC: GPL mit Ausnahme für damit gebaute Programme
+
+Dateiformate der DWIN-Displays (firmware/dwin/dwin_bau.py) nach drei freien Werkzeugen
+- t5l-studio, Copyright (c) 2026 colaboradores de T5L Studio: MIT oder Apache License 2.0
+- uwin-studio, Copyright (c) 2026 sudo-atharva: MIT License
+- dwin-dgus-t5l-codex-skill, Copyright (c) 2026 zcm-jx: MIT License
+
+MIT License, Text für die drei Werkzeuge oben und für cJSON:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

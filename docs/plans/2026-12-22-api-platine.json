@@ -1,0 +1,366 @@
+{
+ "_hinweis": "Beispiele für alle neuen Endpunkte unter /api/v1/. Feldnamen sind bindend, Werte nur Beispiele. Fehlt die Verbindung, steht null. Fehlerantworten wie überall in der API: HTTP 4xx mit {\"fehler\": \"Text auf Deutsch\"}.",
+ "GET platine/software": {
+  "antwort": {
+   "geraet": 2,
+   "verbunden": true,
+   "modus": "programm",
+   "_modus": "programm | lader | original | unbekannt",
+   "laeuft": {
+    "version": "1.0",
+    "crc": "7A31C5E2",
+    "lader": 1
+   },
+   "mitgeliefert": {
+    "version": "1.1",
+    "crc": "19BD02F4",
+    "neuer": true
+   },
+   "datei": {
+    "name": "rocket_app.bin",
+    "version": "1.2",
+    "crc": "00C1A9D7",
+    "bytes": 29184
+   },
+   "lauf": {
+    "art": "update",
+    "schritt": "schreiben",
+    "prozent": 42,
+    "text": "Programm wird übertragen",
+    "fehler": null,
+    "seit_s": 7,
+    "einschalten": false
+   },
+   "_lauf_einschalten": "true: Die Platine ist stumm, der ESP wartet darauf, dass jemand die Maschine aus- und wieder einschaltet",
+   "_laeuft": "Im Lader: das vollständige Programm, das nach Aus- und Einschalten wieder startet. null = keins",
+   "_lauf_art": "null | update | cnp_ansehen | cnp_aufspielen",
+   "_lauf_schritt": "vorbereiten | einstieg | loeschen | schreiben | pruefen | starten | fertig | fehler",
+   "letztes": {
+    "art": "update",
+    "ok": true,
+    "zeit": 1798040000,
+    "text": "Version 1.0 läuft"
+   },
+   "update": {
+    "moeglich": true,
+    "grund": null
+   },
+   "cnp": {
+    "eingebaut": true,
+    "moeglich": false,
+    "grund": "Maschine liefert Strom. Aufspielen nur am Tisch mit gezogenem Netzstecker."
+   }
+  }
+ },
+ "POST platine/software/datei": {
+  "_anfrage": "Rohbytes von rocket_app.bin, Kopfzeile X-Dateiname",
+  "antwort": {
+   "name": "rocket_app.bin",
+   "version": "1.2",
+   "crc": "00C1A9D7",
+   "bytes": 29184
+  }
+ },
+ "POST platine/software/aktualisieren": {
+  "anfrage": {
+   "quelle": "mitgeliefert",
+   "_quelle": "mitgeliefert | datei"
+  },
+  "antwort": {
+   "gestartet": true
+  }
+ },
+ "POST platine/software/abbrechen": {
+  "anfrage": {},
+  "antwort": {
+   "abgebrochen": true
+  },
+  "_regeln": "Nur für art = update. Der ESP hört nach dem laufenden Block auf: lauf.schritt = fehler, lauf.fehler = Abgebrochen, letztes.ok = false. Der Chip bleibt im Lader (modus = lader, Lasten aus), weiter geht es mit einem neuen aktualisieren. Läuft kein Update oder läuft cnp_*, HTTP 409."
+ },
+ "POST platine/cnp/ansehen": {
+  "anfrage": {},
+  "antwort": {
+   "gestartet": true
+  },
+  "_ergebnis": "steht danach in GET platine/cnp"
+ },
+ "GET platine/cnp": {
+  "antwort": {
+   "zustand": "fertig",
+   "_zustand": "leer | laeuft | bruecke_ziehen | fertig | fehler",
+   "chip": "3F2A91C07B5D0E11",
+   "sdid": "0x0060",
+   "gesperrt": true,
+   "software": "rocket",
+   "_software": "rocket | eigene | leer | unlesbar | fremd (lesbar, aber keine von beiden: aufspielen wird abgelehnt)",
+   "schutz": {
+    "fsec": "FC",
+    "fprot": "FF",
+    "eeprot": "87"
+   },
+   "text": "Chip gefunden und gesperrt. Rockets Software ist darauf und nicht lesbar.",
+   "zeit": 1798040000,
+   "schutzprobe": "gut", "_schutzprobe": "offen | gut | anderer_chip; nur bei gut darf gelöscht werden", "_bruecke_ziehen": "der Zero hält BKGD jetzt selbst auf low, erst dann darf die Drahtbrücke heraus"
+  }
+ },
+ "POST platine/cnp/schutzprobe": {"_hinweis": "nur vom Rechner aus der Datei von werkzeuge/bdm_schutzprobe; der ESP merkt sich nur GUT", "anfrage": {"chip": "3F2A91C07B5D0E11", "ergebnis": "GUT", "zeit": 1798040000}, "antwort": {"schutzprobe": "gut"}},
+ "POST platine/cnp/aufspielen": {
+  "anfrage": {
+   "chip": "3F2A91C07B5D0E11",
+   "bestaetigung": "ENDGÜLTIG LÖSCHEN"
+  },
+  "antwort": {
+   "gestartet": true
+  }
+ },
+ "GET platine/diagnose": {
+  "antwort": {
+   "laufzeit_s": 86400,
+   "reset": {
+    "ursache": 3,
+    "text": "Watchdog oder Störung",
+    "grund": 4,
+    "grund_text": "Takt ausgefallen",
+    "zahl": 1
+   },
+   "takt": {
+    "abweichung_promille": 3,
+    "gemessen_s": 600,
+    "korrektur": 0,
+    "vorschlag": -3, "neustart_noetig": false
+   },
+   "esp": {
+    "verbunden": true,
+    "rahmen": 123456,
+    "fehler": 2,
+    "crc": 0
+   },
+   "display": {
+    "verbunden": true,
+    "rahmen": 45678,
+    "fehler": 0,
+    "seite": 2
+   },
+   "fuehler": [
+    {
+     "name": "kaffee",
+     "roh": 31245,
+     "grad": 93.4,
+     "text": "in Ordnung"
+    },
+    {
+     "name": "dampf",
+     "roh": 29811,
+     "grad": 122.8,
+     "text": "in Ordnung"
+    }
+   ],
+   "sonde": {
+    "zustand": "nass",
+    "roh": [
+     812,
+     790
+    ]
+   },
+   "hebel": false,
+   "tank": "voll",
+   "ausgaenge": {
+    "ssr_kaffee": false,
+    "ssr_dampf": true,
+    "pumpe": false,
+    "ventil_kessel": false,
+    "ventil_netz": false
+   },
+   "speicher": {
+    "stapel_frei": 420,
+    "takt_max_us": 5200
+   }
+  }
+ },
+ "GET platine/fehler": {
+  "antwort": {
+   "fehler": [
+    {
+     "nr": 1,
+     "name": "Kaffeefühler offen",
+     "bedeutung": "Der Fühler am Kaffeekessel liefert keinen Wert.",
+     "folge": "Beide Heizungen sind aus.",
+     "ursachen": [
+      "Stecker am Fühler lose",
+      "Kabel gebrochen",
+      "Fühler defekt"
+     ],
+     "pruefen": [
+      "Netzstecker ziehen und abkühlen lassen",
+      "Stecker am Kessel fest aufstecken",
+      "Widerstand am Stecker messen: kalt rund 50 kΩ"
+     ],
+     "zustand": "verriegelt",
+     "_zustand": "frei | aktiv | verriegelt",
+     "zuletzt": 1798040000,
+     "anzahl": 2,
+     "quittierbar": true,
+     "_quittierbar": "fester Wert aus der Tabelle; ob es gerade geht, sagt zustand",
+     "werte": [
+      "fuehler.kaffee.grad",
+      "fuehler.kaffee.roh"
+     ],
+     "_werte": "passende Livewerte aus n_fehler_hilfe, sonst leere Liste"
+    }
+   ],
+   "verlauf": [
+    {
+     "zeit": 1798040000,
+     "nr": 1,
+     "art": "gekommen",
+     "_art": "gekommen | gegangen | quittiert"
+    }
+   ]
+  }
+ },
+ "POST platine/fehler/quittieren": {
+  "anfrage": {
+   "nr": 1,
+   "_nr": "0 = alle"
+  },
+  "antwort": {
+   "quittiert": true,
+   "noch_aktiv": []
+  }
+ },
+ "POST platine/service": {
+  "anfrage": {
+   "an": true
+  },
+  "antwort": {
+   "an": true
+  }
+ },
+ "POST platine/service/ausgang": {
+  "anfrage": {
+   "ausgang": "pumpe",
+   "an": true,
+   "_ausgang": "ssr_kaffee | ssr_dampf | pumpe | ventil_kessel | ventil_netz"
+  },
+  "antwort": {
+   "ausgang": "pumpe",
+   "an": true,
+   "rest_ms": 5000
+  }
+ },
+ "POST platine/takt": {
+  "anfrage": {
+   "uebernehmen": true
+  },
+  "antwort": {
+   "korrektur": -3,
+   "neustart_noetig": true
+  }
+ },
+ "GET platine/einrichtung": {
+  "antwort": {
+   "fertig": false,
+   "schritt": "display",
+   "schritte": [
+    {
+     "id": "verbindung",
+     "titel": "Verbindung zur Platine",
+     "stand": "fertig",
+     "text": "Eigene Software 1.0 meldet sich"
+    },
+    {
+     "id": "takt",
+     "titel": "Takt abgleichen",
+     "stand": "fertig",
+     "text": "Abweichung 0,1 %"
+    },
+    {
+     "id": "display",
+     "titel": "Display",
+     "stand": "offen",
+     "text": "Display meldet sich nicht"
+    },
+    {
+     "id": "fuehler",
+     "titel": "Temperaturfühler",
+     "stand": "offen",
+     "text": null
+    },
+    {
+     "id": "wasser",
+     "titel": "Tank, Sonde und Hebel",
+     "stand": "offen",
+     "text": null
+    },
+    {
+     "id": "ausgaenge",
+     "titel": "Ausgänge",
+     "stand": "offen",
+     "text": null,
+     "geprueft": {
+      "pumpe": "geprueft",
+      "ventil_kessel": "voll",
+      "ventil_netz": "offen"
+     }
+    },
+    {
+     "id": "zuordnung",
+     "titel": "Heizungen zuordnen",
+     "stand": "offen",
+     "text": null,
+     "werte": {
+      "_nur": "während und nach der Probe",
+      "heizung": "kaffee",
+      "kaffee_k": 2.1,
+      "dampf_k": 0.1,
+      "beide": {
+       "_nur": "nach der Probe",
+       "kaffee": {"kaffee_k": 2.1, "dampf_k": 0.1},
+       "dampf": {"kaffee_k": 0.1, "dampf_k": 1.4}
+      }
+     }
+    },
+    {
+     "id": "heizen",
+     "titel": "Erstes Aufheizen",
+     "stand": "offen",
+     "text": null
+    }
+   ],
+   "_stand": "offen | laeuft | fertig | fehler",
+   "_geprueft": "offen | geprueft | voll (Kessel voll: Das Ventil lässt sich nicht prüfen und zählt als erledigt) | null (gibt es bei dieser Wasserquelle nicht)"
+  }
+ },
+ "POST platine/einrichtung": {
+  "anfrage": {
+   "schritt": "display",
+   "ergebnis": "fertig",
+   "_ergebnis": "starten (nur zuordnung) | fertig | ueberspringen | neu"
+  },
+  "antwort": {
+   "schritt": "fuehler"
+  },
+  "_wasser_kommt": "nur bei ausgaenge mit ergebnis fertig: true, wenn bei laufender Pumpe und Hebel oben Wasser aus der Brühgruppe kam, sonst 409 mit code wasser_kommt", "_pumpe_still": "ebenso Pflicht: true, wenn die Pumpe nach dem Loslassen verstummt, sonst 409 mit code pumpe_still", "_regeln": "fuehler, wasser, ausgaenge und zuordnung lassen sich nicht überspringen. Erst wenn alle vier fertig sind, gibt der ESP das Heizen frei (kennlinie_belegt = 1), danach folgt heizen. neu nimmt die Freigabe zurück."
+ },
+ "GET platine/lernen": {
+  "antwort": {
+   "auto": true,
+   "laeuft": {"kessel": "kaffee", "schritt": "messen", "prozent": 42, "_schritt": "ruhe (wartet auf ruhige Temperaturen) | messen | rechnen | eintragen (kurz Standby) | pruefen", "_laeuft": "null, wenn gerade nichts läuft"},
+   "kessel": [
+    {"id": "kaffee", "stand": "fertig", "grund": null, "modell": {"tempo": 0.59, "verzug_s": 8.5, "halten_prozent": 10.5}, "alt": [30000, 1500, 150000], "wartet": [13500, 270, 60000], "aufheizen_gelernt": 2, "_stand": "keine | fertig | abgebrochen", "_grund": "Text bei abgebrochen", "_modell": "tempo in K/s bei voller Leistung, verzug bis die Wärme am Fühler ankommt, halten = Leistung zum Halten. null = noch nie gelernt", "_alt": "Kp, Ki, Kd × 1000 vor dem letzten Lernen, null = keine", "_wartet": "neue Werte, die beim nächsten Standby eingetragen werden, sonst null", "_aufheizen_gelernt": "brauchbare Aufheizvorgänge seit der letzten Änderung, ab 3 wird nachgeführt"},
+    {"id": "dampf", "stand": "keine", "grund": null, "modell": {"tempo": 0.42, "verzug_s": 4.5, "halten_prozent": 6.5}, "alt": [12000, 200, 40000], "wartet": [33000, 800, 87000], "aufheizen_gelernt": 0}
+   ]
+  }
+ },
+ "POST platine/lernen": {
+  "anfrage": {"aktion": "starten", "kessel": "beide", "_aktion": "starten | abbrechen | zurueck | auto", "_kessel": "kaffee | dampf | beide, bei starten und zurueck", "_an": "true oder false, nur bei auto"},
+  "antwort": {"auto": true, "laeuft": {"kessel": "kaffee", "schritt": "messen", "prozent": 42}, "kessel": [{"id": "kaffee", "stand": "fertig", "grund": null, "modell": {"tempo": 0.59, "verzug_s": 8.5, "halten_prozent": 10.5}, "alt": [30000, 1500, 150000], "wartet": [13500, 270, 60000], "aufheizen_gelernt": 2}, {"id": "dampf", "stand": "keine", "grund": null, "modell": {"tempo": 0.42, "verzug_s": 4.5, "halten_prozent": 6.5}, "alt": [12000, 200, 40000], "wartet": [33000, 800, 87000], "aufheizen_gelernt": 0}]}
+ },
+ "GET platine/mini": {
+  "antwort": {"version": 2, "laeuft": false, "prozent": 0, "wiederholt": 0, "ergebnis": "gesendet", "_version": "mitgelieferte Software des kleinen Displays, null = keine. Welche dort läuft, erfährt der ESP nicht", "_wiederholt": "Rahmen, die der ESP wegen einer Lücke noch einmal schickte", "_ergebnis": "gesendet | abgebrochen | null (seit dem Start des ESP kein Update oder es läuft gerade)"}
+ },
+ "POST platine/mini": {
+  "anfrage": {"aktion": "starten", "_aktion": "starten (nur im Standby, dauert rund 5,5 Minuten) | abbrechen"},
+  "antwort": {"version": 2, "laeuft": true, "prozent": 0, "wiederholt": 0, "ergebnis": "gesendet"}
+ }
+}

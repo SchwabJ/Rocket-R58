@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "regeln": {
+  "bereitschaft.z_offset_k": -1,
+  "bereitschaft.n_min": 15,
+  "bereitschaft.rueckfall_k": 3,
+  "shot.ziel_von_s": 25,
+  "shot.ziel_bis_s": 30,
+  "shot.warn_ab_s": 35,
+  "shot.dosis_doppelt_g": 18,
+  "bezugsklassen.geste_bis_s": 1,
+  "bezugsklassen.spuelen_bis_s": 8,
+  "bezugsklassen.bezug_bis_s": 60,
+  "leerlauf.absenken_nach_min": 20,
+  "leerlauf.standby_nach_min": 60,
+  "leerlauf.abgesenkt_kaffee_c": 85,
+  "leerlauf.abgesenkt_dampf_c": 110,
+  "sicherheit.bootschutz_neustarts": 3,
+  "sicherheit.bootschutz_fenster_min": 10,
+  "sicherheit.unbeaufsichtigt_max_min": 60,
+  "fern_ein.modus": "frei",
+  "wartung.rueckspuelen_bezuege": 50,
+  "wartung.filter_monate": 6,
+  "wartung.entkalken_monate": 12,
+  "energie.preis_ct_kwh": 35,
+  "anzeige.helligkeit_tag": 80,
+  "anzeige.helligkeit_nacht": 15,
+  "anzeige.nacht_von": "22:00",
+  "anzeige.nacht_bis": "06:00",
+  "anzeige.schoner_min": 10,
+  "anzeige.bezug_rueckkehr_s": 30
+ },
+ "plaene": {
+  "aktiv": true,
+  "abwesend_bis": null,
+  "plaene": [
+   {
+    "id": "p1",
+    "name": "Werktag",
+    "tage": [
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "art": "bereit_um",
+    "zeit": "06:45",
+    "aus": "09:00",
+    "modus": "bereit",
+    "aktiv": true
+   },
+   {
+    "id": "p2",
+    "name": "Wochenende",
+    "tage": [
+     6,
+     7
+    ],
+    "art": "ein_um",
+    "zeit": "08:30",
+    "aus": "12:00",
+    "modus": "bereit",
+    "aktiv": true
+   }
+  ]
+ },
+ "sperre": false,
+ "wartung": {
+  "rueckspuelen": {
+   "ms": 1796632433000,
+   "gesamt": 1807
+  },
+  "filter": {
+   "ms": 1796632433000,
+   "gesamt": 1807
+  },
+  "entkalken": {
+   "ms": 1796632433000,
+   "gesamt": 1807
+  }
+ },
+ "leerlauf": {
+  "normal": null
+ },
+ "bootschutz": {
+  "zaehler": 0,
+  "aktiv": false,
+  "seit_ms": null
+ },
+ "gespeichert": {
+  "1101": 0,
+  "1103": 96,
+  "1104": 124,
+  "1105": 1
+ }
+}

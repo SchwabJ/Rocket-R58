@@ -1,0 +1,4 @@
+# Eigene ESP-Boards. Kopieren nach werkzeuge/boards.eigen und die MAC-Adressen eintragen.
+# MAC anzeigen: python -m esptool --after no_reset read_mac
+C3=aa:bb:cc:dd:ee:ff
+ZERO=aa:bb:cc:dd:ee:ff

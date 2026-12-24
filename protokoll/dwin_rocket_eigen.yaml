@@ -1,0 +1,1008 @@
+# Zusatz zu dwin_rocket.yaml: Satz für die eigene Software der Originalplatine (firmware/original)
+#
+# Die eigene Software bedient das Display mit denselben Seiten, VPs und Tastencodes wie Rockets Software. Dazu kommen hier
+#:
+#   25, 27, 28  WLAN und App: verbunden, eigenes WLAN der Maschine offen, keine Verbindung (Felder des ESP)
+#   26          Zustand: Versionen, Update, letzter Fehler (Felder des ESP)
+#   29, 30      Aufheizen (mit und ohne Mühle)
+#   31–34       Anzeigen: Nacht, Großes Display, Kleines Display, Status-LED (Felder des ESP ab 0x3047)
+#   39          nur mit WLAN-Modul, wenn der ESP nicht antwortet
+#   50          Vorbrühen: Schalter, Pumpe an, Pause (Felder des ESP). Das Display wechselt selbst hin und zurück, weil der
+#               Kern dem ESP nur die Seiten 24–38 erlaubt. So läuft sie auch auf älteren Ständen der Hauptplatine
+#   54          Kessel füllt nicht (F12): Frage „Weiter füllen?“ mit Nein (Code 49) und Ja (Code 48), ohne Pfeil zurück
+#   60, 81      Einrichtung noch offen (nach dem ersten Aufspielen bzw. F21)
+#   60 + Nummer Fehler RR_F_* aus firmware/gemeinsam/rr_protokoll.h, eine Seite für jeden Fehler, den der Kern
+#               (firmware/original/kern) melden kann. Jede andere Nummer zeigt weiter die Auffangseite.
+#   88          Software wird aktualisiert
+#
+# Tasten: 48 = OK auf allen Fehlerseiten, 100 = WLAN und App, 101 = Zustand, 102 = von dort zurück ins Menü. Der Kern
+# reicht 100 bis 102 an den ESP weiter, ohne ESP zeigt er Seite 39. 111 öffnet „Anzeigen“, 112–141 sind die Tasten der
+# Seiten 31–34 (n_anzeige.h › NANZ_T_*), „Sprache“ auf 32 wechselt selbst auf Seite 11.
+# 32 wählt im Kalender das Feld „Ein 1 Stunde“.
+#
+# Diese Datei ergänzt nur: Listen werden angehängt, neue Schlüssel kommen dazu. Einen vorhandenen Wert zu ändern bricht
+# den Bau ab. So bleibt alles, was in dwin_rocket.yaml abgestimmt ist, eins zu eins gleich. Einzige Ausnahme: die Stellen
+# unter eigen › umbau (Menü mit zehn Zeilen, ohne Helligkeit).
+#
+# Erzeugen:  python3 firmware/dwin/dwin_bau.py --quelle protokoll/dwin_rocket_eigen.yaml --chip t5
+# Prüfen:    python3 firmware/dwin/dwin_pruef.py firmware/dwin/rocket/B_T5_eigen/DWIN_SET --yaml protokoll/dwin_rocket_eigen.yaml
+#            python3 -m unittest test_rocket_eigen   (in firmware/dwin/tests)
+
+art: rocket_direkt
+erweitert: dwin_rocket.yaml
+
+eigen:
+  ordner: B_T5_eigen          # firmware/dwin/rocket/<ordner>/DWIN_SET
+  quittieren: 48              # Tastencode der OK-Taste, nur auf Fehlerseiten
+  fehler_ab: 60               # Seite = fehler_ab + Nummer (RR_F_*)
+  fuellzeit: 54               # F12 hat diese Seite, sie gibt es schon in Rockets Satz
+  fuellzeit_nummer: 12
+  # Seite 54 fragt: Ja = quittieren wie OK, Nein = eigener Code. Von Rockets Tasten entfällt dort der Pfeil
+  frage: {seite: 54, nein: 49}
+  ohne_tasten: [fehler_zurueck, g_standby]
+  tipp_min: {4: 41, 33: 40}   # Menü: zehn Zeilen mit 41 px Tippfläche; „Kleines Display“: acht zu 42 px; sonst gelten 44
+  # Das Menü (Seite 4) hat hier zehn Zeilen im Raster von 41 px ab y 64: „Aufheizen“ als zweite (Den Weg über ein
+  # Zeichen im Kopf findet niemand), „Vorbrühen“ nach „Shot-Ziel“ (eine Funktion für den Kaffee, nicht für die Wartung),
+  # „Anzeigen“ und „Wartung“ als letzte. „Sprache“ steht jetzt auf „Großes Display“ (32), die Helligkeitsfelder entfallen:
+  # Die Helligkeit schreibt nur noch die Hauptplatine. Anders als der Rest dieser Datei ändert `umbau` Werte aus
+  # dwin_rocket.yaml, nur an den genannten Stellen und nur in diesem Satz: wo = Weg durch die YAML (ein Muster {k: v} wählt
+  # jeden passenden Listeneintrag), setze überschreibt, dazu hängt an, entferne nimmt Einträge weg
+  umbau:
+    # Kaffee-Soll bis 100 °C, die eigene Software meldet es. Rockets Satz B_T5 bleibt bei 98
+    # raster: nur Füllstände der alten Skala 40–98 / 104–208, die schon auf dem Display liegen (sonst rund 950 KB neue Bilder)
+    - {wo: [t5, galerie, iconsaetze, g_bereich_kaffee], setze: {werte: [{name: c, t: "40–100 °C"}, {name: f, t: "104–212 °F"}]}}
+    - {wo: [t5, galerie, iconsaetze, g_balken_kaffee], setze: {skala: [[40, 100], [104, 212]], raster: [59, 105]}}
+    - wo: &zeilen [t5, galerie, seiten, {id: 4}, elemente]
+      entferne: [{text: "Sprache"}]
+    - {wo: *zeilen, dazu: [{reihe: 105, hoehe: 40, symbol: flame, text: "Aufheizen", weiter: true},
+                           {reihe: 187, hoehe: 40, symbol: vorbruehen, text: "Vorbrühen", weiter: true, fest: true},
+                           {reihe: 392, hoehe: 40, symbol: anzeige, text: "Anzeigen", weiter: true},
+                           {reihe: 433, hoehe: 40, symbol: werkzeug, text: "Wartung", weiter: true, fest: true, ohne_linie: true}]}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Heizkessel"}], setze: {reihe: 64, hoehe: 40}}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Shot-Ziel"}], setze: {reihe: 146, hoehe: 40}}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "ECO-Modus"}], setze: {reihe: 228, hoehe: 40}}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Kalender"}], setze: {reihe: 269, hoehe: 40}}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Datum / Uhrzeit"}], setze: {reihe: 310, hoehe: 40}}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Wassereinlauf"}], setze: {reihe: 351, hoehe: 40}}
+    # Zeile „Helligkeit“ entfällt: Trennstrich, Sonne, Wort, die sechs Felder, ihr Feld, ihre Tasten. Das Feld behält ohne
+    # Ort nur seinen Anfangswert in 22_Config.bin, damit die Datei Byte für Byte bleibt
+    - wo: [t5, galerie, zusatz, {seiten: [4]}, elemente]
+      entferne: [{linie: [20, 375, 299, 375]}, {symbol: sonne}, {text: "Helligkeit"}, {r: 12}]
+    - {wo: [t5, galerie, felder, {name: helligkeit}], setze: {orte: []}}
+    - wo: [t5, galerie, tasten]
+      entferne: [{name: helligkeit_1}, {name: helligkeit_2}, {name: helligkeit_3}, {name: helligkeit_4},
+                 {name: helligkeit_5}, {name: helligkeit_6}, {name: sprache}]
+    - {wo: [t5, galerie, abgeleitet], entferne: [{vp: 0x0082}]}
+    # Werte und Schalter wandern mit ihren Zeilen
+    - {wo: [t5, galerie, felder, {name: g_eco}, orte, {y: 163}], setze: {y: 233}}
+    - {wo: [t5, galerie, felder, {name: g_kalender}, orte, {y: 207}], setze: {y: 274}}
+    - {wo: [t5, galerie, felder, {name: g_ziel_von}, orte, {y: 124}], setze: {y: 157}}
+    - {wo: [t5, galerie, felder, {name: g_ziel_bis}, orte, {y: 124}], setze: {y: 157}}
+    - {wo: [t5, galerie, tasten, {name: heizkessel}], setze: {rechteck: [0, 64, 319, 104]}}
+    - {wo: [t5, galerie, tasten, {name: shot_ziel}], setze: {rechteck: [0, 146, 319, 186]}}
+    - {wo: [t5, galerie, tasten, {name: eco}], setze: {rechteck: [0, 228, 319, 268]}}
+    - {wo: [t5, galerie, tasten, {name: kalender_oeffnen}], setze: {rechteck: [0, 269, 223, 309]}}
+    - {wo: [t5, galerie, tasten, {name: kalender_schalter}], setze: {rechteck: [224, 269, 319, 309]}}
+    - {wo: [t5, galerie, tasten, {name: datum_uhrzeit}], setze: {rechteck: [0, 310, 319, 350]}}
+    - {wo: [t5, galerie, tasten, {name: wassereinlauf}], setze: {rechteck: [0, 351, 319, 391]}}
+  einrichtung: [60, 81]       # OK wie auf den Fehlerseiten, sonst im Aussehen von Seite 24: kein Fehler, es fehlt ein Schritt
+  # Handlung etwas größer als auf 54 (dort 16 px), damit sie aus einem Meter lesbar bleibt
+  meldung: {g: 18, zeilenhoehe: 25}
+  kontaktbogen: firmware/dwin/rocket/B_T5_eigen/kontaktbogen_seiten.png
+  # Am Gerät belegt (LIESMICH „DWIN T5“): ICO bis Block 106, Satz mit 68 MB. Darüber geht dieser Satz nicht
+  belegt: {block: 106, byte: 68500000}
+  # Seiten, die das Display selbst wechselt und auf denen trotzdem der ESP schreibt: Der Kern meldet ihm die Seite, verlangen
+  # darf er sie nicht (rr_anz_seite_esp). Menüzeile und Pfeil zurück stehen deshalb als Seitenwechsel in den Tasten
+  esp_selbst: [50]
+  # Felder, die der ESP schreibt (firmware/n/components/n_kern/include/n_anzeige.h › NANZ_FELDER)
+  # 0x3000–0x317F: Felder, Wartung und geführtes Rückspülen (Seiten 3, 35, 36)
+  # Zweiter Bereich ab 0x3800: Info (37) und WLAN einrichten (27), n_anzeige.h › NANZ_VP_QRWLAN ff.
+  esp_vps: [[0x3000, 0x317F], [0x3800, 0x3848]]
+  # QR-Codes, die das Display selbst aus dem Text ab vp zeichnet (Typ 0x25, DGUS V4.3 §8.4.4): 45 × 45 Module, einheit Pixel je
+  # Modul. Am Gerät noch unbewiesen; Name, Passwort und Adresse stehen deshalb auch als Text auf den Seiten
+  qr_variablen:
+    - {seite: 27, vp: 0x3800, x: 70, y: 120, einheit: 4}
+    - {seite: 37, vp: 0x3830, x: 70, y: 74, einheit: 4}
+  # Felder des ESP auf einer Seite des Kerns (Kopfzeile der Hauptseite): Er schreibt sie, ohne die Seite zu zeigen
+  esp_haupt: [0x303D, 0x3041, 0x3042, 0x3043, 0x3044, 0x3045, 0x3046, 0x3120, 0x3121, 0x3122]
+  # Zahlen mit Punkten: je Wort ein Zeichen, Wert = c + 16 · q, 0 = kein Bild. c = 1–10 für 0–9, 11 Punkt, 12 Doppelpunkt,
+  # q = so viele Punkte stehen rechts von diesem Zeichen. Wort 0 ist das letzte Zeichen und endet an rechts, jedes weitere
+  # steht links daneben. Ziffer und Punkt sind verschieden breit, deshalb hat jedes Wort je q einen eigenen Platz.
+  # teile/stellen: so viele Zahlen mit höchstens so vielen Stellen. muster: feste Plätze, Wort 0 ist das erste Zeichen, q
+  # immer 0, Leerzeichen = Lücke
+  # Zustand, der je Seite andere Werte zeigt (Aufwärmen: 2 Stoppuhr, 3 Bohne, 4 Flamme mit Minuten, 5 nur Flamme) und dessen Bohne auf
+  # den Ziffern der Zeit liegt: Außer bei 2 und 4 schreibt der ESP die fünf Zeichen leer (0), bei 2 zeichnet die Bohne nichts
+  wechsel: [0x3041]
+  zeichen: {ziffer: esp_ziffer, punkt: esp_punkt, luecke: 6}
+  ketten:
+    - {name: adresse, vp: 0x3000, worte: 15, teile: 4, stellen: 3, seite: 25, rechts: 300, y: 347}
+    - {name: version_platine, vp: 0x3020, worte: 8, teile: 2, stellen: 3, seite: 26, rechts: 300, y: 115}
+    - {name: version_modul, vp: 0x3028, worte: 8, teile: 3, stellen: 2, seite: 26, rechts: 300, y: 167}
+    - {name: fehler_zeit, vp: 0x3031, worte: 11, muster: "00.00. 00:00", seite: 26, rechts: 300, y: 319}
+    # Durchwärm-Timer „MM:SS“ in der Zeile KAFFEE, größer und heller als die übrigen Zeichen. Er endet bei 293, damit bei der
+    # Schätzung „18 min“ (VP 3041 = 4) das Wort in der Schriftgröße der Zeit hinter den ersten beiden Zellen bis 300 passt
+    - {name: durchwaerm_zeit, vp: 0x3042, worte: 5, muster: "00:00", seite: 2, rechts: 293, y: 64,
+       zeichen: {ziffer: esp_zeit_ziffer, punkt: esp_zeit_punkt, luecke: 6}}
+  # QR-Code Version 2, Fehlerkorrektur M, erzeugt mit firmware/n/web/qr.js (der Test rechnet nach und liest ihn zurück).
+  # rocket.local: CONFIG_N_HOSTNAME
+  qr:
+    rocket:
+      text: "http://rocket.local"
+      matrix: [
+          "#######..#......#.#######",
+          "#.....#...###..##.#.....#",
+          "#.###.#.##..#.#...#.###.#",
+          "#.###.#.#..#####..#.###.#",
+          "#.###.#.##.#.#..#.#.###.#",
+          "#.....#.##..#.###.#.....#",
+          "#######.#.#.#.#.#.#######",
+          "........##......#........",
+          "#.#####..####.....#####..",
+          "##.#......##.#..#..#...#.",
+          "...#..##....####..####.##",
+          "#...##.####..#.###.##...#",
+          "##.##.#...###.#..##.#.###",
+          "#.#.##.###......#..#.#.#.",
+          "#..##.#...###..#....##.##",
+          "#...##..##.#..#.##...#..#",
+          "#.###.#...##....#####.#..",
+          "........#...#####...###..",
+          "#######..##..##.#.#.#####",
+          "#.....#.#...##.##...##.#.",
+          "#.###.#.##..#.#########.#",
+          "#.###.#.#.#....#.####.###",
+          "#.###.#.#.###......#..#.#",
+          "#.....#....#..#.######..#",
+          "#######.##.#.....########"]
+
+t5:
+  sprache:
+    neutral_icons: ["F", "A", "B", "C", "D", "E", "min"]    # Fehlernummer „F12“ und Kennung „A1B2“ im WLAN-Namen
+    texte:
+      "rocket.local": gleich
+      "Rocket-R58-": gleich
+      "WLAN und App": {en: "Wi-Fi and app", it: "Wi-Fi e app", fr: "Wi-Fi et app", sv: "Wi-Fi och app"}
+      "WLAN einrichten": {en: "Set up Wi-Fi", it: "Configurare Wi-Fi", fr: "Configurer Wi-Fi", sv: "Anslut Wi-Fi"}
+      "Zustand": {en: "Status", it: "Stato", fr: "État", sv: "Status"}
+      "Adresse": {en: "Address", it: "Indirizzo", fr: "Adresse", sv: "Adress"}
+      "Empfang": {en: "Signal", it: "Segnale", fr: "Signal", sv: "Signal"}
+      "WLAN wählen": {en: "Choose Wi-Fi", it: "Scegliere il Wi-Fi", fr: "Choisir le Wi-Fi", sv: "Välj Wi-Fi"}
+      "Seite öffnen": {en: "Open page", it: "Aprire la pagina", fr: "Ouvrir la page", sv: "Öppna sidan"}
+      "SOFTWARE": {en: "SOFTWARE", it: "SOFTWARE", fr: "LOGICIEL", sv: "PROGRAMVARA"}
+      "Hauptplatine": {en: "Main board", it: "Scheda principale", fr: "Carte principale", sv: "Huvudkort"}
+      "WLAN-Modul": {en: "Wi-Fi module", it: "Modulo Wi-Fi", fr: "Module Wi-Fi", sv: "Wi-Fi-modul"}
+      "Update": {en: "Update", it: "Aggiornamento", fr: "Mise à jour", sv: "Uppdatering"}
+      "LETZTER FEHLER": {en: "LAST ERROR", it: "ULTIMO ERRORE", fr: "DERNIÈRE ERREUR", sv: "SENASTE FEL"}
+      "Keine Verbindung": {en: "No connection", it: "Nessuna connessione", fr: "Pas de connexion", sv: "Ingen anslutning"}
+      "zum WLAN": {en: "to Wi-Fi", it: "al Wi-Fi", fr: "au Wi-Fi", sv: "till Wi-Fi"}
+      "Router prüfen.": {en: "Check the router.", it: "Controllare il router.", fr: "Vérifier la box.", sv: "Kontrollera routern."}
+      "Nur mit": {en: "Only with", it: "Solo con", fr: "Uniquement avec", sv: "Endast med"}
+      "mit Modul": {de: "WLAN-Modul", en: "Wi-Fi module", it: "modulo Wi-Fi", fr: "le module Wi-Fi", sv: "Wi-Fi-modul"}
+      "Es antwortet gerade nicht.": {en: "It is not responding.", it: "Al momento non risponde.", fr: "Il ne répond pas.", sv: "Den svarar inte just nu."}
+      "Kurz warten, neu versuchen.": {en: "Wait a moment, try again.", it: "Attendere e riprovare.", fr: "Patienter puis réessayer.", sv: "Vänta och försök igen."}
+      "Einrichtung": {en: "Setup is", it: "Configurazione", fr: "Configuration", sv: "Inställningen"}
+      "noch offen": {en: "not finished yet", it: "da completare", fr: "à terminer", sv: "är inte klar"}
+      "In der App abschließen.": {en: "Finish it in the app.", it: "Completarla nell’app.", fr: "À terminer dans l’app.", sv: "Slutför den i appen."}
+      "Software wird": {en: "Software is", it: "Aggiornamento", fr: "Mise à jour", sv: "Programvaran"}
+      "aktualisiert": {en: "being updated", it: "software in corso", fr: "du logiciel", sv: "uppdateras"}
+      "Bitte warten und die": {en: "Please wait and do not", it: "Attendere e non", fr: "Patienter et ne pas", sv: "Vänta och stäng"}
+      "Maschine nicht ausschalten.": {en: "switch the machine off.", it: "spegnere la macchina.", fr: "éteindre la machine.", sv: "inte av maskinen."}
+      "Mühle": {en: "Grinder", it: "Macinino", fr: "Moulin", sv: "Kvarn"}
+      "EINSCHALTEN": {en: "SWITCH ON", it: "ACCENSIONE", fr: "ALLUMAGE", sv: "PÅSLAGNING"}
+      "Von Hand": {en: "Manually", it: "Manualmente", fr: "À la main", sv: "Manuellt"}
+      "Mit der Maschine": {en: "With the machine", it: "Con la macchina", fr: "Avec la machine", sv: "Med maskinen"}
+      "Aufheizen": {en: "Warm-up", it: "Riscaldamento", fr: "Chauffe", sv: "Uppvärmning"}
+      "Durchwärmen": {en: "Heat soak", it: "Assestamento", fr: "Stabilisation", sv: "Värmetid"}
+      "Wenn durchgewärmt": {en: "Once heat soaked", it: "A macchina calda", fr: "Une fois chaude", sv: "När den är varm"}
+      "AUSSCHALTEN": {en: "SWITCH OFF", it: "SPEGNIMENTO", fr: "EXTINCTION", sv: "AVSTÄNGNING"}
+      "Mit dem Standby": {en: "With standby", it: "Con lo standby", fr: "Avec la veille", sv: "Med standby"}
+      "Anzeigen": {en: "Displays", it: "Display", fr: "Écrans", sv: "Skärmar"}
+      "Großes Display": {en: "Large display", it: "Display grande", fr: "Grand écran", sv: "Stor skärm"}
+      "Kleines Display": {en: "Small display", it: "Display piccolo", fr: "Petit écran", sv: "Liten skärm"}
+      "Status-LED": {en: "Status LED", it: "LED di stato", fr: "LED d’état", sv: "Status-LED"}
+      "NACHT": {en: "NIGHT", it: "NOTTE", fr: "NUIT", sv: "NATT"}
+      "Von": {en: "From", it: "Dalle", fr: "De", sv: "Från"}
+      "Bis": {en: "To", it: "Alle", fr: "À", sv: "Till"}
+      "HELLIGKEIT": {en: "BRIGHTNESS", it: "LUMINOSITÀ", fr: "LUMINOSITÉ", sv: "LJUSSTYRKA"}
+      "Am Tag": {en: "Daytime", it: "Di giorno", fr: "Le jour", sv: "Dagtid"}
+      "Nachts": {en: "At night", it: "Di notte", fr: "La nuit", sv: "Nattetid"}
+      "Im Standby": {en: "On standby", it: "In standby", fr: "En veille", sv: "I standby"}
+      "Eingeschaltet": {en: "Switched on", it: "Acceso", fr: "En marche", sv: "Påslagen"}
+      "ZEIGT": {en: "SHOWS", it: "MOSTRA", fr: "AFFICHE", sv: "VISAR"}
+      "Shot-Timer": {en: "Shot timer", it: "Timer shot", fr: "Chrono", sv: "Shot-timer"}
+      "Heizen": {en: "Heating", it: "Riscaldamento", fr: "Chauffe", sv: "Värmer"}
+      "Pumpe": {en: "Pump", it: "Pompa", fr: "Pompe", sv: "Pump"}
+      "Bereit": {en: "Ready", it: "Pronto", fr: "Prêt", sv: "Redo"}
+      "Letzte Zeit": {en: "Last time", it: "Ultimo tempo", fr: "Dernier temps", sv: "Senaste tid"}
+      "IM STANDBY": {en: "ON STANDBY", it: "IN STANDBY", fr: "EN VEILLE", sv: "I STANDBY"}
+      "Aus": {en: "Off", it: "Spento", fr: "Éteinte", sv: "Av"}
+      "Leuchtet": {en: "Lit", it: "Fisso", fr: "Allumée", sv: "Lyser"}
+      "Blinkt": {en: "Blinking", it: "Lampeggia", fr: "Clignote", sv: "Blinkar"}
+      "BLINKEN": {en: "BLINKING", it: "LAMPEGGIO", fr: "CLIGNOTER", sv: "BLINKA"}
+      "Beim Aufheizen": {en: "During warm-up", it: "In riscaldamento", fr: "À la chauffe", sv: "Vid uppvärmning"}
+      "Bei Fehlern": {en: "On errors", it: "Se c’è un errore", fr: "En cas d’erreur", sv: "Vid fel"}
+  galerie:
+    iconsaetze:
+      # Nur Speicher, kein Pixel anders: die großen Zahlen in mehr Kacheln geteilt, gleiche Kacheln liegen im ICO einmal.
+      # Spart rund 12 Blöcke gegenüber B_T5 und macht Platz für die Texte der neuen Seiten. Für die Seiten 31–34 noch etwas
+      # feiner (g_timer 5, g_soll_gross 5, esp_minuten, esp_menue_minuten, kacheln an den Seiten): nur Sätze, die das
+      # Display noch nicht in dieser Form hat, damit das Update über den ESP in den freien Speicher passt (display_update plan)
+      g_ist_gross: {kacheln: 4}
+      g_timer: {kacheln: 5}
+      # Balken in schmalen Spalten: gleiche Spalten liegen im ICO einmal. Muss im selben Update aufs Display wie die
+      # übrigen Sätze, denn dort wird nur angehängt (dwin_umpacken): später nachgeschnitten passt es nicht mehr
+      g_balken_kaffee: {schmaler: 20}
+      g_balken_dampf: {schmaler: 20}
+      g_soll_gross: {kacheln: 5}
+      t5_fehlernr: {kacheln: 3}
+      esp_ziffer: {zelle: [11, 22], grund: grund, ausrichtung: mitte, x: 5.5, grundlinie: 17, stil: &esp {g: 16.5, f: gedaempft, fett: true},
+                   werte: [], bereiche: [[0, 9]], zahl: [{t: "{n}"}]}
+      esp_punkt: {zelle: [5, 22], grund: grund, ausrichtung: mitte, x: 2.5, grundlinie: 17, stil: *esp,
+                  werte: [{name: punkt, t: "."}, {name: doppelpunkt, t: ":"}]}
+      esp_hex: {zelle: [15, 26], grund: grund, ausrichtung: mitte, x: 7.5, grundlinie: 20, stil: {g: 18, f: kaffee, fett: true},
+                werte: [{name: h0, t: "0"}, {name: h1, t: "1"}, {name: h2, t: "2"}, {name: h3, t: "3"}, {name: h4, t: "4"}, {name: h5, t: "5"},
+                        {name: h6, t: "6"}, {name: h7, t: "7"}, {name: h8, t: "8"}, {name: h9, t: "9"}, {name: ha, t: "A"}, {name: hb, t: "B"},
+                        {name: hc, t: "C"}, {name: hd, t: "D"}, {name: he, t: "E"}, {name: hf, t: "F"}]}
+      esp_signal: {zelle: [36, 24], grund: grund, werte: [
+          {name: s0, form: [&l1 {rect: [0, 16, 6, 8], r: 2, f: linie}, &l2 {rect: [10, 11, 6, 13], r: 2, f: linie},
+                            &l3 {rect: [20, 6, 6, 18], r: 2, f: linie}, &l4 {rect: [30, 0, 6, 24], r: 2, f: linie}]},
+          {name: s1, form: [&v1 {rect: [0, 16, 6, 8], r: 2, f: kaffee}, *l2, *l3, *l4]},
+          {name: s2, form: [*v1, &v2 {rect: [10, 11, 6, 13], r: 2, f: kaffee}, *l3, *l4]},
+          {name: s3, form: [*v1, *v2, &v3 {rect: [20, 6, 6, 18], r: 2, f: kaffee}, *l4]},
+          {name: s4, form: [*v1, *v2, *v3, {rect: [30, 0, 6, 24], r: 2, f: kaffee}]}]}
+      # Mühle in der Kopfzeile: Schnellknopf, deshalb größer und gefüllt, nicht wie die Anzeige ECO daneben (VP 303D:
+      # 0 nichts, 1 aus, 2 an, 3 Steckdose antwortet nicht). Zeichen statt Wort: Ein Icon folgt nur einer VP
+      esp_muehle: {zelle: [68, 36], grund: grund, werte: [
+          {name: aus, form: [{rect: [1, 1, 66, 34], r: 17, f: kachel, rand: knopfrand, randbreite: 2},
+                             {symbol: muehle, x: 23, y: 6, g: 22, f: gedaempft, strich: 2.0}]},
+          {name: an, form: [{rect: [1, 1, 66, 34], r: 17, f: kaffee},
+                            {symbol: muehle, x: 23, y: 6, g: 22, f: dunkel, strich: 2.2}]},
+          {name: fehlt, form: [{rect: [1, 1, 66, 34], r: 17, f: kachel, rand: knopfrand, randbreite: 2},
+                               {symbol: muehle, x: 15, y: 6, g: 22, f: gedaempft, strich: 2.0},
+                               {text: "?", x: 48, y: 24, g: 17, f: gedaempft, fett: true, anker: m}]}]}
+      # Zeile KAFFEE, „noch so lange, bis alles warm ist“ (VP 3041): 2 Stoppuhr und „MM:SS“, 3 die Bohne wie „Bereit“ auf
+      # dem kleinen Display, 4 Flamme und „18 min“ (die Zahl in den ersten beiden Zellen der Zeit), 5 nur die Flamme.
+      # Bohne, „min“ und die Flamme rechts teilen ein Feld bis x 300, sie stehen nie zugleich
+      esp_vor_zeit: {zelle: [20, 22], grund: grund, werte: [
+          {name: laeuft, form: [{symbol: stoppuhr, x: 1, y: 1, g: 18, f: kaffee, strich: 2.0}]},
+          {name: heizt, form: [{symbol: flame, x: 1, y: 1, g: 18, f: kaffee, strich: 2.0}]}]}
+      esp_bohne: {art: bohne, zelle: [35, 24], mitte: 25, grund: grund, werte: [{name: fertig}]}
+      esp_min: {zelle: [35, 24], grund: grund, ausrichtung: rechts, x: 35, grundlinie: 18, stil: {g: 17, f: text, fett: true},
+                werte: [{name: heizt, t: "min"}]}
+      esp_flamme_rechts: {zelle: [35, 24], grund: grund, werte: [
+          {name: offen, form: [{symbol: flame, x: 18, y: 2, g: 18, f: kaffee, strich: 2.0}]}]}
+      # Mit ESP sagt die Zeile KAFFEE, wie weit die Maschine ist: Die Flamme im Kopf (VP 1016) wird zugedeckt
+      esp_flamme_weg: {zelle: [24, 24], grund: grund, werte: [{name: e1, form: []}, {name: e2, form: []}, {name: e3, form: []},
+                                                             {name: e4, form: []}, {name: e5, form: []}]}
+      esp_zeit_ziffer: {zelle: [12, 22], grund: grund, ausrichtung: mitte, x: 6, grundlinie: 17, stil: &zeit {g: 17, f: text, fett: true},
+                        werte: [], bereiche: [[0, 9]], zahl: [{t: "{n}"}]}
+      esp_zeit_punkt: {zelle: [6, 22], grund: grund, ausrichtung: mitte, x: 3, grundlinie: 17, stil: *zeit,
+                       werte: [{name: punkt, t: "."}, {name: doppelpunkt, t: ":"}]}
+      # Menüzeile „Aufheizen“: Wert wie „25–30 s“ bei Shot-Ziel, davor die Mühle, gedämpft bei aus, Kaffeefarbe bei an
+      esp_menue_minuten: {kacheln: 2, zelle: [62, 22], grund: grund, ausrichtung: rechts, x: 62, grundlinie: 16, stil: {g: 16, f: gedaempft, fett: true},
+                          werte: [], bereiche: [[0, 60]], zahl: [{t: "{n} min"}]}
+      esp_muehle_zeile: {zelle: [20, 20], grund: grund, werte: [
+          {name: aus, form: [{symbol: muehle, x: 1, y: 1, g: 18, f: gedaempft, strich: 2.0}]},
+          {name: an, form: [{symbol: muehle, x: 1, y: 1, g: 18, f: kaffee, strich: 2.0}]},
+          {name: fehlt, form: [{symbol: muehle, x: 1, y: 1, g: 18, f: gedaempft, strich: 2.0}]}]}
+      esp_muehle_schalter: {zelle: [52, 30], grund: grund, werte: [
+          {name: aus, form: [{rect: [0, 0, 51, 30], r: 15, f: schalter_aus}, {kreis: [15, 15, 12.5], f: gedaempft}]},
+          {name: an, form: [{rect: [0, 0, 51, 30], r: 15, f: schalter_an}, {kreis: [36, 15, 12.5], f: schalter_knopf}]},
+          {name: fehlt, form: [{rect: [1, 1, 49, 28], r: 14, f: grund, rand: eco_aus, randbreite: 2},
+                               {text: "?", x: 25.5, y: 21.5, g: 18, f: eco_aus, fett: true, anker: m}]}]}
+      # Auswahl wie bei der Sprache: je Zeile ein Satz, gefüllt bei ihrem Wert; 0 = keine Zeile
+      esp_wahl_hand: {art: wahl, wahl: 1, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
+      esp_wahl_maschine: {art: wahl, wahl: 2, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
+      esp_wahl_heiss: {art: wahl, wahl: 3, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
+      esp_minuten: {zelle: [68, 24], grund: grund, kacheln: 3, ausrichtung: mitte, x: 34, grundlinie: 18, stil: {g: 17, f: text, fett: true},
+                    werte: [], bereiche: [[0, 60]], zahl: [{t: "{n} min"}]}
+      # Seite 50 „Vorbrühen“: VP = halbe Sekunden (1–20), 0 = „–“. „–“ steht auch, solange der ESP nichts geschrieben hat
+      esp_halbsek: {kacheln: 3, zelle: [68, 24], grund: grund, ausrichtung: mitte, x: 34, grundlinie: 18, stil: {g: 17, f: text, fett: true},
+                    werte: [{name: strich, t: "–"}, {name: h1, t: "0,5 s"}, {name: h2, t: "1,0 s"}, {name: h3, t: "1,5 s"}, {name: h4, t: "2,0 s"}, {name: h5, t: "2,5 s"}, {name: h6, t: "3,0 s"}, {name: h7, t: "3,5 s"}, {name: h8, t: "4,0 s"}, {name: h9, t: "4,5 s"}, {name: h10, t: "5,0 s"}, {name: h11, t: "5,5 s"}, {name: h12, t: "6,0 s"}, {name: h13, t: "6,5 s"}, {name: h14, t: "7,0 s"}, {name: h15, t: "7,5 s"}, {name: h16, t: "8,0 s"}, {name: h17, t: "8,5 s"}, {name: h18, t: "9,0 s"}, {name: h19, t: "9,5 s"}, {name: h20, t: "10,0 s"}]}
+      # Seiten 31–34 „Anzeigen“: Uhrzeit in halben Stunden (NANZ_K_HALBE), Prozent und Sekunden in Fünfern
+      # (NANZ_K_FUENFTEL). Ziffern gleich breit und in Kacheln, gleiche Kacheln liegen nur einmal im ICO
+      esp_uhr: {zelle: [56, 22], grund: grund, ausrichtung: mitte, x: 28, grundlinie: 17, kacheln: 3, tabelle: true,
+                stil: {g: 17, f: text, fett: true}, werte: [], bereiche: [[0, 47]], zahl: [{t: "{h:02d}:{m:02d}"}]}
+      esp_prozent: {zelle: [56, 22], grund: grund, ausrichtung: mitte, x: 28, grundlinie: 17, kacheln: 3, mal: 5,
+                    stil: {g: 17, f: text, fett: true}, werte: [], bereiche: [[0, 20]], zahl: [{t: "{n} %"}]}
+      esp_sekunden: {zelle: [56, 22], grund: grund, ausrichtung: mitte, x: 28, grundlinie: 17, kacheln: 3, mal: 5,
+                     stil: {g: 17, f: text, fett: true}, werte: [], bereiche: [[0, 12]], zahl: [{t: "{n} s"}]}
+      esp_fehler: {zelle: [64, 28], grund: grund, ausrichtung: links, x: 0, grundlinie: 22, stil: {g: 22, f: text, fett: true},
+                   werte: [{name: keiner, t: "–"}], bereiche: [[1, 31]], zahl: [{t: "F{n}"}]}
+      # Zahl im Kreis wie in den iPhone-Einstellungen: 1 = neuere Software für die Hauptplatine liegt bereit
+      esp_update: {zelle: [26, 26], grund: grund, werte: [
+          {name: nein, form: [{text: "–", x: 26, y: 19, g: 17, f: gedaempft, fett: true, anker: r}]},
+          {name: ja, form: [{kreis: [13, 13, 12], f: kaffee}, {text: "1", x: 12.5, y: 18.5, g: 15, f: dunkel, fett: true, anker: m}]}]}
+    felder:
+      - {name: esp_kennung_1, vp: 0x3010, satz: esp_hex, elemente: [&hex {namen: {h0: 1, h1: 2, h2: 3, h3: 4, h4: 5, h5: 6, h6: 7, h7: 8,
+           h8: 9, h9: 10, ha: 11, hb: 12, hc: 13, hd: 14, he: 15, hf: 16}}], orte: [{seiten: [27], x: 198, y: 316}]}
+      - {name: esp_kennung_2, vp: 0x3011, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 213, y: 316}]}
+      - {name: esp_kennung_3, vp: 0x3012, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 228, y: 316}]}
+      - {name: esp_kennung_4, vp: 0x3013, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 243, y: 316}]}
+      - {name: esp_signal, vp: 0x3014, satz: esp_signal, elemente: [{namen: {s0: 0, s1: 1, s2: 2, s3: 3, s4: 4}}],
+         orte: [{seiten: [25], x: 264, y: 398}]}
+      - {name: esp_fehler, vp: 0x3030, satz: esp_fehler, elemente: [{versatz: 0, namen: {keiner: 0}}], orte: [{seiten: [26], x: 20, y: 314}]}
+      - {name: esp_update, vp: 0x303C, satz: esp_update, elemente: [{namen: {nein: 0, ja: 1}}], orte: [{seiten: [26], x: 274, y: 217}]}
+      - {name: esp_muehle, vp: 0x303D, satz: esp_muehle, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}],
+         orte: [{seiten: [2], x: 181, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 127},
+                {seiten: [4], satz: esp_muehle_zeile, x: 192, y: 116}]}
+      - {name: esp_vor_zeit, vp: 0x3041, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 2}}, {namen: {heizt: 4}}], orte: [{seiten: [2], x: 217, y: 64}]}
+      - {name: esp_bohne, vp: 0x3041, satz: esp_bohne, elemente: [{namen: {fertig: 3}}], orte: [{seiten: [2], x: 265, y: 63}]}
+      - {name: esp_min, vp: 0x3041, satz: esp_min, elemente: [{namen: {heizt: 4}}], orte: [{seiten: [2], x: 265, y: 63}]}
+      - {name: esp_flamme_rechts, vp: 0x3041, satz: esp_flamme_rechts, elemente: [{namen: {offen: 5}}], orte: [{seiten: [2], x: 265, y: 63}]}
+      - {name: esp_flamme_weg, vp: 0x3041, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}, {namen: {e2: 2}}, {namen: {e3: 3}},
+         {namen: {e4: 4}}, {namen: {e5: 5}}], orte: [{seiten: [2], x: 103, y: 12, ueber: true}]}
+      - {name: esp_muehle_hand, vp: 0x303E, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 206}]}
+      - {name: esp_muehle_maschine, vp: 0x303E, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 254}]}
+      - {name: esp_muehle_heiss, vp: 0x303E, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 302}]}
+      - {name: esp_durchwaermen, vp: 0x303F, satz: esp_minuten, elemente: [{versatz: 100}], orte: [{seiten: [29, 30], x: 194, y: 78},
+                                                                                          {seiten: [4], satz: esp_menue_minuten, x: 215, y: 115}]}
+      - {name: esp_muehle_standby, vp: 0x3040, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
+         orte: [{seiten: [29], x: 248, y: 391}]}
+      # Seiten 31–34 „Anzeigen“
+      - {name: esp_nacht_von, vp: 0x3047, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [31], x: 200, y: 261}]}
+      - {name: esp_nacht_bis, vp: 0x3048, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [31], x: 200, y: 309}]}
+      - {name: esp_hell_tag, vp: 0x3049, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [32], x: 200, y: 121}]}
+      - {name: esp_hell_nacht, vp: 0x304a, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [32], x: 200, y: 169}]}
+      - {name: esp_hell_standby, vp: 0x304b, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [32], x: 200, y: 217}]}
+      - {name: esp_mini_an, vp: 0x304c, satz: g_schalter, elemente: [&an_aus {namen: {aus: 0, an: 1}}], orte: [{seiten: [33], x: 248, y: 70}]}
+      - {name: esp_mini_timer, vp: 0x304d, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [33], x: 248, y: 146}]}
+      - {name: esp_mini_heizen, vp: 0x304e, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [33], x: 248, y: 188}]}
+      - {name: esp_mini_pumpe, vp: 0x304f, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [33], x: 248, y: 230}]}
+      - {name: esp_mini_bereit, vp: 0x3050, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [33], x: 248, y: 272}]}
+      - {name: esp_mini_halten, vp: 0x3051, satz: esp_sekunden, elemente: [{versatz: 100}], orte: [{seiten: [33], x: 200, y: 318}]}
+      - {name: esp_mini_tag, vp: 0x3052, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [33], x: 200, y: 398}]}
+      - {name: esp_mini_nacht, vp: 0x3053, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [33], x: 200, y: 440}]}
+      - {name: esp_led_an, vp: 0x3054, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [34], x: 248, y: 73}]}
+      - {name: esp_led_aus, vp: 0x3055, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [34], x: 270, y: 162}]}
+      - {name: esp_led_leuchtet, vp: 0x3055, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [34], x: 270, y: 210}]}
+      - {name: esp_led_blinkt, vp: 0x3055, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [34], x: 270, y: 258}]}
+      - {name: esp_led_aufheizen, vp: 0x3056, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [34], x: 248, y: 359}]}
+      - {name: esp_led_fehler, vp: 0x3057, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [34], x: 248, y: 407}]}
+      # Seite 27: Passwort des eigenen WLANs, 12 Hex-Ziffern in drei Vierergruppen
+      - {name: esp_schluessel_1, vp: 0x3818, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 96, y: 348}]}
+      - {name: esp_schluessel_2, vp: 0x3819, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 111, y: 348}]}
+      - {name: esp_schluessel_3, vp: 0x381a, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 126, y: 348}]}
+      - {name: esp_schluessel_4, vp: 0x381b, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 141, y: 348}]}
+      - {name: esp_schluessel_5, vp: 0x381c, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 168, y: 348}]}
+      - {name: esp_schluessel_6, vp: 0x381d, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 183, y: 348}]}
+      - {name: esp_schluessel_7, vp: 0x381e, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 198, y: 348}]}
+      - {name: esp_schluessel_8, vp: 0x381f, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 213, y: 348}]}
+      - {name: esp_schluessel_9, vp: 0x3820, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 240, y: 348}]}
+      - {name: esp_schluessel_10, vp: 0x3821, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 255, y: 348}]}
+      - {name: esp_schluessel_11, vp: 0x3822, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 270, y: 348}]}
+      - {name: esp_schluessel_12, vp: 0x3823, satz: esp_hex, elemente: [*hex], orte: [{seiten: [27], x: 285, y: 348}]}
+      # Seite 37: Apple-Home-Code „XXXX XXX XXXX“ und ob die Kopplung offen ist
+      - {name: esp_code_1, vp: 0x383d, satz: esp_zeit_ziffer, elemente: [&code {namen: {}, versatz: 1}], orte: [{seiten: [37], x: 20, y: 359}]}
+      - {name: esp_code_2, vp: 0x383e, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 32, y: 359}]}
+      - {name: esp_code_3, vp: 0x383f, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 44, y: 359}]}
+      - {name: esp_code_4, vp: 0x3840, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 56, y: 359}]}
+      - {name: esp_code_5, vp: 0x3841, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 76, y: 359}]}
+      - {name: esp_code_6, vp: 0x3842, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 88, y: 359}]}
+      - {name: esp_code_7, vp: 0x3843, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 100, y: 359}]}
+      - {name: esp_code_8, vp: 0x3844, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 120, y: 359}]}
+      - {name: esp_code_9, vp: 0x3845, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 132, y: 359}]}
+      - {name: esp_code_10, vp: 0x3846, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 144, y: 359}]}
+      - {name: esp_code_11, vp: 0x3847, satz: esp_zeit_ziffer, elemente: [*code], orte: [{seiten: [37], x: 156, y: 359}]}
+      - {name: esp_koppeln, vp: 0x3848, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [37], x: 248, y: 336}]}
+      # Seite 38 (Tastensperre): die Temperaturen wie auf der Hauptseite
+      - {name: sperre_kaffee, vp: 0x1011, satz: g_ist_gross,
+         elemente: [&grad_c {versatz: 1000, namen: {strich: 999}, ton: c}, &grad_f {versatz: 0, ton: f}], orte: [{seiten: [38], x: 88, y: 144}]}
+      - {name: sperre_dampf, vp: 0x1012, satz: g_ist_gross, elemente: [*grad_c, *grad_f], orte: [{seiten: [38], x: 88, y: 262}]}
+      # Seiten 35 „Wartung“, 36 „Rückspülen“ und der Countdown auf der Bezugsseite: nur vorhandene Bildersätze
+      - {name: esp_w1_stand_0, vp: 0x3100, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 107, y: 127}]}
+      - {name: esp_w1_stand_1, vp: 0x3101, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 96, y: 127}]}
+      - {name: esp_w1_stand_2, vp: 0x3102, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 85, y: 127}]}
+      - {name: esp_w1_intervall_0, vp: 0x3103, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 142, y: 127}]}
+      - {name: esp_w1_intervall_1, vp: 0x3104, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 153, y: 127}]}
+      - {name: esp_w1_intervall_2, vp: 0x3105, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 164, y: 127}]}
+      - {name: esp_w1_intervall_3, vp: 0x3106, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 175, y: 127}]}
+      - {name: esp_w1_faellig, vp: 0x3107, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 1}}], orte: [{seiten: [35], x: 192, y: 127}]}
+      - {name: esp_w1_frage, vp: 0x3108, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}], orte: [{seiten: [35], x: 220, y: 127, ueber: true}, {seiten: [35], x: 244, y: 127, ueber: true}, {seiten: [35], x: 268, y: 127, ueber: true}]}
+      - {name: esp_w1_strich, vp: 0x3109, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}], orte: [{seiten: [35], x: 118, y: 127, ueber: true}]}
+      - {name: esp_w2_stand_0, vp: 0x310A, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 107, y: 233}]}
+      - {name: esp_w2_stand_1, vp: 0x310B, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 96, y: 233}]}
+      - {name: esp_w2_stand_2, vp: 0x310C, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 85, y: 233}]}
+      - {name: esp_w2_intervall_0, vp: 0x310D, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 142, y: 233}]}
+      - {name: esp_w2_intervall_1, vp: 0x310E, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 153, y: 233}]}
+      - {name: esp_w2_intervall_2, vp: 0x310F, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 164, y: 233}]}
+      - {name: esp_w2_intervall_3, vp: 0x3110, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 175, y: 233}]}
+      - {name: esp_w2_faellig, vp: 0x3111, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 1}}], orte: [{seiten: [35], x: 192, y: 233}]}
+      - {name: esp_w2_frage, vp: 0x3112, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}], orte: [{seiten: [35], x: 220, y: 233, ueber: true}, {seiten: [35], x: 244, y: 233, ueber: true}, {seiten: [35], x: 268, y: 233, ueber: true}]}
+      - {name: esp_w2_strich, vp: 0x3113, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}], orte: [{seiten: [35], x: 118, y: 233, ueber: true}]}
+      - {name: esp_w3_stand_0, vp: 0x3114, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 107, y: 339}]}
+      - {name: esp_w3_stand_1, vp: 0x3115, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 96, y: 339}]}
+      - {name: esp_w3_stand_2, vp: 0x3116, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 85, y: 339}]}
+      - {name: esp_w3_intervall_0, vp: 0x3117, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 142, y: 339}]}
+      - {name: esp_w3_intervall_1, vp: 0x3118, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 153, y: 339}]}
+      - {name: esp_w3_intervall_2, vp: 0x3119, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 164, y: 339}]}
+      - {name: esp_w3_intervall_3, vp: 0x311A, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [35], x: 175, y: 339}]}
+      - {name: esp_w3_faellig, vp: 0x311B, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 1}}], orte: [{seiten: [35], x: 192, y: 339}]}
+      - {name: esp_w3_frage, vp: 0x311C, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}], orte: [{seiten: [35], x: 220, y: 339, ueber: true}, {seiten: [35], x: 244, y: 339, ueber: true}, {seiten: [35], x: 268, y: 339, ueber: true}]}
+      - {name: esp_w3_strich, vp: 0x311D, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}], orte: [{seiten: [35], x: 118, y: 339, ueber: true}]}
+      - {name: esp_sp_uhr, vp: 0x3120, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 2}}], orte: [{seiten: [3], x: 126, y: 444}]}
+      - {name: esp_sp_zeit_0, vp: 0x3121, satz: esp_zeit_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [3], x: 156, y: 444}]}
+      - {name: esp_sp_zeit_1, vp: 0x3122, satz: esp_zeit_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [3], x: 168, y: 444}]}
+      - {name: esp_sp_hoch, vp: 0x3123, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [36], x: 270, y: 70}]}
+      - {name: esp_sp_runter, vp: 0x3123, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [36], x: 270, y: 118}]}
+      - {name: esp_sp_pause, vp: 0x3123, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [36], x: 270, y: 166}]}
+      - {name: esp_sp_pause_0, vp: 0x3124, satz: esp_zeit_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [36], x: 200, y: 173}]}
+      - {name: esp_sp_pause_1, vp: 0x3125, satz: esp_zeit_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [36], x: 212, y: 173}]}
+      - {name: esp_sp_reiniger, vp: 0x3126, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [36], x: 260, y: 309}]}
+      - {name: esp_sp_sieb, vp: 0x3127, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [36], x: 270, y: 238}]}
+      - {name: esp_sp_klar, vp: 0x3128, satz: esp_ziffer, elemente: [{versatz: 1}], orte: [{seiten: [36], x: 260, y: 357}]}
+      - {name: esp_sp_fertig, vp: 0x3129, satz: esp_bohne, elemente: [{namen: {fertig: 3}}], orte: [{seiten: [36], x: 142, y: 420}]}
+      # Seite 50 „Vorbrühen“: Schalter, Pumpe an, Pause
+      - {name: esp_vorbr_an, vp: 0x312A, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [50], x: 248, y: 75}]}
+      - {name: esp_vorbr_ms, vp: 0x312B, satz: esp_halbsek, elemente: [&halb {namen: {strich: 0, h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6, h7: 7, h8: 8, h9: 9, h10: 10, h11: 11, h12: 12, h13: 13, h14: 14, h15: 15, h16: 16, h17: 17, h18: 18, h19: 19, h20: 20}}], orte: [{seiten: [50], x: 194, y: 130}]}
+      - {name: esp_vorbr_pause, vp: 0x312C, satz: esp_halbsek, elemente: [*halb], orte: [{seiten: [50], x: 194, y: 182}]}
+    gedeutet:
+      0x303D: {name: esp_muehle, status: esp, anzeigen: true}
+      0x303E: {name: esp_muehle_einschalten, status: esp, anzeigen: true}
+      0x3041: {name: esp_aufheizen, status: esp, anzeigen: true}
+      0x303F: {name: esp_durchwaermen, status: esp, anzeigen: true}
+      0x3040: {name: esp_muehle_standby, status: esp, anzeigen: true}
+      0x3047: {name: esp_nacht_von, status: esp, anzeigen: true}
+      0x3048: {name: esp_nacht_bis, status: esp, anzeigen: true}
+      0x3049: {name: esp_hell_tag, status: esp, anzeigen: true}
+      0x304a: {name: esp_hell_nacht, status: esp, anzeigen: true}
+      0x304b: {name: esp_hell_standby, status: esp, anzeigen: true}
+      0x304c: {name: esp_mini_an, status: esp, anzeigen: true}
+      0x304d: {name: esp_mini_timer, status: esp, anzeigen: true}
+      0x304e: {name: esp_mini_heizen, status: esp, anzeigen: true}
+      0x304f: {name: esp_mini_pumpe, status: esp, anzeigen: true}
+      0x3050: {name: esp_mini_bereit, status: esp, anzeigen: true}
+      0x3051: {name: esp_mini_halten, status: esp, anzeigen: true}
+      0x3052: {name: esp_mini_tag, status: esp, anzeigen: true}
+      0x3053: {name: esp_mini_nacht, status: esp, anzeigen: true}
+      0x3054: {name: esp_led_an, status: esp, anzeigen: true}
+      0x3055: {name: esp_led_standby, status: esp, anzeigen: true}
+      0x3056: {name: esp_led_aufheizen, status: esp, anzeigen: true}
+      0x3057: {name: esp_led_fehler, status: esp, anzeigen: true}
+      0x3010: {name: esp_kennung_1, status: esp, anzeigen: true}
+      0x3011: {name: esp_kennung_2, status: esp, anzeigen: true}
+      0x3012: {name: esp_kennung_3, status: esp, anzeigen: true}
+      0x3013: {name: esp_kennung_4, status: esp, anzeigen: true}
+      0x3014: {name: esp_signal, status: esp, anzeigen: true}
+      0x3030: {name: esp_fehler, status: esp, anzeigen: true}
+      0x303C: {name: esp_update, status: esp, anzeigen: true}
+      0x3800: {name: esp_qr_wlan, status: esp, anzeigen: true}
+      0x3818: {name: esp_schluessel_1, status: esp, anzeigen: true}
+      0x3819: {name: esp_schluessel_2, status: esp, anzeigen: true}
+      0x381a: {name: esp_schluessel_3, status: esp, anzeigen: true}
+      0x381b: {name: esp_schluessel_4, status: esp, anzeigen: true}
+      0x381c: {name: esp_schluessel_5, status: esp, anzeigen: true}
+      0x381d: {name: esp_schluessel_6, status: esp, anzeigen: true}
+      0x381e: {name: esp_schluessel_7, status: esp, anzeigen: true}
+      0x381f: {name: esp_schluessel_8, status: esp, anzeigen: true}
+      0x3820: {name: esp_schluessel_9, status: esp, anzeigen: true}
+      0x3821: {name: esp_schluessel_10, status: esp, anzeigen: true}
+      0x3822: {name: esp_schluessel_11, status: esp, anzeigen: true}
+      0x3823: {name: esp_schluessel_12, status: esp, anzeigen: true}
+      0x3830: {name: esp_qr_app, status: esp, anzeigen: true}
+      0x383d: {name: esp_code_1, status: esp, anzeigen: true}
+      0x383e: {name: esp_code_2, status: esp, anzeigen: true}
+      0x383f: {name: esp_code_3, status: esp, anzeigen: true}
+      0x3840: {name: esp_code_4, status: esp, anzeigen: true}
+      0x3841: {name: esp_code_5, status: esp, anzeigen: true}
+      0x3842: {name: esp_code_6, status: esp, anzeigen: true}
+      0x3843: {name: esp_code_7, status: esp, anzeigen: true}
+      0x3844: {name: esp_code_8, status: esp, anzeigen: true}
+      0x3845: {name: esp_code_9, status: esp, anzeigen: true}
+      0x3846: {name: esp_code_10, status: esp, anzeigen: true}
+      0x3847: {name: esp_code_11, status: esp, anzeigen: true}
+      0x3848: {name: esp_koppeln, status: esp, anzeigen: true}
+      0x3100: {name: esp_w1_stand_0, status: esp, anzeigen: true}
+      0x3101: {name: esp_w1_stand_1, status: esp, anzeigen: true}
+      0x3102: {name: esp_w1_stand_2, status: esp, anzeigen: true}
+      0x3103: {name: esp_w1_intervall_0, status: esp, anzeigen: true}
+      0x3104: {name: esp_w1_intervall_1, status: esp, anzeigen: true}
+      0x3105: {name: esp_w1_intervall_2, status: esp, anzeigen: true}
+      0x3106: {name: esp_w1_intervall_3, status: esp, anzeigen: true}
+      0x3107: {name: esp_w1_faellig, status: esp, anzeigen: true}
+      0x3108: {name: esp_w1_frage, status: esp, anzeigen: true}
+      0x3109: {name: esp_w1_strich, status: esp, anzeigen: true}
+      0x310A: {name: esp_w2_stand_0, status: esp, anzeigen: true}
+      0x310B: {name: esp_w2_stand_1, status: esp, anzeigen: true}
+      0x310C: {name: esp_w2_stand_2, status: esp, anzeigen: true}
+      0x310D: {name: esp_w2_intervall_0, status: esp, anzeigen: true}
+      0x310E: {name: esp_w2_intervall_1, status: esp, anzeigen: true}
+      0x310F: {name: esp_w2_intervall_2, status: esp, anzeigen: true}
+      0x3110: {name: esp_w2_intervall_3, status: esp, anzeigen: true}
+      0x3111: {name: esp_w2_faellig, status: esp, anzeigen: true}
+      0x3112: {name: esp_w2_frage, status: esp, anzeigen: true}
+      0x3113: {name: esp_w2_strich, status: esp, anzeigen: true}
+      0x3114: {name: esp_w3_stand_0, status: esp, anzeigen: true}
+      0x3115: {name: esp_w3_stand_1, status: esp, anzeigen: true}
+      0x3116: {name: esp_w3_stand_2, status: esp, anzeigen: true}
+      0x3117: {name: esp_w3_intervall_0, status: esp, anzeigen: true}
+      0x3118: {name: esp_w3_intervall_1, status: esp, anzeigen: true}
+      0x3119: {name: esp_w3_intervall_2, status: esp, anzeigen: true}
+      0x311A: {name: esp_w3_intervall_3, status: esp, anzeigen: true}
+      0x311B: {name: esp_w3_faellig, status: esp, anzeigen: true}
+      0x311C: {name: esp_w3_frage, status: esp, anzeigen: true}
+      0x311D: {name: esp_w3_strich, status: esp, anzeigen: true}
+      0x3120: {name: esp_sp_uhr, status: esp, anzeigen: true}
+      0x3121: {name: esp_sp_zeit_0, status: esp, anzeigen: true}
+      0x3122: {name: esp_sp_zeit_1, status: esp, anzeigen: true}
+      0x3123: {name: esp_sp_phase, status: esp, anzeigen: true}
+      0x3124: {name: esp_sp_pause_0, status: esp, anzeigen: true}
+      0x3125: {name: esp_sp_pause_1, status: esp, anzeigen: true}
+      0x3126: {name: esp_sp_reiniger, status: esp, anzeigen: true}
+      0x3127: {name: esp_sp_sieb, status: esp, anzeigen: true}
+      0x3128: {name: esp_sp_klar, status: esp, anzeigen: true}
+      0x3129: {name: esp_sp_fertig, status: esp, anzeigen: true}
+      0x312A: {name: esp_vorbr_an, status: esp, anzeigen: true}
+      0x312B: {name: esp_vorbr_ms, status: esp, anzeigen: true}
+      0x312C: {name: esp_vorbr_pause, status: esp, anzeigen: true}
+    # Menü: zwei Zeichen im Kopf wie „kopieren“ im Kopf des Kalenders (24 px, Rand 20). Zeilen und Helligkeit bleiben
+    zusatz:
+      - {seiten: [4], elemente: [
+          {symbol: wlan, x: 228, y: 20, g: 24, f: text, strich: 2.0},
+          {symbol: info, x: 276, y: 20, g: 24, f: text, strich: 2.0}]}
+    bausteine:
+      e_ok:
+        - {rect: [60, 342, 200, 56], r: 28, f: kaffee}
+        - {text: "OK", x: 160, y: 377, g: 20, f: dunkel, fett: true, anker: m}
+    # OK-Taste auf jeder Fehlerseite, auch auf 54 und den Auffangseiten: Maße, Farben und Schrift von Seite 24
+    auffang:
+      elemente:
+        - {rect: [60, 342, 200, 56], r: 28, f: kaffee}
+        - {text: "OK", x: 160, y: 377, g: 20, f: dunkel, fett: true, anker: m}
+    tasten:
+      - {name: fehler_ok, seiten: [60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 81, 82, 85],
+         rechteck: [52, 332, 267, 407], code: 48}
+      # Seite 54: Nein links, Ja rechts, gleich groß (Lage wie − und + auf den Soll-Seiten)
+      - {name: fuellen_nein, seiten: [54], rechteck: [12, 332, 159, 407], code: 49}
+      - {name: fuellen_ja, seiten: [54], rechteck: [160, 332, 307, 407], code: 48}
+      # Hauptseite: Ein/Aus schmaler als in B_T5, rechts daneben die Mühle (103, geht an den ESP)
+      - {name: haupt_standby, seiten: [2], rechteck: [108, 0, 177, 47], code: 10, beleg: abgeleitet}
+      - {name: haupt_muehle, seiten: [2], rechteck: [178, 0, 254, 47], code: 103}
+      # Menüzeile „Aufheizen“: ohne ESP führt der Kern von hier auf Seite 39
+      - {name: menue_aufheizen, seiten: [4], rechteck: [0, 105, 319, 145], code: 104}
+      - {name: menue_anzeigen, seiten: [4], rechteck: [0, 392, 319, 432], code: 111}
+      # Seiten 29 und 30 „Aufheizen“: ganze Zeilen wie im Menü
+      - {name: durchwaermen_minus, seiten: [29, 30], rechteck: [136, 60, 227, 115], code: 108}
+      - {name: durchwaermen_plus, seiten: [29, 30], rechteck: [228, 60, 319, 115], code: 109}
+      - {name: muehle_schalter, seiten: [29], rechteck: [0, 116, 319, 167], code: 103}
+      - {name: muehle_hand, seiten: [29], rechteck: [0, 200, 319, 247], code: 105}
+      - {name: muehle_maschine, seiten: [29], rechteck: [0, 248, 319, 295], code: 106}
+      - {name: muehle_heiss, seiten: [29], rechteck: [0, 296, 319, 343], code: 107}
+      - {name: muehle_standby, seiten: [29], rechteck: [0, 380, 319, 431], code: 110}
+      - {name: auffang_ok, seiten: auffang, rechteck: [52, 332, 267, 407], code: 48}
+      # Pfeil zurück wie auf 54 und den Auffangseiten zur Hauptseite; auf 60 und 81 ist die Maschine aus, dort zu Standby
+      - {name: fehler_eigen_zurueck, seiten: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85],
+         rechteck: [0, 0, 99, 63], seite: 2, beleg: abgeleitet}
+      - {name: einschalten_zurueck, seiten: [60, 81], rechteck: [0, 0, 99, 63], seite: 1, beleg: abgeleitet}
+      - {name: einrichtung_wlan, seiten: [60, 81], rechteck: [52, 408, 267, 475], code: 100}
+      # Menü → WLAN und App (100), Zustand (101), von dort zurück (102). Der ESP schaltet die Seite um
+      - {name: menue_wlan, seiten: [4], rechteck: [212, 0, 263, 63], code: 100}
+      - {name: menue_zustand, seiten: [4], rechteck: [264, 0, 319, 63], code: 101}
+      - {name: esp_zurueck, seiten: [25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 37], rechteck: [0, 0, 99, 63], code: 102}
+      # Seite 37 „Weitere Einstellungen“ (ⓘ im Menü): Apple Home, WLAN ändern, Zustand
+      - {name: info_koppeln, seiten: [37], rechteck: [0, 324, 319, 387], code: 173}
+      - {name: info_wlan, seiten: [37], rechteck: [0, 388, 319, 433], code: 172}
+      - {name: info_zustand, seiten: [37], rechteck: [0, 434, 319, 479], code: 101}
+      # Tastensperre: Schalter auf „Großes Display“, auf Seite 38 zählt nur der Knopf unten, alles andere setzt die Zählung zurück
+      - {name: sperre_ein, seiten: [32], rechteck: [0, 380, 319, 427], code: 174}
+      - {name: sperre_tipp, seiten: [38], rechteck: [0, 360, 319, 479], code: 170}
+      - {name: sperre_daneben, seiten: [38], rechteck: [0, 0, 319, 359], code: 171}
+      # Seiten 31–34 „Anzeigen“: ganze Zeilen, bei − und + je die ganze Hälfte wie auf 29
+      - {name: anzeigen_gross, seiten: [31], rechteck: [0, 64, 319, 111], code: 112}
+      - {name: anzeigen_klein, seiten: [31], rechteck: [0, 112, 319, 159], code: 113}
+      - {name: anzeigen_led, seiten: [31], rechteck: [0, 160, 319, 207], code: 114}
+      - {name: nacht_von_minus, seiten: [31], rechteck: [136, 248, 227, 295], code: 115}
+      - {name: nacht_von_plus, seiten: [31], rechteck: [228, 248, 319, 295], code: 116}
+      - {name: nacht_bis_minus, seiten: [31], rechteck: [136, 296, 227, 343], code: 117}
+      - {name: nacht_bis_plus, seiten: [31], rechteck: [228, 296, 319, 343], code: 118}
+      - {name: hell_tag_minus, seiten: [32], rechteck: [136, 108, 227, 155], code: 119}
+      - {name: hell_tag_plus, seiten: [32], rechteck: [228, 108, 319, 155], code: 120}
+      - {name: hell_nacht_minus, seiten: [32], rechteck: [136, 156, 227, 203], code: 121}
+      - {name: hell_nacht_plus, seiten: [32], rechteck: [228, 156, 319, 203], code: 122}
+      - {name: hell_standby_minus, seiten: [32], rechteck: [136, 204, 227, 251], code: 123}
+      - {name: hell_standby_plus, seiten: [32], rechteck: [228, 204, 319, 251], code: 124}
+      # „Sprache“ wechselt das Display selbst wie bisher im Menü; danach holt der ESP Seite 32 wieder
+      - {name: anzeigen_sprache, seiten: [32], rechteck: [0, 276, 319, 323], seite: 11}
+      - {name: mini_an, seiten: [33], rechteck: [0, 64, 319, 105], code: 125}
+      - {name: mini_timer, seiten: [33], rechteck: [0, 140, 319, 181], code: 126}
+      - {name: mini_heizen, seiten: [33], rechteck: [0, 182, 319, 223], code: 127}
+      - {name: mini_pumpe, seiten: [33], rechteck: [0, 224, 319, 265], code: 128}
+      - {name: mini_bereit, seiten: [33], rechteck: [0, 266, 319, 307], code: 129}
+      - {name: mini_halten_minus, seiten: [33], rechteck: [136, 308, 227, 349], code: 130}
+      - {name: mini_halten_plus, seiten: [33], rechteck: [228, 308, 319, 349], code: 131}
+      - {name: mini_tag_minus, seiten: [33], rechteck: [136, 388, 227, 429], code: 132}
+      - {name: mini_tag_plus, seiten: [33], rechteck: [228, 388, 319, 429], code: 133}
+      - {name: mini_nacht_minus, seiten: [33], rechteck: [136, 430, 227, 471], code: 134}
+      - {name: mini_nacht_plus, seiten: [33], rechteck: [228, 430, 319, 471], code: 135}
+      - {name: led_an, seiten: [34], rechteck: [0, 64, 319, 111], code: 136}
+      - {name: led_standby_aus, seiten: [34], rechteck: [0, 156, 319, 203], code: 137}
+      - {name: led_standby_leuchtet, seiten: [34], rechteck: [0, 204, 319, 251], code: 138}
+      - {name: led_standby_blinkt, seiten: [34], rechteck: [0, 252, 319, 299], code: 139}
+      - {name: led_aufheizen, seiten: [34], rechteck: [0, 350, 319, 397], code: 140}
+      - {name: led_fehler, seiten: [34], rechteck: [0, 398, 319, 445], code: 141}
+      - {name: esp_ok, seiten: [28], rechteck: [52, 332, 267, 407], code: 102}
+      # Ohne ESP beantwortet der Kern jede Taste für ihn mit 39, deshalb wechselt das Display hier selbst ins Menü (wie 24)
+      - {name: ohne_modul_zurueck, seiten: [39], rechteck: [0, 0, 99, 63], seite: 4, beleg: abgeleitet}
+      - {name: ohne_modul_ok, seiten: [39], rechteck: [52, 332, 267, 407], seite: 4, beleg: abgeleitet}
+      # Feld „Ein 1 Stunde“ im Kalender: Rockets Software hat dafür keinen belegten Code, die eigene wählt es mit 32
+      # (n_anzeige.h › NANZ_T_FELD). Maße wie die sieben anderen Felder
+      - {name: kal_ein1_h, seiten: [10, 18, 19, 20], rechteck: [12, 180, 75, 245], code: 32}
+      # „Vorbrühen“ (50): Menüzeile und Pfeil wechselt das Display selbst, der Kern meldet dem ESP die Seite
+      - {name: menue_vorbruehen, seiten: [4], rechteck: [0, 187, 319, 227], seite: 50, beleg: abgeleitet}
+      - {name: vorbruehen_zurueck, seiten: [50], rechteck: [0, 0, 99, 63], seite: 4, beleg: abgeleitet}
+      - {name: vorbruehen_an, seiten: [50], rechteck: [0, 64, 319, 115], code: 160}
+      - {name: vorbruehen_ms_minus, seiten: [50], rechteck: [136, 116, 227, 167], code: 161}
+      - {name: vorbruehen_ms_plus, seiten: [50], rechteck: [228, 116, 319, 167], code: 162}
+      - {name: vorbruehen_pause_minus, seiten: [50], rechteck: [136, 168, 227, 219], code: 163}
+      - {name: vorbruehen_pause_plus, seiten: [50], rechteck: [228, 168, 319, 219], code: 164}
+      # Wartung: Menüzeile, Seite 35 (je Zeile „Erledigt“, darunter „Sicher?“), Seite 36 „Rückspülen“
+      - {name: menue_wartung, seiten: [4], rechteck: [0, 433, 319, 473], code: 150}
+      - {name: wartung_erledigt_1, seiten: [35], rechteck: [200, 72, 319, 116], code: 151}
+      - {name: wartung_sicher_1, seiten: [35], rechteck: [200, 117, 319, 164], code: 154}
+      - {name: wartung_erledigt_2, seiten: [35], rechteck: [200, 178, 319, 222], code: 152}
+      - {name: wartung_sicher_2, seiten: [35], rechteck: [200, 223, 319, 270], code: 155}
+      - {name: wartung_erledigt_3, seiten: [35], rechteck: [200, 284, 319, 328], code: 153}
+      - {name: wartung_sicher_3, seiten: [35], rechteck: [200, 329, 319, 376], code: 156}
+      - {name: wartung_spuelen, seiten: [35], rechteck: [0, 394, 319, 445], code: 157}
+      - {name: wartung_zurueck, seiten: [35, 36], rechteck: [0, 0, 99, 63], code: 158}
+    abgeleitet:
+      - {code: 32, seiten: [10, 18, 19, 20], grund: "Feld Ein 1 Stunde: die eigene Software kennt 32"}
+      - {code: 48, seiten_von: [54, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 81, 82, 85, auffang], grund: "OK auf
+         Fehlerseiten: neuer Code der eigenen Software (Quittieren), Rockets Software kennt ihn nicht"}
+      - {seite_nach: 2, seiten_von: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85], grund: "Pfeil zurück wie
+         auf 54: Das Display wechselt selbst zur Hauptseite und schickt keinen Tastencode, der Fehler bleibt"}
+      - {seite_nach: 1, seiten_von: [60, 81], grund: "Pfeil zurück auf 60 und 81: Die Maschine ist aus, das Display wechselt
+         selbst zu Standby und schickt keinen Tastencode"}
+      - {seite_nach: 4, seiten_von: [39], grund: "Ohne ESP: Das Display wechselt selbst ins Menü wie auf 24 und schickt keinen
+         Tastencode, den der Kern wieder mit Seite 39 beantworten müsste"}
+      - {seite_nach: 11, seiten_von: [32], grund: "Sprache auf „Großes Display“: Das Display wechselt selbst auf Seite 11 wie
+         bisher aus dem Menü und schickt keinen Tastencode; der Pfeil dort führt ins Menü, der ESP holt dann Seite 32 wieder"}
+      - {seite_nach: 50, seiten_von: [4], grund: "Menüzeile Vorbrühen: Das Display wechselt selbst auf 50 und meldet die Seite
+         in VP 1001, die der Kern an den ESP weitergibt"}
+      - {seite_nach: 4, seiten_von: [50], grund: "Pfeil zurück auf Vorbrühen: Das Display wechselt selbst ins Menü, denn eine
+         Seite verlangen darf der ESP von hier aus nicht"}
+      - {code: 49, seiten: [54], grund: "Nein auf „Weiter füllen?“: neuer Code der eigenen Software, Rockets Software kennt
+         ihn nicht"}
+    seiten:
+      # Kessel füllt nicht: Frage statt Meldung mit OK
+      - {id: 54, name: fehler_kesselfuellzeit, kacheln: 3, elemente: [
+          {rect: [0, 0, 320, 480], f: fehler_flaeche},
+          {symbol: warn, x: 132, y: 80, g: 56, f: fehler, strich: 1.8},
+          {text: "Kessel noch", x: 160, y: 200, g: 26, f: text, fett: true, anker: m,
+           je_sprache: {de: "Kessel noch", en: "Boiler not", it: "Caldaia non", fr: "Chaudière pas", sv: "Pannan är"}},
+          {text: "nicht voll", x: 160, y: 234, g: 26, f: text, fett: true, anker: m,
+           je_sprache: {de: "nicht voll", en: "full yet", it: "ancora piena", fr: "encore pleine", sv: "inte full än"}},
+          {text: "Weiter füllen?", x: 160, y: 286, g: 20, f: text, anker: m,
+           je_sprache: {de: "Weiter füllen?", en: "Keep filling?", it: "Riempire ancora?", fr: "Remplir encore ?", sv: "Fortsätta fylla?"}},
+          {rect: [20, 342, 134, 56], r: 28, f: fehler_flaeche, rand: gedaempft, randbreite: 2},
+          {text: "Nein", x: 87, y: 377, g: 20, f: text, fett: true, anker: m,
+           je_sprache: {de: "Nein", en: "No", it: "No", fr: "Non", sv: "Nej"}},
+          {rect: [166, 342, 134, 56], r: 28, f: kaffee},
+          {text: "Ja", x: 233, y: 377, g: 20, f: dunkel, fett: true, anker: m,
+           je_sprache: {de: "Ja", en: "Yes", it: "Sì", fr: "Oui", sv: "Ja"}}]}
+      # WLAN und App, verbunden. QR 25 × 6 px mit vier Modulen Rand, dunkel auf hell
+      - {id: 25, name: wlan_app, kopf: "WLAN und App", elemente: [
+          {rect: [60, 76, 200, 200], r: 20, f: text}, {qr: rocket, x: 85, y: 101, modul: 6, f: grund},
+          {text: "rocket.local", x: 160, y: 310, g: 20, f: text, fett: true, anker: m},
+          {reihe: 332, text: "Adresse"}, {reihe: 384, text: "Empfang", ohne_linie: true}]}
+      - {id: 26, name: zustand, kopf: "Zustand", elemente: [
+          {text: "SOFTWARE", x: 20, y: 90, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 100, text: "Hauptplatine"}, {reihe: 152, text: "WLAN-Modul"}, {reihe: 204, text: "Update", ohne_linie: true},
+          {text: "LETZTER FEHLER", x: 20, y: 300, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal}]}
+      # Eigenes WLAN der Maschine offen: Code scannen (oder Name und Passwort eintippen), dann die Seite öffnen. Den WLAN-Code
+      # zeichnet das Display selbst (eigen › qr_variablen) in das helle Feld
+      - {id: 27, name: wlan_einrichten, kopf: "WLAN einrichten", elemente: [
+          {kreis: [34, 86, 14], f: kaffee}, {text: "1", x: 33.5, y: 92, g: 16, f: dunkel, fett: true, anker: m},
+          {text: "WLAN wählen", x: 60, y: 92, g: 17, f: text, fett: true},
+          {rect: [58, 108, 204, 204], r: 20, f: text},
+          {text: "Rocket-R58-", x: 62, y: 336, g: 18, f: kaffee, fett: true, sperrung: 2},
+          {text: "Passwort", x: 20, y: 367, g: 14, f: gedaempft, fett: true, fest: true},
+          {kreis: [34, 410, 14], f: kaffee}, {text: "2", x: 34, y: 416, g: 16, f: dunkel, fett: true, anker: m},
+          {text: "Seite öffnen", x: 60, y: 416, g: 17, f: text, fett: true},
+          {text: "192.168.4.1", x: 60, y: 448, g: 18, f: text, fett: true}]}
+      - {id: 28, name: kein_wlan, kopf: "WLAN und App", elemente: [
+          {symbol: wlan_aus, x: 136, y: 128, g: 48, f: kaffee},
+          {text: "Keine Verbindung", x: 160, y: 232, g: 20, f: text, fett: true, anker: m},
+          {text: "zum WLAN", x: 160, y: 262, g: 20, f: text, fett: true, anker: m},
+          {text: "Router prüfen.", x: 160, y: 299, g: 18, f: gedaempft, fett: true, anker: m}, {baustein: e_ok}]}
+      - {id: 29, name: aufheizen, kopf: "Aufheizen", elemente: [
+          {reihe: 64, text: "Durchwärmen"},
+          &dw1 {rect: [156, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, &dw2 {symbol: minus, x: 165, y: 81, g: 18, f: text, strich: 2.0},
+          &dw3 {rect: [264, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, &dw4 {symbol: plus, x: 273, y: 81, g: 18, f: text, strich: 2.0},
+          {reihe: 116, text: "Mühle", ohne_linie: true},
+          {text: "EINSCHALTEN", x: 20, y: 192, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 200, hoehe: 48, text: "Von Hand"}, {reihe: 248, hoehe: 48, text: "Mit der Maschine"},
+          {reihe: 296, hoehe: 48, text: "Wenn durchgewärmt", ohne_linie: true},
+          {text: "AUSSCHALTEN", x: 20, y: 372, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 380, text: "Mit dem Standby", ohne_linie: true}]}
+      # Ohne Mühle: nur das Durchwärmen (der ESP wählt die Seite)
+      - {id: 30, name: aufheizen_ohne_muehle, kopf: "Aufheizen", elemente: [
+          {reihe: 64, text: "Durchwärmen", ohne_linie: true}, *dw1, *dw2, *dw3, *dw4]}
+      # „Anzeigen“: beide Displays und die Status-LED. Zeilen und − Wert + wie auf 29
+      - {id: 31, name: anzeigen, kopf: "Anzeigen", elemente: [
+          {reihe: 64, hoehe: 48, text: "Großes Display", weiter: true}, {reihe: 112, hoehe: 48, text: "Kleines Display", weiter: true},
+          {reihe: 160, hoehe: 48, text: "Status-LED", weiter: true, ohne_linie: true},
+          {text: "NACHT", x: 20, y: 240, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 248, hoehe: 48, text: "Von"},
+          {rect: [156, 254, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 263, g: 18, f: text, strich: 2.0},
+          {rect: [264, 254, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 263, g: 18, f: text, strich: 2.0},
+          {reihe: 296, hoehe: 48, text: "Bis", ohne_linie: true},
+          {rect: [156, 302, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 311, g: 18, f: text, strich: 2.0},
+          {rect: [264, 302, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 311, g: 18, f: text, strich: 2.0}]}
+      - {id: 32, name: grosses_display, kopf: "Großes Display", elemente: [
+          {text: "HELLIGKEIT", x: 20, y: 96, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 108, hoehe: 48, text: "Am Tag"},
+          {rect: [156, 114, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 123, g: 18, f: text, strich: 2.0},
+          {rect: [264, 114, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 123, g: 18, f: text, strich: 2.0},
+          {reihe: 156, hoehe: 48, text: "Nachts"},
+          {rect: [156, 162, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 171, g: 18, f: text, strich: 2.0},
+          {rect: [264, 162, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 171, g: 18, f: text, strich: 2.0},
+          {reihe: 204, hoehe: 48, text: "Im Standby", ohne_linie: true},
+          {rect: [156, 210, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 219, g: 18, f: text, strich: 2.0},
+          {rect: [264, 210, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 219, g: 18, f: text, strich: 2.0},
+          {reihe: 276, hoehe: 48, text: "Sprache", weiter: true, ohne_linie: true},
+          # Tastensperre zum Putzen: Der Schalter steht immer auf „aus“, eingeschaltet verlässt das Display die Seite (38)
+          {text: "PUTZEN", x: 20, y: 368, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
+          {reihe: 380, hoehe: 48, text: "Tastensperre", ohne_linie: true, fest: true},
+          {rect: [248, 389, 52, 30], r: 15, f: linie}, {kreis: [263, 404, 12], f: gedaempft}]}
+      - {id: 33, name: kleines_display, kopf: "Kleines Display", elemente: [
+          {reihe: 64, hoehe: 42, text: "Eingeschaltet", ohne_linie: true},
+          {text: "ZEIGT", x: 20, y: 130, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 140, hoehe: 42, text: "Shot-Timer"}, {reihe: 182, hoehe: 42, text: "Heizen"},
+          {reihe: 224, hoehe: 42, text: "Pumpe"}, {reihe: 266, hoehe: 42, text: "Bereit"}, {reihe: 308, hoehe: 42, text: "Letzte Zeit", ohne_linie: true},
+          {rect: [156, 313, 32, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 164, y: 321, g: 16, f: text, strich: 2.0},
+          {rect: [268, 313, 32, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 276, y: 321, g: 16, f: text, strich: 2.0},
+          {text: "HELLIGKEIT", x: 20, y: 378, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 388, hoehe: 42, text: "Am Tag"},
+          {rect: [156, 393, 32, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 164, y: 401, g: 16, f: text, strich: 2.0},
+          {rect: [268, 393, 32, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 276, y: 401, g: 16, f: text, strich: 2.0},
+          {reihe: 430, hoehe: 42, text: "Nachts", ohne_linie: true},
+          {rect: [156, 435, 32, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 164, y: 443, g: 16, f: text, strich: 2.0},
+          {rect: [268, 435, 32, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 276, y: 443, g: 16, f: text, strich: 2.0}]}
+      - {id: 34, name: status_led, kopf: "Status-LED", elemente: [
+          {reihe: 64, hoehe: 48, text: "Eingeschaltet", ohne_linie: true},
+          {text: "IM STANDBY", x: 20, y: 146, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 156, hoehe: 48, text: "Aus"}, {reihe: 204, hoehe: 48, text: "Leuchtet"}, {reihe: 252, hoehe: 48, text: "Blinkt", ohne_linie: true},
+          {text: "BLINKEN", x: 20, y: 340, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 350, hoehe: 48, text: "Beim Aufheizen"}, {reihe: 398, hoehe: 48, text: "Bei Fehlern", ohne_linie: true}]}
+      # „Weitere Einstellungen“ (ⓘ im Menü). Den QR-Code zur App zeichnet das Display selbst (eigen › qr_variablen)
+      - {id: 37, name: weitere_einstellungen, kopf: "Weitere Einstellungen", kopf_fest: true, elemente: [
+          {rect: [58, 62, 204, 204], r: 20, f: text},
+          {text: "Code scannen oder rocket.local öffnen.", x: 160, y: 290, g: 14, f: gedaempft, fett: true, anker: m, fest: true},
+          {text: "Handy und Maschine im selben WLAN.", x: 160, y: 310, g: 14, f: gedaempft, fett: true, anker: m, fest: true},
+          {linie: [20, 324, 299, 324], f: trenner},
+          {text: "Apple Home", x: 20, y: 349, g: 17, f: text, fett: true, fest: true},
+          {linie: [20, 388, 299, 388], f: trenner},
+          {reihe: 390, hoehe: 44, text: "WLAN ändern", weiter: true, fest: true},
+          {reihe: 434, hoehe: 44, text: "Zustand", weiter: true, ohne_linie: true, fest: true}]}
+      # Tastensperre zum Putzen (statt Countdown): beide Kessel und der Weg zurück, sonst nichts
+      - {id: 38, name: tastensperre, elemente: [
+          {symbol: lock, x: 140, y: 34, g: 40, f: gedaempft, strich: 1.8},
+          {text: "KAFFEE", x: 160, y: 126, g: 15, f: kaffee, fett: true, sperrung: 2, anker: m, schrift: versal, fest: true},
+          {text: "DAMPF", x: 160, y: 244, g: 15, f: dampf, fett: true, sperrung: 2, anker: m, schrift: versal, fest: true},
+          {rect: [20, 386, 280, 60], r: 30, f: grund, rand: knopfrand, randbreite: 2},
+          {text: "3× tippen zum Entsperren", x: 160, y: 422, g: 17, f: text, fett: true, anker: m, fest: true}]}
+      # „Vorbrühen“: Zeilen, − und + wie auf „Aufheizen“ (29)
+      - {id: 50, name: vorbruehen, kopf: "Vorbrühen", kopf_fest: true, elemente: [
+          {reihe: 64, text: "Eingeschaltet", fest: true},
+          {reihe: 116, text: "Pumpe an", fest: true},
+          {rect: [156, 124, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 133, g: 18, f: text, strich: 2.0},
+          {rect: [264, 124, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 133, g: 18, f: text, strich: 2.0},
+          {reihe: 168, text: "Pause", ohne_linie: true, fest: true},
+          {rect: [156, 176, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 185, g: 18, f: text, strich: 2.0},
+          {rect: [264, 176, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 185, g: 18, f: text, strich: 2.0}]}
+      # Wartung: alles Feste steht im Seitenbild, veränderlich sind nur Zahlen, Fälligkeit und „Sicher?“
+      - {id: 35, name: wartung, kopf: "Wartung", kopf_fest: true, elemente: [
+          {text: "Rückspülen", x: 20, y: 98, g: 17, f: text, fett: true, fest: true},
+          {rect: [212, 76, 88, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2},
+          {text: "Erledigt", x: 256, y: 98, g: 15, f: text, fett: true, anker: m, fest: true},
+          {text: "Bezüge", x: 20, y: 144, g: 16, f: gedaempft, fett: true, fest: true},
+          {text: "/", x: 130, y: 144, g: 16, f: gedaempft, fett: true, anker: m},
+          {rect: [222, 129, 68, 20], r: 10, f: kaffee},
+          {text: "Sicher?", x: 256, y: 144, g: 14, f: dunkel, fett: true, anker: m, fest: true},
+          {linie: [20, 168, 299, 168]},
+          {text: "Wasserfilter", x: 20, y: 204, g: 17, f: text, fett: true, fest: true},
+          {rect: [212, 182, 88, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2},
+          {text: "Erledigt", x: 256, y: 204, g: 15, f: text, fett: true, anker: m, fest: true},
+          {text: "Monate", x: 20, y: 250, g: 16, f: gedaempft, fett: true, fest: true},
+          {text: "/", x: 130, y: 250, g: 16, f: gedaempft, fett: true, anker: m},
+          {rect: [222, 235, 68, 20], r: 10, f: kaffee},
+          {text: "Sicher?", x: 256, y: 250, g: 14, f: dunkel, fett: true, anker: m, fest: true},
+          {linie: [20, 274, 299, 274]},
+          {text: "Entkalken", x: 20, y: 310, g: 17, f: text, fett: true, fest: true},
+          {rect: [212, 288, 88, 32], r: 16, f: grund, rand: knopfrand, randbreite: 2},
+          {text: "Erledigt", x: 256, y: 310, g: 15, f: text, fett: true, anker: m, fest: true},
+          {text: "Monate", x: 20, y: 356, g: 16, f: gedaempft, fett: true, fest: true},
+          {text: "/", x: 130, y: 356, g: 16, f: gedaempft, fett: true, anker: m},
+          {rect: [222, 341, 68, 20], r: 10, f: kaffee},
+          {text: "Sicher?", x: 256, y: 356, g: 14, f: dunkel, fett: true, anker: m, fest: true},
+          {linie: [20, 380, 299, 380]},
+          {reihe: 394, text: "Geführt rückspülen", weiter: true, ohne_linie: true, fest: true}]}
+      - {id: 36, name: rueckspuelen, kopf: "Rückspülen", kopf_fest: true, elemente: [
+          {reihe: 64, hoehe: 48, text: "Hebel hoch", fest: true}, {reihe: 112, hoehe: 48, text: "Hebel runter", fest: true},
+          {reihe: 160, hoehe: 48, text: "Pause", ohne_linie: true, fest: true},
+          {reihe: 232, hoehe: 48, text: "Sieb ausspülen", ohne_linie: true, fest: true},
+          {linie: [20, 288, 299, 288]},
+          {reihe: 296, hoehe: 48, text: "Mit Reiniger", fest: true}, {text: "/ 5", x: 276, y: 326, g: 16, f: gedaempft, fett: true},
+          {reihe: 344, hoehe: 48, text: "Klar", ohne_linie: true, fest: true}, {text: "/ 5", x: 276, y: 374, g: 16, f: gedaempft, fett: true}]}
+      - {id: 39, name: ohne_modul, kopf: "", elemente: [
+          {symbol: unlink, x: 136, y: 128, g: 48, f: kaffee},
+          {text: "Nur mit", x: 160, y: 232, g: 20, f: text, fett: true, anker: m},
+          {text: "WLAN-Modul", sk: "mit Modul", x: 160, y: 262, g: 20, f: text, fett: true, anker: m},
+          {text: "Es antwortet gerade nicht.", x: 160, y: 296, g: 18, f: gedaempft, fett: true, anker: m},
+          {text: "Kurz warten, neu versuchen.", x: 160, y: 321, g: 18, f: gedaempft, fett: true, anker: m}, {baustein: e_ok}]}
+      # Zeigt der Kern, bevor er in den Lader springt. Danach antwortet niemand, deshalb keine Taste
+      - {id: 88, name: update, elemente: [
+          {symbol: erneuern, x: 136, y: 128, g: 48, f: kaffee},
+          {text: "Software wird", x: 160, y: 232, g: 20, f: text, fett: true, anker: m},
+          {text: "aktualisiert", x: 160, y: 262, g: 20, f: text, fett: true, anker: m},
+          {text: "Bitte warten und die", x: 160, y: 296, g: 18, f: gedaempft, fett: true, anker: m},
+          {text: "Maschine nicht ausschalten.", x: 160, y: 321, g: 18, f: gedaempft, fett: true, anker: m}]}
+      # Einrichtung noch offen: OK wie auf jeder Fehlerseite, darunter der Weg zu Seite 25 mit der Adresse
+      - &einrichtung
+        id: 60
+        name: einrichtung
+        kopf: ""
+        elemente:
+          - {symbol: regler, x: 136, y: 128, g: 48, f: kaffee}
+          - {text: "Einrichtung", x: 160, y: 232, g: 20, f: text, fett: true, anker: m}
+          - {text: "noch offen", x: 160, y: 262, g: 20, f: text, fett: true, anker: m}
+          - {text: "In der App abschließen.", x: 160, y: 299, g: 18, f: gedaempft, fett: true, anker: m}
+          - {baustein: e_ok}
+          - {rect: [60, 412, 200, 56], r: 28, f: grund, rand: knopfrand, randbreite: 2}
+          - {text: "WLAN und App", x: 160, y: 447, g: 20, f: text, fett: true, anker: m}
+      - {<<: *einrichtung, id: 81, name: einrichtung_f21}
+      # meldung: Titel in genau zwei, Handlung in höchstens drei Zeilen, in jeder Sprache gleich viele, von Hand geteilt
+      # (Breite bis 280 px, sonst bricht der Bau ab). Alle Seiten haben dasselbe Raster. Deutsch wörtlich aus
+      # firmware/n/components/n_kern/src/n_fehler_hilfe.c (.titel, .handlung), dort steht auch die ausführliche Hilfe
+      - id: 61
+        name: fehler_fuehler_kaffee
+        meldung:
+          titel: {de: [Temperaturfühler, Kaffee defekt], en: [Coffee temperature, sensor faulty],
+                  it: [Sonda temperatura, caffè guasta], fr: [Sonde température, café défectueuse],
+                  sv: [Temperaturgivare, kaffe defekt]}
+          tun: &fuehler
+            de: [Maschine ausschalten., Fühler und Stecker, prüfen lassen.]
+            en: [Switch the machine off., Have the sensor, and its plug checked.]
+            it: [Spegnere la macchina., Far controllare la sonda, e il connettore.]
+            fr: [Éteindre la machine., Faire vérifier la sonde, et son connecteur.]
+            sv: [Stäng av maskinen., Låt kontrollera givaren, och dess kontakt.]
+      - id: 62
+        name: fehler_fuehler_dampf
+        meldung:
+          titel: {de: [Temperaturfühler, Dampf defekt], en: [Steam temperature, sensor faulty],
+                  it: [Sonda temperatura, vapore guasta], fr: [Sonde température, vapeur défectueuse],
+                  sv: [Temperaturgivare, ånga defekt]}
+          tun: *fuehler
+      - id: 64
+        name: fehler_heiss_kaffee
+        meldung:
+          titel: {de: [Kaffeekessel, zu heiß], en: [Coffee boiler, too hot], it: [Caldaia caffè, troppo calda],
+                  fr: [Chaudière café, trop chaude], sv: [Kaffepannan, är för varm]}
+          tun: &heiss
+            de: [Netzstecker ziehen, und abkühlen lassen., "Kommt es wieder: Service."]
+            en: [Pull the mains plug, and let it cool down., "If it comes back: service."]
+            it: [Staccare la spina, e lasciar raffreddare., "Se si ripete: assistenza."]
+            fr: [Débrancher la machine, et laisser refroidir., "Si cela revient : service."]
+            sv: [Dra ur nätkontakten, och låt den svalna., "Händer det igen: service."]
+      - id: 65
+        name: fehler_heiss_dampf
+        meldung:
+          titel: {de: [Dampfkessel, zu heiß], en: [Steam boiler, too hot], it: [Caldaia vapore, troppo calda],
+                  fr: [Chaudière vapeur, trop chaude], sv: [Ångpannan, är för varm]}
+          tun: *heiss
+      - id: 66
+        name: fehler_kalt_kaffee
+        meldung:
+          titel: {de: [Kaffeekessel, wird nicht warm], en: [Coffee boiler, not heating up], it: [Caldaia caffè, non si scalda],
+                  fr: [Chaudière café, ne chauffe pas], sv: [Kaffepannan, blir inte varm]}
+          tun: &kalt
+            de: [Kessel kann heiß sein!, "30 min am Strom lassen,", dann Fühler prüfen.]
+            en: [Boiler may be hot!, "Leave plugged in 30 min,", then check the sensor.]
+            it: [Caldaia forse calda!, "Spina inserita per 30 min,", poi controllare la sonda.]
+            fr: [Chaudière peut-être chaude !, "Laisser branchée 30 min,", puis vérifier la sonde.]
+            sv: [Pannan kan vara het!, "Låt den vara inkopplad i", "30 min, kontrollera givaren."]
+      - id: 67
+        name: fehler_kalt_dampf
+        meldung:
+          titel: {de: [Dampfkessel, wird nicht warm], en: [Steam boiler, not heating up], it: [Caldaia vapore, non si scalda],
+                  fr: [Chaudière vapeur, ne chauffe pas], sv: [Ångpannan, blir inte varm]}
+          tun: *kalt
+      - id: 68
+        name: fehler_trocken_kaffee
+        meldung:
+          titel: {de: [Kaffeekessel, heizt zu schnell], en: [Coffee boiler, heats too fast],
+                  it: [Caldaia caffè, scalda troppo veloce], fr: [Chaudière café, chauffe trop vite],
+                  sv: [Kaffepannan, värms för snabbt]}
+          tun:
+            de: [Vielleicht fehlt Wasser., Maschine ausschalten und, den Wasserzulauf prüfen.]
+            en: [Water may be missing., Switch the machine off, and check the water supply.]
+            it: [Forse manca acqua., Spegnere la macchina, e controllare l’acqua.]
+            fr: [Il manque peut-être de l’eau., Éteindre la machine et, vérifier l’arrivée d’eau.]
+            sv: [Vatten kan saknas., Stäng av maskinen och, kontrollera vattnet.]
+      - id: 69
+        name: fehler_trocken_dampf
+        meldung:
+          titel: {de: [Dampfkessel, heizt zu schnell], en: [Steam boiler, heats too fast],
+                  it: [Caldaia vapore, scalda troppo veloce], fr: [Chaudière vapeur, chauffe trop vite],
+                  sv: [Ångpannan, värms för snabbt]}
+          tun:
+            de: [Vielleicht fehlt Wasser., "Maschine ausschalten,", Kesselsonde prüfen lassen.]
+            en: [Water may be missing., "Switch the machine off,", have the probe checked.]
+            it: [Forse manca acqua., "Spegnere la macchina,", far controllare la sonda.]
+            fr: [Il manque peut-être de l’eau., "Éteindre la machine,", faire vérifier la sonde.]
+            sv: [Vatten kan saknas., "Stäng av maskinen,", låt kontrollera nivågivaren.]
+      - id: 70
+        name: fehler_klebt_kaffee
+        meldung:
+          titel: {de: [Kaffeeheizung, schaltet nicht ab], en: [Coffee heater, does not switch off],
+                  it: [Resistenza caffè, non si spegne], fr: [Résistance café, ne s’éteint pas],
+                  sv: [Kaffevärmen, stängs inte av]}
+          tun: &klebt
+            de: [Sofort Netzstecker ziehen!, Die Heizung läuft weiter., Service rufen.]
+            en: [Pull the mains plug now!, The heater keeps running., Call service.]
+            it: [Staccare subito la spina!, La resistenza resta accesa., Chiamare l’assistenza.]
+            fr: [Débrancher tout de suite !, La résistance chauffe encore., Appeler le service.]
+            sv: [Dra ur nätkontakten nu!, Värmen är fortfarande på., Kontakta service.]
+      - id: 71
+        name: fehler_klebt_dampf
+        meldung:
+          titel: {de: [Dampfheizung, schaltet nicht ab], en: [Steam heater, does not switch off],
+                  it: [Resistenza vapore, non si spegne], fr: [Résistance vapeur, ne s’éteint pas],
+                  sv: [Ångvärmen, stängs inte av]}
+          tun: *klebt
+      - id: 73
+        name: fehler_sonde
+        meldung:
+          titel: {de: [Wasserstand, im Kessel unklar], en: [Boiler water, level unclear], it: [Livello acqua, in caldaia incerto],
+                  fr: [Niveau d’eau, incertain], sv: [Vattennivån, i pannan är oklar]}
+          tun:
+            de: [Maschine aus- und, wieder einschalten., "Kommt es wieder: Service."]
+            en: [Switch the machine, off and on again., "If it comes back: service."]
+            it: [Spegnere e riaccendere, la macchina., "Se si ripete: assistenza."]
+            fr: [Éteindre et rallumer, la machine., "Si cela revient : service."]
+            sv: [Stäng av maskinen, och slå på den igen., "Händer det igen: service."]
+      - id: 79
+        name: fehler_wassermangel
+        meldung:
+          titel: {de: [Zu wenig Wasser, im Tank], en: [Not enough water, in the tank], it: [Poca acqua, nel serbatoio],
+                  fr: [Pas assez d’eau, dans le réservoir], sv: [För lite vatten, i tanken]}
+          tun:
+            de: [Wassertank auffüllen., Bis dahin ist die Pumpe, gesperrt.]
+            en: [Refill the water tank., Until then the pump, is blocked.]
+            it: [Riempire il serbatoio., Fino ad allora la pompa, resta bloccata.]
+            fr: [Remplir le réservoir., "D’ici là, la pompe", reste bloquée.]
+            sv: [Fyll på vattentanken., Till dess är pumpen, spärrad.]
+      - id: 80
+        name: fehler_neustart
+        meldung:
+          titel: {de: [Steuerung hat, neu gestartet], en: [Controller, has restarted], it: [La centralina, si è riavviata],
+                  fr: [La commande, a redémarré], sv: [Styrningen har, startat om]}
+          tun:
+            de: [Mit OK bestätigen und, wieder einschalten., "Kommt es wieder: Service."]
+            en: [Confirm with OK and, switch on again., "If it comes back: service."]
+            it: [Confermare con OK, e riaccendere., "Se si ripete: assistenza."]
+            fr: [Confirmer avec OK, et rallumer., "Si cela revient : service."]
+            sv: [Bekräfta med OK, och slå på igen., "Händer det igen: service."]
+      - id: 82
+        name: fehler_einstellungen
+        meldung:
+          titel: {de: [Einstellungen, zurückgesetzt], en: [Settings, have been reset], it: [Impostazioni, ripristinate],
+                  fr: [Réglages, réinitialisés], sv: [Inställningarna, är återställda]}
+          tun:
+            de: [Es gelten die Werkswerte., Einrichtung in der App, noch einmal abschließen.]
+            en: [Factory settings apply., Finish the setup, in the app again.]
+            it: [Valgono i valori di fabbrica., Ripetere la configurazione, nell’app.]
+            fr: [Réglages d’usine actifs., Terminer à nouveau, la configuration dans l’app.]
+            sv: [Fabriksvärdena gäller., Slutför inställningen, i appen igen.]
+      - id: 85
+        name: fehler_pumpenpause
+        meldung:
+          titel: {de: [Pumpe macht, eine Pause], en: [Pump is, taking a break], it: [La pompa, fa una pausa],
+                  fr: [La pompe, fait une pause], sv: [Pumpen tar, en paus]}
+          tun:
+            de: ["Hebel nach unten,", "kurz warten,", dann weiter beziehen.]
+            en: ["Lever down,", "wait a moment,", then continue brewing.]
+            it: ["Leva in basso,", "attendere un attimo,", poi riprendere l’erogazione.]
+            fr: ["Levier vers le bas,", "patienter un instant,", puis reprendre l’extraction.]
+            sv: ["Spaken nedåt,", "vänta en stund,", fortsätt sedan brygga.]

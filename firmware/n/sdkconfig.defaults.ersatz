@@ -1,0 +1,18 @@
+# Zusatz für die Ersatzplatine R58 (Netzrechner ESP32-S3-WROOM-1U-N16R8: 16 MB Flash, 8 MB Octal-PSRAM). Aufruf:
+#   idf.py -B build_ersatz -D SDKCONFIG=sdkconfig.ersatz -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.ersatz" set-target esp32s3 build
+# Konsole (USB-Serial-JTAG), PSRAM-Takt (80 MHz) und Heap-Aufteilung kommen aus sdkconfig.defaults. Den PSRAM-Modus setzt
+# diese Datei: Sie steht in SDKCONFIG_DEFAULTS hinter sdkconfig.defaults, ihre Werte gewinnen also gegen
+# CONFIG_SPIRAM_MODE_QUAD=y dort. sdkconfig.defaults.oktal NICHT dazunehmen, die wählt das Board Waveshare-Zero.
+CONFIG_N_BOARD_ERSATZ=y
+# Octal-PSRAM des N16R8 (belegt intern GPIO33–37; IO35–IO37 sind auf der Ersatzplatine ohne Netz, pins.md).
+CONFIG_SPIRAM_MODE_OCT=y
+# PSRAM-ECC: Bedingung für 85 °C. R8-Module gelten sonst nur für −40…65 °C, mit ECC bis 85 °C, dann ist 1/16 des
+# PSRAM nicht nutzbar.
+# Auslegung des Kastens 70 °C. ECC muss an bleiben.
+CONFIG_SPIRAM_ECC_ENABLE=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_16mb.csv"
+# Stufe: ab „1b“ gelten Ein und Standby, ab „2“ Eco, ab „3“ Dampfkessel und Sollwerte (protokoll.yaml, stufen und absichten).
+# Auf der Ersatzplatine geht jede Absicht an den eigenen Regelrechner (BEFEHL, EINST_SCHREIBEN), nicht an die Leitung einer
+# Maschine; die Grundstufe „1a“ würde alle Absichten ablehnen. Zurück auf „1a“ stellen, um nur zu lesen.
+CONFIG_N_STUFE="3"

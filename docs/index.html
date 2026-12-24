@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Rocket R58 Übersicht</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Montserrat liegt bei, damit beim Öffnen nichts von fremden Servern geladen wird */
+@font-face{font-family:Montserrat;src:url(readme/2026/Montserrat-Medium.ttf);font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--bg:#160b07;--tief:#0f0704;--braun:#2a160c;--creme:#f8ecd6;--matt:#cbb8a0;--crema:#f0a650;--linie:#4a2f1f}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--creme);font:400 16px/1.6 Montserrat,"Avenir Next",system-ui,sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(44px,6vw,92px) max(5vw,18px)}
+section>*,header>*,footer>*{max-width:1200px;margin-inline:auto}
+h1,h2,h3{line-height:1.08;font-weight:600;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.4vw,60px)}
+h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:14px}
+h3{font-size:19px;line-height:1.25;margin-bottom:6px}
+p{margin:0 0 12px;max-width:66ch}
+.matt{color:var(--matt)}
+a{color:var(--crema);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--crema);outline-offset:4px;border-radius:4px}
+img{display:block;max-width:100%;height:auto}
+header{padding-top:clamp(36px,5vw,72px);background:radial-gradient(90% 80% at 78% 60%,#5a2c10 0,#2a160c 45%,var(--bg) 100%)}
+.held{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,64px);align-items:center}
+.held p{font-size:18px;margin-top:20px}
+.geraete{display:flex;align-items:flex-end;justify-content:center;gap:clamp(12px,2vw,26px)}
+.geraete img{border-radius:18px;box-shadow:0 26px 50px #0009}
+.geraete .g1{width:44%}.geraete .g2{width:50%;border-radius:12px}
+.wege{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:26px}
+.wege a{padding-block:10px;font-weight:600}
+.knopf{background:var(--crema);color:#1d0e06;text-decoration:none;border-radius:99px;padding-inline:24px}
+.hell{background:var(--creme);color:#26140a}
+.hell .matt{color:#6d5340}.hell a{color:#8a4308}
+.vgl{width:100%;border-collapse:collapse;margin-top:26px}
+.vgl th{text-align:left;font-weight:600;padding:12px 14px 12px 0;border-bottom:2px solid #26140a}
+.vgl td{padding:14px 14px 14px 0;border-bottom:1px solid #dcc9ac;vertical-align:top}
+.vgl td:first-child{font-weight:600;width:20%}.vgl td:nth-child(2){color:#6d5340;width:33%}
+.reihe{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:20px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:14px;margin-top:28px}
+.reihe figure{margin:0;scroll-snap-align:start}
+.reihe img{width:100%;border-radius:14px}
+figcaption{color:var(--matt);font-size:14px;margin-top:10px}
+.film{width:100%;border-radius:18px;margin:24px 0}
+.kann{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:22px}
+.kann img{width:100%;border-radius:18px}
+.zwei{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,60px);align-items:center}
+.zwei img{border-radius:14px;width:100%}
+.punkte{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:30px 40px;margin-top:30px}
+.punkte p{margin:0;color:var(--matt);font-size:15px}
+.hell .punkte p{color:#6d5340}
+.plan{margin-top:30px;overflow-x:auto}
+.plan svg{display:block;min-width:720px;width:100%;height:auto}
+.plan text{font-family:inherit;fill:var(--creme)}
+.stand{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:28px;border-top:1px solid var(--linie)}
+.stand>div{padding:22px 24px 8px 0}
+.stand ul,.kommt{padding-left:18px;margin:10px 0 0;color:var(--matt)}
+.stand li,.kommt li{margin-bottom:8px}
+.zahl{font-size:clamp(38px,5vw,60px);font-weight:700;line-height:1;color:var(--crema);font-variant-numeric:tabular-nums}
+.warn{background:#7c2412}
+.warn p{color:#ffe3d3}
+footer{background:var(--tief);color:var(--matt);font-size:14px}
+@media(max-width:760px){.held,.zwei{grid-template-columns:minmax(0,1fr)}.reihe{grid-auto-columns:64%}
+.vgl thead{display:none}.vgl tr{display:block;padding:14px 0;border-bottom:1px solid #dcc9ac}.vgl td{display:block;border:0;padding:2px 0;width:auto!important}.vgl td:nth-child(2)::before{content:"Original: "}.vgl td:nth-child(3)::before{content:"Jetzt: ";font-weight:600}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="held">
+    <div>
+      <h1>Deine R58 kann viel mehr</h1>
+      <p>Ab Werk weiß sie es nur nicht. Neue Software auf der Originalplatine und ein kleiner ESP32 machen daraus eine Maschine, die warm ist, wenn du aufstehst, deinen Shot bis ins Ziel mitzählt, mit Apple Home spricht und Updates über WLAN bekommt.</p>
+      <div class="wege">
+        <a class="knopf" href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/anleitung/aufsetzen.md">Selbst bauen</a>
+        <a href="demo/index.html">Selbst ausprobieren</a>
+        <a href="#kann">Was sie dann kann</a>
+        <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/CONTRIBUTING.md">Mitmachen</a>
+      </div>
+    </div>
+    <div class="geraete">
+      <img class="g1" src="readme/2026/app_start_bereit.png" alt="App auf dem Handy: Maschine bereit">
+      <img class="g2" src="readme/2026/display_hauptseite.png" alt="Großes Display: Hauptseite mit Kaffee- und Dampfkessel">
+    </div>
+  </div>
+</header>
+
+<section id="kann">
+  <h2>Das kann sie danach</h2>
+  <img class="film" src="readme/2026/film.webp" alt="Film: vom Aufheizen bis zum Shot in der App und auf den Displays">
+  <div class="kann" id="zeig"></div>
+</section>
+
+<section class="hell">
+  <h2>Was sich gegenüber dem Original ändert</h2>
+  <p class="matt">Verglichen mit der Software, die auf dieser Maschine lief. Baujahr und Ausstattung können abweichen.</p>
+  <table class="vgl">
+    <thead><tr><th>Funktion</th><th>Original</th><th>Mit eigener Software</th></tr></thead>
+    <tbody id="vgl"></tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Die App läuft in der Maschine</h2>
+  <p class="matt">Kein Konto, keine Cloud, nichts zu installieren. Der ESP32 liefert die Seite selbst aus, jedes Gerät im eigenen WLAN kann sie öffnen.</p>
+  <div class="reihe" id="app"></div>
+</section>
+
+<section style="background:var(--braun)">
+  <h2>Zwei Displays, eine Sprache</h2>
+  <p class="matt">Das große Touch-Display behält seinen Platz und bekommt neue Seiten. Das kleine runde zeigt nur, was gerade läuft, und die Shot-Zeit.</p>
+  <div class="reihe" id="disp"></div>
+  <img style="margin-top:34px;border-radius:14px" src="readme/2026/oled_kontaktbogen.png" alt="Alle Anzeigen des kleinen Displays: Heizt, Füllt, Shot-Timer, Bereit, Fehler">
+</section>
+
+<section>
+  <h2>Wer was macht</h2>
+  <p class="matt">Die Hauptplatine regelt und schützt allein. Fällt der ESP aus oder das WLAN weg, läuft die Maschine weiter.</p>
+  <div class="plan">
+    <svg viewBox="0 0 1080 420" role="img" aria-label="Aufbau: App, Apple Home und Home Assistant sprechen über WLAN mit dem ESP32 auf der Platine Z1. Der ESP32 hängt über CN4 an der Hauptplatine. Diese steuert Heizungen, Pumpe und Ventile und bedient das große Display an CN5 und das kleine an CN9.">
+      <g fill="none" stroke="#f0a650" stroke-width="3"><path d="M250 210H320"/><path d="M550 210H630"/><path d="M745 150V104"/><path d="M745 290V326"/><path d="M860 210H890"/></g>
+      <g fill="#2a160c" stroke="#6b432a" stroke-width="1.5">
+        <rect x="10" y="80" width="240" height="260" rx="18"/><rect x="320" y="130" width="230" height="160" rx="18"/>
+        <rect x="630" y="14" width="230" height="90" rx="18"/><rect x="630" y="326" width="230" height="84" rx="18"/><rect x="890" y="80" width="180" height="260" rx="18"/>
+      </g>
+      <rect x="630" y="150" width="230" height="140" rx="18" fill="#f0a650"/>
+      <g font-size="17" font-weight="600"><text x="32" y="116">Im Heimnetz</text><text x="342" y="168">ESP32 auf Z1</text><text x="652" y="50">Großes Display</text><text x="652" y="360">Kleines Display</text><text x="912" y="116">Maschine</text><text x="652" y="188" style="fill:#1d0e06">Hauptplatine</text></g>
+      <g font-size="15"><text x="32" y="152">App im Browser</text><text x="32" y="180">Apple Home (Matter)</text><text x="32" y="208">Homebridge</text><text x="32" y="236">Home Assistant (MQTT)</text><text x="32" y="264">Smarte Steckdose</text><text x="32" y="284">der Mühle</text>
+        <text x="342" y="198">WLAN, App, Regeln</text><text x="342" y="222">Verlauf, Mühle, Updates</text><text x="342" y="262">hängt an CN4</text>
+        <text x="652" y="78">DWIN, an CN5</text><text x="652" y="386">Shot-Timer, an CN9</text>
+        <text x="912" y="152">2 Heizungen</text><text x="912" y="180">Pumpe</text><text x="912" y="208">Ventile</text><text x="912" y="236">Fühler</text><text x="912" y="264">Füllstand</text>
+        <g style="fill:#1d0e06"><text x="652" y="216" style="fill:#1d0e06">Regler und Schutz</text><text x="652" y="240" style="fill:#1d0e06">MC9S08PA32A</text><text x="652" y="264" style="fill:#1d0e06">Originalchip</text></g></g>
+    </svg>
+  </div>
+  <div class="punkte">
+    <div><h3>Hauptplatine</h3><p>In C neu geschrieben für den Chip, den Rocket verbaut hat. 32 KB Flash, eigener Lader mit Prüfsumme, Hardware-Watchdog.</p></div>
+    <div><h3>ESP32-S3</h3><p>ESP-IDF und Matter. Liefert die App aus, führt Verlauf und Logbuch, schaltet die Mühle und bespielt alle anderen Teile.</p></div>
+    <div><h3>Großes Display</h3><p>Eigene Seiten für DWIN DGUS, auf dem Mac aus einer Beschreibung erzeugt und vor dem Aufspielen zurückgelesen.</p></div>
+    <div><h3>Kleines Display</h3><p>Der runde Shot-Timer hat einen eigenen kleinen Chip. Auch der läuft mit neuer Software.</p></div>
+  </div>
+</section>
+
+<section class="hell">
+  <div class="zwei">
+    <div>
+      <h2>Z1: die einzige neue Platine</h2>
+      <p>31,6 × 26,6 mm, trägt einen fertigen ESP32-S3-Zero. Vier Litzen gehen an den freien Anschluss CN4 der Hauptplatine, daher kommt auch der Strom. Gelötet werden nur das Modul und die Kabel.</p>
+      <p>Der Rest der Maschine bleibt, wie er ist: Relais, Fühler, Ventile und Netzteil sind original.</p>
+      <p><a href="https://github.com/SchwabJ/Rocket-R58/blob/main/hardware/traegerplatine_zero/LIESMICH.md">Schaltplan und Fertigungsdaten</a></p>
+    </div>
+    <img src="readme/2026/z1_schraeg.png" alt="Trägerplatine Z1 mit ESP32-S3-Zero">
+  </div>
+  <img style="display:block;margin:34px auto 0;max-width:min(520px,100%);border-radius:14px" src="readme/hauptplatine_mit_modul.jpg" alt="Z1 eingebaut im Gehäuse der Hauptplatine">
+  <p class="matt" style="text-align:center;margin:10px auto 0;max-width:none">Hier sitzt die Z1 mit 3 mm Klebeband auf den Relais. <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/anleitung/aufsetzen.md#101-stecken">Die Anleitung</a> setzt sie weiter nach oben.</p>
+</section>
+
+<section>
+  <h2>Sicherheit zuerst, und zwar geprüft</h2>
+  <p class="matt">Hier geht es um 230 V, zwei Heizungen und einen Druckkessel. Deshalb läuft jede Fassung erst am Rechner, bevor sie an die Maschine darf.</p>
+  <div class="punkte" style="align-items:start">
+    <div><div class="zahl">60+</div><p>Testteile für den ESP, dazu 500 Prüfungen im Simulator</p></div>
+    <div><div class="zahl">90.000+</div><p>Prüfungen für die Regelsoftware der Hauptplatine an einem Modell mit zwei Kesseln</p></div>
+    <div><div class="zahl">92</div><p>Läufe des fertigen Programms in einem Nachbau des Chips, mit 50 absichtlich eingebauten Fehlern als Gegenprobe</p></div>
+    <div><div class="zahl">2×</div><p>gebaut wird jede Freigabe, beide Ergebnisse müssen Byte für Byte gleich sein</p></div>
+  </div>
+  <div class="punkte">
+    <div><h3>Schaltet ab</h3><p>bei Übertemperatur, losem oder kurzgeschlossenem Fühler, Heizen ohne Wirkung, trockenem Kessel und zu langem Füllen.</p></div>
+    <div><h3>Fängt sich selbst</h3><p>Watchdog auf beiden Rechnern, Rückfall auf die alte Fassung nach einem missglückten ESP-Update.</p></div>
+    <div><h3>Ehrliche Grenze</h3><p>Klebt ein Heizungsrelais, kann die Software das nur melden. Dann hilft nur, den Netzstecker zu ziehen.</p></div>
+  </div>
+  <p style="margin-top:26px"><a href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/technik/schutzfunktionen.md">Alle Schutzfunktionen mit Schwellen</a></p>
+</section>
+
+<section style="background:var(--braun)">
+  <h2>Wo das Projekt steht</h2>
+  <div class="stand" id="stand"></div>
+</section>
+
+<section class="hell">
+  <div class="zwei" style="align-items:start">
+    <div>
+      <h2>Bau sie dir selbst. Oder bau mit.</h2>
+      <p>Bis jetzt läuft das auf genau einer Maschine. Mit deiner sind es zwei. Jeder Schritt vom Flashen bis zum ersten Kaffee hat ein Bild, und wer nicht löten will, hilft mit Fotos, Ideen oder Code. Der Simulator läuft ohne Maschine auf dem Rechner, zum Ausprobieren muss niemand etwas aufschrauben.</p>
+      <p><a href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/anleitung/aufsetzen.md">Flashen und einrichten</a></p>
+      <p><a href="https://github.com/SchwabJ/Rocket-R58/blob/main/CONTRIBUTING.md">So kannst du helfen</a></p>
+    </div>
+    <ul class="kommt" style="color:inherit">
+      <li>Fotos und Messwerte von anderen Baujahren und der Tankversion</li>
+      <li>Weitere Mühlen und Steckdosen</li>
+      <li>Augen auf die Schutzfunktionen: Was fehlt, was ist falsch?</li>
+      <li><a href="https://github.com/SchwabJ/Rocket-R58/issues/new?title=Tester%3A%20R58%20mit%20Wassertank">Tester mit Wassertank</a>, erprobt ist bisher nur Festwasser</li>
+      <li>Ideen, was eine Espressomaschine noch können sollte</li>
+    </ul>
+  </div>
+</section>
+
+<section class="warn">
+  <h2>Bevor du anfängst</h2>
+  <p><b>Nutzung auf eigene Gefahr. Mit Hilfe von KI erstellt.</b> Privates Bastelprojekt ohne jede Gewährleistung, erprobt an genau einer Maschine. Bitte lies vorher den <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/HAFTUNG.md">Haftungsausschluss</a>.</p>
+  <p>Der Originalchip ist gegen Auslesen gesperrt. Beim ersten Aufspielen wird die Software von Rocket endgültig gelöscht, ein Zurück gibt es nicht.</p>
+  <p>Arbeiten am Gerät nur mit gezogenem Netzstecker und kalten, drucklosen Kesseln. Du baust auf eigene Verantwortung, die Gewährleistung des Herstellers kann entfallen.</p>
+  <p>Setz in der App ein Kennwort und gib die Maschine nie ins Internet frei. Ohne Kennwort kann jedes Gerät im Heimnetz sie bedienen und Software aufspielen.</p>
+</section>
+
+<footer>
+  <p>Privat nachbauen, ändern und teilen: gern. Damit Geld verdienen: nein. Software unter <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a>, Platinen, Anleitungen und Bilder unter <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/LICENSE-CC-BY-NC-SA-4.0">CC BY-NC-SA 4.0</a>, Fremdteile in <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/NOTICE">NOTICE</a>. Von Rockets Software ist nichts enthalten, unsere ist neu geschrieben.</p>
+  <p>Privates Projekt, keine Verbindung zu Rocket Espresso. „Rocket“ und „R58“ dienen nur der Beschreibung der Maschine. Bilder der App stammen aus dem Simulator, Bilder der Displays aus den erzeugten Dateien, Werte darin sind Beispiele.</p>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const V=[
+["Einschalten","Schalter oder Taste, Kalender mit zwei Zeiten je Tag","Dazu App, Apple Home, Homebridge und Kalender am Handy"],
+["Heizen","Sollwerte für Kaffee und Dampf","Ein Regler je Kessel, der anlernt und sich nachstellt, ab 1.12 Kaffee bis 100 °C und auf Wunsch beide Heizungen zugleich bis 2.800 W"],
+["Bereit","Temperatur ablesen","Restzeit bis bereit und frei einstellbares Durchwärmen, danach erscheint die Bohne"],
+["Vorbrühen","","Pumpe kurz an, Pause, dann der Bezug, Zeiten am Display und in der App (ab 1.12)"],
+["Shot","Zeit am Display","Zeit auf beiden Displays und in der App, mit Zielfenster, Liste und Statistik"],
+["Uhr","Von Hand stellen","Stellt sich über das WLAN"],
+["Wartung","","Erinnerungen, geführtes Rückspülen und Tastensperre zum Putzen"],
+["Stromverbrauch","","Schätzung in der App, mit Kosten"],
+["Mühle","Nicht eingebunden","Smarte Steckdose geht mit der Maschine an oder erst, wenn durchgewärmt ist"],
+["Fehler","Meldung am Display","Klartext mit Ursache, Prüfschritten und Messwerten, dazu Diagnose und Journal"],
+["Updates","Nicht am Display vorgesehen","Hauptplatine, ESP und beide Displays über WLAN, ohne Aufschrauben"]
+];
+$("vgl").innerHTML=V.map(z=>"<tr>"+z.map(c=>`<td>${c}</td>`).join("")+"</tr>").join("");
+$("zeig").innerHTML=[["morgen","Warm, wenn du aufstehst"],["shot","Jeder Shot auf die Sekunde"],["regler","Auto-PID: Regler, die selbst lernen"],["beide","Beide Kessel heizen gleichzeitig"],["vorbruehen","Vorbrühen am großen und am kleinen Display"],["kaffee","Rezepte und Logbuch"],["zuhause","Teil deines Zuhauses"],["diagnose","Diagnose im Klartext"],["pflege","Pflege, die sich meldet"],["verlauf","Sehen, was die Kessel tun"],["updates","Updates ohne Aufschrauben"]].map(([d,t])=>`<img loading="lazy" src="readme/2026/zeig_${d}.png" alt="${t}">`).join("");
+const bild=([d,t])=>`<figure><img loading="lazy" src="readme/2026/${d}" alt="${t}"><figcaption>${t}</figcaption></figure>`;
+$("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
+$("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot mit Zielfenster"],["display_kalender.png","Kalender"],["display_muehle.png","Aufheizen und Mühle"],["display_anzeigen.png","Anzeigen"]].map(bild).join("");
+const S=[
+["Läuft an der Maschine",["Eigene Regelsoftware auf der Originalplatine, Version 1.9","App mit Verlauf und Stromverbrauch, ESP 0.3.0","Kleines Display mit Shot-Timer, Version 3","Großes Display mit Wartung, Rückspülen und Tastensperre","Updates über WLAN, auch für das große Display"]],
+["Gebaut und am Rechner geprüft",["Hauptplatine 1.12 mit Vorbrühen und ruhigerem Regler","Home Assistant über MQTT","Plugin für Homebridge","Apple Home über Matter","Mühle über smarte Steckdose"]],
+["Kommt als Nächstes",["Shelly in der Mühle","ESP32 mit äußerer Antenne für besseres WLAN"]]
+];
+$("stand").innerHTML=S.map(([t,l])=>`<div><h3>${t}</h3><ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");
+}
+</script>
+</body>
+</html>

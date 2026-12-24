@@ -1,0 +1,3 @@
+(version 1)
+(rule "Bohrabstand 0,25 mm"
+  (constraint hole_clearance (min 0.25mm)))

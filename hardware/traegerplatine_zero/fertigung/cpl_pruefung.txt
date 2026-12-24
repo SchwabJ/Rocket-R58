@@ -1,0 +1,32 @@
+C1   C52923    C0402                                Rot     90  Pads  2  groesste Abweichung 0.060 mm (Pad 2)  ok
+C2   C52923    C0402                                Rot    180  Pads  2  groesste Abweichung 0.060 mm (Pad 2)  ok
+D1   C8598     SOD-123_L2.7-W1.6-LS3.7-RD-1         Rot      0  Pads  2  groesste Abweichung 0.050 mm (Pad 2)  ok
+Q1   C20917    SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR    Rot    180  Pads  3  groesste Abweichung 0.062 mm (Pad 2)  ok
+Q2   C8545     SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR    Rot      0  Pads  3  groesste Abweichung 0.062 mm (Pad 2)  ok
+Q3   C20917    SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR    Rot      0  Pads  3  groesste Abweichung 0.062 mm (Pad 2)  ok
+Q4   C8545     SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR    Rot    180  Pads  3  groesste Abweichung 0.062 mm (Pad 2)  ok
+R1   C25792    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R2   C25744    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R3   C25741    R0402                                Rot    270  Pads  2  groesste Abweichung 0.077 mm (Pad 1)  ok
+R4   C25764    R0402                                Rot    270  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R10  C25905    R0402                                Rot    270  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R11  C25117    R0402                                Rot     90  Pads  2  groesste Abweichung 0.078 mm (Pad 1)  ok
+R12  C11702    R0402                                Rot      0  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R13  C25741    R0402                                Rot     90  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R14  C25905    R0402                                Rot     90  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R15  C25117    R0402                                Rot     90  Pads  2  groesste Abweichung 0.078 mm (Pad 2)  ok
+R16  C11702    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R17  C25741    R0402                                Rot     90  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R18  C25879    R0402                                Rot     90  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R19  C25879    R0402                                Rot      0  Pads  2  groesste Abweichung 0.077 mm (Pad 1)  ok
+R20  C25744    R0402                                Rot      0  Pads  2  groesste Abweichung 0.077 mm (Pad 1)  ok
+R21  C25744    R0402                                Rot     90  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R30  C25768    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R31  C25779    R0402                                Rot      0  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R32  C25744    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R33  C25900    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R40  C25744    R0402                                Rot    270  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+R41  C25741    R0402                                Rot    180  Pads  2  groesste Abweichung 0.077 mm (Pad 2)  ok
+U2   C411878   WSON-6_L2.0-W2.0-P0.65-BL-EP         Rot    270  Pads  7  groesste Abweichung 0.088 mm (Pad 6)  ok
+
+30 Teile geprueft, 0 ueber 0.35 mm

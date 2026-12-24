@@ -1,0 +1,54 @@
+# Pinliste der HAL: die einzige Quelle für Pin, Richtung, Pegel und Freigabe. pins.py macht daraus hal_pins.h und hal_pins.inc.
+#
+# Status wie docs/originalplatine/pins.md: G = gemessen, F = nur auf dem Foto verfolgt, ? = offen.
+# Der Freigabebau bricht ab, solange eine Zeile mit Einsatz „benutzt“ nicht G ist. pins.py vergleicht den Status mit pins.md:
+# Steht hier mehr als dort, bricht jeder Bau ab. Erst wird gemessen und in pins.md eingetragen, dann hier.
+# Einzige Ausnahme: Richtung I2C (die Uhr an Chip 32 und 33) kommt mit F aus, siehe pins.py, OHNE_MESSUNG.
+#
+# Einsatz: benutzt  = die HAL beschaltet den Pin
+#          gesperrt = Pin bleibt hochohmig (Ausgang, Eingang und Pull-up aus), sperrt die Freigabe nicht
+# aktiv:   Pegel, bei dem die Last an oder die Meldung wahr ist; ? = nicht gemessen, der Pin bleibt dann hochohmig
+# sicher:  Pegel im sicheren Zustand (nur Ausgänge)
+# Richtung FTM: Ausgang des Zeitgebers, schaltet keine Last (hal_sonde.c)
+# Richtung EIN_PU: Eingang mit Pull-up im Chip (30–50 kΩ), für Schalter gegen Masse. Nie für die Sonden.
+# Richtung I2C: Open Drain, zieht nur nach low und treibt nie high. Bis zum ersten Zugriff bleibt der Pin hochohmig
+# Richtung UART_PU: Empfangsleitung mit Pull-up im Chip: Bei abgezogenem Stecker liegt sie auf Ruhepegel, statt Störungen zu empfangen
+#
+#    Signal          Pin    Port       Richtung  aktiv  sicher  Einsatz   Status  Messung  Bemerkung
+PIN  PUMPE           2      PTD0       AUS       high   0       benutzt   G       6,13     ULN 1 -> 16 -> G2RL -> Z3 Pol 4
+PIN  EV_C            1      PTD1       AUS       high   0       benutzt   G       7        ULN 2 -> 15 (gemessen) -> Relais 3, Füllventil Kessel
+PIN  EV_TAN          31     PTD2       AUS       high   0       benutzt   G       8,13     ULN 3 -> 14 -> Relais 1, Tankventil
+PIN  EV_R            30     PTD3       AUS       high   0       benutzt   G       9,13     ULN 4 -> 13 -> Relais 2, Netzwasser
+PIN  SSR_KAFFEE      29     PTD4       AUS       high   0       benutzt   G       10,14    ULN 5 -> 12 -> CN8
+PIN  SSR_DAMPF       18     PTD5       AUS       high   0       benutzt   G       11,14    ULN 6 -> 11 -> CN7
+PIN  LAMPE           12     PTB5       AUS       low    1       benutzt   G       16       TLP3063 -> Z3 Pol 5 (Status-LED); hinter dem TLP3063 nur auf Fotos verfolgt (pins.md)
+PIN  NTC_DAMPF       35     PTA0       ADC       -      -       benutzt   G       17       CN1; den ADC-Kanal leitet pins.py aus dem Portpin ab
+PIN  NTC_KAFFEE      34     PTA1       ADC       -      -       benutzt   G       18       CN2
+PIN  HEBEL           10     PTB6       EIN_PU    low    -       benutzt   G       19       CN3 Pol 4 über R4 (3,3 kΩ); der Schalter schließt oben gegen Masse
+PIN  SONDE_TANK      25     PTA7       ?         ?      -       gesperrt  F       20       CN3 Pol 1 (TAN), nur durch Ausschluss. Tank ausgebaut, Festwasser
+PIN  SONDE_KESSEL    26     PTA6       ADC       -      -       benutzt   G       21       CN3 Pol 2 (LIV) über C5, D2, R7; siehe H3
+PIN  SONDE_SPEISUNG  13     PTB4       FTM       -      -       benutzt   G       22       über R6/D1 und C5 an CN3 Pol 2, für die zweite Stufe R9/D3; siehe H3
+PIN  DISPLAY_TX      23     PTB1       UART      -      -       benutzt   G       -        SCI0, CN5 Pin 2 über R14
+PIN  DISPLAY_RX      24     PTB0       UART_PU   -      -       benutzt   G       -        SCI0, CN5 Pin 3 über R15
+PIN  ESP_TX          36     PTC7       UART      -      -       benutzt   G       -        SCI1, CN4 Pin 2 über R16 (nachträglich aufgelötet)
+PIN  ESP_RX          37     PTC6       UART_PU   -      -       benutzt   G       -        SCI1, CN4 Pin 3 über R17 (nachträglich aufgelötet)
+PIN  RESET           43     PTA5       FEST      low    -       benutzt   G       -        SOPT1[RSTPE] = 1
+PIN  BKGD            44     PTA4       FEST      -      -       benutzt   G       -        SOPT1[BKGDPE] = 1
+PIN  ULN7            40     PTE0       AUS       high   0       gesperrt  F       12,15    Zweck offen, bleibt unbeschaltet
+PIN  UHR_SCL         32     PTA3       I2C       -      -       benutzt   F       25       Uhr mit Knopfzelle, Open Drain (Ausnahme oben). Antwortet sie nicht, geht es ohne
+PIN  UHR_SDA         33     PTA2       I2C       -      -       benutzt   F       25       wie UHR_SCL
+PIN  RESERVE         9      PTB7       EIN       ?      -       gesperrt  F       23       CN3 Pol 3
+PIN  CN10_2          20     PTC0       ?         ?      -       gesperrt  F       26       Reserve
+PIN  CN10_3          19     PTC1       ?         ?      -       gesperrt  F       26       Reserve
+PIN  MINI_TX         16     PTD7       UART      -      -       benutzt   G       -        SCI2, CN9 Pin 2 über R12: Bytes vom ESP an den Shot-Timer, dazwischen hochohmig
+PIN  MINI_RX         17     PTD6       UART      -      -       gesperrt  G       -        CN9 Pin 3 über R13: ohne Funktion, bleibt hochohmig
+#
+# Was kein Pin ist, aber genauso gemessen sein muss. Für G verlangt pins.py einen Beleg: beleg=<Datei im Repo>, die die Nummer nennt.
+#    Nr  Name               Status  Bemerkung (bei H1 zusätzlich ICSTRM=0x.. FTRIM=0x..)
+WERT H1  TAKTABGLEICH       G       ICSTRM=0x66 FTRIM=0x00 beleg=docs/originalplatine/h1-taktabgleich.md
+WERT H2  HEBEL_PEGEL        G       Hebel oben = low, stromlos belegt mit M1, M2, E1, E2; offen zieht der Pull-up des Chips hoch. beleg=docs/originalplatine/pins.md
+WERT H3  SONDEN_SCHALTUNG   G       R6 = 387 kOhm stromlos gemessen (E18), Schwellen in hal_sonde.c damit nachgerechnet. beleg=docs/originalplatine/pins.md
+WERT H4  KENNLINIE          G       Beide Temperaturfühler kalt und heiß am Kabel gemessen (T1, T2), Tabelle aus werkzeuge/ntc_tabelle.py. beleg=docs/originalplatine/pins.md
+#
+# Code, der erst nach einer Messung geschrieben werden kann
+CODE SONDENTREIBER          fertig  hal_sonde.c, nur am Modell der Schaltung geprüft (test/hal/sonde.py)

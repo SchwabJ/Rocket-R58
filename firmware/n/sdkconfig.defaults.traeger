@@ -1,0 +1,4 @@
+# Zusatz für die Trägerplatine Z1 (Waveshare ESP32-S3-Zero N8R8-M, hardware/traegerplatine_zero). Aufruf:
+#   idf.py -B build_traeger -D SDKCONFIG=sdkconfig.traeger -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger" set-target esp32s3 build
+# Octal-PSRAM kommt aus sdkconfig.defaults.oktal; hier nur die Board-Wahl.
+CONFIG_N_BOARD_TRAEGER_ZERO=y

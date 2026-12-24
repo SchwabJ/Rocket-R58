@@ -1,0 +1,7 @@
+# Bitübertragung und Schreibfolgen liegen samt Konstanten im internen RAM: Ein Nachladen aus dem Flash mitten im Bit verdürbe die
+# Zeiten. Das Abbild selbst bleibt im Flash, gelesen wird es nie während eines Befehls.
+[mapping:n_cnp]
+archive: libn_cnp.a
+entries:
+    loescher_kern (noflash)
+    ansehen_kern (noflash)

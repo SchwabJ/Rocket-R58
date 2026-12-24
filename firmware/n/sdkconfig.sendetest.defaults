@@ -1,0 +1,12 @@
+# NUR für den Sendetest am Steckbrett. Überlagert sdkconfig.defaults.traeger:
+#   idf.py -B build_sendetest -D SDKCONFIG=sdkconfig.sendetest -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger;sdkconfig.sendetest.defaults" set-target esp32s3 build
+# Eigener Build-Ordner und eigene sdkconfig: Die normale sdkconfig.traeger bleibt ohne Senden und unverändert.
+# Nach dem Test sofort wieder build_traeger flashen. Diese Datei ist KEINE
+# Sendefreigabe für den Dauerbetrieb.
+CONFIG_N_BOARD_TRAEGER_ZERO=y
+# Betriebsart „Eigenes DWIN“: N antwortet der Maschine selbst wie das Original-Display (n_emul.c)
+CONFIG_N_BRUECKE_DISPLAY_EIGEN=y
+CONFIG_N_SENDEFREIGABE_MASCHINE=y
+# Mit der Sendefreigabe ist auch der Tastenweg aktiv (n_tasten.c): Absichten aus Web, Matter, Zeitplan und Automatik
+# gehen als Tastenfolge an die Maschine. Die Stufe ändert daran nichts.
+CONFIG_N_STUFE="1a"

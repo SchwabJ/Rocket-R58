@@ -1,0 +1,7 @@
+# Zusatz für die Trägerplatine Z1 mit Seeed XIAO ESP32-S3 (auf der Rückseite, main/boards/traeger_xiao.h). Ersetzt
+# sdkconfig.defaults.traeger in der Reihe, .traeger_cn4 und .senden folgen wie dort dahinter. Aufruf:
+#   idf.py -B build_xiao -D SDKCONFIG=sdkconfig.xiao -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger_xiao" set-target esp32s3 build
+# Ganze Reihe für CN4 mit Sendefreigabe:
+#   idf.py -B build_xiao_cn4 -D SDKCONFIG=sdkconfig.xiao_cn4 -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger_xiao;sdkconfig.defaults.traeger_cn4;sdkconfig.defaults.senden" set-target esp32s3 build
+# Octal-PSRAM kommt aus sdkconfig.defaults.oktal (das das Board Waveshare-Zero wählt); diese Zeile überschreibt die Wahl.
+CONFIG_N_BOARD_TRAEGER_XIAO=y

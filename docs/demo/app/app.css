@@ -1,0 +1,1223 @@
+/* Rocket R58 – Weboberfläche. Schwarzer Grund, Apple HIG.
+   Größen: Lesetext ab 16 px, Tastflächen ab 48 px. Grün nur für „bereit“ und „im Ziel“. */
+/* Aussehen der App: A = Klar, B = Crema, C = Glimmlicht.
+   Jede Richtung setzt dieselben Variablen; die Bausteine darunter benutzen nur Variablen, nie eigene Farben.
+   B (P4) und C (P5) haben eigene Regeln am Ende, jede nur unter ihrem [data-aussehen=…]; A bleibt davon unberührt. */
+:root, [data-aussehen=A] {
+  /* Farben. Kaffee warm, Dampf kühl, auf allen Oberflächen gleich (Konzept §2, §4) */
+  --grund: #000000; --flaeche: #1C1C1F; --flaeche2: #2C2C2E; --linie: #2C2C2E; --druck: #2C2C2E; --spur: #3A3A3C;
+  --text: #F5F5F7; --leise: #8E8E93; --chev-farbe: #636366;
+  --kupfer: #E0A868; --dampf: #8FBCE0; --ziel: #6CC58A; --bereit: #6CC58A; --heizt: #F5C242; --rot: #F0736A; --violett: #C08FD8;
+  --haupt-text: #1A1208; --knauf: #FFFFFF; --qr-grund: #FFFFFF; --platine-grund: #0C0C0D; --netz-grund: #3A2418;
+  --schatten: rgba(0, 0, 0, .3); --abdunkeln: rgba(0, 0, 0, .6);
+  /* Formen */
+  --rund-karte: 20px; --rund-knopf: 27px; --rund-feld: 10px; --rund-segment: 12px; --rund-segment-innen: 9px; --rund-band: 14px;
+  --balken: 5px;
+  /* Schrift */
+  --schrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --schrift-ziffern: var(--schrift); --ziffern-gewicht: 300; --held-gewicht: 700; --titel-gewicht: 700;
+  --versal: none; --sperrung: 0;
+  /* Abstände (Raster 8 px, Rand 16 px) */
+  --rand: 16px; --luft: 16px; --luft-klein: 8px; --reiter-schrift: 11px;
+  /* Flächen und Füllungen, die nur Crema (B) zeichnet; hier gesetzt, damit jede Richtung dieselben Variablen hat */
+  --crema: #F5F5F7; --karte-oben: #1C1C1F; --pflege-oben: #1C1C1F; --plakette: #2C2C2E; --saeule: #48484A;
+  --glas-rand: #636366; --glas-innen: #1C1C1F; --fuell-oben: #E0A868; --fuell-mitte: #E0A868; --fuell-unten: #E0A868;
+  --schaum-a: #8FBCE0; --schaum-b: #8FBCE0; --glanz: rgba(255, 255, 255, .16);
+  --reihe-kuehl: #8FBCE0;   /* Diagrammreihe, die kein Dampf ist, aber neben Text und Kaffee unterscheidbar sein muss (Regler P, Technik) */
+  /* Nur Glimmlicht (C) zeichnet damit: Beschriftung in Versalien, Leuchtsegment aus und im Zielfeld, Rahmen der Tasten */
+  --beschriftung: #8E8E93; --led-aus: #3A3A3C; --led-zone: #2C3A30; --rahmen: #636366;
+  /* Glas der Navigationsebene (P14): Reiterleiste und Blätter. Neutral grau wie iOS; die Tönung bleibt dunkel genug,
+     dass Beschriftungen auch über hellem Inhalt 4,5:1 erreichen (Test). Weißlich sind nur Rand und Glanz. */
+  --nav-toenung: rgba(22, 22, 24, .86); --nav-deckend: #161618; --blatt-toenung: rgba(22, 22, 24, .8);
+  --nav-filter: blur(22px) saturate(170%); --nav-licht: rgba(255, 255, 255, .3); --nav-rand: rgba(255, 255, 255, .12);
+  --nav-schatten: rgba(0, 0, 0, .5); --nav-glimmen: rgba(0, 0, 0, 0); --nav-schrift: #AEAEB2; --nav-aktiv: #E0A868;
+  --nav-rund: 32px; --linse-rund: 28px;
+  --linse-grund: rgba(255, 255, 255, .05); --linse-licht: rgba(255, 255, 255, .34); --linse-rand: rgba(255, 255, 255, .16); --linse-glimmen: rgba(0, 0, 0, 0);
+}
+[data-aussehen=B] {   /* Crema (Konzept §4 B, Entwürfe B_app_*.png, Erzeuger b_.py): Röstung, Bernstein, Crema, Milchschaum, Glas */
+  /* Farben. Röstung #150D09 als Grund, Fläche #231710, Bernstein #EBA64F für Kaffee, Milchschaum #FFF0DA für Dampf,
+     Im Ziel #B5D98F für bereit und Ziel, Fehler #F27B63. Heizt ist warm (Bernstein), Text Milchschaum, leise ein warmes Grau. */
+  --grund: #150D09; --flaeche: #231710; --flaeche2: #2E1F15; --linie: #3A2619; --druck: #34241A; --spur: #4A3526;
+  --text: #FFF0DA; --leise: #B8A089; --chev-farbe: #8A705A;
+  --kupfer: #EBA64F; --dampf: #FFF0DA; --ziel: #B5D98F; --bereit: #B5D98F; --heizt: #EBA64F; --rot: #F27B63; --violett: #D9A3C4;
+  --haupt-text: #2A1608; --knauf: #FFF0DA; --qr-grund: #FFFFFF; --platine-grund: #0F0805; --netz-grund: #4A2216;
+  --schatten: rgba(0, 0, 0, .45); --abdunkeln: rgba(8, 4, 2, .66);
+  /* Formen: Karten 26 px rund mit 1 px warmem Rand, Pillen, Glas 24 px rund mit 2 px Rand */
+  --rund-karte: 26px; --rund-knopf: 28px; --rund-feld: 12px; --rund-segment: 24px; --rund-segment-innen: 20px; --rund-band: 18px;
+  --balken: 6px;
+  /* Schrift: Text SF, Ziffern und große Titel kräftig in Avenir Next (auf iOS vorhanden, kein Download) */
+  --schrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --schrift-ziffern: "Avenir Next", Avenir, -apple-system, "Helvetica Neue", sans-serif; --ziffern-gewicht: 700; --held-gewicht: 700; --titel-gewicht: 700;
+  --versal: none; --sperrung: 0;
+  /* Abstände (Raster 8 px, Rand 16 px) */
+  --rand: 16px; --luft: 16px; --luft-klein: 8px; --reiter-schrift: 11px;
+  /* Crema-Flächen: Kartenverlauf, Pflegekarte, Symbol-Plakette, Säulen, Glas mit Bernstein-Füllung, Dampfröhre */
+  --crema: #F2D5A6; --karte-oben: #2A1B12; --pflege-oben: #3B2412; --plakette: #3A2619; --saeule: #5A4333;
+  --glas-rand: rgba(255, 240, 218, .38); --glas-innen: rgba(255, 240, 218, .05); --fuell-oben: #F0AD58; --fuell-mitte: #C26F25; --fuell-unten: #7E3F18;
+  --schaum-a: #CFC2AE; --schaum-b: #F5EBDD; --glanz: rgba(255, 255, 255, .16);
+  --reihe-kuehl: #8FC1D6;   /* Dampf ist hier Milchschaum wie der Text; Regler P und Technik brauchen eine eigene Farbe */
+  --beschriftung: #B8A089; --led-aus: #4A3526; --led-zone: #3A4A2C; --rahmen: #8A705A;   /* nur C */
+  /* Glas warm: Röstung getönt, Rand und Linse in Bernstein, Glanz in Milchschaum */
+  --nav-toenung: rgba(30, 19, 12, .86); --nav-deckend: #1E130C; --blatt-toenung: rgba(30, 19, 12, .8);
+  --nav-filter: blur(22px) saturate(160%); --nav-licht: rgba(255, 240, 218, .3); --nav-rand: rgba(235, 166, 79, .3);
+  --nav-schatten: rgba(0, 0, 0, .55); --nav-glimmen: rgba(0, 0, 0, 0); --nav-schrift: #C8B39D; --nav-aktiv: #EBA64F;
+  --nav-rund: 32px; --linse-rund: 28px;
+  --linse-grund: rgba(242, 213, 166, .07); --linse-licht: rgba(255, 240, 218, .36); --linse-rand: rgba(235, 166, 79, .5); --linse-glimmen: rgba(235, 166, 79, .14);
+}
+[data-aussehen=C] {   /* Glimmlicht (Konzept §4 C, Entwürfe C_app_*.png, Erzeuger c_.py): echtes Schwarz (OLED), Leuchtziffern, Haarlinien */
+  /* Farben. Glas #000000, Bernstein #FFB347 für Kaffee, Weißglut #FFE7C2 für Dampf und Text, Glut #FF6A2B für „heizt“,
+     Bereit/Ziel #8EE08C, Fehler #FF5A4A. Leise Texte #A0845C (5,9:1 auf Schwarz), Beschriftung #B07A32 (5,7:1).
+     Keine Kacheln: Fläche ist Schwarz, Haarlinien in gedämpfter Beschriftungsfarbe trennen die Bereiche. */
+  --grund: #000000; --flaeche: #000000; --flaeche2: #0E0904; --linie: #33220E; --druck: #1A1107; --spur: #2A1B0A;
+  --text: #FFE7C2; --leise: #A0845C; --chev-farbe: #8A5E28;
+  --kupfer: #FFB347; --dampf: #FFE7C2; --ziel: #8EE08C; --bereit: #8EE08C; --heizt: #FF6A2B; --rot: #FF5A4A; --violett: #D9A0E8;
+  --haupt-text: #1A0E00; --knauf: #FFE7C2; --qr-grund: #FFFFFF; --platine-grund: #0A0602; --netz-grund: #3A1608;
+  --schatten: rgba(0, 0, 0, .6); --abdunkeln: rgba(0, 0, 0, .78);
+  /* Formen: dünne Rahmen mit 6 px Rundung, Leuchtbalken aus Segmenten */
+  --rund-karte: 6px; --rund-knopf: 6px; --rund-feld: 6px; --rund-segment: 6px; --rund-segment-innen: 4px; --rund-band: 6px;
+  --balken: 6px;
+  /* Schrift: Text SF; Ziffern, Titel und Beschriftungen schmal (Avenir Next Condensed auf iOS und macOS, kein Download) */
+  --schrift: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --schrift-ziffern: "Avenir Next Condensed", "DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif; --ziffern-gewicht: 500; --held-gewicht: 600; --titel-gewicht: 500;
+  --versal: uppercase; --sperrung: .02em;
+  /* Abstände (Raster 8 px, Rand 16 px; C setzt den Seitenrand am Handy auf 20 px) */
+  --rand: 16px; --luft: 16px; --luft-klein: 8px; --reiter-schrift: 12px;
+  /* Crema-Flächen gibt es hier nicht; Werte so, dass nichts Fremdes aufscheint */
+  --crema: #FFE7C2; --karte-oben: #000000; --pflege-oben: #000000; --plakette: #1E1308; --saeule: #1E1308;
+  --glas-rand: #8A5E28; --glas-innen: #000000; --fuell-oben: #FFB347; --fuell-mitte: #FFB347; --fuell-unten: #FFB347;
+  --schaum-a: #FFE7C2; --schaum-b: #FFE7C2; --glanz: rgba(255, 231, 194, .16);
+  --reihe-kuehl: #8CC8DC;   /* Dampf ist Weißglut wie der Text; Regler P und Technik brauchen eine eigene, kühle Farbe */
+  --beschriftung: #B07A32; --led-aus: #1E1308; --led-zone: #23421F; --rahmen: #8A5E28;
+  /* Glas über Schwarz wirkt nur durch Rand, Glanz und Glimmen: fast schwarze Tönung, wenig Unschärfe, Bernstein-Rand
+     mit feinem Glimmen an Leiste und Linse. Der Grund bleibt echtes Schwarz. */
+  --nav-toenung: rgba(0, 0, 0, .86); --nav-deckend: #000000; --blatt-toenung: rgba(0, 0, 0, .84);
+  --nav-filter: blur(14px) saturate(140%); --nav-licht: rgba(255, 231, 194, .22); --nav-rand: rgba(255, 179, 71, .3);
+  --nav-schatten: rgba(0, 0, 0, .7); --nav-glimmen: rgba(255, 179, 71, .14); --nav-schrift: #A88A60; --nav-aktiv: #FFB347;
+  --nav-rund: 14px; --linse-rund: 10px;
+  --linse-grund: rgba(255, 179, 71, .08); --linse-licht: rgba(255, 231, 194, .28); --linse-rand: rgba(255, 179, 71, .62); --linse-glimmen: rgba(255, 179, 71, .3);
+}
+:root {
+  /* Abgeleitet (für alle Richtungen gleich gebildet) */
+  --zielband: color-mix(in srgb, var(--ziel) 18%, transparent); --bezugband: color-mix(in srgb, var(--kupfer) 20%, transparent);
+  --erholband: color-mix(in srgb, var(--dampf) 14%, transparent); --frisch: color-mix(in srgb, var(--kupfer) 14%, transparent);
+  --leiste: 230px;
+  /* Schwebende Reiterleiste (P14): Abstand zum Rand und zur Safe Area; über eine Variable, damit ein Test 34 px erzwingen kann */
+  --unten-sicher: env(safe-area-inset-bottom, 0px);
+  --pille-hoehe: 64px; --pille-abstand: max(14px, var(--unten-sicher));
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--grund); color: var(--text); }
+body { font: 17px/1.35 var(--schrift); font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--kupfer); text-decoration: none; }
+[hidden] { display: none !important; }
+.regel-hinweis { color: var(--kupfer); text-decoration: none; font-size: 15px; position: relative; }
+.regel-hinweis::after { content: ""; position: absolute; inset: -13px -8px; }   /* Tastfläche 44 px, die Zeile bleibt so hoch */
+.leise { color: var(--leise); } .kupfer { color: var(--kupfer); } .dampf { color: var(--dampf); } .zielf { color: var(--ziel); } .rot, .rotf { color: var(--rot); }
+.zeile .sub.rot { color: var(--rot); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+.leer { color: var(--leise); }
+.alt { opacity: .5; }
+
+/* ------------------------------------------------------------ Gerüst */
+/* Reiterleiste: schwebende Pille über dem Inhalt (Glas und Linse im Abschnitt „Glas und Bewegung“) */
+nav#reiter { position: fixed; left: 12px; right: 12px; bottom: var(--pille-abstand); max-width: 520px; margin: 0 auto; display: flex; padding: 4px;
+  height: var(--pille-hoehe); border-radius: var(--nav-rund); z-index: 10; }
+nav#reiter a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; z-index: 1;
+  border-radius: var(--linse-rund); font-size: var(--reiter-schrift); font-weight: 600; color: var(--nav-schrift); text-decoration: none; padding: 0 2px;
+  letter-spacing: var(--sperrung); text-transform: var(--versal); white-space: nowrap; }
+nav#reiter a svg { width: 24px; height: 24px; flex: none; }
+nav#reiter a.an { color: var(--nav-aktiv); }
+nav#reiter .marke { display: none; }
+/* Unten so viel Luft, dass der letzte Eintrag über der schwebenden Leiste endet */
+main#inhalt { display: block; padding: 8px 16px calc(var(--pille-abstand) + var(--pille-hoehe) + 32px); max-width: 680px; margin: 0 auto; outline: none; }
+#baender { max-width: 680px; margin: 0 auto; padding: 0 16px; }
+
+@media (min-width: 900px) {
+  nav#reiter { top: 12px; right: auto; bottom: 12px; left: 12px; width: calc(var(--leiste) - 24px); height: auto; max-width: none; margin: 0;
+    flex-direction: column; justify-content: flex-start; gap: 2px; padding: 20px 10px; border-radius: min(22px, var(--nav-rund)); }
+  nav#reiter a { flex: none; flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; font-size: 16px; padding: 0 12px; min-height: 48px; border-radius: var(--rund-feld); }
+  nav#reiter a svg { width: 22px; height: 22px; }
+  nav#reiter a.an { background: var(--druck); }
+  nav#reiter .marke { display: block; font-weight: 600; font-size: 17px; padding: 4px 12px 18px; color: var(--text); }
+  main#inhalt { margin-left: var(--leiste); max-width: 1100px; padding: 18px 36px 40px; }
+  #baender { margin-left: var(--leiste); max-width: 1100px; padding: 12px 36px 0; }
+  .zwei { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+}
+
+/* ------------------------------------------------------------ Typografie */
+h1 { font-size: 34px; line-height: 40px; margin: 16px 0 16px; letter-spacing: -.01em; font-weight: var(--titel-gewicht); text-transform: var(--versal); }
+/* Unterseiten (unter „Zurück“): kleinerer Titel, damit lange Namen wie „Sichern und Handbuch“ in eine Zeile passen */
+.zurueck + h1 { font-size: 28px; line-height: 34px; margin: 0 0 16px; }
+h1:has(+ .unter-titel), h1:has(+ div > .unter-titel:first-child) { margin-bottom: 2px; }
+.unter-titel { color: var(--leise); margin: 0 0 18px; font-size: 17px; }
+h2 { font-size: 13px; font-weight: 600; color: var(--leise); text-transform: uppercase; letter-spacing: .05em; margin: 24px 16px 8px; }
+.zurueck { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 12px 0 0; margin-top: 8px; color: var(--kupfer); font-size: 17px; }
+.zurueck svg { width: 12px; height: 20px; }
+.karte { background: var(--flaeche); border-radius: var(--rund-karte); padding: 16px; }
+.karte + .karte { margin-top: 12px; }
+.abstand { height: 16px; }
+.kartentitel { font-size: 20px; font-weight: 600; margin: 0; }
+.kartenunter { font-size: 15px; color: var(--leise); margin: 2px 0 12px; }
+.regelfehler > .kartenunter:last-child { margin-bottom: 0; }   /* ohne „Quittieren“ darunter */
+.lesetext { font-size: 17px; margin: 8px 0; }
+
+/* ------------------------------------------------------------ Listen nach HIG */
+.liste { background: var(--flaeche); border-radius: var(--rund-karte); overflow: hidden; }
+.zeile { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; position: relative; }
+.zeile + .zeile::before, .zeile + .aufklapp::before, .aufklapp + .zeile::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--linie); }
+.aufklapp { position: relative; }
+.zeile .r { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; color: var(--leise);
+  flex: 0 1 auto; max-width: 62%; text-align: right; }   /* lange Werte brechen rechts um, der Titel links behält Platz */
+.zeile .sub, .zeile .unter { display: block; font-size: 14px; color: var(--leise); }
+.zeile .links { flex: 1; min-width: 0; }
+.zeile .titel { font-size: 17px; }
+.zeile.tipp { cursor: pointer; }
+.zeile.tipp:active { background: var(--druck); }
+a.zeile { color: var(--text); }
+.chev { width: 9px; height: 15px; color: var(--chev-farbe); flex: none; }
+
+/* ------------------------------------------------------------ Bedienelemente */
+.schalter { width: 60px; height: 48px; border: 0; padding: 0; background: transparent; position: relative; flex: none; cursor: pointer; }
+.schalter::before { content: ""; position: absolute; left: 4px; top: 8.5px; width: 51px; height: 31px; border-radius: 16px; background: var(--spur); transition: background .2s; }
+.schalter::after { content: ""; position: absolute; top: 10.5px; left: 6px; width: 27px; height: 27px; border-radius: 50%; background: var(--knauf); box-shadow: 0 2px 4px var(--schatten); transition: left .2s; }
+.schalter.an::before { background: var(--kupfer); }
+.schalter.an::after { left: 26px; }
+.schalter.offen::after { left: 16px; opacity: .55; }
+.schalter:disabled { opacity: .5; cursor: default; }
+
+.stepper { display: flex; border-radius: var(--rund-feld); background: var(--druck); overflow: hidden; flex: none; }
+.stepper button { width: 44px; height: 48px; border: 0; background: transparent; font-size: 24px; line-height: 1; cursor: pointer; color: var(--text); }
+.stepper button:active { background: var(--spur); }
+.stepper button:disabled { opacity: .4; }
+.stepper button + button { border-left: .5px solid var(--spur); }
+.wertfeld { min-width: 48px; text-align: right; font-size: 17px; color: var(--text); display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+
+.knopf { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; border-radius: var(--rund-knopf); border: 0; font-size: 18px; font-weight: 600;
+  cursor: pointer; background: var(--flaeche); color: var(--text); padding: 0 18px; text-decoration: none; }
+.knopf.haupt, .knopf.primaer { background: var(--kupfer); color: var(--haupt-text); }
+.knopf.gefahr { color: var(--rot); }
+.knopf:active { filter: brightness(.9); }
+.knopf:disabled { opacity: .55; cursor: default; }
+.knopf.klein { width: auto; min-height: 48px; padding: 0 18px; border-radius: 24px; font-size: 16px; background: var(--spur); display: inline-flex; }
+.knopf.klein.haupt, .knopf.klein.primaer { background: var(--kupfer); color: var(--haupt-text); }
+.knopf svg { width: 22px; height: 22px; }
+.knopf.klein svg { width: 18px; height: 18px; }
+.knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.knopfreihe .knopf { width: auto; }
+
+.dreh { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: dreh .8s linear infinite; flex: none; }
+@keyframes dreh { to { transform: rotate(360deg); } }
+
+.segment { display: flex; background: var(--flaeche); border-radius: var(--rund-segment); padding: 3px; margin-bottom: 16px; gap: 2px; overflow-x: auto; }
+.segment button { flex: 1; border: 0; background: transparent; min-height: 48px; padding: 0 10px; border-radius: var(--rund-segment-innen); font-size: 15px; font-weight: 600; color: var(--leise); cursor: pointer; white-space: nowrap; min-width: 48px; }
+.segment { min-height: 52px; }
+.segment button.an, .segment button.aktiv { background: var(--spur); color: var(--text); box-shadow: 0 1px 3px var(--schatten); }
+.segment a { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 10px; border-radius: var(--rund-segment-innen); font-size: 15px; font-weight: 600; color: var(--leise); white-space: nowrap; }
+.segment a.an { background: var(--spur); color: var(--text); box-shadow: 0 1px 3px var(--schatten); }
+.segment button:disabled { opacity: .45; }
+/* Reiter „Kaffee“: halten und ziehen ordnet um (reihenfolge.js). Kein Markieren, keine Link-Vorschau, senkrecht rollt die Seite. */
+nav.segment[aria-label="Kaffee"] > a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+/* Beim Ziehen steht die Linse still: sie verschwindet, beide Hälften tragen ihre Schrift selbst */
+nav.segment.ordnet > .linse { visibility: hidden; }
+nav.segment[aria-label="Kaffee"].ordnet > a { position: relative; background: var(--spur); color: var(--text); }
+nav.segment[aria-label="Kaffee"].ordnet > a.zieht { z-index: 2; box-shadow: 0 6px 16px var(--schatten); }
+.karte.zuerst { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.karte.zuerst .segment { margin: 0; }
+.segment.umbruch { flex-wrap: wrap; }   /* so viele Beschriftungen, wie es Arten gibt: zweite Reihe statt Rollen */
+.segment.eng button { padding: 0 6px; }
+.segment.eng button:first-child { padding: 0 10px; }   /* vier Beschriftungen nebeneinander, ohne dass die Leiste rollt */
+.segment button, .segment a { min-width: max-content; }   /* nie schmaler als die Beschriftung; sonst scrollt die Leiste */
+.segment.einheit-wahl button { min-width: 76px; }
+.liste .segment, .karte .segment, .kachel .segment, .blatt .segment { background: var(--druck); }
+
+input[type=time], input[type=date], input[type=datetime-local], input[type=text], input[type=password], input[type=number], input[type=search], select, textarea {
+  color: var(--text); background: var(--druck); border: 0; border-radius: var(--rund-feld); padding: 0 12px; min-height: 48px; font-size: 17px; }
+input[type=range] { width: 150px; min-height: 48px; accent-color: var(--kupfer); }
+.zeile.mit-regler { flex-wrap: wrap; row-gap: 4px; padding-top: 12px; }
+.zeile input[type=range].breit { width: 100%; flex: 0 0 100%; }
+input[type=color] { width: 60px; height: 44px; padding: 4px; border: 0; border-radius: var(--rund-feld); background: var(--druck); }
+input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--kupfer); }
+input[type=file] { font-size: 15px; min-height: 48px; }
+.textfeld { background: none; border: 0; text-align: right; width: 170px; min-height: 48px; color: var(--text); font-size: 17px; }
+
+/* ------------------------------------------------------------ Maschine (Entwurf A_app_start.png) */
+.held { padding: 16px 4px 24px; }
+.held-titel { display: flex; align-items: center; margin: 0; font-size: 44px; line-height: 48px; font-weight: var(--held-gewicht); letter-spacing: -.01em;
+  text-transform: var(--versal); }
+.held-unter { margin: 4px 0 0; font-size: 16px; color: var(--leise); line-height: 22px; }
+.punkt { display: block; flex: none; width: 12px; height: 12px; border-radius: 6px; background: var(--p); margin-right: 12px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--p) 18%, transparent); }
+.temps { display: grid; grid-template-columns: 1fr 1fr; padding: 16px 18px; margin-bottom: 12px; }
+.temps > .temp + .temp { border-left: 1px solid var(--linie); padding-left: 18px; }
+.temps > .temp:first-child { padding-right: 18px; }
+.temps.tipp { cursor: pointer; }
+.temps.tipp:active { background: var(--druck); }
+.banner { margin: 8px 0 0; }
+.blatt-platz { min-width: 48px; }
+.blatt-kopf:has(.blatt-titel) { display: grid; grid-template-columns: 1fr auto 1fr; }
+.blatt-kopf .blatt-titel { text-align: center; }
+.blatt-kopf:has(.blatt-titel) > :last-child { justify-self: end; }
+.geschaetzt { font-size: .7em; color: var(--leise); margin-left: .35em; font-weight: 400; }
+.temp { min-width: 0; }
+.temp .name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; height: 20px; }
+.temp .zahl { font-family: var(--schrift-ziffern); font-size: 54px; line-height: 58px; font-weight: var(--ziffern-gewicht); letter-spacing: -.02em; margin: 4px 0 4px; white-space: nowrap; }
+.temp .zahl small { font-size: 20px; color: var(--leise); font-weight: 500; margin-left: 2px; letter-spacing: 0; }
+.temp .aus { font-size: 22px; color: var(--leise); line-height: 58px; margin: 4px 0 4px; }
+.temp .soll { font-size: 15px; color: var(--leise); line-height: 20px; }
+.temp .soll b { color: var(--text); font-weight: 600; }
+.flamme { width: 15px; height: 15px; color: var(--heizt); }
+.fuellung { height: var(--balken); border-radius: 3px; background: var(--spur); margin: 10px 0 0; overflow: hidden; }
+.fuellung i { display: block; height: 100%; border-radius: 3px; }
+.letzter { padding: 16px 18px; margin-bottom: 12px; }
+.zeile2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.zeile2 + .zeile2 { margin-top: 2px; }
+.zeile2 .regel-hinweis { font-size: 15px; }
+.urteil-klein { font-size: 16px; font-weight: 600; }
+.shot-zahl { font-family: var(--schrift-ziffern); font-size: 26px; line-height: 32px; font-weight: 700; }
+.saeulen { position: relative; height: 60px; margin-top: 16px; display: flex; align-items: flex-end; gap: 8px; padding: 0 2px; }
+.saeulen i { flex: 1; background: color-mix(in srgb, var(--text) 26%, var(--flaeche)); border-radius: 4px 4px 0 0; }
+.saeulen i.letzt { background: var(--kupfer); }
+.saeulen i.leer { visibility: hidden; }
+.saeulen .zone { position: absolute; left: 0; right: 0; background: var(--zielband); border-top: 1px dashed var(--ziel); border-bottom: 1px dashed var(--ziel); }
+.zeitplan { margin-bottom: 12px; }
+[data-teil="karten"] > .karte:last-child { margin-bottom: 12px; }
+[data-teil="karten"] > .karte { margin: 0 0 12px; }
+.netz-zeile { margin: -4px 18px 12px; }
+.bedienung .knopf:not(.haupt) { background: var(--flaeche); }
+/* Blatt „Soll ändern“ (wie das Soll am Display, A_display_soll.png) */
+.soll-wahl { margin: 8px 0 0; }
+.soll-wahl button.an { color: var(--haupt-text); }
+.soll-wahl.kaffee button.an { background: var(--kupfer); }
+.soll-wahl.dampf button.an { background: var(--dampf); }
+.soll-gross { text-align: center; padding: 16px 0 0; }
+.soll-name { margin: 0; font-size: 17px; font-weight: 600; color: var(--leise); }
+.soll-zahl { margin: 0; font-family: var(--schrift-ziffern); font-size: 88px; line-height: 96px; font-weight: var(--ziffern-gewicht); letter-spacing: -.02em; white-space: nowrap; }
+.soll-zahl small { font-size: 32px; color: var(--leise); margin-left: 4px; font-weight: 500; letter-spacing: 0; }
+.soll-info { margin: 4px 0 0; font-size: 15px; color: var(--leise); min-height: 22px; display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.soll-info .dreh { width: 14px; height: 14px; }
+.soll-tasten { display: flex; gap: 12px; margin-top: 16px; }
+.soll-tasten button { flex: 1; height: 72px; border: 0; border-radius: 22px; background: var(--flaeche); color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.soll-tasten button { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.soll-tasten button svg { width: 36px; height: 36px; }
+.soll-tasten button:active { filter: brightness(.9); }
+.soll-tasten.kaffee button + button { background: var(--kupfer); color: var(--haupt-text); }
+.soll-tasten.dampf button + button { background: var(--dampf); color: var(--haupt-text); }
+
+.balken2 { display: flex; gap: 6px; margin: 14px 0 6px; }
+.balken2 > div { height: 8px; border-radius: 4px; background: var(--spur); overflow: hidden; min-width: 8px; }
+.balken2 > div > i { display: block; height: 100%; border-radius: 4px; }
+.balken2-text { display: flex; font-size: 14px; color: var(--leise); gap: 6px; }
+
+.kennzahlen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.kennzahlen b { display: block; font-size: 28px; font-weight: 400; line-height: 1.15; }
+.kennzahlen b small { font-size: 16px; color: var(--leise); }
+.kennzahlen span { font-size: 14px; color: var(--leise); }
+.kennzahlen.drei { grid-template-columns: repeat(3, 1fr); }
+.kennzahlen.zwei-sp { grid-template-columns: 1fr 1fr; }
+
+.timer { font-family: var(--schrift-ziffern); font-size: 150px; font-weight: var(--ziffern-gewicht); line-height: 1; text-align: center; letter-spacing: -.05em; margin: 8px 0 0; }
+.urteil { text-align: center; font-size: 20px; margin: 16px 0 16px; }
+/* „Vorbrühen“ steht an der Stelle der Sekunden: kleiner, aber gleich hoch, damit nichts springt */
+.karte > .timer.wort { font-size: min(52px, 14vw); letter-spacing: 0; line-height: 150px; }
+/* Fehler und Hinweise: Farbe im Titel statt eines Seitenstreifens (der folgt der Rundung und wirkt schief) */
+.fehlerkarte { margin-bottom: 12px; }
+.fehlerkarte .kartentitel { color: var(--rot); }
+
+/* ------------------------------------------------------------ Seite „Strom“ */
+.strom-watt { display: flex; align-items: baseline; gap: 6px; margin: 2px 0 0; }
+.strom-watt b { font-family: var(--schrift-ziffern); font-size: 62px; line-height: 66px; font-weight: var(--held-gewicht); letter-spacing: -.02em; color: var(--kupfer); }
+.strom-watt small { font-size: 22px; color: var(--leise); font-weight: 600; }
+.strom-wort { margin-left: 4px; font-size: 14px; color: var(--leise); }
+.strom-euro { display: block; color: var(--text) !important; }
+.strom-summen b { white-space: nowrap; }
+@media (max-width: 360px) { .kennzahlen.strom-summen b { font-size: 20px; } .kennzahlen.strom-summen b small { font-size: 12px; } }
+.strom-teile { margin-top: 12px; }
+.strom-teil { display: grid; grid-template-columns: 10px 1fr 48px 84px; align-items: center; gap: 10px; min-height: 34px; font-size: 16px; }
+.strom-teil .leise, .strom-teil b { text-align: right; font-weight: 600; white-space: nowrap; }
+.strom-punkt { width: 10px; height: 10px; border-radius: 50%; }
+.fehlerkarte .tun { font-weight: 600; margin: 8px 0 0; font-size: 17px; }
+
+/* ------------------------------------------------------------ Diagramme */
+.diagramm { width: 100%; display: block; overflow: visible; }
+.diagramm text { font-size: 14px; fill: var(--leise); font-family: inherit; }
+.diagramm-huelle { width: 100%; }
+.bezugzeile { display: grid; grid-template-columns: 58px 54px 1fr auto; align-items: center; gap: 8px; flex: 1; }
+.bezugzeile .s { font-size: 17px; }
+.bezugzeile .w { font-size: 16px; }
+.aufklapp { padding: 4px 16px 14px; }
+
+/* ------------------------------------------------------------ Blatt (Sheet) */
+.blatt-grund { position: fixed; inset: 0; background: var(--abdunkeln); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.blatt { background: var(--grund); width: 100%; max-width: 560px; border-radius: 14px 14px 0 0; padding: 6px 16px calc(28px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; border-top: .5px solid var(--linie); }
+@media (min-width: 900px) { .blatt-grund { align-items: center; } .blatt { border-radius: 14px; border: .5px solid var(--linie); } }
+.blatt-kopf { display: flex; justify-content: space-between; align-items: center; min-height: 52px; font-weight: 600; gap: 8px;
+  position: sticky; top: -6px; z-index: 2; background: var(--grund); margin: -6px -16px 0; padding: 6px 16px 0; }   /* „Sichern“ bleibt beim Scrollen sichtbar */
+.blatt-kopf button:disabled { color: var(--leise); cursor: default; }
+.blatt-kopf button { border: 0; background: none; color: var(--kupfer); font-size: 17px; cursor: pointer; min-height: 48px; min-width: 48px; padding: 0 4px; }
+.tage { display: flex; gap: 6px; }
+.tage button { flex: 1; min-height: 48px; border-radius: 24px; border: 0; background: var(--druck); cursor: pointer; font-size: 15px; padding: 0; min-width: 0; }
+.tage button.an { background: var(--kupfer); color: var(--haupt-text); }
+.blatt .hinweis { color: var(--rot); font-size: 15px; margin: 8px 16px 0; min-height: 20px; }
+
+/* ------------------------------------------------------------ Bänder und Meldung */
+.band { display: flex; align-items: center; gap: 10px; background: var(--flaeche); border-radius: var(--rund-band); padding: 12px 16px; margin: 8px 0 0; font-size: 16px; }
+.band.getrennt, .band.stoerung { color: var(--rot); }
+.band.warnung { color: var(--kupfer); }
+#baender:has(.band.gefahr) { position: sticky; top: env(safe-area-inset-top); z-index: 30; }
+.band.gefahr { background: var(--rot); color: var(--grund); }
+.band.gefahr .band-text, .band.gefahr .band-text b, .band.gefahr .band-weiter { color: var(--grund); }
+a.band { text-decoration: none; }
+.band .band-text { flex: 1; min-width: 0; color: var(--text); font-size: 15px; line-height: 1.35; }
+.band .band-text b { display: block; color: var(--kupfer); font-weight: 600; font-size: 16px; }
+.band .band-weiter { color: var(--kupfer); font-size: 15px; white-space: nowrap; }
+.band.hinweis { padding: 0 4px 0 0; gap: 0; }
+.band.hinweis a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 12px 4px 12px 16px; text-decoration: none; }
+.band-weg { flex: none; width: 44px; height: 44px; padding: 12px; border: 0; background: none; color: var(--leise); cursor: pointer; }
+.band-weg svg { display: block; width: 20px; height: 20px; }
+#toast { position: fixed; left: 50%; bottom: calc(var(--pille-abstand) + var(--pille-hoehe) + 14px); transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+  background: var(--text); color: var(--grund); padding: 14px 18px; border-radius: 14px; font-size: 16px; z-index: 30; width: max-content; max-width: min(90vw, 480px); text-align: center; box-shadow: 0 8px 30px var(--schatten);
+  transition: opacity .2s, transform .2s; }
+#toast.zeigen { opacity: 1; transform: translateX(-50%); }
+@media (min-width: 900px) { #toast { bottom: 32px; margin-left: calc(var(--leiste) / 2); } }
+body.getrennt main#inhalt { opacity: .55; }
+
+/* ------------------------------------------------------------ Unterseiten unter Mehr › System (Analyse, Admin, Regeln, Werte) */
+.raster { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 1100px) { .raster.r2, .raster.r3 { grid-template-columns: 1fr 1fr; } .raster .voll { grid-column: 1 / -1; } }
+.kachel { background: var(--flaeche); border-radius: var(--rund-karte); padding: 16px; min-width: 0; }
+.kachel > h2 { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kachel > h2 .rechts { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.kachel .liste { background: transparent; border-radius: 0; }
+.kachel .zeile { padding-left: 0; padding-right: 0; }
+.kachel .zeile + .zeile::before { left: 0; }
+.unterzeile, .hinweis-klein { font-size: 14px; color: var(--leise); }
+.leerhinweis { color: var(--leise); font-size: 16px; padding: 12px 0; }
+.kz .k-label { font-size: 14px; color: var(--leise); }
+.kz .k-wert { font-size: 22px; }
+.kz .einheit, .einheit { font-size: 14px; color: var(--leise); margin-left: 3px; }
+.kennzahlen .kz { min-width: 0; }
+@media (max-width: 600px) { .kachel .kennzahlen { grid-template-columns: 1fr 1fr; } }
+.feld { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: .5px solid var(--linie); }
+.feld:last-child { border-bottom: 0; }
+.feld label, .feld .f-label { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+.feld .f-hilfe { font-size: 14px; color: var(--leise); }
+.feld.ungueltig input { outline: 1px solid var(--rot); }
+.f-fehler { color: var(--rot); font-size: 14px; }
+.f-fehler.unter-liste { margin: 8px 16px 0; line-height: 1.4; }
+.f-fehler.unter-liste:empty { display: none; }
+.eingabe-reihe { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.eingabe-reihe input, .eingabe-reihe select { flex: 1; min-width: 120px; }
+.einheit-text { color: var(--leise); font-size: 15px; }
+/* Alle Regeln: Zahl und Einheit als ein Feld, „Standard“ rechts daneben */
+.feld .eingabe-reihe :is(input[type=number], .komma-feld) { flex: 0 1 140px; min-width: 96px; }
+.feld .eingabe-reihe :is(input[type=number], .komma-feld) + .einheit-text { align-self: stretch; display: flex; align-items: center; min-height: 48px; margin-left: -10px; padding: 0 12px 0 0;
+  background: var(--druck); border-radius: 0 var(--rund-feld) var(--rund-feld) 0; }
+.feld .eingabe-reihe :is(input[type=number], .komma-feld):has(+ .einheit-text) { border-radius: var(--rund-feld) 0 0 var(--rund-feld); }
+.feld .eingabe-reihe .knopf { margin-left: auto; }
+.sim-gruppe { margin: 10px 0; }
+/* Schmal liegen die Spalten untereinander: Beginnt die zweite ohne Überschrift, trennt sie der übliche Abstand */
+@media (max-width: 899px) { .zwei > div:not(:empty) + div > :is(.karte, .liste):first-child { margin-top: 16px; } }
+.zeit { font-size: 14px; color: var(--leise); flex: none; min-width: 64px; }
+.art { font-size: 14px; color: var(--leise); flex: none; min-width: 64px; }
+.journal .zeile { align-items: flex-start; font-size: 15px; min-height: 0; }
+.tabelle-huelle, .tabelle-rolle { overflow-x: auto; }
+.hb-tabelle { font-size: 14px; hyphens: auto; }
+.hb-tabelle :where(th, td) { padding-right: 8px; overflow-wrap: break-word; }
+.hb-tabelle :where(th, td):last-child { padding-right: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: .5px solid var(--linie); vertical-align: top; }
+th { color: var(--leise); font-weight: 400; font-size: 14px; }
+.karten { display: grid; gap: 10px; }
+.karten .karte { background: var(--flaeche2); padding: 12px; }
+.k-kopf { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.k-zeilen { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 15px; }
+.k-zeilen dt { color: var(--leise); }
+.k-zeilen dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.nur-breit { display: none; }
+@media (min-width: 900px) { .nur-breit { display: block; } .nur-mobil { display: none; } }
+.oben-leiste { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fortschritt-zeile { font-size: 14px; color: var(--leise); margin-top: 6px; }
+.fortschritt-zeile.gescheitert { color: var(--rot); }
+details > summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; color: var(--kupfer); }
+
+/* ------------------------------------------------------------ Ersatzplatine (Regelrechner): Einrichtung, Einstellungen, Service */
+.zahlfeld { width: 76px; text-align: right; }
+/* Fokus eines Zahlenfelds in einer Zeile: Rahmen innen um die ganze Zeile. Der blaue Browser-Rahmen wurde am Rand der Liste
+   abgeschnitten. Auch für Tastaturnutzer sichtbar (:focus-visible) */
+.zeile > .r > .zahlfeld:focus { outline: none; }
+.zeile:has(> .r > .zahlfeld:focus-visible) { box-shadow: inset 0 0 0 2px var(--kupfer); border-radius: inherit; }
+/* Wert mit Nachkommastelle am Stepper: antippen öffnet die Eingabe (komma.js) */
+.wert-tipp { min-height: 48px; min-width: 48px; padding: 0 2px; border: 0; background: transparent; color: var(--kupfer); font: inherit; text-align: right; cursor: pointer; white-space: nowrap; }
+.wert-tipp:focus-visible { outline: 2px solid var(--kupfer); outline-offset: -4px; }
+/* Die Pfeile des Browsers verdecken sonst die letzte Ziffer („0,3“); lange Werte machen das Feld breiter */
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.zeile .r .zahlfeld { field-sizing: content; flex: none; min-width: 72px; max-width: 120px; }
+.zeile .r .einheit-text { min-width: 0; }
+.zeile .r .segment { flex-wrap: nowrap; }
+.zeile:not(.gestapelt) .r .segment button { flex: 1 0 auto; min-width: 48px; }   /* „an“ und „aus“ sind schmaler als eine Tastfläche */
+.zeile.gewaehlt .titel { color: var(--kupfer); }
+.hinweiskarte b { color: var(--kupfer); }
+.regelfehler + .regelfehler { margin-top: 14px; }
+.regelfehler .knopf.klein { margin-top: 4px; }
+.rohgitter { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 12px 0 4px; font-size: 15px; }
+.rohgitter div { display: flex; flex-direction: column; min-width: 0; }
+.rohgitter b { font-weight: 400; font-size: 17px; overflow-wrap: anywhere; }
+.zeile .r .knopf.klein + .knopf.klein { margin-left: 0; }
+
+/* ------------------------------------------------------------ Handbuch, Anschlüsse, Regler */
+/* Verweis ins Handbuch: dezentes Info-Zeichen statt eines gefüllten „?“-Kreises; die Tastfläche ist größer als das Zeichen */
+.hilfe { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 6px; position: relative;
+  color: var(--leise); opacity: .75; vertical-align: -3px; }
+.hilfe svg { width: 18px; height: 18px; display: block; }
+.hilfe::after { content: ""; position: absolute; inset: -13px; }
+.hilfe:hover { color: var(--kupfer); }
+/* Erklärung hinter ⓘ (Konzept §2 Grundsatz 6): kleines Zeichen in gedämpfter Farbe, Tastfläche 44 × 44 über Padding;
+   der negative Rand hält die Zeile so hoch wie ohne Zeichen. Die Erklärung steht im Blatt (ui.js info). */
+.info { display: inline-flex; align-items: center; justify-content: center; box-sizing: content-box; width: 18px; height: 18px; padding: 13px;
+  margin: -13px -13px -13px -7px; border: 0; border-radius: 50%; background: none; color: var(--leise); cursor: pointer; vertical-align: middle;
+  font: inherit; text-transform: none; letter-spacing: 0; position: relative; }
+.info svg { width: 18px; height: 18px; display: block; }
+.info:hover, .info:active { color: var(--kupfer); }
+.info:focus-visible { outline: 2px solid var(--kupfer); outline-offset: -9px; }
+h1 .info { width: 22px; height: 22px; padding: 11px; margin: -11px -11px -11px -3px; }
+h1 .info svg { width: 22px; height: 22px; }
+h2 .info { width: 16px; height: 16px; padding: 14px; margin: -14px -14px -14px -8px; vertical-align: -4px; }
+h2 .info svg { width: 16px; height: 16px; }
+.info-text { padding: 6px 4px 8px; font-size: 17px; line-height: 1.45; }
+.info-text p { margin: 0 0 12px; }
+.info-text p:last-child { margin-bottom: 0; }
+/* Zustand kurz statt Satz: Beschriftung links, Wert rechts (Admin, Kacheln) */
+.kurzwert { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 16px; margin: 0 0 10px; }
+.kurzwert > span { color: var(--leise); }
+.kurzwert > b { font-weight: 500; text-align: right; }
+.ad-meldung { margin-top: 8px; }
+.ad-meldung:empty { display: none; }
+.zeile.markiert { background: var(--zielband); transition: background 1s; }
+.hb-suche { margin-bottom: 12px; }
+.hb-suche input { width: 100%; box-sizing: border-box; text-align: left; }
+.hb-feld { margin: 12px 0 0; font-size: 17px; }
+.hb-feld b { display: block; font-weight: 400; font-size: 14px; color: var(--leise); margin-bottom: 2px; }
+.hb-feld > div { overflow-wrap: anywhere; }
+.hb-gliederung { margin-bottom: 8px; }
+@media (max-width: 899px) { .hb-gliederung.nur-breit { display: none; } }
+.hb-liste { margin: 8px 0; padding-left: 22px; font-size: 17px; }
+.hb-liste li { margin: 4px 0; }
+.tabelle-rolle { overflow-x: auto; margin: 8px 0; }
+.hb-tabelle { border-collapse: collapse; width: 100%; font-size: 15px; }
+.hb-tabelle th, .hb-tabelle td { text-align: left; padding: 8px 10px; border-bottom: .5px solid var(--linie); vertical-align: top; }
+.hb-tabelle th { color: var(--leise); font-weight: 400; font-size: 14px; }
+.karte h3 { font-size: 17px; margin: 18px 0 4px; }
+code, a.code { font-family: ui-monospace, Menlo, monospace; font-size: 15px; }
+.platine svg { width: 100%; max-height: 80vh; height: auto; display: block; }
+.platine .umriss { fill: var(--platine-grund); stroke: var(--spur); stroke-width: .4; }
+.platine .stecker { cursor: pointer; outline: none; }
+.platine .stecker rect { fill: var(--flaeche2); stroke: var(--kupfer); stroke-width: .35; }
+.platine .stecker.netz rect { fill: var(--netz-grund); stroke: var(--rot); }
+.platine .stecker.unten rect { stroke-dasharray: 1.2 .8; }
+.platine .stecker text { fill: var(--text); font-size: 2.3px; text-anchor: middle; pointer-events: none; }
+.platine .stecker:hover rect, .platine .stecker:focus rect, .platine .stecker[data-hl] rect { fill: var(--kupfer); }
+.platine .stecker:hover text, .platine .stecker:focus text, .platine .stecker[data-hl] text { fill: var(--haupt-text); }
+.diagrammflaeche { margin: 8px -4px 4px; overflow: hidden; }
+
+/* WLAN einrichten (seiten/wlan.js): Liste wie die WLAN-Einstellungen am iPhone */
+button.zeile { width: 100%; border: 0; background: none; text-align: left; color: var(--text); font: inherit; }
+.wlan-kopf { display: flex; align-items: center; justify-content: space-between; margin: 26px 12px 8px 0; }
+.wlan-kopf h2 { margin: 0 16px; }
+.wlan-textknopf { border: 0; background: none; color: var(--kupfer); font-size: 15px; min-height: 44px; padding: 0 4px; cursor: pointer; }
+.wlan-textknopf:disabled { color: var(--leise); cursor: default; }
+#wlan-stand { margin-top: 8px; }
+.wlan-stand { min-height: 64px; }
+.wlan-punkt { width: 10px; height: 10px; border-radius: 50%; background: var(--spur); flex: none; }
+.wlan-punkt.an { background: var(--ziel); }
+.wlan-punkt.warte { background: var(--kupfer); animation: wlan-puls 1.2s ease-in-out infinite; }
+@keyframes wlan-puls { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .wlan-punkt.warte { animation: none; } }
+.wlan-hakenplatz { width: 16px; flex: none; display: flex; color: var(--kupfer); }
+.wlan-haken { width: 14px; height: 11px; }
+.wlan-netz .r { color: var(--text); gap: 8px; }
+.wlan-signal { width: 20px; height: 15px; }
+.wlan-schloss { width: 11px; height: 14px; }
+.wlan-feld .titel { width: 92px; flex: none; }
+.wlan-feld input[type=text], .wlan-feld input[type=password] { flex: 1; min-width: 0; background: transparent; padding: 0; border-radius: 0; }
+.wlan-feld input:focus { outline: none; }   /* Schreibmarke zeigt den Fokus; der Rahmen wirkte wie ein Fremdkörper */
+.wlan-feld:focus-within { background: var(--druck); }
+.wlan-knoepfe { display: grid; gap: 4px; margin-top: 16px; justify-items: center; }
+
+/* Gestapelte Zeile: Titel oben, Auswahl oder Knöpfe darunter über die volle Breite (statt abgeschnitten daneben) */
+.zeile.gestapelt { flex-wrap: wrap; row-gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+.zeile.gestapelt .links { flex-basis: 100%; }
+.zeile.gestapelt .r { max-width: none; width: 100%; margin-left: 0; justify-content: stretch; }
+.zeile.gestapelt .r .segment { width: 100%; }
+.zeile.gestapelt .r .segment button { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; }
+.zeile.gestapelt .r .knopf.klein { flex: 1; }
+.nw { white-space: nowrap; }
+/* Im Knopf (Flexbox mit Abstand) keine eigene Box, sonst käme der Abstand zwischen Zahl und Wort */
+.knopf .nw { display: contents; }
+.datum-knopf { position: relative; overflow: hidden; }
+.datum-knopf input { position: absolute; inset: 0; opacity: 0; min-height: 0; padding: 0; cursor: pointer; }
+ol.schritte { margin: 8px 0; padding-left: 22px; font-size: 17px; line-height: 1.45; }
+ol.schritte li { margin: 6px 0; }   /* letztes Wort und „?“ bleiben zusammen */
+/* Zahlenfeld mit Einheit als ein Feld („120 s“): spart Breite, der Titel links behält Platz (Wasser, Fühler, Alle Regeln) */
+.zeile .r .zahlfeld { width: 72px; padding-right: 6px; border-radius: var(--rund-feld) 0 0 var(--rund-feld); }
+.zeile .r .zahlfeld + .einheit-text { flex: none; align-self: stretch; display: flex; align-items: center; min-height: 48px; margin-left: -10px; padding: 0 12px 0 0;
+  background: var(--druck); border-radius: 0 var(--rund-feld) var(--rund-feld) 0; font-size: 15px; color: var(--leise); }
+.zeile .r .zahlfeld:disabled, .zeile .r .zahlfeld:disabled + .einheit-text { opacity: .55; }
+.zeile .r .zahlfeld + .einheit-text:empty { padding: 0 6px 0 0; }
+.zahlfeld + .einheit-text { flex: none; font-size: 15px; }
+/* Lange Einheiten („Impulse je Liter“) brechen um, statt dem Titel den Platz zu nehmen; kurze bleiben einzeilig */
+.zeile .r .zahlfeld + .einheit-text { max-width: 6em; }
+
+/* Eingabezeilen wie am iPhone (Neues Rezept, Bezug ergänzen): Titel links, Eingabe rechts in derselben Zeile */
+.zeile.eingabe { flex-wrap: wrap; column-gap: 10px; row-gap: 0; padding-top: 0; padding-bottom: 0; }
+.zeile.eingabe > .titel { flex: none; min-height: 52px; display: flex; align-items: center; cursor: text; }
+.zeile.eingabe .textfeld { flex: 1 1 0; min-width: 0; width: auto; padding: 0; min-height: 52px; background: none; border-radius: 0; }
+.zeile.eingabe .textfeld::placeholder { color: var(--leise); }
+.zeile.eingabe .einheit-text { flex: none; }
+.zeile.eingabe[data-feld~="ziel_von_s"] .textfeld { flex: 0 0 44px; text-align: center; }
+.zeile.eingabe[data-feld~="ziel_von_s"] > .titel { margin-right: auto; }
+.zeile.eingabe .r { max-width: none; }
+.zeile.eingabe .f-fehler { flex-basis: 100%; padding: 0 0 10px; }
+.zeile.eingabe .f-fehler:empty { display: none; }
+.zeile.eingabe.ungueltig > .titel { color: var(--rot); }
+.zeile.eingabe.notiz { padding: 0; }
+.zeile.eingabe .notizfeld, .notizfeld { display: block; width: 100%; min-height: 104px; background: none; border-radius: 0; padding: 14px 16px; resize: vertical; line-height: 1.4; }
+.datum-wert { color: var(--text); font-size: 17px; min-height: 48px; display: inline-flex; align-items: center; }
+/* Wert unter einer Liste (Verhältnis, „Möglich: …“), nie ein Erklärsatz: der steht hinter dem ⓘ */
+.liste-wert { font-size: 13px; color: var(--leise); margin: 8px 16px 0; line-height: 1.4; }
+.liste-wert:empty { display: none; }
+/* Leerzustand: ein kurzer Satz ohne Karte, die Erklärung steht hinter dem ⓘ der Überschrift */
+/* Ohne Sendefreigabe steht dieser Satz an der Stelle der Bedienung (ui.js nurAnzeige) */
+.nur-anzeige { color: var(--leise); font-size: 17px; text-align: center; margin: 16px 0 0; }
+.leer-satz { color: var(--leise); font-size: 17px; margin: 4px 16px 0; }
+/* Knopf mit ⓘ daneben (Erklärung, was der Knopf tut) */
+.knopf-info { display: flex; align-items: center; gap: 4px; margin-top: 12px; }
+.knopf-info > .knopf { flex: 1; min-width: 0; margin: 0; }
+.knopf-info > .info { margin: -13px -9px -13px 0; }
+
+/* ------------------------------------------------------------ Kaffee (Entwurf A_app_rezepte.png) */
+.zielfenster .titel { font-weight: 600; }
+.zeile.rezept { padding-top: 14px; padding-bottom: 14px; }
+.zeile.rezept .titel { font-size: 19px; font-weight: 600; line-height: 24px; }
+.zeile.rezept .sub { font-size: 15px; margin-top: 4px; }
+.zeile.rezept.offen .chev { transform: rotate(90deg); }
+.marke-aktiv { font-size: 13px; font-weight: 700; color: var(--haupt-text); background: var(--kupfer); border-radius: 10px; padding: 4px 10px; }
+.neues-rezept { margin-top: 12px; font-weight: 700; }
+
+/* ------------------------------------------------------------ Einstellungen */
+/* Auswahl des Aussehens (Display): drei Kacheln mit Miniatur. Die Miniaturen tragen die Farben ihrer Richtung fest
+   (Konzept §4), unabhängig vom gerade gewählten Aussehen, damit man sieht, was man wählt. */
+.aussehen-wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.aussehen-knopf { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 8px 10px; min-height: 48px; border: 0; border-radius: 16px;
+  background: var(--flaeche); color: var(--text); cursor: pointer; box-shadow: inset 0 0 0 2px transparent; }
+.aussehen-knopf.an { box-shadow: inset 0 0 0 2px var(--kupfer); }
+.aussehen-knopf.an .aussehen-name { color: var(--kupfer); }
+.aussehen-name { font-size: 15px; font-weight: 600; text-align: center; }
+.mini { --m-grund: #000000; --m-flaeche: #1C1C1F; --m-akzent: #E0A868; --m-hell: #F5F5F7; --m-spur: #3A3A3C;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--m-grund); }
+.mini[data-v=B] { --m-grund: #150D09; --m-flaeche: #231710; --m-akzent: #EBA64F; --m-hell: #F2D5A6; --m-spur: #3A2A1E; }
+.mini[data-v=C] { --m-grund: #000000; --m-akzent: #FFB347; --m-hell: #FFE7C2; --m-spur: #2A1A08; flex-direction: column; gap: 4px; }
+.mini i { display: block; font-style: normal; }
+.mini b { font-weight: 600; font-size: 22px; line-height: 1; color: var(--m-hell); }
+.mini .mv-karte { width: 72%; padding: 6px 8px; border-radius: 8px; background: var(--m-flaeche); }
+.mini .mv-karte b { font-weight: 300; }
+.mini .mv-balken { height: 3px; margin-top: 5px; border-radius: 2px; background: var(--m-spur); overflow: hidden; }
+.mini .mv-balken i { width: 80%; height: 100%; background: var(--m-akzent); }
+.mini .mv-glas { width: 22px; height: 40px; border: 2px solid var(--m-hell); border-radius: 8px; overflow: hidden; display: flex; align-items: flex-end; }
+.mini .mv-glas i { width: 100%; height: 70%; background: linear-gradient(var(--m-hell) 0 3px, var(--m-akzent) 3px); }
+.mini[data-v=B] b { font-weight: 700; color: var(--m-akzent); }
+.mini[data-v=C] b { font-weight: 500; font-stretch: condensed; color: var(--m-akzent); text-shadow: 0 0 8px color-mix(in srgb, var(--m-akzent) 70%, transparent); }
+.mini .mv-led { display: flex; gap: 2px; }
+.mini .mv-led i { width: 6px; height: 5px; border-radius: 1px; background: var(--m-akzent); }
+.mini .mv-led i:nth-child(n+7) { background: var(--m-spur); }
+
+.eng { max-width: 680px; }
+.luecke { height: 12px; }
+.heiztf { color: var(--heizt); }
+.pflege .zeile { min-height: 76px; padding: 16px 18px; }
+.pflege .pflege-titel { font-size: 19px; font-weight: 600; }
+.pflege .sub { font-size: 15px; margin-top: 3px; }
+.zeile.mit-symbol { gap: 14px; min-height: 60px; padding-top: 10px; padding-bottom: 10px; }
+.zeile.mit-symbol + .zeile.mit-symbol::before { left: 56px; }
+.zeile.mit-symbol .symbol { display: flex; width: 26px; flex: none; color: var(--kupfer); }
+.zeile.mit-symbol .symbol svg { width: 24px; height: 24px; }
+.zeile.mit-symbol .titel { font-weight: 500; }
+.zeile.mit-symbol .sub { font-size: 13.5px; margin-top: 1px; }
+
+/* ------------------------------------------------------------ Hauptplatine: Halten-zum-Schalten (platine.js halteTaste) */
+/* Der Finger bleibt liegen: kein Rollen, keine Textauswahl, kein Kontextmenü. Die Füllung läuft mit der Restzeit ab. */
+.halten { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 0 20px; border: 0;
+  border-radius: var(--rund-karte); background: var(--flaeche); color: var(--text); font-size: 18px; font-weight: 600; text-align: left; overflow: hidden; cursor: pointer;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.halten + .halten { margin-top: 10px; }
+.halten > span { position: relative; }
+.halten-stand { font-size: 15px; font-weight: 500; color: var(--leise); white-space: nowrap; }
+.halten-rest { position: absolute; inset: 0; background: color-mix(in srgb, var(--kupfer) 34%, transparent); transform: scaleX(var(--rest, 0)); transform-origin: 0 50%; }
+.halten:is([data-phase=wartet], [data-phase=an]) { box-shadow: inset 0 0 0 2px var(--kupfer); }
+.halten[data-phase=an] .halten-stand { color: var(--kupfer); font-weight: 600; }
+.halten[data-phase=unbestaetigt] { box-shadow: inset 0 0 0 2px var(--rot); }
+.halten[data-phase=unbestaetigt] .halten-stand { color: var(--rot); font-weight: 600; }
+.halten:disabled { opacity: .5; cursor: default; }
+
+/* ------------------------------------------------------------ Hauptplatine: Bilder der Handgriffe (platine_bilder.js) */
+.bild { display: block; width: 100%; height: auto; max-height: 330px; margin: 0 auto; overflow: visible; }
+.bild text { font-size: 13px; fill: var(--text); font-family: var(--schrift); }
+.bild.brett text { font-size: 4.4px; font-weight: 600; }
+.bild .b-klein { font-size: 11px; } .bild.brett .b-klein { font-size: 3.4px; font-weight: 400; text-anchor: middle; fill: var(--leise); }
+.bild .b-blass { fill: var(--leise); opacity: .75; } .bild .b-hell { fill: var(--text); font-weight: 600; }
+.b-platine { fill: var(--platine-grund); stroke: var(--spur); stroke-width: 1.5; } .brett .b-platine { stroke-width: .5; }
+.b-teil { fill: var(--flaeche2); stroke: var(--spur); stroke-width: 1; } .brett .b-teil { stroke-width: .3; }
+.b-stecker rect { fill: none; stroke: var(--spur); stroke-width: .5; }
+.b-stecker text { fill: var(--leise); }
+.b-stecker.hier rect { fill: var(--kupfer); stroke: var(--kupfer); } .b-stecker.hier text { fill: var(--kupfer); }
+.b-stecker.an rect { fill: var(--ziel); stroke: var(--ziel); } .b-stecker.an text { fill: var(--ziel); }
+.b-stecker.ab rect, .b-stecker.ab path { fill: none; stroke: var(--rot); stroke-width: .8; } .b-stecker.ab text { fill: var(--rot); }
+.b-flaeche { fill: var(--flaeche2); stroke: var(--spur); stroke-width: 1.5; } .b-dose { fill: var(--platine-grund); stroke: var(--spur); stroke-width: 2; } .b-loch { fill: var(--leise); }
+.b-stift { stroke: var(--leise); stroke-width: 7; stroke-linecap: round; } .b-koerper { fill: var(--spur); stroke: var(--leise); stroke-width: 1.5; } .b-stahl { fill: var(--leise); }
+.b-kabel { fill: none; stroke: var(--leise); stroke-width: 9; stroke-linecap: round; }
+.b-pfeil { fill: none; stroke: var(--kupfer); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; } .zero .b-pfeil { stroke-width: 5; }
+.b-nie { stroke: var(--rot); stroke-width: 4; stroke-linecap: round; }
+.b-pin { fill: var(--kupfer); } .b-pin.b-frei { fill: var(--flaeche2); stroke: var(--leise); stroke-width: 1.5; } .b-pin.v33 { fill: var(--rot); } .b-pin.gnd { fill: var(--leise); }
+.b-draht { fill: none; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+.b-draht.v33 { stroke: var(--rot); } .b-draht.gnd { stroke: var(--leise); } .b-draht.bkgd { stroke: var(--kupfer); }
+.b-bruecke { fill: none; stroke: var(--violett); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; } .b-bruecke.weg { opacity: .45; stroke-dasharray: 1 11; }
+
+/* ------------------------------------------------------------ Hauptplatine: Fehler, Diagnose, Service (platine_fehlerstand.js, seiten/platine_*.js) */
+.pd-ampel { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--spur); }
+.pd-ampel.gut { background: var(--ziel); } .pd-ampel.gelb { background: var(--heizt); } .pd-ampel.rot { background: var(--rot); }
+button.zeile { width: 100%; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; }
+.pd-melder { margin: 0 0 12px; }
+.pd-melder .titel, .pd-aktiv .titel { font-weight: 600; }
+.pd-gesamt { display: flex; align-items: center; gap: 16px; background: var(--flaeche); border-radius: var(--rund-karte); padding: 18px 16px; }
+a.pd-gesamt { color: inherit; text-decoration: none; } a.pd-gesamt > svg { margin-left: auto; flex: none; width: 18px; height: 18px; opacity: .5; }
+.pd-gesamt .pd-ampel { width: 26px; height: 26px; box-shadow: 0 0 0 7px color-mix(in srgb, var(--p, var(--spur)) 20%, transparent); margin: 7px; }
+.pd-gesamt.gut { --p: var(--ziel); } .pd-gesamt.gelb { --p: var(--heizt); } .pd-gesamt.rot { --p: var(--rot); }
+.pd-gross { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; } .pd-unter { margin: 2px 0 0; font-size: 15px; color: var(--leise); }
+.pd-leer { text-align: center; padding: 36px 16px 28px; } .pd-leer .pd-gross { margin-top: 16px; }
+.pd-zeichen { width: 72px; height: 72px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; color: var(--leise); background: color-mix(in srgb, currentColor 16%, transparent); }
+.pd-zeichen svg { width: 38px; height: 38px; } .pd-zeichen .dreh { width: 28px; height: 28px; }
+.pd-leer.gut .pd-zeichen { color: var(--ziel); } .pd-leer.rot .pd-zeichen { color: var(--rot); }
+.pd-stand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; color: var(--leise); }
+.pd-name { margin: 8px 0 0; font-size: 24px; line-height: 29px; font-weight: 600; }
+.pd-text { margin: 10px 0 0; font-size: 17px; line-height: 1.4; }
+.pd-knopf { margin-top: 16px; } .pd-antwort { margin: 10px 4px 0; color: var(--rot); font-size: 15px; font-weight: 600; text-align: center; }
+.pd-hinweis, .pd-alt { margin: 10px 4px 0; color: var(--leise); font-size: 15px; text-align: center; } .pd-alt { margin: 0 4px 12px; }
+.pd-h2 { display: flex; justify-content: space-between; }
+.pd-schritte .zeile { align-items: flex-start; min-height: 56px; padding: 14px 16px; line-height: 1.35; }
+.pd-haken { flex: none; width: 26px; height: 26px; margin-top: -1px; border-radius: 50%; border: 2px solid var(--chev-farbe); display: grid; place-items: center; color: transparent; }
+.pd-haken svg { width: 18px; height: 18px; }
+[aria-checked=true] > .pd-haken { background: var(--ziel); border-color: var(--ziel); color: var(--grund); }
+[aria-checked=true] > .pd-haken + .links { color: var(--leise); }
+.pd-blattkopf { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 0 18px; font-size: 22px; font-weight: 600; text-align: center; }
+.pd-frage { text-align: center; padding: 14px 8px 22px; }
+
+/* ------------------------------------------------------------ Hauptplatine: geführte Seiten (platine_teile.js) */
+/* Während der ESP stromlos ist oder über CNP spricht, ist „Keine Verbindung“ der richtige Zustand: kein Band, keine blasse Seite. */
+.hp-wasser { margin-top: 16px; }
+.pd-schritte .zeile .hp-soll { white-space: nowrap; font-size: 15px; } .pd-schritte .zeile .hp-soll.still { color: var(--rot); } .pd-schritte .zeile:disabled { opacity: .55; }
+body.hp-still main#inhalt { opacity: 1; } body.hp-still .band.getrennt { display: none; }
+.b-ton { fill: none; stroke: var(--ziel); stroke-width: 4; stroke-linecap: round; }
+.hp-leiste { display: flex; gap: 6px; margin: 4px 0 8px; } .hp-leiste i { flex: 1; height: 5px; border-radius: 3px; background: var(--spur); }
+.hp-leiste i.da { background: var(--ziel); } .hp-leiste i.dran { background: var(--kupfer); }
+.hp-nr, .hp-klein { font-size: 14px; color: var(--leise); margin: 0; }
+.hp-kopf { margin: 14px 0 16px; } .hp-titel { font-size: 24px; line-height: 1.2; font-weight: 700; margin: 0; text-wrap: balance; }
+.hp-unter { font-size: 16px; line-height: 1.35; color: var(--leise); margin: 6px 0 0; text-wrap: balance; }
+.hp-meldung { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 20px 8px 24px; } .hp-meldung .hp-zeichen { margin-bottom: 18px; }
+.hp-zeichen { width: 96px; height: 96px; margin: 12px auto; border-radius: 50%; display: grid; place-items: center; color: var(--leise); background: color-mix(in srgb, currentColor 16%, transparent); }
+.hp-zeichen svg { width: 52px; height: 52px; } .hp-zeichen .dreh { width: 40px; height: 40px; border-width: 4px; }
+.hp-zeichen.gut { color: var(--ziel); } .hp-zeichen.fehler { color: var(--rot); } .hp-zeichen:is(.achtung, .chip) { color: var(--kupfer); }
+.hp-pille { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 32px; margin: 12px 0 0; font-size: 16px; color: var(--leise); }
+.hp-pille i { width: 10px; height: 10px; border-radius: 50%; background: var(--leise); flex: none; } .hp-pille.gut { color: var(--text); } .hp-pille.gut i { background: var(--ziel); }
+.hp-pille.achtung { color: var(--kupfer); } .hp-pille.achtung i { background: var(--kupfer); } .hp-pille.warte i { animation: hp-puls 1.4s ease-in-out infinite; }
+@keyframes hp-puls { 50% { opacity: .25; } }
+.hp-knoepfe { display: flex; flex-direction: column; gap: 12px; margin: 22px 0 12px; } .hp-knoepfe:empty { display: none; } .hp-knoepfe a.knopf { text-decoration: none; }
+.knopf.hp-leise { background: transparent; box-shadow: none; color: var(--leise); min-height: 48px; font-size: 16px; font-weight: 500; }
+.hp-grund { color: var(--kupfer); font-size: 16px; line-height: 1.4; text-align: center; margin: 12px 8px 0; text-wrap: balance; }
+.hp-held { text-align: center; padding: 24px 16px 20px; } .hp-held .knopf { margin-top: 20px; text-decoration: none; }
+.hp-version { font-size: 60px; line-height: 1.1; font-weight: 700; margin: 4px 0 0; font-variant-numeric: tabular-nums; } .hp-version.wort { font-size: 28px; margin: 8px 0 0; } .hp-version small { font-size: .45em; margin-left: 4px; color: var(--leise); }
+.hp-lauf { display: flex; flex-direction: column; align-items: center; gap: 24px; margin: 20px 0 8px; }
+.hp-ring { position: relative; width: 210px; height: 210px; margin: 0 auto; } .hp-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hp-ring circle { fill: none; stroke-width: 13; stroke: var(--spur); } .hp-ring .bogen { stroke: var(--kupfer); stroke-linecap: round; transition: stroke-dasharray .5s linear; }
+.hp-ring.kreist svg { animation: hp-kreis 1.8s linear infinite; } @keyframes hp-kreis { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+.hp-ring-mitte { position: absolute; inset: 0; display: grid; place-content: center; grid-auto-flow: column; align-items: baseline; font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; } .hp-ring-mitte small { font-size: 24px; margin-left: 3px; color: var(--leise); }
+.hp-ablauf { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 17px; color: var(--leise); min-width: 220px; } .hp-ablauf li { display: flex; align-items: center; gap: 12px; }
+.hp-ablauf i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--spur); flex: none; } .hp-ablauf .da i { background: var(--ziel); box-shadow: none; }
+.hp-ablauf .dran { color: var(--text); font-weight: 600; } .hp-ablauf .dran i { background: var(--kupfer); box-shadow: 0 0 0 4px color-mix(in srgb, var(--kupfer) 28%, transparent); }
+.hp-bild { padding: 18px 14px; } .hp-bild.hp-jetzt { box-shadow: inset 0 0 0 2px var(--kupfer); }
+.hp-tippen { text-align: center; } .hp-tippen label { color: var(--leise); font-size: 16px; } .hp-wort { font-size: 22px; font-weight: 700; margin: 8px 0 14px; color: var(--rot); letter-spacing: .02em; -webkit-user-select: none; user-select: none; }
+.hp-tippen input { width: 100%; min-height: 54px; border: 0; border-radius: 14px; background: var(--druck); color: var(--text); font: inherit; font-size: 19px; font-weight: 600; text-align: center; padding: 0 12px; box-shadow: inset 0 0 0 1px var(--spur); }
+.hp-tippen input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--kupfer); }
+.knopf.hp-endgueltig { background: var(--rot); color: var(--haupt-text); } .knopf.hp-endgueltig:disabled { background: var(--flaeche); color: var(--rot); }
+.hp-frage { text-align: center; padding: 12px 8px 24px; }
+.hp-paar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; } .hp-paar .karte { margin: 0; }
+.hp-wert { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 18px 8px; } .hp-zahl { font-size: 42px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .hp-zahl small { font-size: 18px; margin-left: 3px; } .hp-wert .hp-unter { font-size: 14px; margin: 0; }
+.hp-haken { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--spur); font-weight: 700; } .hp-haken svg { width: 20px; height: 20px; }
+.hp-haken.gut { color: var(--ziel); box-shadow: none; background: color-mix(in srgb, var(--ziel) 18%, transparent); } .hp-haken.fehler { color: var(--rot); box-shadow: none; background: color-mix(in srgb, var(--rot) 18%, transparent); }
+.hp-punkt { gap: 14px; } button.hp-punkt { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hp-halten-zeile { display: flex; align-items: center; gap: 12px; } .hp-halten-zeile + .hp-halten-zeile { margin-top: 12px; } .hp-halten-zeile .halten { flex: 1; min-width: 0; min-height: 76px; }
+.hp-liste { margin: 16px 4px 4px; padding: 0 0 0 26px; font-size: 17px; line-height: 1.4; } .hp-liste li { margin: 8px 0; padding-left: 4px; } .hp-liste li::marker { color: var(--kupfer); font-weight: 700; }
+.hp-probe.dran { box-shadow: inset 0 0 0 2px var(--kupfer); } .hp-probe-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; font-size: 18px; font-weight: 600; } .hp-probe-kopf .hp-unter { margin: 0; font-weight: 400; }
+.hp-balken { display: grid; grid-template-columns: 58px 1fr 62px; align-items: center; gap: 10px; margin-top: 12px; font-size: 15px; color: var(--leise); } .hp-balken i { height: 12px; border-radius: 6px; background: var(--spur); overflow: hidden; } .hp-balken b { display: block; height: 100%; border-radius: 6px; transition: width .8s linear; } .hp-k { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hp-stoerung { margin-top: 16px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rot) 45%, transparent); } .hp-stoerung .knopf { text-decoration: none; }
+@media (prefers-reduced-motion: reduce) { .hp-ring.kreist svg { animation-duration: 6s; } .hp-pille.warte i { animation: none; } }
+
+/* ============================================================ Glas und Bewegung (P14, 19.12., zurückhaltend).
+   Glas gehört in die Navigationsebene, der Inhalt bleibt, wie er ist: schwebende Reiterleiste mit gleitender Linse,
+   Segmente mit Linse, Blätter aus Glas. Tönung, Rand, Glanz und Glimmen je Aussehen aus den Variablen oben (A neutral,
+   B Crema, C Schwarz mit Bernstein-Glimmen). Animiert werden nur transform und opacity (Linse per bewegung.js).
+   Weniger Bewegung: Überblenden statt Gleiten. Weniger Transparenz oder kein backdrop-filter: deckende Flächen.
+   Unschärfe auf höchstens drei Flächen zugleich: Leiste; bei offenem Blatt nur Blatt und Blattkopf. */
+/* Glasfläche: Tönung, Unschärfe, 1 px heller Innenrand (oben stärker), weicher Schatten, in C ein Bernstein-Glimmen */
+nav#reiter { background: var(--nav-toenung); -webkit-backdrop-filter: var(--nav-filter); backdrop-filter: var(--nav-filter);
+  box-shadow: inset 0 1px 0 var(--nav-licht), inset 0 0 0 1px var(--nav-rand), 0 0 18px var(--nav-glimmen), 0 10px 30px var(--nav-schatten); }
+/* Linse: ein Element je Leiste oder Segment, bewegung.js setzt Größe und Lage und lässt es mit Federkurve gleiten */
+.linse { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; transform-origin: 0 0; }
+nav#reiter > .linse { border-radius: var(--linse-rund); background: var(--linse-grund);
+  box-shadow: inset 0 1px 0 var(--linse-licht), inset 0 0 0 1px var(--linse-rand), 0 0 12px var(--linse-glimmen); }
+.segment.mit-linse { position: relative; }
+.mit-linse > :is(button, a) { position: relative; z-index: 1; }
+/* Mit Linse trägt das aktive Element keine eigene Fläche (die Regeln je Aussehen geben ihm sonst eine; daher !important) */
+.mit-linse > :is(button, a):is(.an, .aktiv, [aria-current="page"]) { background: transparent !important; box-shadow: none !important; }
+.segment > .linse { border-radius: var(--rund-segment-innen); background: var(--spur); box-shadow: inset 0 1px 0 var(--linse-licht), 0 1px 3px var(--schatten); }
+.soll-wahl.kaffee > .linse { background: var(--kupfer); }
+.soll-wahl.dampf > .linse { background: var(--dampf); }
+
+/* Blatt aus Glas: der Inhalt darunter scheint gedämpft durch; der Kopf bleibt beim Scrollen als Glas stehen.
+   Öffnen gleitet von unten (ohne Überschwingen, sonst klafft unten eine Lücke), Schließen gleitet ein Abbild weg (bewegung.js). */
+.blatt-grund { background: none; }
+.blatt-grund::before { content: ""; position: absolute; inset: 0; background: var(--abdunkeln); animation: blende-auf .25s ease-out both; }
+.blatt { position: relative; background: var(--blatt-toenung); -webkit-backdrop-filter: var(--nav-filter); backdrop-filter: var(--nav-filter); border-top: 0;
+  box-shadow: inset 0 1px 0 var(--nav-licht), inset 0 0 0 1px var(--nav-rand), 0 0 18px var(--nav-glimmen), 0 -8px 40px var(--nav-schatten);
+  animation: blatt-auf .42s cubic-bezier(.2, .9, .25, 1) both; }
+/* Kopf in Ruhe durchsichtig (eine Fläche mit dem Blatt); erst wenn Inhalt unter ihn scrollt, wird er Glas (bewegung.js: .gescrollt) */
+.blatt-kopf { background: transparent; }
+.blatt.gescrollt > .blatt-kopf { background: color-mix(in srgb, var(--blatt-toenung) 70%, transparent); box-shadow: inset 0 -1px 0 var(--nav-rand);
+  -webkit-backdrop-filter: var(--nav-filter); backdrop-filter: var(--nav-filter); }
+.blatt-grund.geht { pointer-events: none; }
+.blatt-grund.geht::before { animation: blende-zu .3s ease-in both; }
+.blatt-grund.geht .blatt { animation: blatt-zu .3s cubic-bezier(.4, 0, .9, .6) both; }
+@keyframes blatt-auf { from { transform: translateY(100%); } }
+@keyframes blatt-zu { to { transform: translateY(100%); } }
+@keyframes blatt-auf-mitte { from { opacity: 0; transform: scale(.96); } }
+@keyframes blatt-zu-mitte { to { opacity: 0; transform: scale(.96); } }
+@keyframes blende-auf { from { opacity: 0; } }
+@keyframes blende-zu { to { opacity: 0; } }
+@media (min-width: 900px) { .blatt { animation-name: blatt-auf-mitte; } .blatt-grund.geht .blatt { animation-name: blatt-zu-mitte; } }
+/* Höchstens drei Flächen mit Unschärfe: unter einem offenen Blatt wird die Leiste deckend (sie liegt ohnehin im Schatten) */
+body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--nav-deckend); }
+
+/* Weniger Bewegung: Blätter blenden über statt zu gleiten (die Linse blendet bewegung.js über) */
+@media (prefers-reduced-motion: reduce) {
+  .blatt { animation: blende-auf .2s ease-out both; }
+  .blatt-grund.geht .blatt { animation: blende-zu .2s ease-in both; }
+}
+/* Weniger Transparenz und Browser ohne backdrop-filter: deckende Flächen in der Tönung des Aussehens */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  nav#reiter, .blatt, .blatt-kopf { background: var(--nav-deckend); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  nav#reiter, .blatt, .blatt-kopf { background: var(--nav-deckend); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ============================================================ Aussehen B „Crema“ (Konzept §4 B, Entwürfe B_app_*.png)
+   Nur Regeln unter [data-aussehen=B]; A und C bleiben davon unberührt. Farben ausschließlich über die Variablen oben. */
+/* Flächen: warmer Verlauf von oben, 1 px warmer Rand (als Innenschatten, ändert keine Maße) */
+[data-aussehen=B] :where(.karte, .liste, .kachel, .band), [data-aussehen=B] .knopf:not(.haupt):not(.primaer):not(.klein) {
+  background: linear-gradient(180deg, var(--karte-oben), var(--flaeche)); box-shadow: inset 0 0 0 1px var(--linie); }
+[data-aussehen=B] :is(.kachel .liste, .karte .liste, .kachel .karte) { background: transparent; box-shadow: none; }
+[data-aussehen=B] .karten .karte { background: var(--flaeche2); box-shadow: inset 0 0 0 1px var(--linie); }
+[data-aussehen=B] .zeile + .zeile::before, [data-aussehen=B] .zeile + .aufklapp::before, [data-aussehen=B] .aufklapp + .zeile::before { border-top-width: 1px; }
+[data-aussehen=B] .knopf.klein:not(.haupt):not(.primaer) { background: var(--druck); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent); }
+[data-aussehen=B] .knopf { font-weight: 700; }
+[data-aussehen=B] h2 { font-weight: 700; letter-spacing: .12em; }
+[data-aussehen=B] .kartentitel { font-weight: 700; }
+[data-aussehen=B] .blatt-kopf { font-weight: 700; }
+/* Halte-Taste (Hauptplatine): Fläche wie die Karten, beim Halten Rand in Bernstein */
+[data-aussehen=B] .halten { background: linear-gradient(180deg, var(--karte-oben), var(--flaeche)); font-weight: 700; }
+[data-aussehen=B] .halten:is([data-phase=aus], [data-phase=endet], [data-phase=abgelehnt]) { box-shadow: inset 0 0 0 1px var(--linie); }
+/* Segment: Pille mit dünnem Rand, aktiv in Bernstein (Entwurf B_app_rezepte.png) */
+[data-aussehen=B] .segment { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 28%, transparent); padding: 4px; }
+[data-aussehen=B] :is(.liste, .karte, .kachel, .blatt) .segment { background: var(--druck); box-shadow: none; }
+[data-aussehen=B] .segment :is(button, a) { font-weight: 700; }
+[data-aussehen=B] .segment :is(button.an, button.aktiv, a.an) { background: var(--kupfer); color: var(--haupt-text); box-shadow: none; }
+[data-aussehen=B] .soll-wahl.dampf button.an { background: var(--dampf); }
+/* Linse (P14): Bernstein mit Glanzkante oben, bei Dampf Milchschaum */
+[data-aussehen=B] .segment > .linse { background: var(--kupfer); box-shadow: inset 0 1px 0 var(--linse-licht); }
+[data-aussehen=B] .soll-wahl.dampf > .linse { background: var(--dampf); }
+/* Kennzahlen und große Zahlen in den kräftigen Ziffern */
+[data-aussehen=B] :is(.kennzahlen b, .kz .k-wert) { font-family: var(--schrift-ziffern); font-weight: 700; letter-spacing: -.01em; }
+[data-aussehen=B] .kennzahlen b { font-size: 26px; }
+[data-aussehen=B] .timer { letter-spacing: -.04em; line-height: 124px; margin-top: 12px; }
+[data-aussehen=B] .timer + .urteil { margin-top: 4px; font-weight: 600; }
+[data-aussehen=B] .karte > .timer.wort { line-height: 124px; }
+
+/* Maschine: großer Titel in Avenir, Farbe nach Zustand (bereit Crema, heizt Bernstein, Fehler Rot, Shot Milchschaum, aus gedämpft) */
+[data-aussehen=B] .held { padding: 12px 4px 20px; }
+[data-aussehen=B] .held-titel { font-family: var(--schrift-ziffern); font-size: 56px; line-height: 60px; letter-spacing: -.03em; color: var(--leise); }
+[data-aussehen=B] .held-titel[data-z=bereit] { color: var(--crema); }
+[data-aussehen=B] .held-titel:is([data-z=aufheizen], [data-z=start]) { color: var(--kupfer); }
+[data-aussehen=B] .held-titel:is([data-z=bezug], [data-z=fertig]) { color: var(--text); }
+[data-aussehen=B] .held-unter { margin-top: 6px; }
+/* Kesselkarten: statt einer Karte mit zwei Spalten zwei Karten untereinander (Kaffee mit Glas, Dampf mit Röhre) */
+[data-aussehen=B] .temps { display: flex; flex-direction: column; gap: 12px; padding: 0; background: none; box-shadow: none; }
+[data-aussehen=B] .temps.tipp:active { background: none; }
+[data-aussehen=B] .temps > .temp { background: linear-gradient(180deg, var(--karte-oben), var(--flaeche)); box-shadow: inset 0 0 0 1px var(--linie);
+  border-radius: var(--rund-karte); padding: 18px 20px; border: 0; }
+[data-aussehen=B] .temps > .temp + .temp { border-left: 0; padding-left: 20px; }
+[data-aussehen=B] .temps.tipp:active > .temp { filter: brightness(1.12); }
+[data-aussehen=B] .temp .name { font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; height: 18px; }
+[data-aussehen=B] .temp .zahl { font-family: var(--schrift-ziffern); font-weight: 700; letter-spacing: -.03em; }
+[data-aussehen=B] .temp .zahl small { font-family: var(--schrift-ziffern); font-weight: 700; color: var(--leise); letter-spacing: 0; }
+[data-aussehen=B] .temp .soll { font-size: 16px; font-weight: 600; }
+[data-aussehen=B] .temp .soll b { font-weight: 700; }
+[data-aussehen=B] .crema-kaffee { display: grid; grid-template-columns: minmax(0, 1fr) 92px; column-gap: 16px; min-height: 176px; }
+[data-aussehen=B] .crema-kaffee .links { display: flex; flex-direction: column; min-width: 0; }
+[data-aussehen=B] .crema-kaffee .zahl { font-size: 84px; line-height: 84px; margin: 6px 0 0; }
+[data-aussehen=B] .crema-kaffee .zahl small { font-size: 24px; margin-left: 4px; }
+[data-aussehen=B] .crema-kaffee .soll { margin-top: auto; padding-top: 8px; }
+[data-aussehen=B] .crema-kaffee .glas { align-self: stretch; min-height: 136px; }
+[data-aussehen=B] .crema-dampf { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: end; }
+[data-aussehen=B] .crema-dampf .name { color: var(--crema) !important; }
+[data-aussehen=B] .crema-dampf .zahl { font-size: 40px; line-height: 44px; margin: 6px 0 0; }
+[data-aussehen=B] .crema-dampf .zahl small { font-size: 17px; margin-left: 3px; }
+[data-aussehen=B] .crema-dampf .aus { font-size: 20px; line-height: 44px; margin: 6px 0 0; white-space: nowrap; }
+[data-aussehen=B] .crema-dampf .rechts { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; padding-bottom: 2px; }
+[data-aussehen=B] .crema-dampf .roehre { width: 100%; max-width: 180px; }
+[data-aussehen=B] .crema-dampf .soll { margin-top: 8px; text-align: right; font-size: 15px; }
+/* Glas: 2 px Rand, Füllung steigt von unten mit Bernstein-Verlauf, helle Crema-Kante oben, Glanzstreifen links */
+[data-aussehen=B] .glas { position: relative; border: 2px solid var(--glas-rand); border-radius: 24px; background: var(--glas-innen); overflow: hidden; }
+[data-aussehen=B] .glas > i { position: absolute; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(180deg, var(--fuell-oben) 0%, var(--fuell-mitte) 45%, var(--fuell-unten) 100%); }
+[data-aussehen=B] .glas > i::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 7px; background: var(--crema); }
+[data-aussehen=B] .glas > i::after { content: ""; position: absolute; left: 10%; top: 16px; bottom: 12px; width: 6px; border-radius: 3px; background: var(--glanz); }
+/* Röhre (Dampf, Soll-Skala): liegend, Milchschaum; im Soll-Blatt für Kaffee in Bernstein */
+[data-aussehen=B] .roehre { position: relative; height: 26px; border-radius: 13px; border: 2px solid var(--glas-rand); background: var(--glas-innen); overflow: hidden; }
+[data-aussehen=B] .roehre > i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, var(--schaum-a), var(--schaum-b)); }
+[data-aussehen=B] .soll-gross.kaffee .roehre > i { background: linear-gradient(90deg, var(--fuell-unten), var(--fuell-oben)); }
+/* Letzter Shot: kräftige Zahl, braune Säulen, letzte in Bernstein, gestricheltes Zielband */
+[data-aussehen=B] .letzter { padding: 16px 20px 18px; }
+[data-aussehen=B] .letzter .zeile2:first-child .leise { font-size: 15px; font-weight: 600; }
+[data-aussehen=B] .urteil-klein { font-weight: 700; }
+[data-aussehen=B] .shot-zahl { font-size: 38px; line-height: 44px; letter-spacing: -.02em; }
+[data-aussehen=B] .saeulen { margin-top: 12px; padding: 0; }
+[data-aussehen=B] .saeulen i { background: var(--saeule); border-radius: 6px 6px 0 0; }
+[data-aussehen=B] .saeulen i.letzt { background: var(--kupfer); }
+[data-aussehen=B] .saeulen .zone { border-top: 1.5px dashed var(--ziel); border-bottom: 1.5px dashed var(--ziel); background: color-mix(in srgb, var(--ziel) 20%, transparent); }
+/* Zeitplan und Ein/Standby als zwei Pillen nebeneinander; ohne Bedienung (Fehler) nimmt der Zeitplan die ganze Breite */
+[data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) { display: flex; flex-wrap: wrap; column-gap: 12px; align-items: stretch; }
+[data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil] { flex: 1 1 100%; min-width: 0; }
+[data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { flex: 1 1 0; }
+[data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil]:empty { display: none; }
+[data-aussehen=B] .pille { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 58px; height: 100%; padding: 0 14px; border-radius: 29px;
+  background: linear-gradient(180deg, var(--karte-oben), var(--flaeche)); box-shadow: inset 0 0 0 1px var(--linie); color: var(--text); font-size: 17px; font-weight: 700; }
+[data-aussehen=B] .pille svg { width: 22px; height: 22px; flex: none; }
+[data-aussehen=B] .pille:active { filter: brightness(1.12); }
+[data-aussehen=B] .bedienung .knopf { min-height: 58px; height: 100%; border-radius: 29px; font-size: 17px; padding: 0 14px; gap: 10px; line-height: 1.15; text-align: center; }
+[data-aussehen=B] .bedienung .knopf.haupt { box-shadow: none; }
+/* Shot läuft: liegendes Glas 0 bis max s, Zielband gestrichelt, Zahlen außerhalb des Glases */
+[data-aussehen=B] .shot-glas { margin: 4px 0 0; }
+[data-aussehen=B] .shot-glas .glas.liegend { height: 44px; border-radius: 22px; }
+[data-aussehen=B] .shot-glas .glas.liegend > i { top: 0; right: auto; width: 0; background: linear-gradient(90deg, var(--fuell-unten), var(--fuell-mitte) 55%, var(--fuell-oben)); }
+[data-aussehen=B] .shot-glas .glas.liegend > i::before { left: auto; right: 0; top: 0; bottom: 0; width: 6px; height: auto; }
+[data-aussehen=B] .shot-glas .glas.liegend > i::after { display: none; }
+[data-aussehen=B] .shot-glas .band-ziel { position: absolute; top: 0; bottom: 0; z-index: 1; background: color-mix(in srgb, var(--ziel) 16%, transparent);
+  border-left: 2px dashed var(--ziel); border-right: 2px dashed var(--ziel); }
+[data-aussehen=B] :is(.shot-oben, .shot-unten) { position: relative; height: 22px; margin: 0 12px; font-size: 14px; font-weight: 700; }
+[data-aussehen=B] :is(.shot-oben, .shot-unten) span { position: absolute; transform: translateX(-50%); line-height: 22px; }
+[data-aussehen=B] .shot-oben span { color: var(--ziel); }
+[data-aussehen=B] .shot-unten span { color: var(--leise); font-weight: 600; }
+/* Blatt „Soll ändern“: Name in Versalien, große Zahl, Röhre über den Bereich als Skala, Grenzen und Ist darunter */
+[data-aussehen=B] .soll-name { font-size: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--kupfer); }
+[data-aussehen=B] .soll-gross.dampf .soll-name { color: var(--crema); }
+[data-aussehen=B] .soll-zahl { font-size: 104px; line-height: 96px; letter-spacing: -.04em; margin-top: 8px; }
+[data-aussehen=B] .soll-zahl small { font-family: var(--schrift-ziffern); font-weight: 700; font-size: 32px; letter-spacing: 0; }
+[data-aussehen=B] .soll-roehre { margin: 4px 12px 0; }
+[data-aussehen=B] .soll-skala { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin: 6px 12px 0; min-height: 22px;
+  font-size: 15px; font-weight: 600; color: var(--leise); }
+[data-aussehen=B] .soll-skala > :first-child { text-align: left; }
+[data-aussehen=B] .soll-skala > :last-child { text-align: right; }
+[data-aussehen=B] .soll-skala .mitte { display: inline-flex; align-items: center; gap: 6px; }
+[data-aussehen=B] .soll-skala .dreh { width: 14px; height: 14px; }
+[data-aussehen=B] .soll-tasten button { height: 64px; border-radius: 32px; background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 40%, transparent); }
+[data-aussehen=B] .soll-tasten button + button { box-shadow: none; }
+
+/* Kaffee: Rezepte mit Medaillon, „Aktiv“-Marke, Neues Rezept in Bernstein */
+[data-aussehen=B] .zielfenster .titel { font-weight: 700; }
+[data-aussehen=B] .zeile.rezept { gap: 14px; padding: 14px 20px; }
+[data-aussehen=B] .zeile.rezept .titel { font-weight: 700; }
+[data-aussehen=B] .zeile.rezept + .zeile::before, [data-aussehen=B] .zeile + .zeile.rezept::before { left: 0; }
+[data-aussehen=B] .medaillon { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 22px;
+  background: linear-gradient(160deg, var(--fuell-oben), var(--fuell-unten)); color: var(--haupt-text);
+  font-family: var(--schrift-ziffern); font-weight: 700; font-size: 19px; }
+[data-aussehen=B] .marke-aktiv { font-size: 14px; padding: 5px 11px; }
+[data-aussehen=B] .neues-rezept { min-height: 56px; border-radius: 28px; }
+
+/* Einstellungen: Pflegekarte mit warmem Verlauf und „Erledigt“-Pille, Gruppen mit runden Symbol-Plaketten */
+[data-aussehen=B] .liste.pflege { background: linear-gradient(135deg, var(--pflege-oben), var(--flaeche)); }
+[data-aussehen=B] .pflege .zeile { padding: 16px 20px; }
+[data-aussehen=B] .pflege .pflege-titel { font-weight: 700; }
+[data-aussehen=B] .pflege .sub { font-weight: 600; }
+[data-aussehen=B] .pflege .knopf.klein:not(.haupt):not(.primaer) { background: var(--kupfer); color: var(--haupt-text); border-radius: 22px; font-size: 16px; padding: 0 20px; }
+[data-aussehen=B] .pflege .sub.heiztf, [data-aussehen=B] .zeile .sub.kupfer { color: var(--kupfer); }
+[data-aussehen=B] .zeile.mit-symbol { gap: 14px; padding-left: 18px; }
+[data-aussehen=B] .zeile.mit-symbol + .zeile.mit-symbol::before { left: 0; }
+[data-aussehen=B] .zeile.mit-symbol .symbol { width: 36px; height: 36px; border-radius: 18px; background: var(--plakette); align-items: center; justify-content: center; }
+[data-aussehen=B] .zeile.mit-symbol .symbol svg { width: 20px; height: 20px; }
+[data-aussehen=B] .zeile.mit-symbol .titel { font-weight: 600; }
+/* Lange Einheiten („Impulse je Liter“) brechen im Feld um, damit der Titel links nicht abgeschnitten wird */
+[data-aussehen=B] .zeile .r .zahlfeld + .einheit-text { flex: 0 1 auto; max-width: 5.2em; white-space: normal; line-height: 1.15; font-size: 14px; }
+
+/* ============================================================ Aussehen C „Glimmlicht“ (Konzept §4 C, Entwürfe C_app_*.png)
+   Nur Regeln unter [data-aussehen=C]; A und B bleiben davon unberührt. Farben ausschließlich über die Variablen oben.
+   Keine Kacheln: Haarlinien (1 px) trennen Bereiche. Leuchtbalken aus Segmenten (3 px Abstand). Glow per text-shadow nur
+   an großen Ziffern, Titeln und dem aktiven Reiter. Beschriftungen schmal in Versalien mit Sperrung, Tasten dünne Rahmen. */
+/* Gerüst: Seitenrand 20 px am Handy, Reiterleiste schwarz mit Haarlinie, aktiver Reiter leuchtet */
+@media (max-width: 899px) { [data-aussehen=C] main#inhalt, [data-aussehen=C] #baender { padding-left: 20px; padding-right: 20px; } }
+/* Gestapelte Spalten: endet die linke mit einer Liste, trägt die rechte oben keine zweite Linie */
+@media (max-width: 899px) { [data-aussehen=C] .zwei > div:has(> .liste:last-child) + div > :is(.karte, .kachel, .liste):first-child { border-top: 0; } }
+[data-aussehen=C] nav#reiter a { font-family: var(--schrift-ziffern); }
+[data-aussehen=C] nav#reiter a.an { color: var(--kupfer); text-shadow: 0 0 10px color-mix(in srgb, var(--kupfer) 60%, transparent); }
+[data-aussehen=C] nav#reiter a.an svg { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--kupfer) 55%, transparent)); }
+/* Typografie: Titel schmal in Versalien und Bernstein, Gruppenbeschriftung gesperrt in Beschriftungsfarbe */
+[data-aussehen=C] h1 { font-family: var(--schrift-ziffern); font-size: 40px; line-height: 44px; letter-spacing: .03em; margin: 12px 0 14px; color: var(--kupfer);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--kupfer) 30%, transparent); overflow-wrap: break-word; }
+[data-aussehen=C] .zurueck + h1 { font-size: 32px; line-height: 36px; margin: 0 0 14px; }
+[data-aussehen=C] h2 { font-family: var(--schrift-ziffern); font-size: 14px; font-weight: 600; letter-spacing: .2em; color: var(--beschriftung); margin: 26px 0 8px; }
+[data-aussehen=C] .zurueck { font-size: 16px; }
+[data-aussehen=C] .kachel > h2 { margin: 4px 0 10px; }
+[data-aussehen=C] .wlan-kopf { margin-right: 0; }
+[data-aussehen=C] .wlan-kopf h2 { margin: 0; }
+/* Kartentitel sind Sätze mit Einheiten („7,7 h am Tag an“): schmale Schrift, aber normale Schreibweise */
+[data-aussehen=C] .kartentitel { font-family: var(--schrift-ziffern); font-size: 24px; font-weight: 600; letter-spacing: .02em; }
+[data-aussehen=C] .karte h3 { font-family: var(--schrift-ziffern); font-weight: 600; font-size: 21px; letter-spacing: .02em; color: var(--kupfer); }
+/* Flächen: Karten und Kacheln werden zu Abschnitten mit Haarlinie oben, Listen zu Zeilen mit Haarlinien */
+[data-aussehen=C] :is(.karte, .kachel) { background: none; border-radius: 0; border-top: 1px solid var(--linie); padding: 16px 0; }
+[data-aussehen=C] .karte + .karte { margin-top: 0; }
+[data-aussehen=C] .liste { background: none; border-radius: 0; overflow: visible; border-top: 1px solid var(--linie); border-bottom: 1px solid var(--linie); }
+[data-aussehen=C] :is(h2, .wlan-kopf) + .liste { border-top: 0; }
+[data-aussehen=C] .liste + :is(.liste, .karte, .kachel),
+[data-aussehen=C] .liste + :is(.abstand, .luecke, div[style^="height"]) + :is(.liste, .karte, .kachel) { border-top: 0; }
+[data-aussehen=C] h2 + :is(.karte, .kachel) { border-top: 0; padding-top: 4px; }
+[data-aussehen=C] .segment + :is(.karte, .kachel, .liste), [data-aussehen=C] .segment + .zwei > div:first-child > :is(.karte, .kachel):first-child { border-top: 0; }
+[data-aussehen=C] :is(.liste-wert, .kartenunter, .knopfreihe, .leise, .lesetext, .liste)[style*="16px"] { margin-left: 0 !important; margin-right: 0 !important; }   /* Rand aus dem HTML von A: Zeilen stehen hier bündig */
+[data-aussehen=C] :is(.kachel, .karte, .blatt .karte) .liste { border-top: 0; border-bottom: 0; }
+[data-aussehen=C] .kachel .liste { border-top: 1px solid var(--linie); }
+[data-aussehen=C] .kachel > h2 + .liste { border-top: 0; }
+[data-aussehen=C] .zeile { padding-left: 0; padding-right: 0; }
+[data-aussehen=C] .zeile + .zeile::before, [data-aussehen=C] .zeile + .aufklapp::before, [data-aussehen=C] .aufklapp + .zeile::before { left: 0; border-top-width: 1px; }
+[data-aussehen=C] .aufklapp { padding-left: 0; padding-right: 0; }
+[data-aussehen=C] .zeile.tipp:active { background: var(--druck); }
+[data-aussehen=C] .karten .karte { background: none; border-top: 0; box-shadow: inset 0 0 0 1px var(--linie); border-radius: var(--rund-karte); padding: 12px; }
+[data-aussehen=C] .band { background: none; box-shadow: inset 0 0 0 1px var(--linie); }
+[data-aussehen=C] .diagrammflaeche { overflow: visible; }
+[data-aussehen=C] :is(.feld, th, td, .hb-tabelle th, .hb-tabelle td) { border-bottom-width: 1px; }
+[data-aussehen=C] .liste-wert, [data-aussehen=C] .leer-satz { margin-left: 0; margin-right: 0; }
+[data-aussehen=C] .blatt .hinweis { margin-left: 0; margin-right: 0; }
+/* Tasten: dünne Rahmen, 6 px Rundung, Beschriftung schmal in Versalien; die Haupttaste leuchtet leicht */
+[data-aussehen=C] .knopf { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rahmen); color: var(--kupfer); font-family: var(--schrift-ziffern);
+  font-weight: 600; font-size: 18px; letter-spacing: .14em; text-transform: uppercase; }
+[data-aussehen=C] :is(.knopf.haupt, .knopf.primaer) { background: color-mix(in srgb, var(--kupfer) 7%, transparent); color: var(--kupfer);
+  box-shadow: inset 0 0 0 1.5px var(--kupfer), 0 0 14px color-mix(in srgb, var(--kupfer) 22%, transparent); }
+[data-aussehen=C] .knopf.gefahr { color: var(--rot); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rot) 70%, transparent); }
+[data-aussehen=C] .knopf.klein { background: transparent; font-size: 15px; letter-spacing: .1em; border-radius: var(--rund-knopf); }
+/* Zahl und Einheit im Knopf bleiben klein geschrieben: „5 s“, nicht „5 S“ */
+[data-aussehen=C] .knopf .nw { text-transform: none; }
+[data-aussehen=C] :is(.knopf.klein.haupt, .knopf.klein.primaer) { background: color-mix(in srgb, var(--kupfer) 7%, transparent); color: var(--kupfer); }
+[data-aussehen=C] .bedienung .knopf:not(.haupt) { background: transparent; }
+[data-aussehen=C] .knopf:active { filter: brightness(1.25); }
+[data-aussehen=C] .blatt-kopf button { font-weight: 500; }
+/* Halte-Taste (Hauptplatine): dünner Rahmen, beim Halten leuchtet er */
+[data-aussehen=C] .halten { background: transparent; font-family: var(--schrift-ziffern); font-size: 19px; letter-spacing: .08em; text-transform: uppercase; }
+[data-aussehen=C] .halten-stand { letter-spacing: .04em; text-transform: none; }
+[data-aussehen=C] .halten:is([data-phase=aus], [data-phase=endet], [data-phase=abgelehnt]) { box-shadow: inset 0 0 0 1px var(--rahmen); }
+[data-aussehen=C] .halten:is([data-phase=wartet], [data-phase=an]) { box-shadow: inset 0 0 0 1.5px var(--kupfer), 0 0 14px color-mix(in srgb, var(--kupfer) 30%, transparent); }
+/* Segment: Reiter mit Unterstrich wie im Entwurf (REZEPTE | LOGBUCH), aktiv in Bernstein mit Glow */
+[data-aussehen=C] .segment { background: none; border-radius: 0; padding: 0; gap: 0; box-shadow: inset 0 -1px 0 var(--linie); min-height: 48px; }
+[data-aussehen=C] :is(.liste, .karte, .kachel, .blatt) .segment { background: none; }
+/* Auswahl in einer Listenzeile: die Trennlinie der Zeile ist die Spur, keine zweite Linie darüber */
+[data-aussehen=C] .zeile .segment { box-shadow: none; }
+[data-aussehen=C] .segment :is(button, a) { border-radius: 0; color: var(--leise); padding: 0 10px; }
+/* Versalien nur, wo keine Einheit drinsteht (Kaffee, Soll, Zeitraum); sonst bliebe aus „60 s“ ein „60 S“ */
+[data-aussehen=C] :is(nav.segment[aria-label=Kaffee], .soll-wahl, .segment[aria-label=Zeitraum]) :is(button, a) { font-family: var(--schrift-ziffern); font-size: 17px;
+  letter-spacing: .14em; text-transform: uppercase; }
+[data-aussehen=C] .segment :is(button.an, button.aktiv, a.an) { background: none; color: var(--kupfer); box-shadow: inset 0 -3px 0 var(--kupfer);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--kupfer) 55%, transparent); }
+[data-aussehen=C] .soll-wahl button.an { background: none; color: var(--kupfer); }
+[data-aussehen=C] .soll-wahl.dampf button.an { background: none; color: var(--dampf); box-shadow: inset 0 -3px 0 var(--dampf);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--dampf) 50%, transparent); }
+/* Linse (P14): der Unterstrich gleitet, darüber glimmt es schwach nach oben aus */
+[data-aussehen=C] .segment > .linse { border-radius: 0; background: linear-gradient(to top, color-mix(in srgb, var(--kupfer) 16%, transparent), transparent 75%);
+  box-shadow: inset 0 -3px 0 var(--kupfer), 0 4px 10px -4px color-mix(in srgb, var(--kupfer) 70%, transparent); }
+[data-aussehen=C] .soll-wahl.dampf > .linse { background: linear-gradient(to top, color-mix(in srgb, var(--dampf) 14%, transparent), transparent 75%);
+  box-shadow: inset 0 -3px 0 var(--dampf), 0 4px 10px -4px color-mix(in srgb, var(--dampf) 60%, transparent); }
+[data-aussehen=C] nav.segment[aria-label=Kaffee] { justify-content: flex-start; gap: 28px; margin-bottom: 0; }
+[data-aussehen=C] nav.segment[aria-label=Kaffee] a { flex: none; padding: 0; font-size: 19px; letter-spacing: .2em; }
+[data-aussehen=C] nav.segment[aria-label=Kaffee] + .liste { border-top: 0; }
+/* Eingaben: dunkles Glas mit dünnem Rahmen; Zahl und Einheit bleiben ein Feld */
+[data-aussehen=C] .stepper { background: none; box-shadow: inset 0 0 0 1px var(--rahmen); }
+[data-aussehen=C] .stepper button { color: var(--kupfer); }
+[data-aussehen=C] .stepper button + button { border-left: 1px solid var(--rahmen); }
+[data-aussehen=C] .tage button { background: none; box-shadow: inset 0 0 0 1px var(--rahmen); color: var(--leise); }
+[data-aussehen=C] .tage button.an { background: color-mix(in srgb, var(--kupfer) 14%, transparent); color: var(--kupfer); box-shadow: inset 0 0 0 1.5px var(--kupfer); }
+/* Schalter: Rahmen statt Fläche, an = Bernstein mit leuchtendem Knopf */
+[data-aussehen=C] .schalter::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rahmen); }
+[data-aussehen=C] .schalter::after { top: 12.5px; left: 8px; width: 23px; height: 23px; background: var(--beschriftung); box-shadow: none; }
+[data-aussehen=C] .schalter.an::before { background: color-mix(in srgb, var(--kupfer) 20%, transparent); box-shadow: inset 0 0 0 1.5px var(--kupfer), 0 0 10px color-mix(in srgb, var(--kupfer) 25%, transparent); }
+[data-aussehen=C] .schalter.an::after { left: 28px; background: var(--kupfer); box-shadow: 0 0 8px color-mix(in srgb, var(--kupfer) 70%, transparent); }
+[data-aussehen=C] .schalter.offen::after { left: 18px; }
+/* Kennzahlen in schmalen Ziffern */
+[data-aussehen=C] :is(.kennzahlen b, .kz .k-wert) { font-family: var(--schrift-ziffern); font-weight: 500; letter-spacing: .01em; }
+[data-aussehen=C] .kennzahlen b { font-size: 30px; }
+[data-aussehen=C] .kz .k-wert { font-size: 24px; }
+/* Blatt und Meldung: schwarz mit Haarlinie, damit sie sich vom abgedunkelten Schwarz abheben */
+[data-aussehen=C] .blatt { border-radius: 10px 10px 0 0; }
+[data-aussehen=C] .blatt-kopf { font-weight: 600; }
+[data-aussehen=C] #toast { background: var(--grund); color: var(--kupfer); box-shadow: inset 0 0 0 1px var(--kupfer), 0 8px 30px var(--schatten); border-radius: var(--rund-band); }
+[data-aussehen=C] .aussehen-knopf { background: none; box-shadow: inset 0 0 0 1px var(--linie); border-radius: var(--rund-karte); }
+[data-aussehen=C] .aussehen-knopf.an { box-shadow: inset 0 0 0 2px var(--kupfer); }
+
+/* Leuchtbalken: n Segmente, 3 px Abstand; „an“ leuchtet in der Farbe --l, „zone“ glimmt grün umrandet (Zielfeld) */
+[data-aussehen=C] .led { display: flex; gap: 3px; height: 24px; }
+[data-aussehen=C] .led i { flex: 1; min-width: 0; border-radius: 2px; background: var(--led-aus); }
+[data-aussehen=C] .led i.an { background: var(--l); box-shadow: 0 0 8px color-mix(in srgb, var(--l) 70%, transparent); }
+[data-aussehen=C] .led i.zone { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ziel) 75%, transparent); }
+[data-aussehen=C] .led i.zone:not(.an) { background: var(--led-zone); }
+
+/* Maschine (Entwurf C_app_start.png): Zustand als leuchtende Zeile, Kaffee als großer Held mit Leuchtbalken, darunter
+   Dampf und Heute, dann der letzte Shot als Leuchtsäulen und zwei Rahmen-Tasten (Zeitplan, Ein/Standby) */
+[data-aussehen=C] .held { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 2px; padding: 12px 0 0; }
+[data-aussehen=C] .held-titel { font-family: var(--schrift-ziffern); font-size: 17px; line-height: 24px; letter-spacing: .2em; color: var(--leise); }
+[data-aussehen=C] .held-titel[data-z=bereit] { color: var(--bereit); }
+[data-aussehen=C] .held-titel:is([data-z=aufheizen], [data-z=start]) { color: var(--heizt); }
+[data-aussehen=C] .held-titel:is([data-z=bezug], [data-z=fertig]) { color: var(--dampf); }
+[data-aussehen=C] .held-unter { margin: 0; font-family: var(--schrift-ziffern); font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .punkt { width: 9px; height: 9px; border-radius: 5px; margin-right: 12px; box-shadow: 0 0 8px var(--p); }
+[data-aussehen=C] .temps { display: block; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; }
+[data-aussehen=C] .temps.tipp:active { background: none; opacity: .8; }
+[data-aussehen=C] .temps > .temp + .temp { border-left: 0; padding-left: 0; }
+[data-aussehen=C] .temps > .temp:first-child { padding-right: 0; }
+[data-aussehen=C] .temp .name { height: auto; font-family: var(--schrift-ziffern); font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .temp .name b { font-weight: inherit; color: inherit; }
+[data-aussehen=C] .temp .zahl { color: var(--z); letter-spacing: 0;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--z) 55%, transparent), 0 0 4px color-mix(in srgb, var(--z) 35%, transparent); }
+[data-aussehen=C] .temp .zahl small { color: inherit; font-weight: 400; letter-spacing: 0; vertical-align: top; position: relative; }
+[data-aussehen=C] .temp .soll { font-family: var(--schrift-ziffern); font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--leise); }
+[data-aussehen=C] .temp .soll b { font-weight: inherit; color: inherit; }
+[data-aussehen=C] .temp .aus { font-family: var(--schrift-ziffern); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--leise); }
+[data-aussehen=C] .glimm-kaffee .zahl { font-size: 150px; line-height: 134px; margin: 10px 0 0 -4px; }
+[data-aussehen=C] .glimm-kaffee .zahl small { font-size: 56px; top: -4px; margin-left: 2px; }
+[data-aussehen=C] .glimm-kaffee .aus { font-size: 28px; line-height: 134px; margin: 10px 0 0; }
+[data-aussehen=C] .glimm-kaffee .name { font-size: 14px; line-height: 20px; margin: 8px 0 12px; flex-wrap: wrap; gap: 0 .5em; }
+[data-aussehen=C] .glimm-dampf { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--linie); }
+[data-aussehen=C] .glimm-dampf .links, [data-aussehen=C] .glimm-dampf .rechts { min-width: 0; }
+[data-aussehen=C] .glimm-dampf .rechts { text-align: right; }
+[data-aussehen=C] .glimm-dampf .rechts .name { justify-content: flex-end; }
+[data-aussehen=C] .glimm-dampf .name { font-size: 13px; line-height: 18px; }
+[data-aussehen=C] .glimm-dampf .zahl { font-size: 54px; line-height: 56px; margin: 2px 0 0; }
+[data-aussehen=C] .glimm-dampf .zahl small { font-size: 28px; top: 2px; margin-left: 1px; }
+[data-aussehen=C] .glimm-dampf .rechts .zahl { color: var(--dampf); }
+[data-aussehen=C] .glimm-dampf .aus { font-size: 22px; line-height: 56px; margin: 2px 0 0; white-space: nowrap; }
+[data-aussehen=C] .glimm-dampf .soll { margin-top: 2px; }
+/* Ruhe (Standby, ECO, aus): Ziffern und Balken gedämpft, aber noch ≥ 3:1 lesbar (Konzept §4 C: etwa 40 %) */
+[data-aussehen=C] [data-teil=kopf]:has(.held-titel:is([data-z=standby], [data-z=eco], [data-z=aus])) + [data-teil=karten] :is(.temp .zahl, .led) { opacity: .62; }
+[data-aussehen=C] .netz-zeile { margin: 10px 0 0; }
+/* Letzter Shot: Beschriftung links, Zeit und Wertung rechts, Ziel darunter klein, dann die Leuchtsäulen */
+[data-aussehen=C] .letzter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 10px; align-items: baseline; margin: 18px 0 20px; padding: 14px 0 0; }
+[data-aussehen=C] .letzter .zeile2 { display: contents; }
+[data-aussehen=C] .letzter .zeile2:first-child > .leise { grid-area: 1 / 1; font-family: var(--schrift-ziffern); font-size: 13px; font-weight: 600; letter-spacing: .2em;
+  text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .letzter .shot-zahl { grid-area: 1 / 2; font-size: 32px; line-height: 36px; font-weight: 500; color: var(--dampf);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--dampf) 45%, transparent); }
+[data-aussehen=C] .letzter .urteil-klein { grid-area: 1 / 3; font-family: var(--schrift-ziffern); font-size: 15px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+[data-aussehen=C] .letzter .zeile2 + .zeile2 > :not(.shot-zahl) { grid-area: 2 / 1 / 3 / 4; justify-self: end; font-size: 14px; }
+[data-aussehen=C] .letzter > :is(.lesetext, .led-saeulen) { grid-column: 1 / -1; }
+[data-aussehen=C] .led-saeulen { display: flex; gap: 8px; margin-top: 14px; }
+[data-aussehen=C] .led-saeulen > div { flex: 1; display: flex; flex-direction: column-reverse; gap: 2px; }
+[data-aussehen=C] .led-saeulen i { display: block; height: 4px; border-radius: 1px; background: var(--led-aus); }
+[data-aussehen=C] .led-saeulen i.zone { background: var(--led-zone); }
+[data-aussehen=C] .led-saeulen i.an { background: var(--kupfer); box-shadow: 0 0 6px color-mix(in srgb, var(--kupfer) 60%, transparent); }
+[data-aussehen=C] .led-saeulen .letzt i.an { background: var(--dampf); box-shadow: 0 0 6px color-mix(in srgb, var(--dampf) 55%, transparent); }
+[data-aussehen=C] .led-saeulen .ziel i.an { background: var(--ziel); box-shadow: 0 0 6px color-mix(in srgb, var(--ziel) 60%, transparent); }
+/* Zeitplan und Ein/Standby als zwei Rahmen-Tasten nebeneinander; ohne Bedienung (Fehler) nimmt der Zeitplan die ganze Breite */
+[data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) { display: flex; flex-wrap: wrap; column-gap: 12px; align-items: stretch; }
+[data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil] { flex: 1 1 100%; min-width: 0; }
+[data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { flex: 1 1 0; }
+[data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil]:empty { display: none; }
+[data-aussehen=C] .pille { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; height: 100%; padding: 0 12px; border-radius: var(--rund-knopf);
+  box-shadow: inset 0 0 0 1.5px var(--rahmen); color: var(--kupfer); font-family: var(--schrift-ziffern); font-size: 17px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+[data-aussehen=C] .pille svg { width: 20px; height: 20px; flex: none; }
+[data-aussehen=C] .pille:active { filter: brightness(1.25); }
+@media (max-width: 360px) { [data-aussehen=C] .pille { gap: 7px; padding: 0 8px; font-size: 15px; letter-spacing: .02em; } }   /* „Morgen 10:08“ passt auch bei 320 px */
+[data-aussehen=C] .bedienung .knopf { min-height: 52px; height: 100%; font-size: 17px; padding: 0 12px; gap: 10px; line-height: 1.15; text-align: center; }
+[data-aussehen=C] .bedienung .knopf svg { width: 20px; height: 20px; }
+/* Aufheizen und Shot: Fortschritt als Leuchtbalken (Maske aus Segmenten), Shot-Zeit als große Leuchtziffern */
+[data-aussehen=C] .balken2 { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--heizt) 55%, transparent)); }
+[data-aussehen=C] .balken2 > div { height: 18px; border-radius: 0; background: var(--led-aus);
+  -webkit-mask: repeating-linear-gradient(90deg, black 0 9px, transparent 9px 12px); mask: repeating-linear-gradient(90deg, black 0 9px, transparent 9px 12px); }
+[data-aussehen=C] .balken2 > div > i { border-radius: 0; }
+[data-aussehen=C] .balken2-text { font-family: var(--schrift-ziffern); font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .timer { font-size: 150px; line-height: 140px; letter-spacing: 0; margin-top: 4px;
+  text-shadow: 0 0 22px color-mix(in srgb, currentColor 50%, transparent), 0 0 4px color-mix(in srgb, currentColor 35%, transparent); }
+[data-aussehen=C] .karte > .timer.wort { line-height: 140px; }
+[data-aussehen=C] .urteil { font-family: var(--schrift-ziffern); font-size: 18px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; margin: 8px 0 18px; }
+[data-aussehen=C] .glimm-shot .led { height: 28px; }
+[data-aussehen=C] .glimm-skala { position: relative; height: 22px; margin: 6px 4px 0; font-family: var(--schrift-ziffern); font-size: 14px; font-weight: 600; color: var(--beschriftung); }
+[data-aussehen=C] .glimm-skala span { position: absolute; transform: translateX(-50%); line-height: 22px; }
+[data-aussehen=C] .glimm-skala span:first-child { transform: none; }
+[data-aussehen=C] .glimm-skala span:last-child:not(:first-child) { transform: translateX(-100%); }
+[data-aussehen=C] .fehlerkarte .kartentitel { color: var(--rot); text-shadow: 0 0 12px color-mix(in srgb, var(--rot) 40%, transparent); }
+/* Blatt „Soll ändern“ (wie C_display_soll.png): Beschriftung, große Leuchtziffern, Leuchtbalken über den Bereich, − und + als Rahmen */
+[data-aussehen=C] .soll-name { font-family: var(--schrift-ziffern); font-size: 16px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .soll-zahl { font-size: 140px; line-height: 128px; letter-spacing: 0; margin-top: 6px; color: var(--kupfer);
+  text-shadow: 0 0 20px color-mix(in srgb, currentColor 50%, transparent), 0 0 4px color-mix(in srgb, currentColor 35%, transparent); }
+[data-aussehen=C] .soll-gross.dampf .soll-zahl { color: var(--dampf); }
+[data-aussehen=C] .soll-zahl.leise { color: var(--leise); }
+[data-aussehen=C] .soll-zahl small { font-family: var(--schrift-ziffern); font-size: 52px; font-weight: 400; color: inherit; vertical-align: top; position: relative; top: -2px; margin-left: 2px; }
+[data-aussehen=C] .soll-gross .led { margin: 10px 0 0; }
+[data-aussehen=C] .soll-info { font-family: var(--schrift-ziffern); font-size: 15px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .soll-skala { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin: 8px 0 0; min-height: 22px;
+  font-family: var(--schrift-ziffern); font-size: 16px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--beschriftung); }
+[data-aussehen=C] .soll-skala > :first-child { text-align: left; }
+[data-aussehen=C] .soll-skala > :last-child { text-align: right; }
+[data-aussehen=C] .soll-skala .mitte { display: inline-flex; align-items: center; gap: 6px; }
+[data-aussehen=C] .soll-skala .dreh { width: 14px; height: 14px; }
+[data-aussehen=C] .soll-tasten { gap: 14px; margin-top: 20px; }
+[data-aussehen=C] .soll-tasten button, [data-aussehen=C] .soll-tasten.kaffee button + button { height: 64px; border-radius: var(--rund-knopf); background: transparent; color: var(--kupfer);
+  box-shadow: inset 0 0 0 1.5px var(--kupfer), 0 0 14px color-mix(in srgb, var(--kupfer) 22%, transparent), inset 0 0 14px color-mix(in srgb, var(--kupfer) 10%, transparent); }
+[data-aussehen=C] .soll-tasten.dampf button, [data-aussehen=C] .soll-tasten.dampf button + button { background: transparent; color: var(--dampf);
+  box-shadow: inset 0 0 0 1.5px var(--dampf), 0 0 14px color-mix(in srgb, var(--dampf) 18%, transparent), inset 0 0 14px color-mix(in srgb, var(--dampf) 8%, transparent); }
+[data-aussehen=C] .soll-tasten button svg { width: 34px; height: 34px; }
+
+/* Kaffee (Entwurf C_app_rezepte.png): Rezeptnamen als Leuchtschrift in Versalien, „● AKTIV“ grün, Neues Rezept als Rahmen */
+[data-aussehen=C] .zielfenster .titel { font-weight: 400; }
+[data-aussehen=C] .zielfenster .r { color: var(--kupfer); font-family: var(--schrift-ziffern); font-size: 22px; font-weight: 500; }
+[data-aussehen=C] .zeile.rezept { padding-top: 12px; padding-bottom: 12px; }
+[data-aussehen=C] .zeile.rezept .titel { font-family: var(--schrift-ziffern); font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--text); text-shadow: 0 0 14px color-mix(in srgb, var(--kupfer) 45%, transparent); overflow-wrap: break-word; }
+[data-aussehen=C] .zeile.rezept .sub { margin-top: 4px; }
+[data-aussehen=C] .marke-aktiv { display: inline-flex; align-items: center; gap: 8px; background: none; padding: 0; border-radius: 0; color: var(--ziel);
+  font-family: var(--schrift-ziffern); font-size: 14px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+[data-aussehen=C] .marke-aktiv::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: currentColor; box-shadow: 0 0 8px currentColor; }
+[data-aussehen=C] .neues-rezept { margin-top: 26px; min-height: 52px; font-size: 19px; letter-spacing: .2em; }
+[data-aussehen=C] .neues-rezept::before { content: "+"; font-family: var(--schrift); font-size: 30px; font-weight: 300; letter-spacing: 0; line-height: 1; margin-top: -4px; }
+
+/* Einstellungen (Entwurf C_app_einstellungen.png): Pflegezeile mit „FÄLLIG“ in Glut und Rahmen-Taste, Gruppen mit
+   Beschriftung in Versalien, Zeilen ohne Symbol */
+[data-aussehen=C] .pflege .zeile { min-height: 76px; padding: 14px 0; }
+[data-aussehen=C] .pflege .pflege-titel { font-size: 18px; font-weight: 400; }
+[data-aussehen=C] .pflege .sub { font-family: var(--schrift-ziffern); font-size: 13px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; margin-top: 3px; }
+[data-aussehen=C] .pflege .sub.heiztf { color: var(--heizt); }
+[data-aussehen=C] .pflege .knopf.klein { font-size: 15px; letter-spacing: .16em; padding: 0 22px; }
+[data-aussehen=C] .zeile.mit-symbol { gap: 12px; }
+[data-aussehen=C] .zeile.mit-symbol .symbol { display: none; }
+[data-aussehen=C] .zeile.mit-symbol + .zeile.mit-symbol::before { left: 0; }
+[data-aussehen=C] .zeile.mit-symbol .titel { font-size: 18px; font-weight: 400; }
+[data-aussehen=C] .zeile.mit-symbol .sub { font-size: 14px; margin-top: 2px; }
+[data-aussehen=C] .luecke { height: 0; }
+/* Lange Einheiten („Impulse je Liter“) brechen im Feld um, damit der Titel links nicht abgeschnitten wird */
+[data-aussehen=C] .zeile .r .zahlfeld + .einheit-text { flex: 0 1 auto; max-width: 5.2em; white-space: normal; line-height: 1.15; font-size: 14px; }
+[data-aussehen=C] [data-teil="muehle"] .liste { margin-bottom: 0 !important; border-bottom: 0; }   /* die Zeile darunter bringt ihren Strich mit */

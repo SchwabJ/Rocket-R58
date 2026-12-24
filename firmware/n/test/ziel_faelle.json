@@ -1,0 +1,19 @@
+{
+  "_": "± am Shot-Ziel mit Mitziehen der Nachbarn: gleiche Fälle für web/ziel.js (test_shot_ziel.py) und nl_ziel_schritt (ziel_test.c). ist/neu: von, bis, zu lang ab (null = nicht gesetzt); feld 0/1/2; mit: mitgezogene Felder; neu null = gesperrt, grund_feld = Wert an seiner Grenze",
+  "faelle": [
+    {"name": "von mehr, Platz frei", "ist": [25, 30, 35], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [26, 30, 35], "mit": []},
+    {"name": "von mehr zieht bis mit", "ist": [29, 30, 35], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [30, 31, 35], "mit": [1]},
+    {"name": "von mehr zieht beide mit", "ist": [29, 30, 31], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [30, 31, 32], "mit": [1, 2]},
+    {"name": "bis mehr zieht zu lang ab mit", "ist": [25, 34, 35], "feld": 1, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [25, 35, 36], "mit": [2]},
+    {"name": "bis weniger zieht von mit", "ist": [25, 26, 35], "feld": 1, "richtung": -1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [24, 25, 35], "mit": [0]},
+    {"name": "zu lang ab weniger zieht beide mit", "ist": [28, 29, 30], "feld": 2, "richtung": -1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [27, 28, 29], "mit": [1, 0]},
+    {"name": "zu lang ab mehr laesst den Rest", "ist": [28, 29, 30], "feld": 2, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [28, 29, 31], "mit": []},
+    {"name": "bis nicht gesetzt, von schiebt zu lang ab", "ist": [34, null, 35], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [35, null, 36], "mit": [2]},
+    {"name": "zu lang ab nicht gesetzt", "ist": [29, 30, null], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": [30, 31, null], "mit": [1]},
+    {"name": "bis am oberen Ende sperrt von", "ist": [59, 60, 70], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": null, "mit": [], "grund_feld": 1},
+    {"name": "von am unteren Ende sperrt bis", "ist": [10, 11, 20], "feld": 1, "richtung": -1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": null, "mit": [], "grund_feld": 0},
+    {"name": "eigene Grenze oben", "ist": [25, 30, 90], "feld": 2, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": null, "mit": [], "grund_feld": 2},
+    {"name": "eigene Grenze unten", "ist": [10, 30, 35], "feld": 0, "richtung": -1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": null, "mit": [], "grund_feld": 0},
+    {"name": "noch nicht festgelegt", "ist": [null, 30, 35], "feld": 0, "richtung": 1, "bereich": [[10, 60], [10, 60], [15, 90]], "neu": null, "mit": [], "grund_feld": -1}
+  ]
+}

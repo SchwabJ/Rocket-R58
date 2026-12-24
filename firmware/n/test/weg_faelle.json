@@ -1,0 +1,28 @@
+{
+  "_text": "Tastenfolgen der Absichten aus protokoll.json, gemeinsame Tabelle für den C-Kern (na_weg_bauen, test/weg_test.c) und den Python-Simulator (absichten.weg_planen). erwartet: [[taste, seite, mal], …]; [] = Zielwert steht schon; null = geht nicht. ist: null = unbekannt.",
+  "faelle": [
+    {"art": "soll_kaffee", "wert": 98, "ist": 96, "erwartet": [[1, 4, 1], [3, 5, 2], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 95, "ist": 96, "erwartet": [[1, 4, 1], [4, 5, 1], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 105, "ist": 85, "erwartet": [[1, 4, 1], [3, 5, 20], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 98, "ist": 96, "seite": 2, "erwartet": [[0, 23, 1], [0, 4, 1], [1, 4, 1], [3, 5, 2], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 98, "ist": 96, "seite": 23, "erwartet": [[0, 4, 1], [1, 4, 1], [3, 5, 2], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 98, "ist": 96, "seite": 4, "erwartet": [[1, 4, 1], [3, 5, 2], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 98, "ist": 96, "seite": 21, "erwartet": [[1, 4, 1], [3, 5, 2], [47, 5, 1]]},
+    {"art": "soll_kaffee", "wert": 96, "ist": 96, "erwartet": []},
+    {"art": "soll_kaffee", "wert": 96, "ist": null, "erwartet": null},
+    {"art": "soll_kaffee", "wert": 140, "ist": 85, "erwartet": null},
+    {"art": "soll_dampf", "wert": 126, "ist": 124, "erwartet": [[1, 4, 1], [2, 5, 1], [5, 7, 2], [47, 7, 1]]},
+    {"art": "soll_dampf", "wert": 123, "ist": 125, "erwartet": [[1, 4, 1], [2, 5, 1], [6, 7, 2], [47, 7, 1]]},
+    {"art": "soll_dampf", "wert": 124, "ist": 124, "erwartet": []},
+    {"art": "eco", "wert": true, "ist": false, "erwartet": [[9, 4, 1]]},
+    {"art": "eco", "wert": false, "ist": true, "erwartet": [[9, 4, 1]]},
+    {"art": "eco", "wert": true, "ist": true, "erwartet": []},
+    {"art": "eco", "wert": true, "ist": null, "erwartet": null},
+    {"art": "dampfkessel", "wert": true, "ist": false, "erwartet": [[1, 4, 1], [8, 5, 1]]},
+    {"art": "dampfkessel", "wert": false, "ist": false, "erwartet": []},
+    {"art": "ein", "wert": null, "ist": null, "erwartet": [[11, 1, 1]]},
+    {"art": "standby", "wert": null, "ist": null, "erwartet": [[10, 23, 1]]},
+    {"art": "standby", "wert": null, "ist": null, "seite": 4, "erwartet": [[0, 2, 1], [0, 23, 1], [10, 23, 1]]},
+    {"art": "uhr_stellen", "wert": null, "ist": null, "erwartet": null}
+  ]
+}

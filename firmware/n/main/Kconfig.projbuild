@@ -1,0 +1,179 @@
+menu "Rocket R58 – N"
+
+    choice N_BOARD
+        prompt "Board"
+        default N_BOARD_BRUECKE
+        help
+            Pins stehen je Board in main/boards/*.h (Brückenplatine: aus hardware/brueckenplatine/pins.md).
+            PSRAM muss zum Modul passen: Brückenplatine (WROOM-1-N8R2) = Quad, das ist die Grundeinstellung.
+            Waveshare-Zero und AtomS3R (N8R8) = Octal: zusätzlich sdkconfig.defaults.oktal.
+            Trägerplatine Z1 (Zero N8R8-M): sdkconfig.defaults.oktal und sdkconfig.defaults.traeger.
+            Trägerplatine Z1 mit XIAO ESP32-S3: sdkconfig.defaults.oktal und sdkconfig.defaults.traeger_xiao.
+            Ersatzplatine (WROOM-1U-N16R8: 16 MB Flash, Octal-PSRAM mit ECC): sdkconfig.defaults.ersatz (setzt Octal und ECC selbst).
+            Boards ohne PSRAM (z. B. AtomS3 Lite) reichen nicht: Kern und Verlauf brauchen rund 1 MB.
+
+        config N_BOARD_BRUECKE
+            bool "Brückenplatine Rev. A (WROOM-1-N8R2, Quad-PSRAM): Maschine und DWIN"
+        config N_BOARD_ERSATZ
+            bool "Ersatzplatine R58 (WROOM-1U-N16R8, Octal-PSRAM, 16 MB): Werte vom STM32"
+        config N_BOARD_TRAEGER_ZERO
+            bool "Trägerplatine Z1 (ESP32-S3-Zero N8R8-M, Octal-PSRAM): Maschine und DWIN"
+        config N_BOARD_TRAEGER_XIAO
+            bool "Trägerplatine Z1 mit Seeed XIAO ESP32-S3 (Octal-PSRAM): Maschine und DWIN"
+        config N_BOARD_WAVESHARE_ZERO
+            bool "Waveshare ESP32-S3-Zero (N8R8, Octal-PSRAM): Mithören am Original-Display"
+        config N_BOARD_ATOMS3R
+            bool "M5Stack AtomS3R (N8R8, Octal-PSRAM): Mithören am Original-Display"
+        config N_BOARD_EIGEN
+            bool "Eigene Belegung"
+    endchoice
+
+    menu "Eigene Belegung"
+        depends on N_BOARD_EIGEN
+
+        choice N_EIGEN_BETRIEB
+            prompt "Betriebsart"
+            default N_EIGEN_BETRIEB_MITHOEREN
+            config N_EIGEN_BETRIEB_MITHOEREN
+                bool "Mithören: beide Richtungen der TFT-Leitung nur empfangen (Stufe 1a)"
+            config N_EIGEN_BETRIEB_BRUECKE
+                bool "Brücke: Maschine wie das Original-Display bedienen, eigenes DWIN"
+        endchoice
+
+        config N_EIGEN_PIN_MASCHINE_RX
+            int "GPIO Empfang von der Maschine (TFT Pin 2, grün)"
+            range 0 48
+            default 1
+        config N_EIGEN_PIN_MASCHINE_TX
+            int "GPIO Senden zur Maschine (-1 = keiner, nur Brücke mit Sendefreigabe)"
+            range -1 48
+            default -1
+        config N_EIGEN_PIN_DISPLAY_RX
+            int "GPIO Empfang vom Display (Mithören: TFT Pin 3, weiß; Brücke: TX des DWIN)"
+            range 0 48
+            default 2
+        config N_EIGEN_PIN_DISPLAY_TX
+            int "GPIO Senden zum DWIN (-1 = keiner, nur Brücke)"
+            range -1 48
+            default -1
+        config N_EIGEN_PIN_VERSORGUNG
+            int "GPIO „Maschine versorgt“ (1 = Strom von der Maschine; -1 = keiner)"
+            range -1 48
+            default -1
+        config N_EIGEN_PIN_LED
+            int "GPIO Status-LED (-1 = keine)"
+            range -1 48
+            default -1
+        choice N_EIGEN_LED
+            prompt "Art der LED"
+            default N_EIGEN_LED_WS2812
+            config N_EIGEN_LED_WS2812
+                bool "WS2812 (RGB)"
+            config N_EIGEN_LED_EINFACH
+                bool "einfarbig, aktiv high"
+        endchoice
+        config N_EIGEN_PIN_TASTE
+            int "GPIO Taste (aktiv low; -1 = keine)"
+            range -1 48
+            default -1
+    endmenu
+
+    choice N_BRUECKE_DISPLAY
+        prompt "Display an der Brücke"
+        depends on N_BOARD_BRUECKE || N_BOARD_TRAEGER_ZERO || N_BOARD_TRAEGER_XIAO || N_EIGEN_BETRIEB_BRUECKE
+        default N_BRUECKE_DISPLAY_EIGEN
+        help
+            Eigenes DWIN: N antwortet der Maschine selbst wie das Original-Display (n_emul.c)
+            und steuert ein zweites DWIN mit eigener Oberfläche (dwin.c).
+            Original-Display durchreichen: Das Original-Display bleibt an J2. N reicht jedes Byte
+            unverändert in beide Richtungen weiter, liest mit und schleust nur für Fernbefehle einzelne Tasten ein
+            (n_durch.c, Architektur-Entwurf §6.3–6.5). Auch das Weiterreichen zur Maschine braucht die
+            Sendefreigabe: Ohne sie bekommt die Maschine keine Antworten vom Display.
+            Keins (Trägerplatine Z1 an CN4): Das Display hängt direkt an der Originalplatine (CN5), J1 der Trägerplatine
+            geht an CN4, J2 bleibt leer. An CN4 spricht nur unsere eigene Software (firmware/original). dwin.c startet
+            nicht, die Pins zum Display bleiben frei. Bauen mit sdkconfig.defaults.traeger_cn4.
+
+        config N_BRUECKE_DISPLAY_EIGEN
+            bool "Eigenes DWIN (Display-Emulation zur Maschine)"
+        config N_BRUECKE_DISPLAY_ORIGINAL
+            bool "Original-Display durchreichen"
+        config N_BRUECKE_DISPLAY_KEINS
+            bool "Keins: Trägerplatine an CN4, Display direkt an der Originalplatine"
+            depends on N_BOARD_TRAEGER_ZERO || N_BOARD_TRAEGER_XIAO
+    endchoice
+
+    config N_DWIN_T5
+        bool "Eigenes DWIN ist ein T5"
+        default y
+        help
+            Der Satz im DWIN und die Firmware müssen zusammenpassen.
+            An: DWIN T5 mit firmware/dwin/rocket/B_T5 (protokoll/erzeugt/dwin_t5.h): Rahmen mit CRC, Helligkeit in
+            64 Stufen, Seite „Shot-Ziel“, Zeitskala 40 oder 60 s.
+            Aus: DWIN T5L mit dem Satz aus protokoll/dwin.yaml (dwin.h), Rahmen ohne CRC.
+
+    choice N_SENSOR
+        prompt "Sensor an J3 (Trägerplatine Z1)"
+        depends on N_BOARD_TRAEGER_ZERO || N_BOARD_TRAEGER_XIAO
+        default N_SENSOR_KEINER
+        help
+            Muss zu den Lötbrücken auf der Platine passen (hardware/traegerplatine_zero/pins.md): Drucksensor
+            0,5–4,5 V = JP1, NTC = JP2, DS18B20 = JP3 und JP4. Signal an GPIO4 (ADC1 Kanal 3), beim XIAO an GPIO44
+            (kein ADC, deshalb nur DS18B20). Die Firmware legt
+            bisher nur Pin und Art fest, eine Auswertung gibt es noch nicht.
+
+        config N_SENSOR_KEINER
+            bool "Kein Sensor"
+        config N_SENSOR_DRUCK
+            bool "Drucksensor 0,5–4,5 V (JP1)"
+            depends on N_BOARD_TRAEGER_ZERO
+        config N_SENSOR_NTC
+            bool "NTC (JP2)"
+            depends on N_BOARD_TRAEGER_ZERO
+        config N_SENSOR_1WIRE
+            bool "DS18B20 / 1-Wire (JP3 + JP4)"
+    endchoice
+
+    config N_SENDEFREIGABE_MASCHINE
+        bool "Senden an die Maschine"
+        default n
+        help
+            Nur Betriebsart Brücke. An CN4 (N_BRUECKE_DISPLAY_KEINS) sendet N mit „An“ Befehle und Einstellungen an
+            unsere eigene Software im Chip, „Aus“ liest nur mit.
+            Am TFT-Stecker gilt: Aus (Standard): Der TX-Pin zur Maschine wird nicht belegt, die Leitung bleibt
+            in Ruhe (Brückenplatine: externer Pull-up; Trägerplatine Z1: Q1 aus, 2,2 kΩ nach 5 V). N empfängt, rechnet die Antworten des Displays aus und zählt sie,
+            sendet aber nichts. Ohne Antwort („OK“) bleibt die Maschine bei ihren Startrahmen stehen.
+            An: N antwortet der Maschine wie das Original-Display.
+            Erst einschalten, wenn die Verdrahtung geprüft ist.
+
+    config N_STUFE
+        string "Stufe"
+        default "1a"
+        help
+            Stufe aus protokoll.yaml. 1a: nur lesen, Ein/Standby werden mit Grund abgelehnt. 1b: Ein/Standby, 2: Eco,
+            3: Dampfkessel und Sollwerte (sdkconfig.defaults.traeger_cn4 setzt 3).
+
+    config N_HOSTNAME
+        string "mDNS-Name (ohne .local)"
+        default "rocket"
+
+    config N_HOTSPOT
+        bool "Eigenes WLAN zum Einrichten (Rückfall und auf Wunsch)"
+        default y
+        help
+            WLAN „Rocket-R58-XXXX“, Web unter http://192.168.4.1. Offen nur, solange nie ein WLAN hinterlegt und
+            nichts gekoppelt ist, sonst mit WPA2 und eigenem Schlüssel. Gekoppelt nur auf Wunsch an der Maschine.
+            Braucht CONFIG_ESP_WIFI_SOFTAP_SUPPORT. Regeln: components/n_kern/include/n_hotspot.h.
+
+    config N_HOTSPOT_SCHLUESSEL
+        bool "Schlüssel auch ungekoppelt mit hinterlegtem WLAN"
+        depends on N_HOTSPOT
+        default y
+        help
+            Ungekoppelt, WLAN hinterlegt, 60 s ohne Verbindung: mit WPA2. Nur abschalten bei einem Gerät, dessen
+            Display den Schlüssel nicht zeigt; dann ist das eigene WLAN in dieser Lage offen.
+
+    config N_NTP_SERVER
+        string "NTP-Server"
+        default "pool.ntp.org"
+
+endmenu

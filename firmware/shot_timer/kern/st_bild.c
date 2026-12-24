@@ -1,0 +1,140 @@
+#include "st_bild.h"
+#include "st_schrift.h"
+
+// Alles steht schon in st_schrift.c an seinem Platz in den 64 x 64 Punkten des Betrachters. Hier wird nur noch verschoben.
+#define ZUSTAND_ZWEI 33u    // Abstand der Symbole im Entwurf: Kantenlänge 29 + 4 und 23 + 2
+#define ZUSTAND_DREI 25u
+#define REIHE_LUECKE 5u
+#define WORT_MITTE 22u      // so viel höher steht ein Wort ohne Symbol
+
+static uint8_t *ziel;
+static uint8_t drehung;
+static int8_t dx, dy;
+static const uint8_t maske[8] = {1, 2, 4, 8, 16, 32, 64, 128};
+
+static void setze(uint8_t u, uint8_t v)
+{
+    int8_t x = (int8_t)u, y = (int8_t)v;
+    if (drehung & 1u) {
+        x = y;
+        y = (int8_t)u;
+        if (drehung == 1u) x = (int8_t)(63 - x);
+        else y = (int8_t)(63 - y);
+    } else if (drehung) {
+        x = (int8_t)(63 - x);
+        y = (int8_t)(63 - y);
+    }
+    x = (int8_t)(x + dx + 8);
+    y = (int8_t)(y + dy);
+    if (x < 0 || x >= (int8_t)ST_BREITE || y < 0 || y > 63) return;
+    ziel[(uint16_t)((uint8_t)y >> 3) * ST_BREITE + (uint8_t)x] |= maske[(uint8_t)y & 7u];
+}
+
+static void form(const st_form_t *f, uint8_t du, uint8_t dv)
+{
+    const uint8_t *p = f->bits;
+    uint8_t v = (uint8_t)(f->y + dv), gleich = 0;
+    const uint8_t n = f->bytes;
+    for (uint8_t z = f->hoehe; z; z--, v++) {
+        if (!gleich) gleich = *p++;
+        uint8_t u = (uint8_t)(f->x + du);
+        for (uint8_t i = 0; i < n; i++, u = (uint8_t)(u + 8u)) {
+            uint8_t b = p[i];
+            for (uint8_t k = u; b; k++) {
+                if (b & 0x80u) setze(k, v);
+                b = (uint8_t)(b << 1);
+            }
+        }
+        if (!--gleich) p += n;
+        st_atem();
+    }
+}
+
+static void zahl(uint16_t w, const st_ziffern_t *satz)
+{
+    uint8_t ziffer[3], n = 0;
+    if (w > 99u) satz = &st_klein;
+    do {
+        ziffer[n++] = (uint8_t)(w % 10u);
+        w /= 10u;
+    } while (w && n < 3u);
+    uint8_t u = (uint8_t)(satz->mitte - (uint8_t)(n * satz->breite) / 2u);
+    while (n) {
+        form(&satz->ziffer[ziffer[--n]], u, 0);
+        u = (uint8_t)(u + satz->breite);
+    }
+}
+
+static uint8_t wie_viele(uint8_t laeuft)
+{
+    uint8_t n = 0;
+    for (; laeuft; laeuft = (uint8_t)(laeuft >> 1)) n = (uint8_t)(n + (laeuft & 1u));
+    return n;
+}
+
+static void zustand(uint8_t laeuft, uint8_t wort)
+{
+    const uint8_t n = wie_viele(laeuft);
+    form(&st_worte[wort], 0, n ? 0 : (uint8_t)-WORT_MITTE);
+    uint8_t u = n == 3u ? (uint8_t)-ZUSTAND_DREI : 0;
+    for (uint8_t s = 0; s < ST_SYMBOLE; s++, laeuft = (uint8_t)(laeuft >> 1)) {
+        if (!(laeuft & 1u)) continue;
+        form(&st_symbole[s][(uint8_t)(n - 1u)], u, 0);
+        u = (uint8_t)(u + (n == 2u ? ZUSTAND_ZWEI : ZUSTAND_DREI));
+    }
+}
+
+static void reihe(uint8_t laeuft)
+{
+    uint8_t breit = 0, u;
+    for (uint8_t s = 0; s < ST_SYMBOLE; s++)
+        if (laeuft >> s & 1u) breit = (uint8_t)(breit + st_reihe_breite[s] + REIHE_LUECKE);
+    if (!breit) return;
+    u = (uint8_t)(32u - (uint8_t)(breit - REIHE_LUECKE) / 2u);
+    for (uint8_t s = 0; s < ST_SYMBOLE; s++) {
+        if (!(laeuft >> s & 1u)) continue;
+        // Einzeln steht es in der Mitte: um den Abstand von dort zu seinem Platz verschieben
+        form(&st_reihe[s], (uint8_t)(u - (uint8_t)(32u - st_reihe_breite[s] / 2u)), 0);
+        u = (uint8_t)(u + st_reihe_breite[s] + REIHE_LUECKE);
+    }
+}
+
+void st_zeichne(const st_bild_t *b, uint8_t fenster[ST_FENSTER])
+{
+    uint8_t *p = fenster;
+    for (uint8_t s = ST_SEITEN; s; s--) {
+        for (uint8_t i = ST_BREITE; i; i--) *p++ = 0;
+        st_atem();
+    }
+    ziel = fenster;
+    drehung = b->drehung;
+    // Verschoben wird erst nach dem Drehen: dx und dy sind Richtungen des Betrachters und müssen mitgedreht werden
+    switch (b->drehung) {
+    case 0: dx = b->dx; dy = b->dy; break;
+    case 1: dx = (int8_t)-b->dy; dy = b->dx; break;
+    case 2: dx = (int8_t)-b->dx; dy = (int8_t)-b->dy; break;
+    default: dx = b->dy; dy = (int8_t)-b->dx; break;
+    }
+    switch (b->art) {
+    case ST_ART_LOGO: form(&st_logo, 0, 0); break;
+    case ST_ART_ZUSTAND: zustand(b->laeuft, b->wort); break;
+    case ST_ART_BEREIT:
+        form(&st_bereit, 0, b->laeuft ? (uint8_t)-8 : 0);   // rückt für die Reihe darunter hoch
+        reihe(b->laeuft);
+        break;
+    case ST_ART_BEZUG:
+        zahl(b->sekunden, &st_mittel);
+        reihe(b->laeuft);
+        break;
+    case ST_ART_ENDE: zahl(b->sekunden, &st_gross); break;
+    case ST_ART_FEHLER:
+        form(&st_warnung, 0, 0);
+        form(&st_worte[ST_W_FEHLER], 0, 0);
+        break;
+    case ST_ART_KEINE_DATEN:
+        form(&st_worte[ST_W_KEINE], 0, (uint8_t)-(WORT_MITTE + 8u));
+        form(&st_worte[ST_W_DATEN], 0, (uint8_t)-(WORT_MITTE - 8u));
+        break;
+    default: break;
+    }
+}

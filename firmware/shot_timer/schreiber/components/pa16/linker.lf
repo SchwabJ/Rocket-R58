@@ -1,0 +1,5 @@
+# Bitübertragung und Schreibfolgen liegen samt Konstanten im RAM: Ein Nachladen aus dem Flash mitten im Bit verdürbe die Zeiten
+[mapping:pa16]
+archive: libpa16.a
+entries:
+    pa16 (noflash)

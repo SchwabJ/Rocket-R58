@@ -1,0 +1,97 @@
+# N für die Rocket R58. Grundeinstellung = Brückenplatine Rev. A: ESP32-S3-WROOM-1-N8R2 mit 8 MB Flash
+# und 2 MB Quad-PSRAM (hardware/brueckenplatine/pins.md). Board: idf.py menuconfig → „Rocket R58 – N“.
+# Waveshare-Zero und AtomS3R (N8R8, Octal-PSRAM): zusätzlich sdkconfig.defaults.oktal, siehe LIESMICH.md.
+# `idf.py set-target esp32s3` erzeugt sdkconfig daraus neu.
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0xC000
+
+# Update per WLAN mit Rückweg: Eine Firmware, die nicht hochkommt, wird beim nächsten Start gegen die alte getauscht (main.cpp, takt)
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# PSRAM: Quad (WROOM-1-N8R2). Octal mit ECC für N8R8-Boards steht in sdkconfig.defaults.oktal.
+# Der Kern legt Journal, Archiv und Verlauf (zusammen rund 1 MB) im PSRAM an.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# Interner RAM (rund 512 KB im S3) reicht für WLAN, Bluetooth, Matter und Kern nur, wenn der Heap der großen
+# Bibliotheken im PSRAM liegt. Gemessen am ESP32-S3-Zero mit der Ersatzplatinen-Firmware am 18.12.2026: vor dem
+# Matter-Start 161 KB intern frei, danach scheiterte erst NimBLE (ble_hs_conn_init rc=6, Kopplung abgeschaltet) und
+# mit NimBLE im PSRAM die AES-Hardware beim Matter-Serverstart („esp-aes: Failed to allocate memory“, Neustart).
+# Die Werte folgen Espressifs Vorlage esp-matter/examples/controller/sdkconfig.defaults.ram_optimization (S3 + PSRAM).
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_ESP_MATTER_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# Code, der sonst im internen RAM liegt, in den Flash (ESP-IDF docs/en/api-guides/performance/ram-usage.rst). Am Zero
+# gemessen: ohne diese Zeilen blieben nach Matter und Web 6 KB intern frei, die Taktaufgabe des Kerns (8 KB Stack)
+# wurde nicht angelegt und der Kern lief nicht; mit ihnen 36 KB frei im Lauf (Tiefstwert 31,6 KB).
+CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH=y
+CONFIG_RINGBUF_PLACE_FUNCTIONS_INTO_FLASH=y
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_EXTRA_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# Konsole über USB-C (USB-Serial-JTAG): UART0 ist auf der Brückenplatine nicht herausgeführt,
+# Waveshare-Zero und AtomS3R haben ebenfalls nur natives USB. UART1/UART2 gehören den beiden Leitungen.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Bluetooth (NimBLE) nur für die Matter-Kopplung
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT=n
+
+# Netz: IPv6 für Matter
+CONFIG_LWIP_IPV6_AUTOCONFIG=y
+CONFIG_LWIP_IPV6_NUM_ADDRESSES=6
+CONFIG_LWIP_HOOK_IP6_ROUTE_DEFAULT=y
+CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT=y
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_LWIP_SNTP_MAX_SERVERS=2
+# Eigenes WLAN zum Einrichten (main/Kconfig.projbuild: N_HOTSPOT)
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
+# mDNS von ESP-IDF statt Minimal-mDNS, damit rocket.local neben Matter läuft
+CONFIG_USE_MINIMAL_MDNS=n
+
+# Webserver: Browser schicken lange Kopfzeilen
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512
+
+CONFIG_MBEDTLS_HKDF_C=y
+
+# Matter: Test-IDs aus dem Vertrag (protokoll.yaml, matter.geraet), main/CMakeLists.txt prüft die Gleichheit
+CONFIG_DEVICE_VENDOR_ID=0xFFF1
+CONFIG_DEVICE_PRODUCT_ID=0x8000
+# Kopplungsdaten je Gerät (zufällig beim ersten Start, im NVS), Test-DAC, Namen aus dem Vertrag
+CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER=y
+CONFIG_EXAMPLE_DAC_PROVIDER=y
+CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
+CONFIG_SUPPORT_GROUPCAST_CLUSTER=n
+CONFIG_ENABLE_OTA_REQUESTOR=n
+# Wurzel, Endpunkte 1…10 mit festen IDs (Platzhalter für Lücken) und der Sammelpunkt 11 (N_MATTER_SAMMELPUNKT)
+CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=12
+
+# Schutz (Secure Boot v2, Flash- und NVS-Verschlüsselung, signierte OTA) ist vorbereitet, aber AUS:
+# Entwicklungs-Builds bleiben offen und flashbar.
+
+# Daten über Neustarts: UART-Interrupts im IRAM, damit beim Durchreichen während Flash-Löschen kein Byte verloren geht
+CONFIG_UART_ISR_IN_IRAM=y
+
+# Selbstüberwachung (main/wache.c): Der Hardware-Watchdog des Bootloaders läuft in unserem Programm weiter, statt vor app_main abgeschaltet
+# zu werden. Der Task-Watchdog startet neu, statt nur eine Zeile ins Protokoll zu schreiben.
+CONFIG_BOOTLOADER_WDT_DISABLE_IN_USER_CODE=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=30
+
+# Mühle: Shelly mit Passwort (Gen1 Basic, Gen2 Digest)
+CONFIG_ESP_HTTP_CLIENT_ENABLE_BASIC_AUTH=y
+CONFIG_ESP_HTTP_CLIENT_ENABLE_DIGEST_AUTH=y
+
+# JSON höchstens so tief schachteln (eigene Dateien brauchen 5). Mit den üblichen 1000 Ebenen sprengt eine Anfrage voller „[“ den Stapel
+CONFIG_CJSON_NESTING_LIMIT=32
