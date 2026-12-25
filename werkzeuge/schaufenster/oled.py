@@ -16,7 +16,7 @@ import bilder  # noqa: E402
 ZIEL = os.path.join(REPO, 'docs/readme/2026')
 GRUND, RING, TEXT = (15, 12, 10), (92, 74, 60), (203, 190, 172)
 NAMEN = {'Nichts läuft': 'Bereit', 'Kessel füllt und heizt': 'Füllt und heizt', 'Bereit, Kaffee heizt nach': 'Bereit, Kaffee heizt',
-         'Bereit, beide heizen nach': 'Bereit, beide heizen', 'Leitung ab': 'Leitung getrennt'}
+         'Bereit, beide heizen nach': 'Bereit, beide heizen', 'Leitung ab': 'Leitung getrennt', 'Vorwärmen, Rest unbekannt': 'Vorwärmen, ohne Restzeit'}
 SPALTEN, B, H, D = 5, 296, 348, 256
 
 
@@ -33,7 +33,7 @@ def rund(szene, d, ring=4):
     return bild.resize((d, d), Image.LANCZOS)
 
 
-szenen = {n: s for n, s, _ in bilder.SZENEN}
+szenen = {n: s for n, s, _ in bilder.SZENEN if n != 'Vorwärmen, längste Zeit'}
 zeilen = -(-len(szenen) // SPALTEN)
 bogen = Image.new('RGB', (SPALTEN * B + 56, zeilen * H + 46), GRUND)
 d = ImageDraw.Draw(bogen)

@@ -36,7 +36,7 @@ def lauf(*schalter):
     with tempfile.TemporaryDirectory() as t:
         shutil.copy(SIM / "daten/einstellungen.json", t)
         port = frei()
-        sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), *schalter, "--stufe", "3", "--port", str(port), "--link-port", "0",
+        sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), *schalter, "--stufe", "3", "--an", "--port", str(port), "--link-port", "0",
                                 "--einstellungen", t + "/einstellungen.json"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(150):

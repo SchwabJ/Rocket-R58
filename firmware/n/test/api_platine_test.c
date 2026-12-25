@@ -803,7 +803,7 @@ static const char *warnung(const char *id)   // Text der Warnung oder NULL
     cJSON_ArrayForEach(x, an(g_j, "warnungen")) if (!strcmp(an(x, "id")->valuestring, id)) return an(x, "text")->valuestring;
     return NULL;
 }
-// 23.12.2026 an der Maschine: „F01 8 ×, F02 8 ×, F21 4 ×“ und „Regelrechner 7“ aus kurzen Aussetzern, Einrichtung und Updates
+// an der Maschine: „F01 8 ×, F02 8 ×, F21 4 ×“ und „Regelrechner 7“ aus kurzen Aussetzern, Einrichtung und Updates
 static void test_warnungen(void)
 {
     const uint32_t ntc = 1u << RR_F_NTC_KAFFEE | 1u << RR_F_NTC_DAMPF;
@@ -1456,7 +1456,7 @@ static void test_probe(void)
     PRUEFE(dauer < 600);
 }
 
-// Was die Maschine am 23.12.2026 wirklich gemessen hat
+// Was die Maschine wirklich gemessen hat
 static void mitschnitt_neu(void)
 {
     alles_neu();
@@ -2162,7 +2162,7 @@ static void bezug_messen(double *sturz, double *ueber)
         if (i == 25) regler_hebel(false);
         tick(1000);
         const double t = regler_ist(0);
-        if (t < lo) lo = t, hi = 0;
+        if (t < lo && i < 60) lo = t, hi = 0;   // der Sturz kommt im Bezug. Sinkt es viel später noch einmal, war das Überschwingen trotzdem da
         if (t > hi) hi = t;
     }
     *sturz = soll - lo;
@@ -2219,7 +2219,7 @@ static void test_lernen_bezug(void)
         printf("  Bezug %d mit zu viel: %.1f K Sturz, %.1f K darüber → %d %%\n", n + 1, sturz[n], ueber[n], platine_einst(RR_E_VORSTEUER_PROZENT));
     }
     PRUEFE(platine_einst(RR_E_VORSTEUER_PROZENT) <= 80);
-    // Tiefer Sturz und Überschwingen zugleich, wie an der Maschine am 24.12.2026: hier ein zu großer I-Anteil. Mehr Vorsteuerung wäre falsch
+    // Tiefer Sturz und Überschwingen zugleich, wie an der Maschine: hier ein zu großer I-Anteil. Mehr Vorsteuerung wäre falsch
     PRUEFE(regler_befehl(RR_B_STANDBY, 0) == RR_OK);
     tick(1000);
     PRUEFE(regler_einst(RR_E_K_KP, 30000) == RR_OK && regler_einst(RR_E_K_KI, 1600) == RR_OK && regler_einst(RR_E_VORSTEUER_PROZENT, 40) == RR_OK &&

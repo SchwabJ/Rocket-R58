@@ -70,12 +70,14 @@ static void vom_stm(n_regel_t *r, uint8_t typ, uint8_t folge, const uint8_t *nut
 
 static int32_t g_wert[RR_E_ANZAHL];   // Einstellungen im „STM32“
 
+static uint8_t g_zustand = RR_Z_STANDBY, g_eingaenge;
 static void stm_status(n_regel_t *r, uint8_t flags)
 {
     rr_status_t s;
     memset(&s, 0, sizeof s);
     s.laufzeit_ms = (uint32_t)g_jetzt;
-    s.zustand = RR_Z_STANDBY;
+    s.zustand = g_zustand;
+    s.eingaenge = g_eingaenge;
     s.flags = flags;
     s.t_kaffee = 2100;
     s.t_dampf = 2200;
@@ -967,6 +969,121 @@ static void test_lage(void)
     PRUEFE(n_regel_lage(r) == NRG_L_LADER);
 }
 
+// Werte fürs Vorbrühen gehen nie mitten im Bezug hinaus (die Pumpe stoppte, die Shot-Zeit begänne neu). Danach
+// gewinnt der zuletzt gewünschte Wert, alles andere läuft weiter
+static int geschrieben(uint16_t schluessel, int32_t *wert)
+{
+    int c = 0;
+    for (int i = 0; i < g_n; i++) {
+        uint16_t k;
+        int32_t w;
+        if (g_aus[i].typ == RR_EINST_SCHREIBEN && rr_unpack_einst_schreiben(g_aus[i].nutz, g_aus[i].n, &k, &w) && k == schluessel) {
+            c++;
+            if (wert) *wert = w;
+        }
+    }
+    return c;
+}
+
+static void test_vorbruehen_im_bezug(void)
+{
+    n_regel_t *r = &R;
+    neu(r);
+    tick(r, 3000);
+    g_zustand = RR_Z_BEZUG;
+    tick(r, 300);
+    g_n = g_verarbeitet = 0;
+    uint32_t erster = n_regel_einst_schreiben(r, RR_E_VORBRUEHEN_MS, 3000, 0);
+    for (int i = 0; i < 2 * NRG_JOBS; i++) n_regel_einst_schreiben(r, RR_E_VORBRUEHEN_MS, 3000 + i, 0);
+    n_regel_einst_schreiben(r, RR_E_VORBRUEHEN_AN, 1, 0);
+    n_regel_einst_schreiben(r, RR_E_VORBRUEHEN_PAUSE, 4000, 0);
+    const uint32_t letzter = n_regel_einst_schreiben(r, RR_E_VORBRUEHEN_MS, 5000, 0);
+    PRUEFE(erster && letzter == erster);                     // ein Auftrag je Wert, die Schlange läuft nicht voll
+    PRUEFE(n_regel_befehl(r, RR_B_STANDBY, 0, 0) != 0);
+    tick(r, 1000);
+    PRUEFE(geschrieben(RR_E_VORBRUEHEN_MS, NULL) == 0 && geschrieben(RR_E_VORBRUEHEN_AN, NULL) == 0 &&
+           geschrieben(RR_E_VORBRUEHEN_PAUSE, NULL) == 0);
+    PRUEFE(anzahl(RR_BEFEHL) >= 1);                          // anderes wartet nicht mit
+    tick(r, 1000);
+    g_n = g_verarbeitet = 0;
+    g_zustand = RR_Z_BEREIT;
+    int32_t ms = 0;
+    for (int t = 0; t < 300 && !geschrieben(RR_E_VORBRUEHEN_MS, &ms); t++) {
+        tick(r, 10);
+        const gesendet_t *g = letzte(RR_EINST_SCHREIBEN);
+        if (g) stm_antwort(r, RR_EINST_SCHREIBEN, g->folge, RR_OK);
+    }
+    for (int t = 0; t < 100; t++) {
+        tick(r, 10);
+        const gesendet_t *g = letzte(RR_EINST_SCHREIBEN);
+        if (g) stm_antwort(r, RR_EINST_SCHREIBEN, g->folge, RR_OK);
+    }
+    PRUEFE(geschrieben(RR_E_VORBRUEHEN_MS, &ms) >= 1 && ms == 5000);
+    PRUEFE(geschrieben(RR_E_VORBRUEHEN_AN, NULL) >= 1 && geschrieben(RR_E_VORBRUEHEN_PAUSE, NULL) >= 1);
+
+    // Unterwegs, die Antwort fehlt, und der Bezug beginnt: keine Wiederholung mitten hinein
+    tick(r, 3000);                    // die Schlange ist leer
+    g_n = g_verarbeitet = 0;
+    g_stumm_schreiben = 1;
+    n_regel_einst_schreiben(r, RR_E_VORBRUEHEN_PAUSE, 6000, 0);
+    tick(r, 30);
+    PRUEFE(geschrieben(RR_E_VORBRUEHEN_PAUSE, NULL) == 1);
+    g_zustand = RR_Z_BEZUG;
+    stm_status(r, RR_FL_VERBINDUNG);
+    tick(r, 1000);
+    PRUEFE(geschrieben(RR_E_VORBRUEHEN_PAUSE, NULL) == 1);
+    g_zustand = RR_Z_STANDBY;
+    for (int t = 0; t < 30 && geschrieben(RR_E_VORBRUEHEN_PAUSE, NULL) < 2; t++) tick(r, 10);   // bis der STATUS da ist
+    int32_t pause = 0;
+    PRUEFE(geschrieben(RR_E_VORBRUEHEN_PAUSE, &pause) == 2 && pause == 6000);
+}
+
+// STANDBY und EIN direkt hintereinander bei Hebel oben: EIN erst, wenn nach dem STANDBY ein neuer STATUS da war,
+// spätestens nach der Frist
+static int befehle(uint8_t welcher)
+{
+    int c = 0;
+    for (int i = 0; i < g_n; i++) {
+        uint8_t b;
+        int32_t a;
+        if (g_aus[i].typ == RR_BEFEHL && rr_unpack_befehl(g_aus[i].nutz, g_aus[i].n, &b, &a) && b == welcher) c++;
+    }
+    return c;
+}
+
+static void test_ein_nach_standby(void)
+{
+    n_regel_t *r = &R;
+    for (int fall = 0; fall < 3; fall++) {   // 0: Hebel oben, STATUS kommt; 1: Hebel oben, kein STATUS; 2: Hebel unten
+        neu(r);
+        g_zustand = RR_Z_BEREIT;
+        g_eingaenge = fall < 2 ? 1u << RR_I_HEBEL : 0;
+        tick(r, 3000);
+        while (g_jetzt % 100 != 10) tick(r, 10);   // gleich nach einem STATUS
+        g_n = g_verarbeitet = 0;
+        n_regel_befehl(r, RR_B_STANDBY, 0, 0);
+        n_regel_befehl(r, RR_B_EIN, 0, 0);
+        tick(r, 10);
+        PRUEFE(befehle(RR_B_STANDBY) == 1);
+        stm_antwort(r, RR_BEFEHL, letzte(RR_BEFEHL)->folge, RR_OK);
+        g_lebt = fall != 1;
+        tick(r, 30);                               // noch kein neuer STATUS
+        PRUEFE(befehle(RR_B_EIN) == (fall == 2));
+        if (fall == 0) {
+            tick(r, 100);
+            PRUEFE(befehle(RR_B_EIN) == 1);
+        } else if (fall == 1) {
+            r->letzter_rahmen_ms = g_jetzt + 100000;   // verbunden bleiben, nur ohne STATUS
+            tick(r, 500);
+            PRUEFE(befehle(RR_B_EIN) == 0);
+            tick(r, NRG_EIN_FRIST_MS);
+            PRUEFE(befehle(RR_B_EIN) >= 1);
+        }
+    }
+    g_zustand = RR_Z_STANDBY;
+    g_eingaenge = 0;
+}
+
 int main(void)
 {
     test_start_und_lesen();
@@ -989,6 +1106,8 @@ int main(void)
     test_neu_beginnen();
     test_ruhe();
     test_lage();
+    test_vorbruehen_im_bezug();
+    test_ein_nach_standby();
     printf("regel_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler ? 1 : 0;
 }

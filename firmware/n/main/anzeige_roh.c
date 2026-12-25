@@ -67,7 +67,10 @@ static esp_err_t beenden(httpd_req_t *req, ndp_t *d)
         np_freigeben();
         if (!weg) vTaskDelay(pdMS_TO_TICKS(20));
     }
-    if (!weg) return ablehnen(req, "409 Conflict", ndp_text(NDP_KEINE_VERBINDUNG), "leitung");
+    np_sperren();
+    const bool eigen = ndp_ist_eigen(d);
+    np_freigeben();
+    if (!weg) return ablehnen(req, "409 Conflict", ndp_text(eigen ? NDP_SPRACHE : NDP_KEINE_VERBINDUNG), "leitung");
     httpd_resp_set_type(req, "application/octet-stream");
     return httpd_resp_send(req, NULL, 0);
 }

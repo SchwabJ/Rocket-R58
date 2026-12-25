@@ -43,6 +43,8 @@ static inline bool nz_aktiv(const nz_t *z) { return z->satz.version != 0; }
 
 // Darf das jeder im WLAN? Bedienen der Maschine und Lesen ja, der Rest nur angemeldet
 bool nz_frei(const char *methode, const char *pfad);
+bool nz_ist_absicht(const char *pfad);    // auch mit Schrägstrich am Ende, so wie der Kern den Weg liest
+bool nz_absicht_frei(const char *art);   // POST absicht: Ein, Standby, Sollwerte frei, die Automatiken nicht
 bool nz_angemeldet(const nz_t *z, const char *cookie_kopf);   // true auch ohne Kennwort
 
 nz_ergebnis_t nz_pruefen(nz_t *z, const char *kennwort, int64_t ms);

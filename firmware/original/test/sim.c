@@ -68,7 +68,7 @@ static void eingaenge(void)
     or_ein.hebel = S.m.hebel;
 }
 
-// Angepasst an die Aufzeichnungen vom 24.12.2026. Kaffeekessel: Kaltstart mit Soll 96 °C, der Kessel wärmt die Brühgruppe durch.
+// Angepasst an die Aufzeichnungen. Kaffeekessel: Kaltstart mit Soll 96 °C, der Kessel wärmt die Brühgruppe durch.
 // Dampfkessel: Hahn über 60 s ganz offen (dampf_gs 0,75), der Fühler folgt der Heizung nach 4 bis 6 s
 void sim_gemessen(void)
 {
@@ -271,6 +271,7 @@ static void eeprom(void)
 void ee_einst(uint16_t s, int32_t wert)
 {
     or_ende = 0;                   // Rest des vorigen Laufs: or_init() kommt erst noch
+    or_verriegelt = 0;             // ebenso: Mit F22 schriebe der Kern nicht
     // Einstellung über den Kern selbst ändern und das Abbild ablegen, ohne Betrieb
     bool alt = S.s3;
     uint8_t ring[64];

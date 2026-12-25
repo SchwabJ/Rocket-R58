@@ -274,7 +274,7 @@ def spiele(tipps, merk=None, chip=None):
     with tempfile.TemporaryDirectory() as d:
         z = pathlib.Path(d)
         (z / "seiten").mkdir()
-        for n in ("platine_stand.js", "platine_teile.js", "platine_bilder.js", "seiten/platine_aufspielen.js"):
+        for n in ("platine_stand.js", "platine_teile.js", "platine_bilder.js", "seiten/platine_aufspielen.js", "sprache.js", "einheiten.js"):
             (z / n).write_text((WEB / n).read_text(encoding="utf-8"), encoding="utf-8")
         for n, q in ATTRAPPEN.items():
             (z / n).write_text(q, encoding="utf-8")

@@ -1,4 +1,4 @@
-"""Reiter „Kaffee“: Die Reihenfolge von Rezepte und Logbuch lässt sich durch Halten und Ziehen ändern,
+"""Reiter „Verlauf“: Die Reihenfolge von Bezüge und Heizung lässt sich durch Halten und Ziehen ändern,
 die linke Seite öffnet der Reiter. Je Gerät gespeichert. Läuft im Simulator in einem Chrome ohne Fenster mit echten
 Berührungen (ohne Chrome übersprungen); REIHENFOLGE_BILDER=<Ordner> für Bildschirmfotos."""
 import json
@@ -21,7 +21,7 @@ class Reihenfolge(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             shutil.copy(SIM / "daten/einstellungen.json", t)
             port = frei()
-            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--platine", "eigen", "--stufe", "3", "--port", str(port),
+            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--platine", "eigen", "--stufe", "3", "--an", "--port", str(port),
                                     "--link-port", "0", "--einstellungen", t + "/einstellungen.json"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
@@ -49,29 +49,33 @@ class Reihenfolge(unittest.TestCase):
             self.assertEqual(gemerkt, s["gemerkt"], name)
 
     def test_tippen_wechselt_und_merkt_nichts(self):
-        self.erwarte("anfang", "#/rezepte", ["Rezepte", "Logbuch"], None)
-        self.erwarte("getippt", "#/logbuch", ["Rezepte", "Logbuch"], None)
-        self.erwarte("zurueckNachTippen", "#/rezepte", ["Rezepte", "Logbuch"], None)
+        self.erwarte("anfang", "#/logbuch", ["Bezüge", "Heizung"], None)
+        self.erwarte("getippt", "#/heizung", ["Bezüge", "Heizung"], None)
+        self.erwarte("zurueckNachTippen", "#/logbuch", ["Bezüge", "Heizung"], None)
 
     def test_wischen_ohne_halten_ordnet_nicht_um(self):
         self.assertIsNone(self.a["gewischt"]["gemerkt"])
-        self.assertEqual(["Rezepte", "Logbuch"], self.a["gewischt"]["segment"])
+        self.assertEqual(["Bezüge", "Heizung"], self.a["gewischt"]["segment"])
 
     def test_kein_textmarkieren_und_kein_kontextmenue(self):
         self.assertEqual({"auswahl": "none", "touch": "pan-y", "menue": True, "ziehbar": False}, self.a["stil"])
 
     def test_halten_und_ziehen_tauscht(self):
-        self.erwarte("gezogen", "#/rezepte", ["Logbuch", "Rezepte"], "logbuch")   # beim Loslassen kein Seitenwechsel
+        self.erwarte("gezogen", "#/logbuch", ["Heizung", "Bezüge"], "heizung")   # beim Loslassen kein Seitenwechsel
+
+    def test_maus_zieht_ohne_halten(self):
+        self.erwarte("mausGezogen", "#/logbuch", ["Heizung", "Bezüge"], "heizung")
+        self.erwarte("mausGeklickt", "#/heizung", ["Heizung", "Bezüge"], "heizung")
 
     def test_reiter_und_zurueck_oeffnen_die_linke_seite(self):
-        self.erwarte("reiter", "#/logbuch", ["Logbuch", "Rezepte"])
-        self.erwarte("zurueck", "#/logbuch", ["Logbuch", "Rezepte"])
-        self.erwarte("direkt", "#/rezepte", ["Logbuch", "Rezepte"])
-        self.erwarte("neuGeladen", "#/logbuch", ["Logbuch", "Rezepte"], "logbuch")
+        self.erwarte("reiter", "#/heizung", ["Heizung", "Bezüge"])
+        self.erwarte("zurueck", "#/heizung", ["Heizung", "Bezüge"])
+        self.erwarte("direkt", "#/logbuch", ["Heizung", "Bezüge"])
+        self.erwarte("neuGeladen", "#/heizung", ["Heizung", "Bezüge"], "heizung")
 
     def test_zeile_zuerst_zeigen(self):
-        self.assertEqual([["Rezepte", "false"], ["Logbuch", "true"]], self.a["zeile"])
-        self.erwarte("perZeile", "#/rezepte", ["Rezepte", "Logbuch"], "rezepte")
+        self.assertEqual([["Bezüge", "false"], ["Heizung", "true"]], self.a["zeile"])
+        self.erwarte("perZeile", "#/logbuch", ["Bezüge", "Heizung"], "logbuch")
         self.assertEqual([], self.a["fehler"])
 
 

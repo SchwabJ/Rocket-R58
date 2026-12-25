@@ -106,13 +106,15 @@ void abbild_original_start(n_kern_t *k, nla_t *l)
     np_freigeben();
 }
 
-bool web_platine_belegt(void)
+const char *web_belegt_grund(void)
 {
     np_sperren();
-    const bool belegt = n_flash_belegt(&s_fl) || ndp_laeuft(leitung_display_roh());
+    const char *grund = n_kern_belegt(g_kern);   // feste Texte: auch nach dem Freigeben gültig
     np_freigeben();
-    return belegt;
+    return grund;
 }
+
+bool web_platine_belegt(void) { return web_belegt_grund() != NULL; }
 
 // ------------------------------------------------------------------ Hochladen
 static esp_err_t senden(httpd_req_t *req, int status, const n_json_t *j)

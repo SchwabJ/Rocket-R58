@@ -1,4 +1,4 @@
-// Regel für die Symbole, dazu an den Kurven, die am 23.12.2026 an der Maschine gemessen wurden
+// Regel für die Symbole, dazu an den Kurven, die an der Maschine gemessen wurden
 #include <stdio.h>
 #include "st_protokoll.h"
 #include "st_symbole.h"

@@ -21,22 +21,21 @@ typedef struct {
 } nt_eintrag_t;
 
 static const nt_eintrag_t TAB[] = {
-    {11, 1, 2, 0, 0, 0, false, -1, -1},          // aufwecken: Seite 1 → 2 (144255.log 14:46:58)
-    {10, 23, 1, 0, 0, 0, false, -1, -1},         // ⏻ Standby: Seite 23 → 1 (144255.log, Start 14:42:55; Tastencode-Tabelle)
-    {1, 4, 5, 6, 0, 0, false, -1, -1},           // Menü → Heizkessel: Seite 5 (144255.log 15:22:15, 15:58:15); bei Dampfkessel aus
-                                    // zeigt das Display Seite 6 (15:22:20), welche Seite Taste 1 dann öffnet, ist offen:
+    {11, 1, 2, 0, 0, 0, false, -1, -1},          // aufwecken: Seite 1 → 2
+    {10, 23, 1, 0, 0, 0, false, -1, -1},         // ⏻ Standby: Seite 23 → 1
+    {1, 4, 5, 6, 0, 0, false, -1, -1},           // Menü → Heizkessel: Seite 5; bei Dampfkessel aus
+                                    // zeigt das Display Seite 6, welche Seite Taste 1 dann öffnet, ist offen:
                                     // beides wird angenommen, die nächste Taste prüft ihre Seite selbst
-    {9, 4, 4, 0, 0x1101, 0, true, -1, -1},       // ECO-Schalter kippt VP 1101, Seite bleibt (14:57:58 0 → 1,
-                                                 // 15:05:05 1 → 0)
-    {3, 5, 5, 0, 0x1103, +1, false, -1, -1},     // Kaffee-Soll +1 (15:58:19, 15:58:21)
-    {4, 5, 5, 0, 0x1103, -1, false, -1, -1},     // Kaffee-Soll −1 (15:58:27)
-    {8, 5, 6, 0, 0x1105, 0, true, 1, 0},         // Dampfkessel aus: VP 1105 1 → 0, Seite 6 (15:22:19/20)
-    {8, 6, 5, 0, 0x1105, 0, true, 0, 1},         // Dampfkessel an: VP 1105 0 → 1, Seite 5 (15:23:01)
-    {47, 5, 4, 0, 0, 0, false, -1, -1},          // Heizkessel, Pfeil zurück → Menü (15:58:36)
-    {2, 5, 7, 0, 0, 0, false, -1, -1},           // Dampf-Soll antippen → Seite 7 (181945.log 18:21:01)
-    {5, 7, 7, 0, 0x1104, +1, false, -1, -1},     // Dampf-Soll +1 (18:21:05)
-    {6, 7, 7, 0, 0x1104, -1, false, -1, -1},     // Dampf-Soll −1 (18:21:10)
-    {47, 7, 4, 0, 0, 0, false, -1, -1},          // Dampf-Soll, Pfeil zurück → Menü (18:21:14)
+    {9, 4, 4, 0, 0x1101, 0, true, -1, -1},       // ECO-Schalter kippt VP 1101, Seite bleibt
+    {3, 5, 5, 0, 0x1103, +1, false, -1, -1},     // Kaffee-Soll +1
+    {4, 5, 5, 0, 0x1103, -1, false, -1, -1},     // Kaffee-Soll −1
+    {8, 5, 6, 0, 0x1105, 0, true, 1, 0},         // Dampfkessel aus: VP 1105 1 → 0, Seite 6
+    {8, 6, 5, 0, 0x1105, 0, true, 0, 1},         // Dampfkessel an: VP 1105 0 → 1, Seite 5
+    {47, 5, 4, 0, 0, 0, false, -1, -1},          // Heizkessel, Pfeil zurück → Menü
+    {2, 5, 7, 0, 0, 0, false, -1, -1},           // Dampf-Soll antippen → Seite 7
+    {5, 7, 7, 0, 0x1104, +1, false, -1, -1},     // Dampf-Soll +1
+    {6, 7, 7, 0, 0x1104, -1, false, -1, -1},     // Dampf-Soll −1
+    {47, 7, 4, 0, 0, 0, false, -1, -1},          // Dampf-Soll, Pfeil zurück → Menü
 };
 #define NT_TAB_N ((int)(sizeof TAB / sizeof TAB[0]))
 

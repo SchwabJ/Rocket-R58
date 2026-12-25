@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Hält fest, was den ESP aus einem Hänger holt: Der Hardware-Watchdog läuft vom Bootloader bis in den Betrieb durch und wird nur gefüttert,
-wenn alle Aufgaben leben. Am 23.12.2026 fehlte das, der ESP blieb beim Einschalten stehen."""
+wenn alle Aufgaben leben. Einmal fehlte das, der ESP blieb beim Einschalten stehen."""
 import pathlib
 import re
 import sys

@@ -5,18 +5,20 @@ import pathlib
 import re
 import unittest
 
+from web_quelle import ohne_t
+
 WEB = pathlib.Path(__file__).resolve().parents[3] / "firmware/n/web"
-APP = (WEB / "app.js").read_text(encoding="utf-8")
+APP = ohne_t((WEB / "app.js").read_text(encoding="utf-8"))
 
 # Die 31 Seiten vor dem Umbau (SEITEN.id) und ihr neuer Ort nach Konzept §3.2: [neue id, Pfad der Eltern bis zum Reiter]
 ORTE = {
     "jetzt": ("maschine", ["maschine"]),
-    "bezuege": ("logbuch", ["kaffee"]),
-    "verlauf": ("verlauf", ["verlauf"]),
+    "bezuege": ("logbuch", ["verlauf"]),
+    "verlauf": ("heizung", ["verlauf"]),
     "plaene": ("zeitplan", ["maschine"]),
     "mehr": ("einstellungen", ["einstellungen"]),
     "rezepte": ("rezepte", ["kaffee"]),
-    "shot": ("shot", ["kaffee"]),
+    "shot": ("shot", ["rezepte"]),
     "erinnerungen": ("erinnerungen", ["einstellungen"]),
     "anzeige": ("anzeige", ["an-der-maschine", "einstellungen"]),
     "licht": ("licht", ["an-der-maschine", "einstellungen"]),
@@ -45,8 +47,8 @@ ORTE = {
 # Gruppenseiten, die der Umbau neu einführt (nur Zeilen zu Unterseiten)
 GRUPPEN = {"an-der-maschine", "verbindungen", "technik-service", "entwickler", "sichern-handbuch"}
 # Seiten, die nach dem Umbau neu dazukamen (keine frühere Seite): Einstellungen › Aussehen
-# Vorbrühen im Reiter „Kaffee“ und die Hauptplatine mit eigener Software (Gesamtpaket 22.12.2026), die Mühle an der Steckdose
-NEU = {"aussehen", "platine-software", "platine-aufspielen", "platine-einrichtung", "fehler", "platine-diagnose", "platine-service", "muehle", "mqtt", "zugang", "strom", "vorbruehen", "region"}
+# Vorbrühen im Reiter „Kaffee“ und die Hauptplatine mit eigener Software (Gesamtpaket), die Mühle an der Steckdose
+NEU = {"aussehen", "platine-software", "platine-aufspielen", "platine-einrichtung", "fehler", "platine-diagnose", "platine-service", "muehle", "mqtt", "zugang", "strom", "vorbruehen", "region", "waage", "ende"}
 
 
 def seiten():
@@ -123,28 +125,24 @@ class Struktur(unittest.TestCase):
             if not d["eltern"]:
                 continue
             with self.subTest(seite=id_):
-                if d["eltern"] == "kaffee":   # Kaffee-Kopf (ui.js) steht auf beiden Segmenten
-                    datei = "ui.js"
-                    text = (WEB / datei).read_text(encoding="utf-8")
-                else:
-                    datei = moduldatei(self.s[d["eltern"]]["modul"])
-                    text = (WEB / datei).read_text(encoding="utf-8")
-                    if datei == "seiten/gruppe.js":   # nur im Abschnitt der eigenen Gruppe
-                        text = gruppenAbschnitte(text)[d["eltern"]]
-                self.assertIn(f'"#/{id_}"', text, f"{id_} fehlt in {datei} ({d['eltern']})")
+                datei = moduldatei(self.s[d["eltern"]]["modul"])
+                text = ohne_t((WEB / datei).read_text(encoding="utf-8"))
+                if datei == "seiten/gruppe.js":   # nur im Abschnitt der eigenen Gruppe
+                    text = gruppenAbschnitte(text)[d["eltern"]]
+                self.assertIn(f'zeile("{id_}"' if d["eltern"] == "rezepte" else f'"#/{id_}"', text, f"{id_} fehlt in {datei} ({d['eltern']})")
 
     def test_reiter_und_segmente(self):
-        self.assertEqual({i for i, d in self.s.items() if d["reiter"]}, {"maschine", "rezepte", "logbuch", "verlauf", "einstellungen"})
+        self.assertEqual({i for i, d in self.s.items() if d["reiter"]}, {"maschine", "rezepte", "logbuch", "heizung", "einstellungen"})
         self.assertEqual(self.s["rezepte"]["reiter"], "kaffee")
-        self.assertEqual(self.s["logbuch"]["reiter"], "kaffee")
-        ui = (WEB / "ui.js").read_text(encoding="utf-8")
-        self.assertIn('seg("rezepte", "Rezepte")', ui)
-        self.assertIn('seg("logbuch", "Logbuch")', ui)
+        self.assertEqual({self.s["logbuch"]["reiter"], self.s["heizung"]["reiter"]}, {"verlauf"})
+        ui = ohne_t((WEB / "ui.js").read_text(encoding="utf-8"))
+        self.assertIn('seg("logbuch", "Bezüge")', ui)
+        self.assertIn('seg("heizung", "Heizung")', ui)
 
     def test_alte_adressen_leiten_weiter(self):
         a = alt()
         for alt_id, (id_, _) in ORTE.items():
-            if alt_id != id_:
+            if alt_id != id_ and alt_id != "verlauf":   # „verlauf“ ist der Reiter selbst und führt auf seine linke Hälfte
                 self.assertEqual(a.get(alt_id), id_, alt_id)
         for ziel in a.values():
             self.assertIn(ziel, self.s)
@@ -152,7 +150,7 @@ class Struktur(unittest.TestCase):
         self.assertIn('location.replace("#/" + ALT[id] + rest)', APP)
 
     def test_einstellungs_verweise_zeigen_auf_vorhandene_seiten(self):
-        r = (WEB / "regel.js").read_text(encoding="utf-8")
+        r = ohne_t((WEB / "regel.js").read_text(encoding="utf-8"))
         block = r[r.index("const SEITE_LISTE = {"):r.index("};", r.index("const SEITE_LISTE = {"))]
         seiten_ = re.findall(r"^\s+(\w+): \"", block, re.M)
         for s in seiten_:
@@ -164,7 +162,7 @@ class Struktur(unittest.TestCase):
 
     def test_keine_alten_adressen_in_verweisen(self):
         for p in WEB.rglob("*.js"):
-            t = p.read_text(encoding="utf-8")
+            t = ohne_t(p.read_text(encoding="utf-8"))
             for alt_id in ("jetzt", "bezuege", "plaene", "mehr", "kessel"):
                 self.assertNotIn(f'href="#/{alt_id}', t, f"{p.name}: #/{alt_id}")
 
@@ -172,13 +170,14 @@ class Struktur(unittest.TestCase):
         for p in list(WEB.rglob("*.js")) + list(WEB.rglob("*.html")):
             if p.name == "qr.js":
                 continue
-            self.assertNotIn("≈", p.read_text(encoding="utf-8"), p.name)
+            q = p.read_text(encoding="utf-8")
+            self.assertNotIn("≈", ohne_t(q) if p.suffix == ".js" else q, p.name)
 
     def test_verlauf_diagramm_nur_im_reiter_verlauf(self):
-        m = (WEB / "seiten/maschine.js").read_text(encoding="utf-8")
+        m = ohne_t((WEB / "seiten/maschine.js").read_text(encoding="utf-8"))
         self.assertNotIn("/api/v1/verlauf", m)
         self.assertNotIn("linien(", m)
-        self.assertIn("/api/v1/verlauf", (WEB / "seiten/verlauf.js").read_text(encoding="utf-8"))
+        self.assertIn("/api/v1/verlauf", ohne_t((WEB / "seiten/heizung.js").read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

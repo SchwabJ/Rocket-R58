@@ -9,7 +9,7 @@
 
 #define RK_EINST_MAGIE 0x31454B52u      // "RKE1"
 #define RK_EINST_LAYOUT 2               // Kopf-Layout; neue Einstellungen ändern es nicht (Anzahl steht im Kopf).
-                                        // 2: wandler_ma_pro_v entfallen (Hauptrelais 16.12.2026), Schlüssel dahinter verschoben
+                                        // 2: wandler_ma_pro_v entfallen (Hauptrelais), Schlüssel dahinter verschoben
 // Kopf: Magie u32, Layout u16, Anzahl u16, Folge u32; dann Anzahl × i32; dann CRC32 über alles davor.
 #define RK_EINST_ABBILD_MAX (12 + 4 * RR_E_ANZAHL + 4 + 8)   // + Auffüllen auf 8 Byte (Doppelwort)
 

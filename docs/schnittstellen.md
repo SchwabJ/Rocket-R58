@@ -62,6 +62,8 @@ Ein Objekt mit allem, was eine Oberfläche zum Zeichnen braucht. N verschickt es
     "jetzt":   {"von_s": 25, "bis_s": 30, "zu_lang_ab_s": 35, "rezept_id": null},
     "letzter": {"von_s": 25, "bis_s": 30, "zu_lang_ab_s": 35, "rezept_id": null}
   },
+  "sprache": "de",
+  "sprache_display": "fertig",
   "matter": {"gekoppelt": true, "controller": 2}
 }
 ```
@@ -79,6 +81,8 @@ Regeln:
 - `laufend`: Absichten der letzten 60 s mit ihrem Fortschritt (§7).
 - `meldungen`: Hinweise, Warnungen, Störungen, die eine Oberfläche oben anzeigt. `stufe` ∈ `hinweis | warnung | stoerung`.
 - `shot_ziel`: das Shot-Ziel, das gilt. **Nur N rechnet es**, Web, DWIN und Display D lesen es hier und nehmen nie die Regeln selbst. `jetzt`: im Bezug das Ziel des laufenden Shots (Rezept beim Start), sonst das des aktiven Rezepts, sonst die Regeln `shot.ziel_von_s`/`shot.ziel_bis_s`. `letzter`: das Ziel, an dem der letzte Shot gemessen ist. `null` heißt kein Ziel, dann keine Wertung. `rezept_id` steht nur, wenn das Ziel aus einem Rezept kommt. `zu_lang_ab_s` ist freiwillig (`null`, auch wenn die Regel vor dem Ende des Rezept-Ziels liegt). Anzeige überall gleich: „zu kurz“ und „zu lang“ gelb, „im Ziel“ grün, ab `zu_lang_ab_s` „zu lang“ rot; solange ein Shot vor `von_s` läuft, bleibt die Zahl neutral.
+- `sprache`: die eine Sprache der Maschine, `de`, `en`, `it`, `fr` oder `sv`. Sie gilt für beide Displays und die App. `null`, solange die Hauptplatine sie nicht gemeldet hat; die App nimmt dann ihre zuletzt gezeigte. Umgestellt wird die Einstellung `sprache` der Hauptplatine (0 it, 1 en, 2 de, 3 fr, 4 sv), am großen Display ändert sich derselbe Wert.
+- `sprache_display`: wie weit das große Display ist. `fertig`, `wartet` (der ESP schreibt die Seiten mit festem Text im nächsten Standby), `laeuft` (er schreibt gerade), `satz_anders` (auf dem Display liegt ein anderer Seitensatz, diese Seiten bleiben deutsch, bis er mit `display_update.py` aufgespielt ist). Fehlt ohne die Hauptplatine mit eigener Software.
 - `matter`: Kurzblock für Statuszeilen, im Web und auf der Display-Leitung gleich. `controller` = Anzahl gekoppelter Controller (Fabrics). Der Block fehlt, wenn der Vertrag keinen Abschnitt `matter` hat; eine Oberfläche zeigt dann „–“. Alles Weitere steht in `GET /api/v1/matter` (§3, Matter).
 
 ## 3. REST
@@ -99,11 +103,13 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | `GET /api/v1/wartung` | Wartungs-Erinnerungen mit Stand, Intervall, fällig ab (§11.1) |
 | `GET /api/v1/plaene`, `PUT /api/v1/plaene` | Zeitpläne |
 | `GET /api/v1/rezepte`, `POST /api/v1/rezepte` | Rezepte, siehe unten |
-| `PUT /api/v1/rezepte/<id>`, `POST /api/v1/rezepte/<id>/loeschen`, `PUT /api/v1/rezepte/aktiv` | Rezept ändern, löschen, aktiv setzen (`{"id": 3}` oder `{"id": null}`) |
+| `PUT /api/v1/rezepte/<id>`, `POST /api/v1/rezepte/<id>/loeschen`, `PUT /api/v1/rezepte/aktiv`, `PUT /api/v1/rezepte/standard` | Rezept ändern, löschen, anwenden, Standardrezept (`{"id": 3}` oder `{"id": null}`) |
 | `GET /api/v1/logbuch?rezept=<id>&anzahl=20` | Logbuch, neueste zuerst |
 | `PUT /api/v1/logbuch/<nr>`, `POST /api/v1/logbuch/<nr>/bestes` | Eintrag ergänzen; als bestes ins Rezept übernehmen |
 | `GET /api/v1/regeln`, `PUT /api/v1/regeln` | Regelwerte. PUT nimmt `{"<regel-id>": wert, …}`, prüft `bereich`/`werte`/`nur_lesen` und antwortet mit allen Regeln. Shot-Ziel: `shot.ziel_von_s` < `shot.ziel_bis_s` < `shot.warn_ab_s` (nicht gesetzte zählen nicht), geprüft am Stand nach dem ganzen PUT; sonst 400 mit dem Grund am geänderten Feld in `felder` |
 | `GET /api/v1/system` | Versionen, Netz, Leitung, Speicher, Box, Display; an der Trägerplatine `leitung.platine`, siehe unten |
+| `GET /api/v1/uhr` | `{"quelle": "internet"\|"manuell", "zone": "Europe/Berlin", "gueltig": true, "zeit": "2026-12-24T12:00"}`. `zeit` ist die Ortszeit des ESP, ohne Uhrzeit `null`. Quelle und Zone sind die Regeln `uhr.quelle` und `uhr.zone` (IANA-Name; unbekannte Zone: 400, die bisherige bleibt) |
+| `POST /api/v1/uhr` | Zeit stellen: `{"zeit": "JJJJ-MM-TTThh:mm"}` (Ortszeit, 2026 bis 2037) bei `manuell` oder ohne gültige Zeit; `{"ms": <Epoche>}` (Zeit des Handys) nur bei `internet` ohne gültige Zeit, SNTP geht vor. Sonst 409 `quelle`. Antwort wie `GET`. Mit Kennwort nur angemeldet |
 | `GET /api/v1/rohdaten` | alle VPs mit Rohwert, gedeutetem Wert, Status, Änderungen; auch VPs, die nicht im Vertrag stehen |
 | `GET /api/v1/journal?anzahl=200` | Ereignisprotokoll |
 | `POST /api/v1/marke` | `{"text": "ECO an"}` setzt eine Marke ins Journal und in die Rohdaten-Aufzeichnung |
@@ -113,6 +119,8 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | `GET /api/v1/matter` | Matter: Gerät, Kopplungscodes, Controller, Endpunkte mit aktiv/wartet. 404, wenn der Vertrag kein `matter` hat. Siehe unten |
 | `POST /api/v1/matter` | `{"aktion": "zuruecksetzen"}` entfernt alle Controller. Nur Simulator: `koppeln_simulieren`, `befehl_simulieren`. Siehe unten |
 | `GET`, `POST /api/v1/muehle` | Mühle an der smarten Steckdose, `firmware/n/LIESMICH.md` „Mühle an der smarten Steckdose“ |
+| `GET`, `POST /api/v1/waage` | Funkwaage suchen, einrichten, tarieren, `firmware/n/LIESMICH.md` „Waage“ |
+| `GET`, `POST /api/v1/regel/waage` | Livewerte der Waage und der laufende Bezug, siehe „Waage“ |
 | `GET`, `POST /api/v1/mqtt` | MQTT für Home Assistant und andere, `firmware/n/LIESMICH.md` „MQTT“ |
 | `GET`, `POST /api/v1/zugang` | freiwilliges Kennwort, `firmware/n/LIESMICH.md` „Kennwort“. Ist eines gesetzt, antworten Einrichten, Automatiken und Updates ohne Anmeldung mit 401 `kennwort`. Lesen und Bedienen bleiben frei |
 | `POST /api/v1/platine/anzeige/roh` | großes Display neu bespielen, nur für `werkzeuge/display_update`, braucht Hauptplatine 1.8 und Standby |
@@ -214,17 +222,38 @@ Ein Rezept hält, was du einträgst. Was du nicht einträgst, ist `null`; Beispi
 ```json
 {"rezepte": [{"id": 1, "kurzname": "Huila", "bohne": null, "roester": null, "roestdatum": null, "getraenk": "Espresso",
               "dosis_g": 18.0, "ausbeute_g": null, "ziel_von_s": 27, "ziel_bis_s": 30, "kaffee_soll": 94, "dampf_soll": null,
-              "mahlgrad": null, "notiz": null, "bestes_nr": null}],
- "aktiv": 1, "rezepte_max": 32, "eintraege_max": 500, "eintraege_belegt": 12,
+              "mahlgrad": null, "notiz": null, "bestes_nr": null,
+              "vorbruehen_an": true, "vorbruehen_ms": 3000, "vorbruehen_pause_ms": 5000}],
+ "aktiv": 1, "standard": null, "anwenden": null, "rezepte_max": 20, "eintraege_max": 500, "eintraege_belegt": 12,
  "speicher": {"rezepte_bytes": 84, "rezepte_bytes_max": 16368, "logbuch_bytes": 636, "logbuch_bytes_max": 49136}}
 ```
 
 - Pflicht ist nur `kurzname` (höchstens 16 Zeichen). Texte: `bohne`/`roester` 40, `getraenk` 24, `mahlgrad` 16, `notiz` 120 Zeichen. `roestdatum` als `JJJJ-MM-TT`.
-- `dosis_g`/`ausbeute_g` > 0 bis 6553,5 in Schritten von 0,1. `ziel_von_s`/`ziel_bis_s` nur gemeinsam, ganze Sekunden 1–65535, von ≤ bis.
+- `dosis_g`/`ausbeute_g` > 0 bis 6553,5 in Schritten von 0,1. `ziel_von_s`/`ziel_bis_s` nur gemeinsam, ganze Sekunden 10–60, von < bis.
 - `kaffee_soll` 40–100 °C, `dampf_soll` 40–126 °C, sonst 400.
-- Fehler: 400 `{"fehler": "Rezept ungültig", "code": "ungueltig", "felder": {"kaffee_soll": "40 bis 100 °C"}}`, 404 `nicht_gefunden`, 409 `voll` (mehr als 32 Rezepte oder Speicher voll), 503 ohne Speicher.
+- Fehler: 400 `{"fehler": "Rezept ungültig", "code": "ungueltig", "felder": {"kaffee_soll": "40 bis 100 °C"}}`, 404 `nicht_gefunden`, 409 `voll` (mehr als 20 Rezepte oder Speicher voll), 503 ohne Speicher.
 - `id` wird nie wiederverwendet. Wird das aktive Rezept gelöscht, ist `aktiv` `null`. Logbuch-Einträge behalten ihre `rezept_id`.
-- Das Rezept sendet nichts an die Maschine. Die Weboberfläche bietet „auf Z °C stellen“ an. Das ist die gewöhnliche Absicht `soll_kaffee`/`soll_dampf`, nur auf Tipp.
+- Ende des Bezugs: `ende_art` `null` (wie die Regel), `aus`, `gewicht`, `zeit` oder `zuerst`, `ende_s` (3–180, `null` = wie die Regel). Zielgewicht ist `ausbeute_g`.
+- Vorbrühen: `vorbruehen_an` `null` (beim Anwenden unverändert), `false` oder `true`; bei `true` sind `vorbruehen_ms` (500–8000) und `vorbruehen_pause_ms` (500–10000) Pflicht, ganze Millisekunden.
+
+**Anwenden** (`PUT rezepte/aktiv`, im Kern `nrz_anwenden`): stellt, was im Rezept steht, über die Absichten `soll_kaffee`/`soll_dampf`, die Einstellungen `vorbruehen_*` und die Regeln `shot.ziel_von_s`/`shot.ziel_bis_s` (`shot.warn_ab_s` rückt mit, wenn es sonst im Fenster läge). Die Antwort nennt den Stand, `GET rezepte` zeigt ihn, solange etwas offen ist oder fehlschlug:
+
+```json
+{"aktiv": 3, "anwenden": {"id": 3, "stand": "wartet|laeuft|ok|fehler",
+  "teile": [{"teil": "kaffee_soll|dampf_soll|vorbruehen|zielfenster", "stand": "offen|ok|fehler", "grund": null}]}}
+```
+
+Während eines Bezugs wartet das Anwenden. Ein von Hand geändertes Shot-Ziel geht bis zum nächsten Anwenden vor das Rezept. Der letzte Shot behält das Fenster, nach dem er bewertet wurde. Das Standardrezept wird angewendet, wenn die Maschine aus dem Standby kommt (auch nach dem Netz-Ein) und ein anderes aktiv ist.
+
+**Großes Display, Tab „Shots“** (`n_shots.c`, Seiten 26 Liste, 31 Rezept, 33 Shot): Der ESP schreibt jeden Buchstaben als Bild (Basisgrafik, `firmware/dwin/glyphen.py`) in 0x3A00, 0x3B40 und 0x3C40, die Ziffern und Linien des Shot-Ziels in 0x39F0–0x39F5 (Linien nur, wenn von 15–27 und bis 28–45 liegt, sonst keine) und in 0x3D00, welchen Streifen von Seite 40 das Display als Leiste auf die Hauptseite kopiert (Befehl 0x0006, zehn Worte; Null = eingebaute Leiste). 0x3D60 (24 Worte, ab 0.3.7) legt auf der Seite Rezept den Zustand deckend auf die drei Tasten: je Zustand eine Quellseite 41–45 (Aktiv, Nach dem Bezug, Standard, Rückfrage, Werte übernommen), je Sprache ein Streifen von 52 Zeilen; Null = eingebaute Tasten. Der Verlauf zeigt die 10 neuesten Shots. Tasten 180–188 (öffnen, Umschalter, Zeilen, Blättern), 190–196 (Sterne, Übernehmen, Speichern), 197 (Taste an/aus), 198/199 (Verwenden, Standard), 200–203 (Shot-Ziel − / +). Regel: `anzeige.shots_taste` (Werk an). Seite 57 „Uhrzeit“: Ziffern in 0x3D20, Quelle und Steller in 0x3D46/0x3D47, Tasten 204/205 (Internet, manuell) und 206–215 (− / + für Stunde, Minute, Tag, Monat, Jahr). `POST logbuch/<nr>/rezept` legt aus einem Bezug ein Rezept an.
+
+**Tauschdatei** (nur die Weboberfläche, `rezept_datei.js`; höchstens 128 KB und 100 Rezepte, unbekannte Felder werden übergangen):
+
+```json
+{"format": "espresso-rezepte", "version": 1,
+ "rezepte": [{"kurzname": "Huila", "dosis_g": 18, "ausbeute_g": 36, "ziel_von_s": 27, "ziel_bis_s": 30, "kaffee_soll": 94,
+              "vorbruehen_an": true, "vorbruehen_ms": 3000, "vorbruehen_pause_ms": 5000}]}
+```
 
 **Logbuch:** Am Ende jedes Bezugs (Klasse `bezug`) legt N einen Eintrag an:
 
@@ -237,9 +266,39 @@ Ein Rezept hält, was du einträgst. Was du nicht einträgst, ist `null`; Beispi
 - `kaffee_soll` ist das Soll, das die Maschine beim Start gemeldet hat (kein Messwert), sonst `null`. `start_ms` ist `null` ohne gestellte Uhr.
 - Wird der Bezug später zur Reinigung umgedeutet, fällt ein unberührter Eintrag weg.
 - `PUT logbuch/<nr>` nimmt `dosis_g`, `ausbeute_g`, `mahlgrad`, `notiz`, `bewertung` (1–5) und `rezept_id`.
-- `POST …/bestes` übernimmt Dosis, Ausbeute, Mahlgrad und Kaffee-Soll, soweit gesetzt, ins Rezept und setzt `bestes_nr`. Das Zielfenster bleibt.
+- Stand eine Waage unter der Tasse oder endete der Bezug von selbst, kommt `waage` dazu, siehe „Waage“. Ältere Einträge haben das Feld nicht.
+- `POST …/bestes` übernimmt Dosis, Ausbeute, Mahlgrad und Kaffee-Soll, soweit gesetzt, ins Rezept und setzt `bestes_nr`. Das Shot-Ziel bleibt.
 
-**Bewertung mit Rezept:** Hat das Rezept des Bezugs ein Zielfenster, gilt es für `bezug.letzter.urteil` und die Bewertung statt `shot.ziel_*` (§2, `shot_ziel`). `shot.warn_ab_s` gilt nur, wenn es hinter `ziel_bis_s` liegt. Ändert sich ein Ziel, bewertet N die gespeicherten Bezüge neu. `bezug.kaffee_g_heute` zählt je Bezug die Dosis des Eintrags, sonst die des Rezepts, sonst `shot.dosis_g`. Fehlt eine davon, ist es `null`.
+**Bewertung mit Rezept:** Hat das Rezept des Bezugs ein Shot-Ziel, gilt es für `bezug.letzter.urteil` und die Bewertung statt `shot.ziel_*` (§2, `shot_ziel`). `shot.warn_ab_s` gilt nur, wenn es hinter `ziel_bis_s` liegt. Ändert sich ein Ziel, bewertet N die gespeicherten Bezüge neu. `bezug.kaffee_g_heute` zählt je Bezug die Dosis des Eintrags, sonst die des Rezepts, sonst `shot.dosis_g`. Fehlt eine davon, ist es `null`.
+
+### Waage
+
+`GET /api/v1/regel/waage`, derselbe Block steht im Zustand unter `regel.waage`:
+
+```json
+{"quelle": "funk", "stand": "an", "da": true, "gewicht_g": 231.4, "bezug": true, "netto_g": 19.0, "ziel_g": 38.0, "ziel_quelle": "rezept",
+ "dosis_g": 18.0, "verhaeltnis": 1.06, "ziel_verhaeltnis": 2.11, "fluss_gs": 1.9, "stopp_in_s": 9.1,
+ "ende": {"art": "gewicht", "quelle": "rezept", "zeit_s": 35, "ab": "hebel", "tropfen_braucht_notgrenze": false, "notgrenze_s": null},
+ "beenden": true, "von_hand": false, "gewicht_zaehlt_nicht": null, "vorlauf_g": 1.8, "gelernt_aus": 6,
+ "stopp_gesendet": false, "stopp_abgelehnt": false, "ziel_erreicht": false, "energie_wh": null, "letzter": null}
+```
+
+- `quelle`: `funk`, `platine` (Waage der Ersatzplatine) oder `null`. `stand`: `getrennt`, `aus`, `an`, `still` (verbunden, aber keine Werte) oder `null`. `aus` ist zwischen den Bezügen normal: Der Hebel schaltet sie ein, die ersten 1 bis 3 s des Bezugs ist `netto_g` deshalb `null`. Kommt in 6 s kein Wert, steht `gewicht_zaehlt_nicht` auf `waage_weg`.
+- `netto_g` ist, was seit dem Hebel dazukam, auch noch beim Nachtropfen. `ziel_quelle`: `rezept`, `regel`, `bezug` (über `POST` gesetzt).
+- `gewicht_zaehlt_nicht`: `waage_weg`, `waage_neu`, `waage_aus`, `tariert`, `tasse_weg`, `stoss`, `lief_schon`, `abgelehnt`. Dieser Bezug endet dann nur noch nach Zeit oder von Hand.
+- `vorlauf_g`: so viel tropft nach dem Stopp erfahrungsgemäß nach. `gelernt_aus`: Zahl der Bezüge, aus denen das stammt.
+- `POST`: `{"aktion": "von_hand", "an": true}` (nächster oder laufender Bezug endet nicht von selbst), `{"aktion": "ziel", "ziel_g": 38}` (5–500, `null` = zurück zu Rezept oder Regel), `{"aktion": "lernen_loeschen"}`.
+
+Im Logbuch-Eintrag:
+
+```json
+{"waage": {"gewicht_g": 38.2, "ziel_g": 38.0, "dosis_g": 18.0, "verhaeltnis": 2.12, "ende_art": "gewicht", "beendet": "gewicht", "hinweis": null,
+           "gewicht_zaehlt_nicht": null, "stopp_g": 36.3, "fluss_gs": 1.9, "bezug_s": 28.4, "tropfen_s": 7.1, "gelernt": true, "ungenau": false,
+           "waage_neu": false, "waage_rest_s": 165, "kurve": true}}
+```
+
+- `beendet`: `gewicht`, `zeit`, `notgrenze` oder `null` (von Hand). `hinweis`: `feiner` oder `groeber` für den Mahlgrad, sonst `null`.
+- `GET /api/v1/logbuch/<nr>/kurve` → `{"nr": 23, "abstand_s": 0.5, "gewicht_g": [0, 0, 0.4, …]}`, höchstens 120 Punkte. 404, wenn es keine gibt: Für alte Bezüge weicht zuerst die Kurve, dann der Eintrag.
 
 ### System
 
@@ -301,7 +360,8 @@ N ist ein Matter-Gerät (ab Stufe 1a). Die Endpunkte stehen im Vertrag unter `ma
   Wartende Endpunkte melden nichts an Matter. Ein Wert `null` (noch nicht gemessen) lässt den Endpunkt aktiv. Die Lage im Moment (Sperre, Zustand, Fern-Ein, §7 Schritte 4–6) macht den Endpunkt nicht wartend. Sie lehnt nur den einzelnen Befehl ab und steht in `befehle`.
 - **Befehle sind Absichten** mit Quelle `matter`: Ein → `ein.absicht`, Aus → `aus.absicht` (Maschine: Ein = `ein`, Aus = `standby`, der Netzschalter bleibt an). Für `ein` gilt §7 Schritt 6 wie für jede Fernquelle: im Modus `frei` geht Ein über Matter durch, Sperre und Fehler halten es auf. Ablehnung: der Controller bekommt einen Fehler; im Simulator 409 mit `grund`.
 - Matter-Status meldet nie optimistisch: `OnOff` folgt dem beobachteten Wert (`maschine.standby`), nicht dem Befehl.
-- Endpunkt 7 „Wartung fällig“ (Kontaktsensor, offen = fällig): §11.1. Der Boot-Schutz (§7 Schritt 3a, §11.3) macht Ein/Aus-Endpunkte nicht wartend, er lehnt nur die einzelnen Befehle ab (`befehle.*.grund`).
+- **Endpunkt 12 „Mühle“** steht nicht im Vertrag: Die Steckdose der Mühle als `ein_aus`, außer bei `typ` `matter`: Die hängt schon selbst in Apple Home und wäre dort doppelt. Er kommt und geht im Betrieb mit der eingerichteten Steckdose (`N_MATTER_MUEHLE`, hinter dem Sammelpunkt 11), alle anderen Nummern bleiben. Schalten geht denselben Weg wie `POST /api/v1/muehle` `schalten`. Im sicheren Modus wird der Befehl abgelehnt. Gemeldet wird, was die Steckdose bestätigt hat. Antwortet sie nicht, ist `zustand` „wartet“ mit `grund` „antwortet nicht“ und in Matter `Reachable` falsch. `wert_id` ist `muehle` und kein Wert aus dem Vertrag, `stufe` ist `null`, `befehle` fehlt.
+- Endpunkt 7 („Wartung fällig“) und 10 („Gefahr Heizung“) gibt es nicht mehr, die Nummern werden nicht neu vergeben. Der Boot-Schutz (§7 Schritt 3a, §11.3) macht Ein/Aus-Endpunkte nicht wartend, er lehnt nur die einzelnen Befehle ab (`befehle.*.grund`).
 
 `POST /api/v1/matter`:
 
@@ -459,6 +519,7 @@ Ausführung und Bestätigung:
 | `stufe` | `stufe` | Systemstufe umstellen |
 | `szenario` | `name` | feste Ausgangslage: `kalt`, `aufheizen`, `bereit`, `bezug`, `fehler`, `standby`, `aus` |
 | `taste` | `code` (1…65535, Standard 1) | Taste am Original-Display: Code steht 1,5 s in VP 1000 (lokale Bedienung, §11.2) |
+| `waage` | `lage`, `grund` | nur eigene Platine: nachgemachte Funkwaage. `lage` stellt einen Zustand von `GET /api/v1/waage` (dazu `still`: verbunden, schickt nichts), `null` ist wieder normal; `grund`: ab jetzt zählt das Gewicht im laufenden Bezug nicht mehr |
 | `absturz` | `anzahl` (1…10, Standard 1) | so viele unerwartete Neustarts von N hintereinander; die Maschine läuft weiter (§11.3) |
 
 Simulator starten: `python3 werkzeuge/simulator/sim.py [--demo] [--stufe 1a] [--replay <log>] [--zeitraffer 1]`.
@@ -495,7 +556,7 @@ Einträge stehen im Vertrag unter `wartung` (`art`, `label`, `grundlage`, `regel
 - Monate: fällig ab Datum + n Monate; der 31. wird im kürzeren Monat zum Monatsletzten (31.08. + 6 → 28.02.).
 - Der Status von `wartung.rueckspuelen.*` folgt dem von `bezug.gesamt` (Generator prüft das). Heute `geplant`, also `null`.
 - `wartung.faellig` = mindestens ein verwertbarer Eintrag fällig. Dazu Meldung `hinweis` „Wartung fällig: Rückspülen (52 Bezüge), Wasserfilter (seit 183 Tagen)“.
-- Matter-Endpunkt 7 „Wartung fällig“ (Kontaktsensor, Stufe 1a): **offen = fällig**, geschlossen = nichts fällig (`gleich: false`). Offen, weil Apple Home offene Kontakte hervorhebt und beim Öffnen benachrichtigen kann.
+- Kein Matter-Gerät (früher Endpunkt 7): Die Meldung steht in App und Displays.
 - Zurücksetzen: interne Absicht `wartung_erledigt` mit Wert `rueckspuelen` | `filter` | `entkalken`, Quellen `lokal`, `web`. Sofort erledigt, Journal „Wartung erledigt: …“.
 
 `GET /api/v1/wartung`:

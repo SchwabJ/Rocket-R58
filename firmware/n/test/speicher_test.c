@@ -236,7 +236,7 @@ static void versionen(void)
     k = starten(START_MS);
     PRUEFE(laden(k, NSP_AUFHEIZUNGEN)->n == 0, "fremdes Format geladen");
     n_kern_frei(k);
-    // Bezug der Version 1 (vor dem 10.12.2026, ohne unter_soll): wird übernommen, unter_soll false, keine Erholung
+    // Bezug der Version 1 (vor dem, ohne unter_soll): wird übernommen, unter_soll false, keine Erholung
     memset(flash, 0xFF, sizeof flash);
     k = starten(START_MS);
     uint8_t v1[64];
@@ -429,7 +429,7 @@ static void alte_tage(void)
     n_kern_frei(k);
 }
 
-// Wie an der Maschine am 24.12.: Der Tagessatz ist schon überschrieben (nur heute, alles 0), die Bezugsliste ist noch da
+// Wie an der Maschine: Der Tagessatz ist schon überschrieben (nur heute, alles 0), die Bezugsliste ist noch da
 static void nachrechnen(void)
 {
     memset(flash, 0xFF, sizeof flash);
@@ -678,6 +678,119 @@ static void sichern_vor_neustart(void)
     }
 }
 
+// Uhr von Hand (n_uhr.c): Sie darf auch rückwärts und um ein Jahr springen. Gespeichertes bleibt, und es wird weiter gesichert.
+static void uhr_springt(void)
+{
+    memset(flash, 0xFF, sizeof flash);
+    const int64_t jetzt = lokal(24, 11, 57), tag = 86400000LL;
+    n_kern_t *k = starten(jetzt);
+    bezug_020(k, 1, lokal(23, 21, 48), 13.7, NLK_BEZUG);
+    bezug_020(k, 2, lokal(24, 9, 8), 27.5, NLK_BEZUG);
+    const alt_tag_t t = {"2026-12-24", 0, 0, 0, 0, 1, 600, 0, 0, 300};
+    tage_020(k, 2, 0, &t, 1);
+    n_kern_frei(k);
+    k = starten(jetzt);
+    n_kern_schritt(k, jetzt);
+    const int64_t wege[] = {jetzt - tag, jetzt + 365 * tag, jetzt - 30 * tag, jetzt};
+    int64_t alt = jetzt;
+    for (size_t i = 0; i < sizeof wege / sizeof *wege; i++) {
+        n_kern_zeitsprung(k, alt, wege[i]);
+        for (int s = 0; s < 5; s++) n_kern_schritt(k, wege[i] + s * 61000);
+        alt = wege[i] + 4 * 61000;
+        PRUEFE(k->sp.geladen && k->l.b_n == 2, "Sprung %zu: %d Bezüge statt 2", i, k->l.b_n);
+        PRUEFE(k->l.gesamt == 2, "Sprung %zu: gesamt %d statt 2", i, (int)k->l.gesamt);
+    }
+    n_kern_daten_sichern(k);
+    n_kern_frei(k);
+    k = starten(alt + 1000);
+    n_kern_schritt(k, alt + 1000);
+    PRUEFE(k->l.b_n == 2 && k->l.gesamt == 2, "nach Neustart: %d Bezüge, gesamt %d", k->l.b_n, (int)k->l.gesamt);
+    n_kern_frei(k);
+}
+
+// Verlauf: Nach einem Sprung zurück liegt Gespeichertes in der Zukunft. Es darf das Aufzeichnen nicht anhalten.
+static void uhr_zurueck_verlauf(void)
+{
+    memset(flash, 0xFF, sizeof flash);
+    const int64_t jetzt = lokal(24, 12, 0), tag = 86400000LL;
+    n_kern_t *k = starten(jetzt);
+    n_kern_schritt(k, jetzt);
+    static n_wert_t w[RP_W_ANZAHL];
+    for (int i = 0; i < RP_W_ANZAHL; i++) w[i] = (n_wert_t){.art = NW_ZAHL, .z = 93};
+    for (int m = 0; m < 30; m++) nvl_eintragen(&k->verlauf, jetzt + m * 60000LL, w, 1);
+    const int64_t dann = jetzt + 30 * 60000LL, neu = dann - tag;
+    k->ms = dann;
+    n_kern_zeitsprung(k, dann, neu);
+    n_kern_schritt(k, neu);
+    PRUEFE(k->verlauf.m_akt == N_KEINE || k->verlauf.m_akt <= neu / 60000, "Verlauf steht in der Zukunft: Minute %lld statt %lld",
+           (long long)k->verlauf.m_akt, (long long)(neu / 60000));
+    for (int m = 1; m <= 3; m++) nvl_eintragen(&k->verlauf, neu + m * 60000LL, w, 1);
+    PRUEFE(k->verlauf.m_akt == (neu + 3 * 60000LL) / 60000, "Verlauf zeichnet nach dem Sprung nicht auf");
+    n_kern_frei(k);
+}
+
+// Falsches Jahr von Hand gestellt und wieder berichtigt: Verlauf und Shots davor und danach bleiben, auch nach Neustart
+static void shot(n_kern_t *k, int64_t ms)
+{
+    static n_wert_t ein[RP_W_ANZAHL], aus[RP_W_ANZAHL];
+    for (int i = 0; i <= 27; i++) {
+        memset(ein, 0, sizeof ein);
+        ein[RP_W_BEZUG_LAEUFT] = (n_wert_t){.art = NW_BOOL, .b = i < 27};
+        ein[RP_W_BEZUG_DAUER_S] = (n_wert_t){.art = NW_ZAHL, .z = i < 27 ? i + 1 : 27};
+        nl_schritt(k, ms + i * 1000, ein, "ok", aus);
+    }
+    k->ms = ms + 28000;
+}
+
+static void minuten(n_kern_t *k, int64_t ab, int n, double wert)
+{
+    static n_wert_t w[RP_W_ANZAHL];
+    for (int i = 0; i < RP_W_ANZAHL; i++) w[i] = (n_wert_t){.art = NW_ZAHL, .z = wert};
+    for (int m = 0; m <= n; m++) nvl_eintragen(&k->verlauf, ab + m * 60000LL, w, 1);   // n abgeschlossene Minuten
+    k->ms = ab + n * 60000LL;
+}
+
+static int belegt(const n_kern_t *k, int64_t ab, int n, double wert)
+{
+    int da = 0;
+    for (int m = 0; m < n; m++)
+        if (k->verlauf.r[0].m && k->verlauf.r[0].m[(ab / 60000 + m) % NVL_MIN] == (float)wert) da++;
+    return da;
+}
+
+static void uhr_falsches_jahr(void)
+{
+    memset(flash, 0xFF, sizeof flash);
+    const int64_t jetzt = lokal(24, 12, 0), jahr = 365 * 86400000LL;
+    n_kern_t *k = starten(jetzt);
+    n_kern_schritt(k, jetzt);
+    shot(k, jetzt + 60000);
+    minuten(k, jetzt + 120000, 30, 93);
+    n_kern_daten_sichern(k);
+    const int64_t falsch = jetzt + jahr;
+    n_kern_zeitsprung(k, k->ms, falsch);
+    n_kern_schritt(k, falsch);
+    shot(k, falsch + 60000);
+    minuten(k, falsch + 120000, 5, 88);
+    n_kern_daten_sichern(k);
+    const int64_t richtig = jetzt + 3600000;
+    n_kern_zeitsprung(k, k->ms, richtig);
+    n_kern_schritt(k, richtig);
+    PRUEFE(belegt(k, jetzt + 120000, 30, 93) == 30, "zurück: Verlauf davor %d von 30 Minuten", belegt(k, jetzt + 120000, 30, 93));
+    shot(k, richtig + 60000);
+    minuten(k, richtig + 120000, 10, 95);
+    n_kern_daten_sichern(k);
+    n_kern_frei(k);
+    k = starten(richtig + 960000);
+    n_kern_schritt(k, richtig + 960000);
+    PRUEFE(belegt(k, jetzt + 120000, 30, 93) == 30, "nach Neustart: Verlauf davor %d von 30 Minuten", belegt(k, jetzt + 120000, 30, 93));
+    PRUEFE(belegt(k, richtig + 120000, 10, 95) == 10, "nach Neustart: Verlauf danach %d von 10 Minuten", belegt(k, richtig + 120000, 10, 95));
+    PRUEFE(k->l.b_n == 3 && k->l.gesamt == 3, "nach Neustart: %d Bezüge, gesamt %d statt 3", k->l.b_n, (int)k->l.gesamt);
+    const nl_tag_t *h = am(k, "2026-12-24");
+    PRUEFE(h && h->bezuege == 2, "nach Neustart: heute %d Bezüge statt 2", h ? h->bezuege : -1);
+    n_kern_frei(k);
+}
+
 // Einstellungen nicht gespeichert: höchstens einmal je Minute wiederholen, bis es klappt, dann Ruhe
 static bool g_einst_kaputt;
 static void einst_wackelt(void *c, const char *json)
@@ -776,7 +889,7 @@ static void komma(void)
     n_kern_t *k = starten(START_MS);
     k->pf.einstellungen_speichern = einst_behalten;
     static char aus[16384];
-    int st = regel_put(k, "{\"shot.dosis_doppelt_g\":18.3,\"shot.ausbeute_g\":36.5,\"shot.vorlauf_g\":1.5,\"energie.preis_ct_kwh\":29.95}",
+    int st = regel_put(k, "{\"shot.dosis_doppelt_g\":18.3,\"shot.ausbeute_g\":36.5,\"energie.preis_ct_kwh\":29.95}",
                        aus, sizeof aus);
     PRUEFE(st == 200, "Kommawerte: %d %s", st, aus);
     PRUEFE(strstr(aus, "\"shot.dosis_doppelt_g\":18.3,") != NULL, "Ausgabe ohne 18.3: %s", aus);
@@ -805,6 +918,22 @@ static void komma(void)
            "nach Neustart: %g g, %g ct", nk_regel_zahl(k, "shot.dosis_doppelt_g", 0),
            nk_regel_zahl(k, "energie.preis_ct_kwh", 0));
     n_kern_frei(k);
+    // Einstellungen bis 0.3.7: bei_ziel_beenden wird zu „nach Gewicht“, ab Werk und ausgeschaltet bleibt es aus
+    static const struct {
+        const char *regeln, *art;
+    } ALT[] = {{"{}", "aus"},
+               {"{\"shot.bei_ziel_beenden\":0,\"shot.vorlauf_g\":2}", "aus"},
+               {"{\"shot.bei_ziel_beenden\":1,\"shot.vorlauf_g\":2,\"shot.ausbeute_g\":36}", "gewicht"},
+               {"{\"shot.bei_ziel_beenden\":1,\"shot.ende_art\":\"zeit\"}", "zeit"}};
+    for (int i = 0; i < 4; i++) {
+        k = starten(START_MS);
+        char t[200];
+        snprintf(t, sizeof t, "{\"schema\":2,\"regeln\":%s}", ALT[i].regeln);
+        n_kern_einstellungen_laden(k, t);
+        PRUEFE(!strcmp(nk_regel_text(k, "shot.ende_art", "?"), ALT[i].art), "%s: %s", ALT[i].regeln, nk_regel_text(k, "shot.ende_art", "?"));
+        PRUEFE(i != 2 || nk_regel_zahl(k, "shot.ausbeute_g", 0) == 36, "Ziel verloren");
+        n_kern_frei(k);
+    }
 }
 
 int main(int argc, char **argv)
@@ -824,6 +953,9 @@ int main(int argc, char **argv)
     strom();
     alte_tage();
     nachrechnen();
+    uhr_springt();
+    uhr_zurueck_verlauf();
+    uhr_falsches_jahr();
     alter_verlauf();
     komma();
     wartung_ohne_uhr();

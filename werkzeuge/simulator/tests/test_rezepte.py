@@ -315,5 +315,149 @@ class Bewertung(unittest.TestCase):
         self.assertEqual(o["bezug.kaffee_g_heute"], 36)                 # 19,5 + 17 (Regel)
 
 
+# ------------------------------------------------------------------ Vorbrühen, Anwenden, Standardrezept
+ALT = {"naechste_id": 4, "aktiv": 1, "logbuch": [], "rezepte": [   # Stand aus der Datei vor den Vorbrüh-Feldern
+    {"id": 1, "bestes": 0, "dosis": 185, "ausbeute": 360, "von": 27, "bis": 32, "kaffee": 94, "dampf": 124,
+     "kurzname": "Kaffeecrema", "bohne": "Crema de Sol", "roester": "Röstwerk Süd", "roestdatum": "2026-11-30",
+     "getraenk": "Café Crème", "mahlgrad": "12,5", "notiz": "nussig"}]}
+ALLES = {"kurzname": "A", "kaffee_soll": 94, "dampf_soll": 122, "ziel_von_s": 23, "ziel_bis_s": 28,
+         "vorbruehen_an": True, "vorbruehen_ms": 4000, "vorbruehen_pause_ms": 6000}
+
+
+class Speicherplatz(unittest.TestCase):
+    def test_alter_stand_bleibt_vollstaendig(self):
+        x = rz.Rezepte()
+        x.laden(ALT)
+        o = x.liste_json()
+        self.assertEqual((o["aktiv"], o["standard"], len(o["rezepte"])), (1, None, 1))
+        r = o["rezepte"][0]
+        self.assertEqual((r["kurzname"], r["roester"], r["dosis_g"], r["ziel_von_s"], r["kaffee_soll"], r["vorbruehen_an"]),
+                         ("Kaffeecrema", "Röstwerk Süd", 18.5, 27, 94, None))
+        y = rz.Rezepte()
+        y.laden(x.stand())
+        self.assertEqual(y.liste_json(), o)
+
+    def test_vorbruehen_pruefen(self):
+        n = kern()
+        for schlecht in ({"vorbruehen_an": 1}, {"vorbruehen_an": True}, {"vorbruehen_ms": 2000},
+                         {"vorbruehen_an": False, "vorbruehen_pause_ms": 2000},
+                         {"vorbruehen_an": True, "vorbruehen_ms": 400, "vorbruehen_pause_ms": 2000},
+                         {"vorbruehen_an": True, "vorbruehen_ms": 2000, "vorbruehen_pause_ms": 10500}):
+            self.assertEqual(api(n, "POST", "rezepte", dict({"kurzname": "a"}, **schlecht))[0], 400, schlecht)
+        st, o = api(n, "POST", "rezepte", ALLES)
+        self.assertEqual((st, o["vorbruehen_an"], o["vorbruehen_ms"], o["vorbruehen_pause_ms"]), (201, True, 4000, 6000))
+        st, z = api(n, "POST", "rezepte", {"kurzname": "Zehntel", "vorbruehen_an": True, "vorbruehen_ms": 2300, "vorbruehen_pause_ms": 3700})
+        self.assertEqual((st, z.get("vorbruehen_ms"), z.get("vorbruehen_pause_ms")), (201, 2300, 3700), z)
+        st, o = api(n, "PUT", f"rezepte/{o['id']}", {"vorbruehen_an": False})
+        self.assertEqual((o["vorbruehen_an"], o["vorbruehen_ms"]), (False, None))
+
+    def maschine(self):
+        from test_platine_api import kern as platine_kern, laufen
+        k = platine_kern("bereit", platine="eigen")
+        k.platine_regel.einst.update(vorbruehen_an=0, vorbruehen_ms=2000, vorbruehen_pause_ms=3000, soll_kaffee=9300)
+        laufen(k, 3)
+        return k, laufen
+
+    def test_aktiv_setzen_stellt_alles_um(self):
+        k, laufen = self.maschine()
+        a = anlegen(k, **ALLES)
+        st, o = api(k, "PUT", "rezepte/aktiv", {"id": a})
+        self.assertEqual((st, o["anwenden"]["stand"], len(o["anwenden"]["teile"])), (200, "laeuft", 4), o)
+        laufen(k, 6)
+        e = k.platine_regel.einst
+        self.assertEqual((e["soll_kaffee"], e["soll_dampf"], e["vorbruehen_an"], e["vorbruehen_ms"], e["vorbruehen_pause_ms"]),
+                         (9400, 12200, 1, 4000, 6000))
+        self.assertEqual((k.regeln["shot.ziel_von_s"], k.regeln["shot.ziel_bis_s"]), (23, 28))
+        self.assertIsNone(api(k, "GET", "rezepte")[1]["anwenden"])
+
+    def test_von_hand_gilt_bis_zum_naechsten_anwenden(self):
+        k, laufen = self.maschine()
+        a = anlegen(k, **ALLES)
+        api(k, "PUT", "rezepte/aktiv", {"id": a})
+        jetzt = lambda: k.api("GET", "/api/v1/zustand", {}, None)[1]["shot_ziel"]["jetzt"]
+        laufen(k, 2)
+        self.assertEqual((jetzt()["von_s"], jetzt()["rezept_id"]), (23, a))
+        self.assertEqual(k.api("PUT", "/api/v1/regeln", {}, {"shot.ziel_von_s": 24, "shot.ziel_bis_s": 30}, "web")[0], 200)
+        laufen(k, 2)
+        self.assertEqual((jetzt()["von_s"], jetzt()["bis_s"], jetzt()["rezept_id"]), (24, 30, None))
+        api(k, "PUT", "rezepte/aktiv", {"id": a})
+        laufen(k, 2)
+        self.assertEqual((jetzt()["von_s"], jetzt()["bis_s"], jetzt()["rezept_id"]), (23, 28, a))
+
+    def test_shot_unter_fenster_von_hand(self):
+        k, laufen = self.maschine()
+        a = anlegen(k, **ALLES)
+        api(k, "PUT", "rezepte/aktiv", {"id": a})
+        laufen(k, 8)
+        self.assertEqual(k.api("PUT", "/api/v1/regeln", {}, {"shot.ziel_von_s": 24, "shot.ziel_bis_s": 30}, "web")[0], 200)
+        k.api("POST", "/api/v1/sim", {}, {"aktion": "bezug", "dauer_s": 35})   # 29 s nach 2 s Pumpe und 4 s Pause
+        laufen(k, 45)
+        for _ in range(2):
+            z = k.api("GET", "/api/v1/zustand", {}, None)[1]["shot_ziel"]["letzter"]
+            self.assertEqual((z["von_s"], z["bis_s"], z["rezept_id"]), (24, 30, None))
+            b = k.logik.bezuege[-1]
+            self.assertTrue(24 <= b["dauer_s"] <= 30, b["dauer_s"])
+            self.assertEqual(b["bewertung"], "ziel")
+            laufen(k, 60)
+
+    def test_handgriff_ueberlebt_den_neustart(self):
+        with tempfile.TemporaryDirectory() as t:
+            def neu():
+                return N(hilfe.echt(), hilfe.demo(), "1a", Path(t) / "e.json", 1.0, Replay(SYNTH), None, 58, Path(t) / "daten")
+            n = neu()
+            a = anlegen(n, ziel_von_s=23, ziel_bis_s=28)
+            api(n, "PUT", "rezepte/aktiv", {"id": a})
+            api(n, "PUT", "regeln", {"shot.ziel_von_s": 24, "shot.ziel_bis_s": 30})
+            self.assertTrue(neu().rezepte.ziel_hand)
+            api(n, "PUT", "rezepte/aktiv", {"id": a})
+            self.assertFalse(neu().rezepte.ziel_hand)
+
+    def test_neues_ziel_im_aktiven_rezept_gilt_sofort(self):
+        """Wer das Shot-Ziel im Rezept ändert, sieht es sofort, auch nach einem Handgriff. Andere Felder lassen den Handgriff stehen"""
+        with tempfile.TemporaryDirectory() as t:
+            n = N(hilfe.echt(), hilfe.demo(), "1a", Path(t) / "e.json", 1.0, Replay(SYNTH), None, 58, Path(t) / "daten")
+            a = anlegen(n, ziel_von_s=23, ziel_bis_s=28)
+            api(n, "PUT", "rezepte/aktiv", {"id": a})
+            api(n, "PUT", "regeln", {"shot.ziel_von_s": 24, "shot.ziel_bis_s": 30})
+            api(n, "PUT", f"rezepte/{a}", {"notiz": "x"})
+            self.assertTrue(n.rezepte.ziel_hand)
+            api(n, "PUT", f"rezepte/{a}", {"ziel_von_s": 23, "ziel_bis_s": 29})
+            self.assertFalse(n.rezepte.ziel_hand)
+
+    def test_waehrend_des_bezugs_erst_danach(self):
+        k, laufen = self.maschine()
+        a = anlegen(k, **ALLES)
+        k.api("POST", "/api/v1/sim", {}, {"aktion": "bezug", "dauer_s": 20})
+        laufen(k, 3)
+        st, o = api(k, "PUT", "rezepte/aktiv", {"id": a})
+        self.assertEqual(o["anwenden"]["stand"], "wartet", o)
+        laufen(k, 5)
+        self.assertEqual(k.platine_regel.einst["vorbruehen_an"], 0)
+        laufen(k, 30)
+        self.assertEqual(k.platine_regel.einst["vorbruehen_an"], 1)
+
+    def test_platine_weg_wird_gemeldet(self):
+        k, laufen = self.maschine()
+        a = anlegen(k, **ALLES)
+        k.platine_regel.verbunden = False
+        st, o = api(k, "PUT", "rezepte/aktiv", {"id": a})
+        teile = {t["teil"]: t["stand"] for t in o["anwenden"]["teile"]}
+        self.assertEqual((o["anwenden"]["stand"], teile["kaffee_soll"], teile["vorbruehen"], teile["zielfenster"]),
+                         ("fehler", "fehler", "fehler", "ok"), o)
+
+    def test_standardrezept_beim_einschalten(self):
+        k, laufen = self.maschine()
+        a = anlegen(k, **ALLES)
+        b = anlegen(k, kurzname="B", kaffee_soll=91)
+        self.assertEqual(api(k, "PUT", "rezepte/standard", {"id": a}), (200, {"standard": a}))
+        api(k, "PUT", "rezepte/aktiv", {"id": b})
+        laufen(k, 6)
+        for aktion in ("standby", "ein"):
+            self.assertLess(k.api("POST", "/api/v1/absicht", {}, {"art": aktion}, "web")[0], 300, aktion)
+            laufen(k, 6)
+        self.assertEqual(api(k, "GET", "rezepte")[1]["aktiv"], a)
+        self.assertEqual(k.platine_regel.einst["soll_kaffee"], 9400)
+
+
 if __name__ == "__main__":
     unittest.main()

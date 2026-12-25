@@ -9,6 +9,7 @@
 #include "cJSON.h"
 #include "n_geraete.h"
 #include "n_intern.h"
+#include "n_waage_kern.h"
 #include "n_wasser.h"
 #include "../../original/test/bezug_messung.h"
 
@@ -50,6 +51,7 @@ static int g_befehle[64], g_n_befehle;
 static int g_einst_schreiben;
 static int g_status_alle_ms = 100;
 static int64_t g_laufzeit_abzug;
+static int g_stopp_antwort;          // auf BEZUG_STOP: 0 = nur bestätigen, 1 = Bezug beenden, 2 = ablehnen, 3 = schweigen
 static bool g_dampf_aus;              // wie die Originalplatine: Dampfkessel aus, Soll 0 im STATUS
 static const char *g_vertrag;
 static char g_gespeichert[16384];
@@ -124,6 +126,12 @@ static void stm_verarbeiten(const uint8_t typ, const uint8_t folge, const uint8_
         } else if (b == RR_B_STANDBY) {
             g_st.zustand = RR_Z_STANDBY;
             g_st.stell_kaffee = g_st.stell_dampf = 0;
+        }
+        if (b == RR_B_BEZUG_STOP && g_stopp_antwort == 3) return;
+        if (b == RR_B_BEZUG_STOP && g_stopp_antwort == 2) erg = RR_FALSCHER_ZUSTAND;
+        if (b == RR_B_BEZUG_STOP && g_stopp_antwort == 1) {   // wie die Hauptplatine: gleich aus, der Hebel ist noch oben
+            g_st.zustand = RR_Z_BEREIT;
+            g_st.ausgaenge &= (uint16_t) ~(1u << RR_A_PUMPE);
         }
         antwort(RR_BEFEHL, folge, erg);
     }
@@ -387,22 +395,34 @@ static void test_heizstrom(void)
     tick(400);
 }
 
+static void hebel(bool auf)
+{
+    if (auf) {
+        g_st.eingaenge |= (uint16_t)(1u << RR_I_HEBEL);
+        g_st.ausgaenge |= (uint16_t)(1u << RR_A_PUMPE);
+        g_st.zustand = RR_Z_BEZUG;
+    } else {
+        g_st.eingaenge &= (uint16_t) ~(1u << RR_I_HEBEL);
+        g_st.ausgaenge &= (uint16_t) ~(1u << RR_A_PUMPE);
+        g_st.zustand = RR_Z_BEREIT;
+    }
+}
+
 static void test_waage_bezug(void)
 {
     regel_setzen("shot.ausbeute_g", "36");
     regel_setzen("shot.dosis_doppelt_g", "18");
-    regel_setzen("shot.bei_ziel_beenden", "1");
-    regel_setzen("shot.vorlauf_g", "2");
+    regel_setzen("shot.ende_art", "\"gewicht\"");
     g_st.waage_cg = 15000;   // Becher auf der Waage, nicht tariert
     g_st.strom_maschine_ma = 5000;
-    g_st.zustand = RR_Z_BEREIT;
-    tick(600);
+    hebel(false);
+    tick(1500);
     cJSON *w = hole("/api/v1/regel/waage");
     PRUEFE(jz(w, "ziel_g") == 36 && js(w, "ziel_quelle", "regel") && jz(w, "beenden") == 1 && jz(w, "dosis_g") == 18);
     PRUEFE(jz(w, "ziel_verhaeltnis") == 2);
     cJSON_Delete(w);
     int stop0 = befehle_zaehlen(RR_B_BEZUG_STOP);
-    g_st.zustand = RR_Z_BEZUG;
+    hebel(true);
     g_st.bezug_ml10 = 0;
     int i;
     for (i = 0; i < 20; i++) {   // 20 × 1 g = 20 g: noch kein Stopp
@@ -423,17 +443,17 @@ static void test_waage_bezug(void)
         g_st.bezug_ml10 += 1000;
         tick(100);
     }
-    PRUEFE(befehle_zaehlen(RR_B_BEZUG_STOP) == stop0 + 1);   // bei 34 g (Ziel 36 g minus Vorlauf 2 g), nur einmal
+    PRUEFE(befehle_zaehlen(RR_B_BEZUG_STOP) == stop0 + 1);   // so viel vor 36 g, wie noch nachläuft, nur einmal
     w = hole("/api/v1/regel/waage");
     PRUEFE(jz(w, "stopp_gesendet") == 1 && jz(w, "ziel_erreicht") == 1);   // Becher läuft im Test weiter bis über 36 g
     cJSON_Delete(w);
-    g_st.zustand = RR_Z_BEREIT;
+    hebel(false);
     g_st.waage_cg += 80;   // Nachtropfen
     tick(1500);
     cJSON *b = hole("/api/v1/regel/bezug_plus");
     const cJSON *e0 = cJSON_GetArrayItem(pfad(b, "bezuege"), 0);
     PRUEFE(e0 != NULL);
-    PRUEFE(fabs(jz(e0, "netto_g") - 39.8) < 0.5);   // Bezugsbeginn = erste Probe im Zustand Bezug
+    PRUEFE(fabs(jz(e0, "netto_g") - 40.8) < 0.5);   // 40 × 1 g und 0,8 g nachgetropft, gegen die Tasse vor dem Hebel
     PRUEFE(jz(e0, "ziel_g") == 36 && jz(e0, "stopp") == 1);
     PRUEFE(jz(e0, "energie_wh") > 1.0 && jz(e0, "energie_wh") < 1.6);   // 5 A × 230 V × 4 s / 3600 ≈ 1,28 Wh
     PRUEFE(cJSON_IsNull(pfad(e0, "kosten_ct")));                         // ohne Strompreis keine Kosten
@@ -448,12 +468,12 @@ static void test_waage_bezug(void)
     PRUEFE(js(en, "herkunft", "abgeleitet"));
     cJSON_Delete(en);
     // Stopp bleibt aus, wenn die Regel aus ist: ein zweiter Bezug mit 40 g
-    regel_setzen("shot.bei_ziel_beenden", "0");
+    regel_setzen("shot.ende_art", "\"aus\"");
     tick(400);
     int stop1 = befehle_zaehlen(RR_B_BEZUG_STOP);
-    g_st.zustand = RR_Z_BEZUG;
     g_st.waage_cg = 15000;
-    tick(300);
+    tick(1500);
+    hebel(true);
     for (i = 0; i < 40; i++) {
         g_st.waage_cg += 100;
         tick(100);
@@ -462,20 +482,414 @@ static void test_waage_bezug(void)
     w = hole("/api/v1/regel/waage");
     PRUEFE(jz(w, "ziel_erreicht") == 1 && jz(w, "stopp_gesendet") == 0);
     cJSON_Delete(w);
-    g_st.zustand = RR_Z_BEREIT;
+    hebel(false);
     g_st.bezug_ml10 = 0;
     tick(600);
     // ohne Zielgewicht: weder Meldung noch Stopp
-    regel_setzen("shot.bei_ziel_beenden", "1");
+    regel_setzen("shot.ende_art", "\"gewicht\"");
     regel_setzen("shot.ausbeute_g", "null");
     tick(400);
     int stop2 = befehle_zaehlen(RR_B_BEZUG_STOP);
-    g_st.zustand = RR_Z_BEZUG;
+    hebel(true);
     for (i = 0; i < 30; i++) {
         g_st.waage_cg += 100;
         tick(100);
     }
     PRUEFE(befehle_zaehlen(RR_B_BEZUG_STOP) == stop2);
+    hebel(false);
+    g_st.strom_maschine_ma = 1000;
+    tick(600);
+}
+
+// ---------------------------------------------------------------- Funkwaage: Werte kommen vom Treiber, nicht aus dem STATUS
+static struct {
+    bool an, da, aus;
+    uint32_t start, nr;
+    double null;
+    double g, nach;                  // auf der Waage; so viel läuft nach dem Pumpenstopp noch
+    double fluss;
+    bool vorbei;
+    int voraus, spaet;               // ms: Stempel vor dem Takt des Kerns, oder so lange beim Treiber liegen geblieben
+} FW;
+
+static void fw_takt(int ms)          // Kaffee läuft und die Waage meldet alle 250 ms
+{
+    for (int t = 0; t < ms; t += 50) {
+        if (g_st.ausgaenge >> RR_A_PUMPE & 1u) {
+            if (FW.fluss > 0 && g_st.bezug_ds >= 50) FW.g += FW.fluss * 0.05;
+            g_st.bezug_ds = (uint16_t)(g_st.bezug_ds + (g_mono % 100 == 0));
+        } else if (FW.nach > 0 && g_st.bezug_ds >= 50) {
+            FW.g += 0.05;
+            FW.nach -= 0.05;
+        }
+        static nwg_probe_t p;
+        static int64_t stempel;
+        if (FW.an && FW.da && g_mono % 250 == 0) {
+            p = (nwg_probe_t){.start = FW.start, .nr = ++FW.nr, .ms = (uint32_t)g_mono, .cg = (int32_t)lround((FW.g - FW.null) * 100), .ok = true};
+            if (FW.aus) p = (nwg_probe_t){.start = FW.start, .nr = FW.nr, .ms = p.ms, .grund = NWG_G_AUS};
+            stempel = g_mono + FW.voraus;
+        }
+        if (FW.an && FW.da && g_mono % 250 == FW.spaet) n_waage_probe(K, stempel, &p);
+        tick(50);
+    }
+}
+
+static void fw_netz(bool da)
+{
+    FW.da = da;
+    nwk_netz_t n = {.eingerichtet = FW.an, .verbunden = FW.an && da, .modell = "nachgemacht"};
+    n_waage_netz(K, &n);
+}
+
+static void fw_hebel(void)
+{
+    fw_takt(2000);
+    g_st.bezug_ds = 0;
+    FW.nach = 8.0;                   // an der R58 gemessen: 9 g
+    hebel(true);
+}
+
+static cJSON *waage(void) { return hole("/api/v1/regel/waage"); }
+static int stopps(void) { return befehle_zaehlen(RR_B_BEZUG_STOP); }
+
+static cJSON *letzter_eintrag(void)
+{
+    cJSON *l = hole("/api/v1/logbuch"), *e = cJSON_DetachItemFromArray(cJSON_GetObjectItemCaseSensitive(l, "eintraege"), 0);
+    cJSON_Delete(l);
+    return e;
+}
+
+static void test_waage_funk(void)
+{
+    cJSON *w, *a;
+    g_st.waage_cg = INT32_MIN;
+    memset(&FW, 0, sizeof FW);
+    g_st.bezug_ds = 0;
+    hebel(false);
+    // Ohne Waage und ohne Regel bleibt alles, wie es war
+    tick(5000);
+    w = waage();
+    PRUEFE(cJSON_IsNull(pfad(w, "quelle")) && cJSON_IsNull(pfad(w, "stand")) && jz(w, "da") == 0 && js(w, "ende.art", "gewicht"));
+    cJSON_Delete(w);
+    regel_setzen("shot.ende_art", "\"gewicht\"");
+    regel_setzen("shot.ausbeute_g", "36");
+    FW.an = true;
+    FW.start = 1;
+    FW.g = 212.4;                    // Tasse
+    FW.fluss = 2.0;
+    fw_netz(true);
+    g_n_befehle = 0;
+
+    // Bezug nach Gewicht: genau ein Stopp, die Hauptplatine beendet, es tropft nach
+    g_stopp_antwort = 1;
+    for (int n = 0; n < 4; n++) {
+        const double leer = FW.g;
+        g_n_befehle = 0;
+        fw_hebel();
+        int t = 0;
+        for (; t < 60000 && g_st.zustand == RR_Z_BEZUG; t += 50) fw_takt(50);
+        PRUEFE(t < 30000);
+        PRUEFE(stopps() == 1);
+        fw_takt(3000);               // Hebel noch oben: nichts läuft wieder an
+        PRUEFE(g_st.zustand == RR_Z_BEREIT && stopps() == 1);
+        hebel(false);
+        fw_takt(12000);
+        printf("  Funkwaage: %.1f g nach Stopp und Nachtropfen\n", FW.g - leer);
+        PRUEFE(fabs(FW.g - leer - 36) < (n ? 1.0 : 1.6));
+        w = waage();
+        PRUEFE(js(w, "quelle", "funk") && js(w, "stand", "an") && jz(w, "gelernt_aus") == n + 1);
+        PRUEFE(fabs(jz(w, "letzter.netto_g") - (FW.g - leer)) < 0.2 && jz(w, "letzter.stopp") == 1);
+        cJSON_Delete(w);
+    }
+    // Journal: wie gut die Werte im Bezug ankamen
+    a = hole("/api/v1/journal");
+    char *jt = cJSON_PrintUnformatted(a);
+    PRUEFE(jt && strstr(jt, "Verzug meist bis 0 ms, höchstens 0 ms, längste Pause 250 ms"));
+    free(jt);
+    cJSON_Delete(a);
+    // Logbuch: gewogenes Gewicht neben der von Hand eingetragenen Ausbeute, dazu die Kurve
+    cJSON *e = letzter_eintrag();
+    PRUEFE(e && fabs(jz(e, "waage.gewicht_g") - 36) < 1 && jz(e, "waage.ziel_g") == 36 && jz(e, "waage.dosis_g") == 18);
+    PRUEFE(js(e, "waage.beendet", "gewicht") && js(e, "waage.ende_art", "gewicht") && jz(e, "waage.gelernt") == 1 && jz(e, "waage.kurve") == 1);
+    PRUEFE(cJSON_IsNull(pfad(e, "ausbeute_g")) && fabs(jz(e, "waage.verhaeltnis") - 2) < 0.06);
+    PRUEFE(fabs(jz(e, "waage.fluss_gs") - 2) < 0.2 && fabs(jz(e, "waage.tropfen_s") - 5.5) < 1);
+    char url[80];
+    snprintf(url, sizeof url, "/api/v1/logbuch/%d/kurve", (int)jz(e, "nr"));
+    a = hole(url);
+    const cJSON *kurve = pfad(a, "gewicht_g");
+    const int punkte = cJSON_GetArraySize(kurve);
+    PRUEFE(jz(a, "abstand_s") == 0.5 && punkte > 40 && punkte <= 120);
+    PRUEFE(cJSON_GetArrayItem(kurve, 0)->valuedouble == 0 && fabs(cJSON_GetArrayItem(kurve, punkte - 1)->valuedouble - jz(e, "waage.gewicht_g")) < 0.3);
+    cJSON_Delete(a);
+    cJSON_Delete(e);
+
+    // Der Treiber stempelt beim Empfang: bis zu 30 ms nach dem letzten Takt des Kerns, oder 200 ms liegen geblieben, weil der Kern
+    // gerade belegt war. Am Stopp ändert das nichts
+    for (int n = 0; n < 2; n++) {
+        FW.voraus = n ? 0 : 30;
+        FW.spaet = n ? 200 : 0;
+        const double leer = FW.g;
+        g_n_befehle = 0;
+        fw_hebel();
+        for (int t = 0; t < 60000 && g_st.zustand == RR_Z_BEZUG; t += 50) {
+            fw_takt(50);
+            if (t % 5000 == 0) {
+                w = waage();
+                PRUEFE(jz(w, "da") == 1 && cJSON_IsNull(pfad(w, "gewicht_zaehlt_nicht")));
+                cJSON_Delete(w);
+            }
+        }
+        PRUEFE(stopps() == 1);
+        hebel(false);
+        fw_takt(12000);
+        printf("  Funkwaage, Stempel %s: %.1f g\n", n ? "200 ms alt" : "30 ms voraus", FW.g - leer);
+        PRUEFE(fabs(FW.g - leer - 36) < 1);
+    }
+    FW.voraus = FW.spaet = 0;
+
+    // Abgelehnt: nie wiederholt, der Bezug läuft von Hand weiter und wird auch nach Zeit nicht mehr beendet
+    regel_setzen("shot.ende_art", "\"zuerst\"");
+    regel_setzen("shot.ende_s", "40");
+    g_stopp_antwort = 2;
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(60000);
+    PRUEFE(stopps() == 1 && g_st.zustand == RR_Z_BEZUG);
+    w = waage();
+    PRUEFE(jz(w, "stopp_abgelehnt") == 1 && js(w, "gewicht_zaehlt_nicht", "abgelehnt"));
+    cJSON_Delete(w);
+    hebel(false);
+    fw_takt(20000);
+    // Keine Antwort: ebenso
+    g_stopp_antwort = 3;
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(60000);
+    w = waage();
+    PRUEFE(jz(w, "stopp_abgelehnt") == 1);
+    cJSON_Delete(w);
+    printf("  ohne Antwort: %d-mal gesendet\n", stopps());
+    hebel(false);
+    fw_takt(20000);
+
+    // Funk weg im Bezug: Das Gewicht beendet nichts, die Zeit schon. Nie vor der Zeit
+    g_stopp_antwort = 1;
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(10000);
+    fw_netz(false);
+    fw_takt(25000);
+    PRUEFE(g_st.zustand == RR_Z_BEZUG && stopps() == 0);
+    w = waage();
+    PRUEFE(js(w, "stand", "getrennt") && js(w, "gewicht_zaehlt_nicht", "waage_weg"));
+    cJSON_Delete(w);
+    fw_takt(8000);
+    PRUEFE(g_st.zustand == RR_Z_BEREIT && stopps() == 1);
+    hebel(false);
+    fw_netz(true);
+    fw_takt(20000);
+    e = letzter_eintrag();
+    PRUEFE(js(e, "waage.beendet", "zeit") && js(e, "waage.ende_art", "zuerst"));
+    cJSON_Delete(e);
+
+    // Nur Gewicht, Funk bleibt weg: läuft bis zum Hebel
+    regel_setzen("shot.ende_art", "\"gewicht\"");
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(10000);
+    fw_netz(false);
+    fw_takt(80000);
+    PRUEFE(g_st.zustand == RR_Z_BEZUG && stopps() == 0);
+    hebel(false);
+    fw_netz(true);
+    fw_takt(20000);
+
+    // „Diesen Bezug von Hand“, auch mitten im Bezug; der nächste zählt wieder
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(8000);
+    PRUEFE(rest("POST", "/api/v1/regel/waage", "{\"aktion\":\"von_hand\",\"an\":true}", &a) == 200);
+    cJSON_Delete(a);
+    fw_takt(40000);
+    PRUEFE(g_st.zustand == RR_Z_BEZUG && stopps() == 0);
+    hebel(false);
+    fw_takt(20000);
+    w = waage();
+    PRUEFE(jz(w, "von_hand") == 0 && jz(w, "beenden") == 1);
+    cJSON_Delete(w);
+
+    // Ziel nur für diesen Bezug
+    PRUEFE(rest("POST", "/api/v1/regel/waage", "{\"aktion\":\"ziel\",\"ziel_g\":25}", &a) == 200);
+    cJSON_Delete(a);
+    double leer = FW.g;
+    fw_hebel();
+    fw_takt(40000);
+    hebel(false);
+    fw_takt(12000);
+    PRUEFE(fabs(FW.g - leer - 25) < 1);
+    w = waage();
+    PRUEFE(jz(w, "ziel_g") == 36 && js(w, "ziel_quelle", "regel") && jz(w, "letzter.ziel_g") == 25);
+    cJSON_Delete(w);
+    static const char *const FALSCH[] = {"{\"aktion\":\"ziel\",\"ziel_g\":4}", "{\"aktion\":\"ziel\"}", "{\"aktion\":\"von_hand\"}", "{\"aktion\":\"los\"}", "[]"};
+    for (int i = 0; i < 5; i++) {
+        PRUEFE(rest("POST", "/api/v1/regel/waage", FALSCH[i], &a) == 400);
+        cJSON_Delete(a);
+    }
+
+    // Rückspülen am Display: nichts wird beendet, auch nicht nach Zeit
+    regel_setzen("shot.ende_art", "\"zuerst\"");
+    regel_setzen("shot.ende_s", "10");
+    K->l.reinigung_an = true;
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(45000);
+    PRUEFE(g_st.zustand == RR_Z_BEZUG && stopps() == 0);
+    hebel(false);
+    K->l.reinigung_an = false;
+    fw_takt(20000);
+
+    // Die Waage ist zwischen den Bezügen aus und geht erst mit dem Hebel an: Das ist kein Fehler, steht nicht im Journal, und das
+    // Gewicht gilt trotzdem. Ein- und Ausschalten allein schreibt nichts
+    regel_setzen("shot.ende_art", "\"gewicht\"");
+    for (int n = 0; n < 3; n++) {
+        const int an_nach = n == 2 ? 7000 : 2000 + 1500 * n;   // 7 s: zu spät für den Nullwert
+        const uint32_t vor = K->journal_id;
+        for (int i = 0; i < 3; i++) {
+            FW.aus = i != 1;
+            fw_takt(3000);
+        }
+        w = waage();
+        PRUEFE(js(w, "stand", "aus") && jz(w, "da") == 0 && cJSON_IsNull(pfad(w, "gewicht_zaehlt_nicht")));
+        cJSON_Delete(w);
+        PRUEFE(K->journal_id == vor);
+        nwk_maschine_t m;
+        PRUEFE(n_waage_maschine(K, &m) && !m.bezug && !m.misst && m.aus_nach_min == 2);
+        g_n_befehle = 0;
+        fw_hebel();
+        for (int t = 0; t < an_nach; t += 500) {
+            fw_takt(500);
+            w = waage();
+            const bool spaet = t + 500 > NWG_WARTE_MS;
+            PRUEFE(js(w, "stand", "aus") && (js(w, "gewicht_zaehlt_nicht", "waage_weg") == spaet || t + 500 == NWG_WARTE_MS));
+            PRUEFE(cJSON_IsNull(pfad(w, "netto_g")));
+            cJSON_Delete(w);
+        }
+        PRUEFE(n_waage_maschine(K, &m) && m.bezug && m.misst);
+        FW.aus = false;
+        FW.null = FW.g;              // beim Einschalten nullt sie sich
+        const double tasse = FW.g;
+        fw_takt(n == 2 ? 30000 : 1000);
+        w = waage();
+        PRUEFE(js(w, "stand", "an") && cJSON_IsNull(pfad(w, "netto_g")) == (n == 2));
+        cJSON_Delete(w);
+        for (int t = 0; n < 2 && t < 40000 && g_st.zustand == RR_Z_BEZUG; t += 50) fw_takt(50);
+        PRUEFE(stopps() == (n < 2));
+        PRUEFE(n_waage_maschine(K, &m) && m.misst);
+        hebel(false);
+        fw_takt(20000);
+        PRUEFE(n_waage_maschine(K, &m) && !m.misst);
+        if (n < 2) PRUEFE(fabs(FW.g - tasse - 36) < 1.2);
+        e = letzter_eintrag();
+        if (n < 2) PRUEFE(js(e, "waage.beendet", "gewicht") && cJSON_IsNull(pfad(e, "waage.gewicht_zaehlt_nicht")));
+        else PRUEFE(cJSON_IsNull(pfad(e, "waage.gewicht_g")) && js(e, "waage.gewicht_zaehlt_nicht", "waage_weg"));
+        cJSON_Delete(e);
+    }
+    FW.null = 0;
+    // Eine HDS meldet nicht, dass sie aus ist. Der Treiber weiß es
+    FW.an = false;
+    fw_takt(3000);
+    FW.an = true;
+    for (int i = 0; i < 2; i++) {
+        n_waage_netz(K, &(nwk_netz_t){.eingerichtet = true, .verbunden = true, .schlaeft = i});
+        FW.da = false;
+        fw_takt(3000);
+        w = waage();
+        PRUEFE(js(w, "stand", i ? "aus" : "still"));
+        cJSON_Delete(w);
+    }
+    fw_netz(true);
+
+    // Nach Zeit, ganz ohne Waage
+    FW.an = false;
+    fw_netz(false);
+    regel_setzen("shot.ende_art", "\"zeit\"");
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(9500);
+    PRUEFE(g_st.zustand == RR_Z_BEZUG);
+    fw_takt(1000);
+    PRUEFE(g_st.zustand == RR_Z_BEREIT && stopps() == 1);
+    hebel(false);
+    fw_takt(20000);
+    e = letzter_eintrag();
+    PRUEFE(js(e, "waage.beendet", "zeit") && cJSON_IsNull(pfad(e, "waage.gewicht_g")));
+    cJSON_Delete(e);
+
+    // Verbindung zur Hauptplatine weg im Bezug: Danach gilt der Bezug als schon gelaufen
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(4000);
+    n_kern_regel_anbinden(K, NULL);
+    fw_takt(3000);
+    n_kern_regel_anbinden(K, &R);
+    fw_takt(20000);
+    PRUEFE(stopps() == 0);
+    hebel(false);
+    fw_takt(3000);
+
+    // Rezept legt das Ende selbst fest
+    PRUEFE(rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Kurz\",\"ende_art\":\"zeit\",\"ende_s\":6}", &a) == 201);
+    const int id = (int)jz(a, "id");
+    PRUEFE(js(a, "ende_art", "zeit") && jz(a, "ende_s") == 6);
+    cJSON_Delete(a);
+    snprintf(url, sizeof url, "{\"id\":%d}", id);
+    PRUEFE(rest("PUT", "/api/v1/rezepte/aktiv", url, &a) == 200);
+    cJSON_Delete(a);
+    fw_takt(1000);
+    w = waage();
+    PRUEFE(js(w, "ende.quelle", "rezept") && js(w, "ende.art", "zeit") && jz(w, "ende.zeit_s") == 6);
+    cJSON_Delete(w);
+    g_n_befehle = 0;
+    fw_hebel();
+    fw_takt(5500);
+    PRUEFE(stopps() == 0);
+    fw_takt(1000);
+    PRUEFE(stopps() == 1);
+    hebel(false);
+    fw_takt(3000);
+    PRUEFE(rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":null}", &a) == 200);
+    cJSON_Delete(a);
+
+    // Gelerntes steht in den Einstellungen und kommt genauso zurück
+    fw_takt(130000);
+    {
+        cJSON *g = cJSON_Parse(g_gespeichert);
+        PRUEFE(g && jz(g, "waage.bezuege") >= 4);
+        w = waage();
+        const double vorlauf = jz(w, "vorlauf_g"), n = jz(w, "gelernt_aus");
+        cJSON_Delete(w);
+        PRUEFE(rest("POST", "/api/v1/regel/waage", "{\"aktion\":\"lernen_loeschen\"}", &a) == 200);
+        cJSON_Delete(a);
+        w = waage();
+        PRUEFE(jz(w, "gelernt_aus") == 0 && jz(w, "vorlauf_g") == 8.0);
+        cJSON_Delete(w);
+        nwk_laden(K, g);
+        w = waage();
+        PRUEFE(jz(w, "gelernt_aus") == n && jz(w, "vorlauf_g") == vorlauf);
+        cJSON_Delete(w);
+        cJSON_Delete(g);
+        g = cJSON_Parse("{\"waage\":{\"fassung\":1,\"bezuege\":-5,\"werte\":[1e300,null,\"x\"],\"rezepte\":[1e30,-1,1e30]}}");
+        nwk_laden(K, g);             // Unsinn ändert nichts
+        cJSON_Delete(g);
+        w = waage();
+        PRUEFE(jz(w, "gelernt_aus") == n);
+        cJSON_Delete(w);
+    }
+    regel_setzen("shot.ende_art", "\"aus\"");
+    regel_setzen("shot.ende_s", "35");
+    regel_setzen("shot.ausbeute_g", "null");
+    g_stopp_antwort = 0;
+    g_st.bezug_ds = 0;
     g_st.zustand = RR_Z_BEREIT;
     g_st.strom_maschine_ma = 1000;
     tick(600);
@@ -668,7 +1082,8 @@ static void test_gesamtenergie(void)
     g_st.strom_maschine_ma = 2000;
     tick(1000);
     cJSON *m = hole("/api/v1/matter");
-    const cJSON *e9 = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(m, "endpunkte"), 8);
+    const cJSON *e9 = NULL, *ep;
+    cJSON_ArrayForEach(ep, cJSON_GetObjectItemCaseSensitive(m, "endpunkte")) if (jz(ep, "id") == 9) e9 = ep;
     PRUEFE(e9 && jz(e9, "id") == 9 && js(e9, "typ", "energiesensor") && js(e9, "geraetetyp", "0x0510"));
     PRUEFE(js(e9, "cluster", "0x0090") && js(e9, "attribut", "ActivePower") && js(e9, "zustand", "aktiv"));
     PRUEFE(jz(e9, "matter_wert") == 460000 && pfad(e9, "gleich") == NULL);
@@ -901,7 +1316,7 @@ static void test_speichern(void)
     PRUEFE(d != NULL);
     const cJSON *dg = cJSON_GetObjectItemCaseSensitive(d, "diagnose");
     PRUEFE(dg != NULL);
-    PRUEFE(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(dg, "spiele"), 0)->valuedouble == 4);   // 3 + 1 in test_heizstrom
+    PRUEFE(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(dg, "spiele"), 0)->valuedouble == 7);   // 3 + 1 in test_heizstrom + 3 Bezüge in test_waage_bezug
     PRUEFE(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(dg, "fehler"), RR_F_LECK)->valuedouble == 2);
     PRUEFE(cJSON_GetObjectItemCaseSensitive(dg, "gesamt_ml")->valuedouble >= 4000);
     PRUEFE(cJSON_GetObjectItemCaseSensitive(dg, "fahrt") != NULL);
@@ -951,7 +1366,7 @@ static void test_flattern(void)
 }
 
 // ---------------------------------------------------------------- Wasser im Dampfkessel (n_wasser.c)
-// Kessel wie am 23.12.2026 gemessen (lernen_messung.h): 0,42 K/s bei voller Leistung, 4 s Verzug, 6,2 % zum Halten. Mit 1400 W (Datenblatt
+// Kessel wie gemessen (lernen_messung.h): 0,42 K/s bei voller Leistung, 4 s Verzug, 6,2 % zum Halten. Mit 1400 W (Datenblatt
 // Rocket) sind das 3333 J/K. Kaltes Wasser 15 °C, Verdampfen 2196 J/g.
 #define DK_JK (1400.0 / 0.42)
 static struct {
@@ -1157,7 +1572,7 @@ static void zl_bezug(double s, double t0, double t1)
     tick(2000);
 }
 static void zl_trocken(void) { zl_bezug(28, 96, 96.5); }
-static void zl_echt(void)             // der gemessene Bezug vom 24.12.2026, Hebel oben von 1,0 bis 28,5 s
+static void zl_echt(void)             // der gemessene Bezug, Hebel oben von 1,0 bis 28,5 s
 {
     const int n = sizeof BEZUG_MESSUNG / sizeof BEZUG_MESSUNG[0];
     for (int z = 0, i = 0; z <= 400; z++) {
@@ -1460,6 +1875,7 @@ int main(int argc, char **argv)
     test_zulauf();
     test_nachfuellen();
     test_warmwasser();
+    test_waage_funk();
     printf("diag_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     n_kern_frei(K);
     free(vt);

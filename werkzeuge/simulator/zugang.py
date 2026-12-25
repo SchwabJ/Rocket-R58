@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import secrets
 
-FREI = ("/api/v1/absicht", "/api/v1/marke", "/api/v1/rezepte", "/api/v1/logbuch", "/api/v1/platine/fehler/quittieren")
+FREI = ("/api/v1/absicht", "/api/v1/marke", "/api/v1/rezepte", "/api/v1/logbuch", "/api/v1/platine/fehler/quittieren", "/api/v1/wlan/netze")
+# POST absicht ist frei, diese Automatiken darin nicht (n_zugang.c nz_absicht_frei)
+GESCHUETZT = ("zeitplan_aktiv", "abwesend_bis", "sperre", "bootschutz_zuruecksetzen")
 KENNWORT = {"fehler": "Kennwort nötig", "code": "kennwort"}
 
 
@@ -21,6 +23,10 @@ class Zugang:
             return not pfad.startswith("/api/v1/matter")
         if pfad == "/api/v1/muehle":
             return isinstance(koerper, dict) and koerper.get("aktion") == "schalten"
+        if pfad == "/api/v1/waage":
+            return isinstance(koerper, dict) and koerper.get("aktion") in ("tara", "an", "aus")
+        if pfad == "/api/v1/absicht" and isinstance(koerper, dict) and koerper.get("art") in GESCHUETZT:
+            return False
         return pfad in FREI or pfad.startswith(("/api/v1/rezepte/", "/api/v1/logbuch/", "/api/v1/sim"))
 
     def stand(self, cookie: str) -> dict:

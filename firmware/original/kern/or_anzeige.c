@@ -396,11 +396,12 @@ static uint8_t esp_darf(void) OR_STAPEL
     return or_zustand == RR_Z_STANDBY && soll_alt == S_FEHLER && !or_verriegelt;
 }
 
-// Taste des ESP. Ohne ESP führt sie auf die Hinweisseite, seine drei Zurück-Tasten zurück, damit niemand dort festsitzt
+// Taste des ESP. Ohne ESP führt sie auf die Hinweisseite, seine drei Zurück-Tasten zurück, damit niemand dort festsitzt.
+// Im Bezug gelten nur seine Tasten ab 216 (Bezugsseite), und nur mit ESP
 static void taste_esp(uint16_t t) OR_STAPEL
 {
     if (or_betrieb()) (void)or_befehl(RR_B_EIN, 0);
-    if (esp_darf()) {
+    if (esp_darf() || (or_zustand == RR_Z_BEZUG && or_verbunden && t >= 216)) {
         if (!or_verbunden) {
             if (t == 27 || t == 43 || t == 102) zurueck();
             else gehe(RR_SEITE_OHNE_ESP);
@@ -449,7 +450,10 @@ static void taste_erledigen(uint16_t t16) OR_STAPEL
         else if (or_verriegelt) {
             if (n == RR_F_FUELLZEIT) or_weiter = 1;   // steht vor der Maschine: gilt auch am heißen Kessel
             (void)or_befehl(RR_B_QUITTIEREN, n && (or_verriegelt & OR_BIT32(n)) ? n : 0);
-            if (n == RR_F_FUELLZEIT && or_weiter) einschalten();   // „Ja“ auf „Weiter füllen?“
+            if (n == RR_F_FUELLZEIT && or_weiter) {   // „Ja“ auf „Weiter füllen?“
+                einschalten();
+                if (!or_betrieb()) or_weiter = 0;     // ein zweiter Fehler steht an: Das Ja gilt nicht für später
+            }
         }
         else if (n) {
             gesehen |= OR_BIT32(n);               // Hinweis: weg, bis er neu auftritt

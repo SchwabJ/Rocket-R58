@@ -14,6 +14,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -32,11 +33,12 @@ sys.path.insert(0, str(DWIN))
 from PIL import Image, ImageDraw  # noqa: E402
 
 import dwin_t5  # noqa: E402
+import glyphen  # noqa: E402
 
 # Seiten, die in der Demo vorkommen. Nicht dabei, weil sie ohne echtes Gerät nie erscheinen: 22/23 (Seitenmenü,
-# entfallen), 28 (kein WLAN), 30 (ohne Mühle), 39 (ohne WLAN-Modul), 88 (Update) und die Auffangseiten.
-SEITEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35,
-          36, 37, 38, 50, 54, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85, 99]
+# entfallen), 12 und 14–17 („Datum / Uhrzeit“ ohne WLAN-Modul), 28 (kein WLAN), 30 (ohne Mühle), 39 und 56 (ohne WLAN-Modul), 88 (Update) und die Auffangseiten.
+SEITEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 19, 20, 21, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35,
+          36, 37, 38, 50, 51, 52, 53, 54, 55, 57, 58, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85, 99]
 SPALTEN = 8          # Seitenbilder je Zeile im Sammelbild
 ATLAS_BREITE = 4096
 # Fester QR-Code auf Seite 25 (protokoll/dwin_rocket_eigen.yaml): Ecke, Kantenlänge, Farbe des Feldes darunter
@@ -63,8 +65,51 @@ def platzhalter_qr(im: Image.Image, x: int, y: int, kante: int, saat: int):
 
 def webp(im: Image.Image) -> bytes:
     b = io.BytesIO()
-    im.save(b, "WEBP", lossless=True, quality=75, method=4)
+    im.save(b, "WEBP", lossless=True, quality=75, method=4, exact=True)
     return b.getvalue()
+
+
+def durchsichtig(im: Image.Image) -> Image.Image:
+    """Bildchen der Basisgrafik: Seine Hintergrundfarbe zeichnet das Display nie, es deckt also nichts zu"""
+    im = im.convert("RGBA")
+    im.putalpha(dwin_t5.transparent(im.convert("RGB")))
+    return im
+
+
+def packen(bilder: list) -> tuple[Image.Image, list[int]]:
+    """Sammelbild und je Bild x, y, Breite, Höhe; gleiche Bilder liegen nur einmal darin."""
+    gleiche, orte = {}, [None] * len(bilder)
+    x = y = zeile = 0
+    for i in sorted(range(len(bilder)), key=lambda i: (-bilder[i].height, -bilder[i].width, i)):
+        w, h = bilder[i].size
+        k = (bilder[i].size, bilder[i].tobytes())
+        if k in gleiche:
+            orte[i] = gleiche[k]
+            continue
+        if x + w > ATLAS_BREITE:
+            x, y, zeile = 0, y + zeile, 0
+        orte[i] = gleiche[k] = (x, y)
+        x, zeile = x + w, max(zeile, h)
+    bogen = Image.new(bilder[0].mode, (ATLAS_BREITE, y + zeile))
+    for im, o in zip(bilder, orte):
+        bogen.paste(im, o)
+    return bogen, [n for im, o in zip(bilder, orte) for n in (*o, im.width, im.height)]
+
+
+def glyphen_masse() -> dict:
+    """Tafel, Leiste und Tasten, wie der ESP sie hat (n_glyphen.h)."""
+    t = glyphen.MASSE.read_text()
+    knopf = {"seite": int(re.search(r"#define NSH_KNOPF_SEITE (\d+)", t)[1]), "h": int(re.search(r"#define NSH_KNOPF_H (\d+)", t)[1]),
+             "y": [int(y) for y in re.search(r"#define NSH_KNOPF_Y \{([\d, ]+)\}", t)[1].split(",")]}
+    zahl = lambda name: int(re.search(rf"#define NSH_{name} (\d+)", t)[1])  # noqa: E731
+    saetze = {n.lower(): {"ab": zahl(n + "_AB"), "zeichen": re.search(rf'#define NSH_{n}_ZEICHEN "([^"]+)"', t)[1].replace(r"\x80", "–"),
+                          "tafel": json.loads(re.search(rf"NSH_{n}\[\d+\] = (.+);", t)[1].replace("{", "[").replace("}", "]"))}
+              for n in ("GROSS", "EINHEIT", "MARKE")}
+    waage = {"seite": zahl("WAAGE_SEITE"), "ab": zahl("WAAGE_AB"), **{k.lower(): zahl(k) for k in
+             ("GLAS_X", "GLAS_Y", "GLAS_B", "GLAS_H", "GLAS_LINIE", "REIHE_Y", "REIHE_H", "REIHE_TEILUNG")}}
+    spuel = {k.lower(): zahl("SPUEL_" + k) for k in ("SEITE", "B", "TEXT", "H", "KNOPF", "ZAHL", "ZAHL_B", "ZAHL_H")}
+    spuel |= {k: i for i, k in enumerate(glyphen.SPUEL)} | {"n": len(glyphen.SPUEL)}
+    return {"tafel": glyphen.tafel(), "spuel": spuel, "knopf": knopf, **saetze, "waage": waage, "leiste": {k.lower(): int(re.search(rf"#define NSH_LEISTE_{k} (\d+)", t)[1]) for k in ("SEITE", "Y", "H")}}
 
 
 def grosses_display(erg: dict) -> dict:
@@ -73,10 +118,14 @@ def grosses_display(erg: dict) -> dict:
         raise SystemExit("DWIN_SET fehlerhaft: " + "; ".join(satz["fehler"][:5]))
     B, H = dwin_t5.BREITE, dwin_t5.HOEHE
 
-    bilder = Image.new("RGB", (SPALTEN * B, -(-len(SEITEN) // SPALTEN) * H))
+    # Hinten im Sammelbild die Seiten, von denen das Display nur kopiert (Leiste der Hauptseite, Tasten von „Rezept“, Bezug mit Waage). Gezeigt werden sie nie
+    kopie = {s: len(SEITEN) + i for i, s in enumerate(glyphen.QUELLSEITEN)}
+    bilder = Image.new("RGB", (SPALTEN * B, -(-(len(SEITEN) + len(kopie)) // SPALTEN) * H))
+    for s, n in kopie.items():
+        bilder.paste(satz["seitenbilder"][s], ((n % SPALTEN) * B, (n // SPALTEN) * H))
     listen, listen_nr = [], {}
-    sprites, sprite_nr, sprite_bilder = [], {}, []
-    seiten, benutzt = {}, set()
+    sprite_nr, sprite_bilder = {}, []
+    seiten, benutzt, grafik = {}, set(), set()
 
     def sprite(lib, i):
         im = satz["icons"][lib][i]
@@ -95,6 +144,10 @@ def grosses_display(erg: dict) -> dict:
         for el in satz["elemente"].get(s, []):
             if el["typ"] == 0x25:          # QR, den das echte Display selbst zeichnet: hier immer ein Platzhalter
                 qr.append([el["x"], el["y"], 45 * el["einheit"]])
+                continue
+            if el["typ"] == 0x21:          # Basisgrafik: Text als Bildchen aus 23_glyphen.BIN, die Leiste als Ausschnitt einer Seite
+                elemente.append([el["vp"]])
+                grafik.add(el["vp"])
                 continue
             if el["typ"] != 0:
                 raise SystemExit(f"Seite {s}: unbekanntes Anzeigeelement {el['typ']:#x}")
@@ -129,23 +182,18 @@ def grosses_display(erg: dict) -> dict:
             q.append(len(sprite_bilder))
             sprite_bilder.append(im)
 
-    orte = [None] * len(sprite_bilder)
-    x = y = zeile = 0
-    for i in sorted(range(len(sprite_bilder)), key=lambda i: (-sprite_bilder[i].height, -sprite_bilder[i].width, i)):
-        w, h = sprite_bilder[i].size
-        if x + w > ATLAS_BREITE:
-            x, y, zeile = 0, y + zeile, 0
-        orte[i] = (x, y)
-        x, zeile = x + w, max(zeile, h)
-    atlas = Image.new("RGB", (ATLAS_BREITE, y + zeile))
-    for im, o in zip(sprite_bilder, orte):
-        atlas.paste(im, o)
-        sprites += [o[0], o[1], im.width, im.height]
+    atlas, sprites = packen(sprite_bilder)
+    bogen, glyphen_orte = packen([durchsichtig(b) for b in satz["glyphen"]])
 
     anfang = {str(v): w for v in sorted(benutzt) if (w := dwin_t5.anfangswert(satz, v))}
+    for v in grafik:      # was das Display zeigt, solange niemand schreibt
+        if dwin_t5.anfangswert(satz, v) == 0x1707:
+            anfang.update({str(v + i): w for i in range(2 + 3 * dwin_t5.anfangswert(satz, v + 1)) if (w := dwin_t5.anfangswert(satz, v + i))})
     erg["seiten.webp"] = webp(bilder)
     erg["icons.webp"] = webp(atlas)
-    return {"breite": B, "hoehe": H, "spalten": SPALTEN, "seiten": seiten, "listen": listen, "sprites": sprites, "anfang": anfang}
+    erg["glyphen.webp"] = webp(bogen)
+    return {"breite": B, "hoehe": H, "spalten": SPALTEN, "seiten": seiten, "listen": listen, "sprites": sprites, "anfang": anfang, "kopie": {str(s): n for s, n in kopie.items()},
+            "glyphen": {**glyphen_masse(), "bilder": glyphen_orte}}
 
 
 def kleines_display(erg: dict, bau: str) -> dict:
@@ -164,10 +212,13 @@ def kleines_display(erg: dict, bau: str) -> dict:
     for s in range(100):
         liste += [(f"bezug{p | n}_{s}", (k.A_BEZUG, 0, p | n, s)) for p in (0, P) for n in (0, K, D, K | D)]
         liste += [(f"ende_{s}", (k.A_ENDE, 0, 0, s))]
+    bilder = [(n, k.zeichne(*a)) for n, a in liste]
+    # Gewicht im Bezug: nur die Punkte, die zum Bild mit der Zeit dazukommen
+    zeit = k.zeichne(k.A_BEZUG)
+    bilder += [(f"gramm_{g}", bytes(a & ~b for a, b in zip(k.zeichne(k.A_BEZUG, gramm=g), zeit))) for g in range(195)]
     W, H, spalten = k.BREITE, k.SEITEN * 8, 16
-    bogen = Image.new("1", (spalten * W, -(-len(liste) // spalten) * H), 0)
-    for i, (_, a) in enumerate(liste):
-        f = k.zeichne(*a)
+    bogen = Image.new("1", (spalten * W, -(-len(bilder) // spalten) * H), 0)
+    for i, (_, f) in enumerate(bilder):
         ox, oy = (i % spalten) * W, (i // spalten) * H
         for y in range(H):
             for x in range(W):
@@ -176,7 +227,7 @@ def kleines_display(erg: dict, bau: str) -> dict:
     b = io.BytesIO()
     bogen.save(b, "PNG", optimize=True)
     erg["mini.png"] = b.getvalue()
-    return {"breite": W, "hoehe": H, "spalten": spalten, "links": k.ERSTE_SPALTE, "bilder": {n: i for i, (n, _) in enumerate(liste)}}
+    return {"breite": W, "hoehe": H, "spalten": spalten, "links": k.ERSTE_SPALTE, "bilder": {n: i for i, (n, _) in enumerate(bilder)}}
 
 
 def bauen() -> dict:

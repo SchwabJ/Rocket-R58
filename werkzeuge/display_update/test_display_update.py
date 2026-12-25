@@ -1,5 +1,7 @@
 """Display-Update gegen ein nachgebautes T5 hinter einem nachgebauten ESP, mit Störungen auf Leitung und WLAN."""
+import contextlib
 import http.server
+import io
 import random
 import struct
 import sys
@@ -7,10 +9,12 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import display_update as u
+import glyphen
 import dwin_umpacken as du
 
 
@@ -76,6 +80,24 @@ class T5:
             j = bytes(self.ram[2 * ab:2 * ab + 65536])
             self.seiten[nr] = j[:j.index(b"\xff\xd9") + 2]
             self.ram[2 * 0xA6] = 0
+
+
+class Verfaelscht(T5):
+    """Quittiert jeden Rahmen, aber im Puffer steht vor diesem Block die ersten Male ein falsches Byte"""
+
+    def __init__(self, satz, block, male):
+        super().__init__(satz)
+        self.block, self.male, self.versuche = block, male, 0
+
+    def rahmen(self, f):
+        aus = super().rahmen(f)
+        vp = struct.unpack(">H", f[1:3])[0]
+        anfang = {23 * 8: Update.SCHRIFT[:64], 14 * 8: b"\x14DGUS_2"}[self.block]
+        if f[0] == 0x82 and vp == u.PUFFER and f[3:].startswith(anfang):
+            self.versuche += 1
+            if self.versuche <= self.male:
+                self.ram[2 * vp + 5] ^= 1
+        return aus
 
 
 class Dienst:
@@ -258,7 +280,7 @@ class Update(unittest.TestCase):
         from PIL import Image
         import io
         im, a = Image.new("RGB", (320, 480), (22, 13, 8)), io.BytesIO()
-        im.paste(Image.frombytes("RGB", (128, 128), random.Random(1).randbytes(3 * 128 * 128)), (40, 40))
+        im.paste(Image.frombytes("RGB", (190, 190), random.Random(1).randbytes(3 * 190 * 190)), (32, 32))
         im.save(a, "BMP")
         soll = u.jpeg(a.getvalue())
         self.assertGreater(len(soll), 40000)
@@ -329,9 +351,134 @@ class Update(unittest.TestCase):
         self.assertEqual(len(f), 124)
         self.assertEqual(u.zerlegen(b"\x5a\x5a\xa5\x05\x82OK" + b"xx" + u.rahmen(b"\x82OK") + u.lesen(0x0F, 1)), [b"\x82OK", b"\x83\0\x0f\x01"])
 
+    # ------------------------------------------------ Zeichen, Tabelle
+    SCHRIFT = bytes(range(256)) * 48
+
+    def mit_schrift(self, **anders):
+        """Der Satz ALT mit einer Basisgrafik mehr und ihren Zeichen"""
+        feld = glyphen.element(0x3A00)
+        sh = bytearray(ALT["14ShowFile.bin"])
+        sh[16] += 1
+        return {**ALT, "14ShowFile.bin": bytes(sh[:-32]) + feld + b"\xff" * 32, "23_glyphen.BIN": self.SCHRIFT, **anders}
+
+    def test_schrift_geht_vor_den_tabellen_in_block_23(self):
+        icons, seiten, tabellen = u.planen(ALT, self.mit_schrift())
+        self.assertEqual(([k for k, _ in icons], seiten, [k for k, _ in tabellen]), ([23 * 8], [], [14 * 8]))
+        t5 = T5(ALT)
+        u.flashen(self.dienst(t5).display(), ALT, self.mit_schrift(), self.stand(), sagen=lambda *_: None)
+        self.assertEqual(t5.flash[23 * 8], self.SCHRIFT.ljust(u.BLOCK, b"\xff"))
+        self.assertEqual(t5.neustarts, 1)
+
+    def test_schrift_kommt_erst_beim_zweiten_mal_richtig_an(self):
+        t5 = Verfaelscht(ALT, block=23 * 8, male=1)
+        d = self.dienst(t5).display()
+        d.block_schreiben(23 * 8, self.SCHRIFT, geprueft=True)
+        self.assertEqual(t5.flash[23 * 8], self.SCHRIFT.ljust(u.BLOCK, b"\xff"))
+        self.assertEqual(d.wiederholt, 1)
+
+    def test_falsche_schrift_wird_nie_geschrieben(self):
+        t5 = Verfaelscht(ALT, block=23 * 8, male=99)
+        with self.assertRaisesRegex(u.Fehler, "Block 184 kommt nicht richtig"):
+            u.flashen(self.dienst(t5).display(), ALT, self.mit_schrift(), self.stand(), sagen=lambda *_: None)
+        self.assertNotIn(23 * 8, t5.flash)
+        for k, b in u.bloecke(ALT).items():
+            self.assertEqual(t5.flash[k], b, f"alter Block {k}")
+        self.assertEqual((t5.neustarts, t5.versuche), (0, 3))
+
+    def test_tabelle_tauscht_nur_14_und_schrift(self):
+        t5 = T5(ALT)
+        s = self.dienst(t5)
+        ergebnis = u.tabelle_tauschen(s.display(), ALT, self.mit_schrift(), sagen=lambda *_: None)
+        soll = u.bloecke(self.mit_schrift())
+        self.assertEqual({k for k, b in t5.flash.items() if u.bloecke(ALT).get(k) != b}, {14 * 8, 23 * 8})
+        self.assertEqual((t5.flash[14 * 8], t5.flash[23 * 8]), (soll[14 * 8], soll[23 * 8]))
+        self.assertEqual((t5.seiten, t5.neustarts, s.ende), ({}, 1, 1))
+        self.assertEqual(ergebnis, self.mit_schrift())
+        # zurück: Die Schrift bleibt liegen und steht deshalb weiter im Satz des Displays
+        zurueck = u.tabelle_tauschen(s.display(), ergebnis, ALT, sagen=lambda *_: None)
+        self.assertEqual(t5.flash[14 * 8], u.bloecke(ALT)[14 * 8])
+        self.assertEqual(zurueck, {**ALT, "23_glyphen.BIN": self.SCHRIFT})
+
+    def test_tabelle_lehnt_alles_andere_ab(self):
+        t5 = T5(ALT)
+        vorher = dict(t5.flash)
+        for name, anders in (("Taste", {"13TouchFile.bin": b"\x13" * 901}), ("Seite", {"04_m.bmp": bmp((1, 2, 3))}),
+                             ("Icons", {"40_y.ICO": du.ico_bauen(NEUE)}), ("Startwerte", {"22_Config.bin": b"\1" * 131076})):
+            with self.subTest(name), self.assertRaisesRegex(u.Fehler, "flashen"):
+                u.tabelle_tauschen(self.dienst(t5).display(), ALT, self.mit_schrift(**anders), sagen=lambda *_: None)
+        with self.assertRaisesRegex(u.Fehler, "nichts"):
+            u.tabelle_tauschen(self.dienst(t5).display(), ALT, ALT, sagen=lambda *_: None)
+        self.assertEqual((t5.flash, t5.neustarts, sum(d.anfragen for d in self.dienste)), (vorher, 0, 0))
+
+    def test_tabelle_prueft_erst_den_satz_auf_dem_display(self):
+        bilder = [icon(200, 200, 100 + i) for i in range(12)]
+        alt = {**ALT, "72_x.ICO": du.ico_bauen(bilder)}
+        t5 = T5({**alt, "72_x.ICO": du.ico_bauen(bilder[::-1])})
+        vorher = dict(t5.flash)
+        with self.assertRaisesRegex(u.Fehler, "anderer Satz"):
+            u.tabelle_tauschen(self.dienst(t5).display(), alt, self.mit_schrift(**{"72_x.ICO": alt["72_x.ICO"]}), sagen=lambda *_: None)
+        self.assertEqual(t5.flash, vorher)
+
+    def test_falsche_tabelle_wird_nie_geschrieben(self):
+        t5 = Verfaelscht(ALT, block=14 * 8, male=99)
+        with self.assertRaisesRegex(u.Fehler, "Block 112 kommt nicht richtig"):
+            u.tabelle_tauschen(self.dienst(t5).display(), ALT, self.mit_schrift(), sagen=lambda *_: None)
+        self.assertEqual((t5.flash[14 * 8], t5.neustarts), (u.bloecke(ALT)[14 * 8], 0))
+
+    def test_gestoerte_leitung_bei_der_tabelle(self):
+        for saat in range(3):
+            t5 = T5(ALT)
+            u.tabelle_tauschen(self.dienst(t5, stoerung=0.002, saat=saat).display(10), ALT, self.mit_schrift(), sagen=lambda *_: None)
+            for k in (14 * 8, 23 * 8):
+                self.assertEqual(t5.flash[k], u.bloecke(self.mit_schrift())[k])
+
+    def test_getauschte_bloecke_gelten_nicht_mehr_als_erledigt(self):
+        """flashen A, tabelle mit anderer Schrift, wieder flashen A: Der Merkzettel von A darf die Schrift nicht überspringen"""
+        t5, a = T5(ALT), self.mit_schrift()
+        stand = u.Stand(self.tmp / "stand.json", u.kennung(a))
+        u.flashen(self.dienst(t5).display(), ALT, a, stand, sagen=lambda *_: None)
+        auf = u.tabelle_tauschen(self.dienst(t5).display(), a, self.mit_schrift(**{"23_glyphen.BIN": self.SCHRIFT[::-1], "14ShowFile.bin": ALT["14ShowFile.bin"]}),
+                                 self.tmp / "stand.json", sagen=lambda *_: None)
+        self.assertTrue(u.Stand(self.tmp / "stand.json", u.kennung(a)).ist("probe"))      # der Rest des Merkzettels bleibt
+        u.flashen(self.dienst(t5).display(), auf, a, u.Stand(self.tmp / "stand.json", u.kennung(a)), sagen=lambda *_: None)
+        self.assertEqual(t5.flash[23 * 8], u.bloecke(a)[23 * 8])
+
+    def test_ablage_ist_danach_der_satz_des_displays(self):
+        ablage = self.tmp / "ablage"
+        u.ablegen(ablage, ALT)
+        (ablage / "99_alt.bmp").write_bytes(b"x")
+        u.ablegen(ablage, self.mit_schrift())
+        self.assertEqual({f.name: f.read_bytes() for f in ablage.iterdir()}, self.mit_schrift())
+
+    def test_befehle(self):
+        """Die ganze Kommandozeile: tabelle legt den neuen Stand ab, plan schreibt nichts"""
+        t5 = T5(ALT)
+        s = self.dienst(t5)
+        esp = u.Esp("127.0.0.1", s.server.server_address[1], 3)
+        ablage, neu = self.tmp / "ablage", self.tmp / "mit"
+        u.ablegen(ablage, ALT)
+        u.ablegen(neu, self.mit_schrift())
+
+        def ruf(*a):
+            aus = io.StringIO()
+            with mock.patch.object(u, "Esp", lambda *_: esp), mock.patch.object(u, "__file__", str(self.tmp / "x.py")), \
+                    mock.patch.object(sys, "argv", ["x", *map(str, a)]), contextlib.redirect_stdout(aus), contextlib.redirect_stderr(aus):
+                return u.main(), aus.getvalue()
+        self.assertEqual(ruf("plan", ablage, neu)[0], 0)
+        self.assertEqual((s.anfragen, t5.neustarts), (0, 0))
+        self.assertEqual(ruf("tabelle", ablage, neu, "--ablage", ablage)[0], 0)
+        self.assertEqual({f.name: f.read_bytes() for f in ablage.iterdir()}, self.mit_schrift())
+        vorher = s.anfragen
+        st, aus = ruf("tabelle", ablage, neu, "--ablage", ablage)
+        self.assertEqual((st, s.anfragen), (1, vorher + 1))                    # nichts zu tun, nur der Roh-Modus wird beendet
+        self.assertIn("nichts zu tauschen", aus)
+
     def test_geschuetzter_bereich(self):
         with self.assertRaises(u.Fehler):
             u.planen(ALT, {**ALT, "12_x.ICO": du.ico_bauen(NEUE)})
+        for name in ("0_x.BIN", "11_x.BIN", "12_x.BIN", "21_x.BIN"):
+            with self.subTest(name), self.assertRaises(u.Fehler):
+                u.planen(ALT, {**ALT, name: b"x" * 100})
 
 
 if __name__ == "__main__":

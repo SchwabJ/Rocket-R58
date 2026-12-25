@@ -29,6 +29,7 @@ BASE38 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-."
 # eigene Werte in der Werkspartition, nie diese.
 DEMO_DISKRIMINATOR = 0xA58        # 2648
 DEMO_PASSCODE = 41957258
+MUEHLE = 12                       # N_MATTER_MUEHLE: hinter dem Sammelpunkt 11, nur mit eingerichteter Steckdose, die nicht selbst Matter kann
 MAX_CONTROLLER = 5                # CONFIG_MAX_FABRICS (esp-matter, arduino-esp32 3.3.12: 5)
 
 # Passcodes, die die Spezifikation verbietet (zu leicht zu erraten)
@@ -332,11 +333,22 @@ class Matter:
             aus.append(x)
         return aus
 
-    def info(self, stufe: str, werte: dict, befehl_pruefen, simulator: bool = True) -> dict:
+    def muehle(self, m: dict) -> list:
+        """Endpunkt „Mühle“ aus dem Stand der Steckdose (muehle.py), wie n_matter.c."""
+        if not m["eingerichtet"] or m["typ"] == "matter":      # eine Matter-Steckdose hängt schon selbst in Apple Home
+            return []
+        t, da = self.d.get("typen", {}).get("ein_aus", {}), m["erreichbar"]
+        return [{"id": MUEHLE, "name": "Mühle", "typ": "ein_aus", "stufe": None, "geplant": False,
+                 "geraetetyp": t.get("geraetetyp_hex"), "geraetetyp_name": t.get("geraetetyp_name"),
+                 "cluster": t.get("cluster_hex"), "cluster_name": t.get("cluster_name"), "attribut": t.get("attribut"),
+                 "wert_id": "muehle", "wert_status": "belegt", "wert": m["an"], "matter_wert": m["an"], "einheit": None,
+                 "zustand": "aktiv" if da else "wartet", "grund": None if da else "antwortet nicht", "text": None, "gleich": True}]
+
+    def info(self, stufe: str, werte: dict, befehl_pruefen, simulator: bool = True, muehle: dict | None = None) -> dict:
         """Antwort für GET /api/v1/matter."""
         return {"stand": self.d.get("stand"), "simulator": simulator,
                 "gekoppelt": self.gekoppelt, "kopplungsbereit": not self.gekoppelt,
                 "controller_anzahl": len(self.controller), "max_controller": MAX_CONTROLLER,
                 "geraet": self.d["geraet"], "kopplung": self.kopplung(),
                 "controller": [dict(c, name=controller_name(c)) for c in self.controller],
-                "endpunkte": self.endpunkte(stufe, werte, befehl_pruefen)}
+                "endpunkte": self.endpunkte(stufe, werte, befehl_pruefen) + (self.muehle(muehle) if muehle else [])}

@@ -22,14 +22,15 @@ const seite = (t, p, g, mehr = "") => `<!DOCTYPE html><meta charset="utf-8"><sty
 
 const BILDER = {
   morgen: ["Aufstehen.<br><b>Sie ist schon warm.</b>", "Zeitplan nach Wochentagen und die Restzeit, bis auch die Brühgruppe heiß ist.", h(r("app_kalender.png")) + h(r("app_start_bereit.png"))],
-  shot: ["Jeder Shot<br><b>auf die Sekunde.</b>", "Am Handy, am großen Display und auf dem kleinen runden. Mit deinem Zielfenster.", h(r("app_bezug.png")) + d(r("display_shot.png")) + o],
-  kaffee: ["Der war gut?<br><b>Noch mal genauso.</b>", "Rezepte für jede Bohne, dazu ein Logbuch, das von selbst mitschreibt.", h(r("app_rezepte.png")) + h(r("app_logbuch.png"))],
+  shot: ["Jeder Shot<br><b>auf die Sekunde.</b>", "Am Handy, am großen Display und auf dem kleinen runden. Mit deinem <span style=\"white-space:nowrap\">Shot-Ziel</span>.", h(r("app_bezug.png")) + d(r("display_shot.png")) + o],
+  waage: ["Hebel hoch.<br><b>Sie hört selbst auf.</b>", "Die Funkwaage wiegt mit, bei deinem Zielgewicht stoppt die Pumpe. Was noch nachtropft, hat sie gelernt.", h(r("app_waage.png")) + d(r("display_waage.png"))],
+  kaffee: ["Der war gut?<br><b>Noch mal genauso.</b>", "Rezepte für jede Bohne, in der App und am Display. Das Logbuch schreibt von selbst mit.", h(r("app_rezepte.png")) + d(r("display_rezepte.png"))],
   regler: ["Sie lernt.<br><b>Bei jedem Kaffee.</b>", "Auto-PID: Die Maschine misst ihre Kessel selbst und stellt die Regler danach ein.", h(r("app_regler.png")) + h(r("app_gelernt.png"))],
   beide: ["Kaffee und Dampf.<br><b>Gleichzeitig.</b>", "Beide Kessel dürfen zusammen heizen. Du bestimmst, mit wie viel Watt.", h(r("app_beide.png")) + d(r("display_hauptseite.png"))],
   diagnose: ["Klartext.<br><b>Statt Rätselraten.</b>", "Was los ist, was du prüfen kannst und was die Fühler gerade melden.", h(r("app_diagnose.png")) + h(r("app_fehler.png"))],
   vorbruehen: ["Vorbrühen.<br><b>Ohne Umbau.</b>", "Pumpe kurz an, Pause, dann der Bezug. Die Shot-Zeit startet erst danach.", d(v("50_vorbruehen_de.png")) + `<img style="width:290px;filter:drop-shadow(0 20px 40px #000a)" src="${r("oled_vorbruehen.png")}">`],
   zuhause: ["Sag es<br><b>einfach laut.</b>", "Apple Home, Home Assistant und Homebridge. Die Maschine selbst braucht kein Internet.", `<div style="display:flex;flex-direction:column;gap:20px;align-items:flex-start"><div class="s b" style="align-self:flex-end">„Hey Siri, Rocket einschalten.“</div><div class="s">Kaffeekessel 96 °C</div><div class="s">Dampfkessel 124 °C</div><div class="s">Bereit</div></div>` + h(r("app_start_bereit.png"))],
-  pflege: ["Rückspülen<br><b>mit Ansage.</b>", "Das Display zählt mit, erinnert an Filter und Entkalken und sperrt sich zum Putzen.", d(v("35_wartung_de.png")) + d(v("36_rueckspuelen_de.png"))],
+  pflege: ["Rückspülen<br><b>mit Ansage.</b>", "Ein Schritt nach dem anderen, mit Countdown. Dazu Erinnerungen für Filter und Entkalken.", d(r("display_spuelen.png")) + d(r("display_spuelzug.png"))],
   verlauf: ["Sieh, was<br><b>sie tut.</b>", "Beide Kessel im Verlauf, dazu der geschätzte Stromverbrauch mit Kosten.", h(r("app_verlauf.png")) + h(r("app_strom.png"))],
   updates: ["Wird besser.<br><b>Ohne Schraubenzieher.</b>", "Hauptplatine, ESP und beide Displays bekommen Updates über WLAN.", h(r("app_platine.png")) + d(v("88_update_de.png"))],
 };
@@ -48,7 +49,7 @@ if (process.argv[2] === "film") {
   const TEIL = [
     ["Sie sagt dir,<br><b>wann sie bereit ist.</b>", "Heizen und Durchwärmen in einer Restzeit.", jede(A, 2)],
     ["Warm.<br><b>Die Mühle geht an.</b>", "Von selbst, wenn du willst.", [...halten(path.join(ein, "bereit.png"), 8), ...halten(path.join(ein, "bereit2.png"), 14)]],
-    ["Hebel hoch.<br><b>Der Shot läuft mit.</b>", "Grün heißt: im Zielfenster.", [...jede(B.slice(los), 1), ...halten(B.at(-1), 22)]]];
+    ["Hebel hoch.<br><b>Der Shot läuft mit.</b>", "Grün heißt: im Shot-Ziel.", [...jede(B.slice(los), 1), ...halten(B.at(-1), 22)]]];
   const b = await browser(1240, 640, 1), tmp = fs.mkdtempSync("/tmp/film-"), args = [];
   let n = 0;
   for (const [t, p, bilder] of TEIL) {

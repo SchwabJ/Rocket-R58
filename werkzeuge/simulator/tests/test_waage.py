@@ -1,0 +1,283 @@
+"""Funkwaage: Antworten von /api/v1/waage wie main/waage_ws.c und die nachgemachte Waage selbst."""
+import base64
+import json
+import os
+import pathlib
+import re
+import socket
+import sys
+import time
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import waage  # noqa: E402
+from test_platine_api import kern, laufen  # noqa: E402
+
+KERN = pathlib.Path(__file__).resolve().parents[3] / "firmware/n/components/n_kern/src"
+
+QUELLE = (pathlib.Path(__file__).resolve().parents[3] / "firmware/n/main/waage_ws.c").read_text(encoding="utf-8")
+
+
+class Rest(unittest.TestCase):
+    def test_felder_wie_am_geraet(self):
+        am_geraet = set(re.findall(r'(?:Add\w+ToObject|text_oder_null)\(j, "(\w+)"', QUELLE))
+        self.assertEqual(am_geraet - {"stapel_frei"}, set(waage.WaageRest().stand()))
+
+    def test_ab_werk_aus(self):
+        s = waage.WaageRest().stand()
+        self.assertFalse(s["eingerichtet"])
+        self.assertEqual("aus", s["zustand"])
+
+    def test_einrichten(self):
+        w = waage.WaageRest()
+        self.assertEqual(422, w.post({"aktion": "einrichten", "name": "gibt es nicht"})[0])
+        self.assertEqual(422, w.post({"aktion": "einrichten", "adresse": "8.8.8.8"})[0])
+        self.assertEqual(409, w.post({"aktion": "tara"})[0])
+        self.assertEqual(202, w.post({"aktion": "suchen"})[0])
+        self.assertTrue(w.stand()["sucht"])
+        w.suche_ab -= waage.SUCHE_S
+        name = w.stand()["gefunden"][0]["name"]
+        self.assertEqual(200, w.post({"aktion": "einrichten", "name": name})[0])
+        w.seit -= 2
+        self.assertTrue(w.stand()["verbunden"])
+        self.assertEqual(202, w.post({"aktion": "tara"})[0])
+        self.assertEqual(422, w.post({"aktion": "einrichten", "adresse": "192.0.2.70", "art": "x"})[0])
+        self.assertEqual("hds", w.post({"aktion": "einrichten", "adresse": "192.0.2.70", "art": "hds"})[1]["art"])
+        w.post({"aktion": "einrichten", "adresse": "192.0.2.99"})
+        w.seit -= 2
+        self.assertEqual("nicht_erreichbar", w.stand()["zustand"])
+        self.assertFalse(w.post({"aktion": "entfernen"})[1]["eingerichtet"])
+
+
+def funktion(datei, kopf):
+    """Rumpf einer C-Funktion: bis zur schließenden Klammer am Zeilenanfang"""
+    q = (KERN / datei).read_text(encoding="utf-8")
+    q = q[q.index("\n" + kopf):]
+    return q[:q.index("\n}\n")]
+
+
+FELD = r'(?:nj_k\w*|gramm|dosis_json)\(j, "(\w+)"'
+
+
+class Live(unittest.TestCase):
+    """regel.waage und das Logbuch im Simulator wie n_waage_kern.c"""
+
+    def setUp(self):
+        self.k = kern("bereit", platine="eigen")
+        laufen(self.k, 1)
+
+    def api(self, methode, pfad, k=None, status=200):
+        try:
+            st, o = self.k.api(methode, "/api/v1/" + pfad, {}, k)
+        except Exception as e:  # noqa: BLE001 - der Server macht daraus die Antwort
+            st, o = getattr(e, "status", repr(e)), {}
+        self.assertEqual(status, st, o)
+        return o
+
+    def einrichten(self):
+        self.api("POST", "waage", {"aktion": "einrichten", "name": "Kaffeewaage"})
+        self.k.waage.seit -= 2
+
+    def waage(self):
+        return self.api("GET", "zustand")["regel"]["waage"]
+
+    def eintrag(self):
+        return self.api("GET", "logbuch")["eintraege"][0]
+
+    def test_felder_wie_im_kern(self):
+        soll = set(re.findall(FELD, funktion("n_waage_kern.c", "void nwk_json(") + funktion("n_diag.c", "void ndg_waage_json(")))
+        ist = self.waage()
+        self.assertEqual(soll, set(ist) | set(ist["ende"]))
+        self.assertEqual(set(ist), set(self.api("GET", "regel/waage")))
+
+    def test_ohne_waage_bleibt_alles(self):
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 25})
+        laufen(self.k, 10)
+        w = self.waage()
+        self.assertEqual((None, None, False, "aus"), (w["quelle"], w["netto_g"], w["beenden"], w["ende"]["art"]))
+        laufen(self.k, 25)
+        self.assertNotIn("waage", self.eintrag())
+
+    def test_ohne_waage_nach_zeit(self):
+        self.api("PUT", "regeln", {"shot.ende_art": "zeit", "shot.ende_s": 20})
+        laufen(self.k, 1)
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 60})
+        laufen(self.k, 32)
+        e = self.eintrag()
+        self.assertEqual("zeit", e["waage"]["beendet"])
+        self.assertIsNone(e["waage"]["gewicht_g"])
+        self.assertAlmostEqual(20, e["dauer_s"], delta=1.5)
+
+    def test_nach_gewicht(self):
+        self.einrichten()
+        self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 30, "shot.dosis_doppelt_g": 15})
+        laufen(self.k, 1)
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 60})
+        laufen(self.k, 20)
+        w = self.waage()
+        self.assertTrue(w["bezug"] and w["netto_g"] > 10 and w["fluss_gs"] > 1 and w["stopp_in_s"] > 0, w)
+        for _ in range(40):
+            laufen(self.k, 0.5)
+            if not self.waage()["bezug"]:
+                break
+        laufen(self.k, 1)
+        self.assertNotIn("waage", self.eintrag(), "das Gewicht kommt erst nach dem Nachtropfen")
+        self.assertIsNotNone(self.waage()["netto_g"])
+        laufen(self.k, 8)
+        self.assertIsNone(self.waage()["netto_g"])
+        e = self.eintrag()
+        self.assertEqual(set(re.findall(FELD, funktion("n_rezepte.c", "static void eintrag_waage_json("))) - {"waage"}, set(e["waage"]))
+        self.assertEqual("gewicht", e["waage"]["beendet"])
+        self.assertAlmostEqual(30, e["waage"]["gewicht_g"], delta=0.8)
+        k = self.api("GET", f"logbuch/{e['nr']}/kurve")
+        self.assertEqual(0.5, k["abstand_s"])
+        self.assertAlmostEqual(e["waage"]["gewicht_g"], k["gewicht_g"][-1], delta=0.5)
+        self.api("GET", "logbuch/999/kurve", status=404)
+
+    def test_nur_dieser_bezug(self):
+        self.einrichten()
+        self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 30})
+        self.api("POST", "regel/waage", {"aktion": "ziel", "ziel_g": 20})
+        self.assertEqual((20, "bezug"), (self.waage()["ziel_g"], self.waage()["ziel_quelle"]))
+        self.api("POST", "regel/waage", {"aktion": "von_hand", "an": True})
+        laufen(self.k, 1)
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 30})
+        laufen(self.k, 26)
+        self.assertTrue(self.waage()["ziel_erreicht"])
+        self.assertTrue(self.waage()["bezug"], "von Hand: niemand sonst beendet ihn")
+        laufen(self.k, 12)
+        w = self.waage()
+        self.assertEqual((30, "regel", False, True), (w["ziel_g"], w["ziel_quelle"], w["von_hand"], w["beenden"]))
+        self.api("POST", "regel/waage", {"aktion": "ziel", "ziel_g": 1}, 400)
+
+    def test_gewicht_zaehlt_nicht(self):
+        self.einrichten()
+        self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 30})
+        laufen(self.k, 1)
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 32})
+        laufen(self.k, 12)
+        self.api("POST", "sim", {"aktion": "waage", "grund": "tasse_weg"})
+        laufen(self.k, 1)
+        self.assertEqual("tasse_weg", self.waage()["gewicht_zaehlt_nicht"])
+        laufen(self.k, 26)
+        e = self.eintrag()
+        self.assertEqual((None, "tasse_weg"), (e["waage"]["beendet"], e["waage"]["gewicht_zaehlt_nicht"]))
+        self.assertAlmostEqual(32, e["dauer_s"], delta=1.5)
+
+    def test_geht_mit_dem_bezug_an_und_danach_aus(self):
+        self.einrichten()
+        self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 30})
+        laufen(self.k, 1)
+        self.assertEqual("an", self.waage()["stand"])
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 20})
+        laufen(self.k, 125)
+        self.assertEqual("an", self.waage()["stand"])
+        laufen(self.k, 20)
+        w = self.waage()
+        self.assertEqual(("aus", False, None), (w["stand"], w["da"], w["gewicht_g"]))
+        journal = len(self.api("GET", "journal")["eintraege"])
+        # Der Hebel schaltet sie ein, das erste Gewicht kommt etwas später. Bis dahin ist nichts verloren
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 60})
+        laufen(self.k, 1)
+        w = self.waage()
+        self.assertEqual((True, "aus", None, None), (w["bezug"], w["stand"], w["netto_g"], w["gewicht_zaehlt_nicht"]))
+        laufen(self.k, 3)
+        w = self.waage()
+        self.assertEqual(("an", 0, None), (w["stand"], w["netto_g"], w["gewicht_zaehlt_nicht"]))
+        laufen(self.k, 40)
+        e = self.eintrag()
+        self.assertEqual("gewicht", e["waage"]["beendet"])
+        self.assertAlmostEqual(30, e["waage"]["gewicht_g"], delta=0.8)
+        self.assertFalse([x for x in self.api("GET", "journal")["eintraege"][:-journal] if "Waage" in x["text"]])
+        # In der Frist über die App eingeschaltet oder tariert: Sie beginnt neu
+        laufen(self.k, 60)
+        self.api("POST", "waage", {"aktion": "tara"}, 202)
+        laufen(self.k, 100)
+        self.assertEqual("an", self.waage()["stand"])
+        laufen(self.k, 25)
+        self.assertEqual("aus", self.waage()["stand"])
+        self.api("POST", "waage", {"aktion": "an"}, 202)
+        laufen(self.k, 300)
+        self.assertEqual("an", self.waage()["stand"], "von Hand eingeschaltet bleibt sie an")
+        self.api("PUT", "regeln", {"waage.aus_nach_min": 0})
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 20})
+        laufen(self.k, 400)
+        self.assertEqual("an", self.waage()["stand"])
+        self.api("POST", "sim", {"aktion": "standby"})
+        laufen(self.k, 1)
+        self.assertEqual("aus", self.waage()["stand"])
+
+    def test_kein_gewicht_in_den_ersten_6_s(self):
+        self.einrichten()
+        self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 30})
+        self.api("POST", "sim", {"aktion": "waage", "lage": "aus"})
+        laufen(self.k, 1)
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 32})
+        laufen(self.k, 5)
+        self.assertIsNone(self.waage()["gewicht_zaehlt_nicht"])
+        laufen(self.k, 3)
+        self.assertEqual("waage_weg", self.waage()["gewicht_zaehlt_nicht"])
+        self.api("POST", "sim", {"aktion": "waage", "lage": None})
+        laufen(self.k, 3)
+        w = self.waage()
+        self.assertEqual(("an", "waage_weg", None), (w["stand"], w["gewicht_zaehlt_nicht"], w["netto_g"]), "zu spät für diesen Bezug")
+        laufen(self.k, 40)
+        self.assertIsNone(self.eintrag()["waage"]["beendet"])
+
+    def test_gruende_wie_im_kern(self):
+        self.assertEqual(set(re.findall(r'"(\w+)"', funktion("n_waage_kern.c", "const char *nwk_grund_text("))), set(waage.GRUENDE))
+
+
+class Nachgemacht(unittest.TestCase):
+    """Mit einem eigenen kleinen WebSocket, unabhängig vom Code des ESP"""
+
+    def verbinden(self, **k):
+        s = socket.create_connection(("127.0.0.1", waage.starten(waage.Waage(**k))), 3)
+        self.addCleanup(s.close)
+        s.sendall(b"GET /snapshot HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "
+                  + base64.b64encode(os.urandom(16)) + b"\r\nSec-WebSocket-Version: 13\r\n\r\n")
+        f = s.makefile("rb")
+        self.assertIn(b" 101 ", f.readline())
+        while f.readline() != b"\r\n":
+            pass
+        return s, f
+
+    def lies(self, f):
+        a, n = f.read(2)
+        self.assertEqual(0x81, a)
+        return json.loads(f.read(n if n < 126 else int.from_bytes(f.read(2), "big")))
+
+    def sende(self, s, t):
+        s.sendall(bytes([0x81, 0x80 | len(t)]) + b"\0\0\0\0" + t.encode())
+
+    def test_fassung_1(self):
+        s, f = self.verbinden(takt=0.02)
+        a, b = self.lies(f), self.lies(f)
+        self.assertEqual({"grams", "ms", "nr", "ok"}, set(a))
+        self.assertEqual(a["nr"] + 1, b["nr"])
+        self.sende(s, "tare")
+        self.sende(s, "an")
+        antworten = [x for x in (self.lies(f) for _ in range(20)) if "type" in x]
+        self.assertEqual(["tare", "an"], [x["cmd"] for x in antworten])
+        self.assertFalse(antworten[1]["neustart"])
+        self.assertEqual(0, self.lies(f)["grams"])
+
+    def test_aus_und_an(self):
+        s, f = self.verbinden(stoerung="aus", takt=0.02)
+        self.assertEqual((None, "aus"), (lambda x: (x["grams"], x["grund"]))(self.lies(f)))
+        self.sende(s, "an")
+        ab = time.monotonic()
+        while time.monotonic() - ab < 5:
+            x = self.lies(f)
+            if x.get("cmd") == "an":
+                self.assertTrue(x["neustart"])
+                return
+        self.fail("keine Antwort auf „an“")
+
+    def test_hds(self):
+        _, f = self.verbinden(art="hds", takt=0.02)
+        self.assertEqual({"grams", "ms"}, set(self.lies(f)))
+
+
+if __name__ == "__main__":
+    unittest.main()

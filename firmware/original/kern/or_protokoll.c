@@ -26,7 +26,7 @@ typedef struct {
 
 static uint8_t tx[256];           // Index 8 Bit, läuft von selbst um
 static OR_NULL uint8_t tx_s;      // schreiben
-static uint8_t tx_l;              // lesen
+static OR_NULL uint8_t tx_l;      // lesen
 static uint8_t tx_code_pos, tx_code;
 static uint16_t tx_crc;
 static uint8_t folge;             // eigene Folge für STATUS, EREIGNIS, ROH
@@ -293,7 +293,7 @@ static void ohm_senden(uint8_t k)
 {
     w32(or_ohm(or_t_ok[k] ? or_adc_f[k] : or_ein.adc[k]));
 }
-static void pid_senden(uint8_t k)
+static void pid_senden(uint8_t k) OR_STAPEL
 {
     pd_senden(or_pid_p[k]);
     w16((uint16_t)(or_pid_i[k] / 100000L));

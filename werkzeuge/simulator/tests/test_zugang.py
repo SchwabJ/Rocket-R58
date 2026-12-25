@@ -20,6 +20,11 @@ class Simulator(unittest.TestCase):
         self.assertFalse(z.darf("PUT", "/api/v1/regeln", {}, ""))
         self.assertTrue(z.darf("PUT", "/api/v1/regeln", {}, "a=b; " + keks))
         self.assertTrue(z.darf("POST", "/api/v1/absicht", {}, ""))
+        for art in ("ein", "standby", "soll_kaffee", "eco"):
+            self.assertTrue(z.darf("POST", "/api/v1/absicht", {"art": art}, ""), art)
+        for art in ("zeitplan_aktiv", "abwesend_bis", "sperre", "bootschutz_zuruecksetzen"):
+            self.assertFalse(z.darf("POST", "/api/v1/absicht", {"art": art}, ""), art)
+            self.assertTrue(z.darf("POST", "/api/v1/absicht", {"art": art}, keks), art)
         self.assertTrue(z.darf("POST", "/api/v1/muehle", {"aktion": "schalten"}, ""))
         self.assertFalse(z.darf("POST", "/api/v1/muehle", {"aktion": "einrichten"}, ""))
         self.assertFalse(z.darf("GET", "/api/v1/matter", None, ""))
@@ -37,6 +42,13 @@ class Esp(unittest.TestCase):
         c = (N / "components/n_kern/src/n_zugang.c").read_text(encoding="utf-8")
         frei = re.search(r"FREI\[\] = \{(.*?)\};", c, re.S)[1]
         self.assertEqual(tuple(re.findall(r'"([^"]+)"', frei)), zugang.FREI)
+
+    def test_geschuetzte_absichten_wie_im_simulator(self):
+        c = (N / "components/n_kern/src/n_zugang.c").read_text(encoding="utf-8")
+        zu = re.search(r"ZU\[\] = \{(.*?)\};", c, re.S)[1]
+        self.assertEqual(tuple(re.findall(r'"([^"]+)"', zu)), zugang.GESCHUETZT)
+        web = (N / "main/web.c").read_text(encoding="utf-8")
+        self.assertIn("nz_absicht_frei(", web)
 
     def test_jeder_weg_fragt(self):
         """Jede Funktion, die unter /api/ angemeldet ist, ruft web_erlaubt auf: Ein neuer Weg ohne Prüfung fällt hier auf"""

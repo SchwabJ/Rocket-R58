@@ -23,6 +23,7 @@ KOPF = 256 * 1024                  # Index einer ICO-Datei
 DATEI_MAX = 16 * BLOCK
 BIS = 127                          # letzter Block für Icons (dwin_t5.py, T5_ICO_BIS)
 PROBE = 32 * 1024                  # das Ende von Block BIS gehört dem Probeblock (display_update.py, PROBE_BLOCK)
+OHNE_ICONS = (b"\x5a\x25", b"\x5a\x21")   # QR-Codes und Basisgrafik (glyphen.py) verweisen hier auf keine Icons und bleiben, wie sie sind
 SHOW_TABELLE = 16                  # 14ShowFile.bin: Kopf, dann je Seite 4 Byte (Anzahl, 0, Adresse)
 
 
@@ -78,7 +79,7 @@ def element_stellen(show: bytes) -> list[int]:
     for t in range(SHOW_TABELLE, struct.unpack(">H", show[SHOW_TABELLE + 2:SHOW_TABELLE + 4])[0], 4):
         n, adr = show[t], struct.unpack(">H", show[t + 2:t + 4])[0]
         erg += [adr + 32 * i for i in range(n)]
-    erg = [a for a in erg if show[a:a + 2] != b"\x5a\x25"]      # QR-Codes haben keine Icons und bleiben, wie sie sind
+    erg = [a for a in erg if show[a:a + 2] not in OHNE_ICONS]
     for a in erg:
         if show[a] != 0x5A or show[a + 1] != 0 or show[a + 21] != 1:
             raise ValueError(f"14ShowFile.bin: bei {a:#06x} steht kein variables Icon")
@@ -138,14 +139,15 @@ def umpacken(alt: Path, neu: Path) -> dict[str, bytes]:
                     ablage.dazu(d, k)
         if ort is None:
             # erst die schon angefangenen Dateien, dann eine neue. Passt keine mehr (ihr Index braucht allein 256 KB), wird
-            # die letzte Datei des Displays verlängert
-            for d in [*sorted(belegt), None, letzte]:
+            # die letzte Datei des Displays verlängert, zuletzt eine frühere bis zur nächsten
+            for d in [*sorted(belegt), None, letzte, *sorted(set(ico_alt) - {letzte}, reverse=True)]:
                 if d is None:
                     d, (byte, da) = frei, (KOPF, set())
                 else:
                     byte, da = belegt.get(d, (len(ico_alt.get(d, b"")), bestand.get(d, set())))
                 mehr = sum(len(k[2]) for k in set(folge) - da)
-                if byte + mehr <= min(DATEI_MAX, (BIS + 1 - d) * BLOCK - PROBE):
+                bis = min((x for x in (*ico_alt, *belegt) if x > d), default=None)
+                if byte + mehr <= min(DATEI_MAX, (bis - d) * BLOCK if bis else (BIS + 1 - d) * BLOCK - PROBE):
                     if d == frei:
                         frei += 16
                     break
@@ -172,15 +174,31 @@ def umpacken(alt: Path, neu: Path) -> dict[str, bytes]:
     return erg
 
 
+def zeichen_pruefen(neu: Path, erg: dict[str, bytes]):
+    """Die Zeichen der Laufzeittexte (23_glyphen.BIN) sind dieselben, und eine Basisgrafik hat sie"""
+    def lesen(satz):
+        return {n: b for n, b in satz.items() if n.endswith(".BIN")}
+    vor, nach = lesen({f.name: f.read_bytes() for f in neu.glob("*.BIN")}), lesen(erg)
+    if vor != nach:
+        raise ValueError(f"Zeichen: im neuen Satz {sorted(vor)}, umgepackt {sorted(nach)}, oder ihr Inhalt weicht ab")
+    show = erg["14ShowFile.bin"]
+    for t in range(SHOW_TABELLE, struct.unpack(">H", show[SHOW_TABELLE + 2:SHOW_TABELLE + 4])[0], 4):
+        for i in range(show[t]):
+            a = struct.unpack(">H", show[t + 2:t + 4])[0] + 32 * i
+            if show[a:a + 2] == b"\x5a\x21" and not any(n.startswith("23_") for n in nach):
+                raise ValueError(f"14ShowFile.bin: Die Basisgrafik bei {a:#06x} braucht die Zeichen in Datei 23, sie fehlen")
+
+
 def pruefen(neu: Path, erg: dict[str, bytes]) -> int:
     """Jedes Element zeigt mit jedem Wert dasselbe Bild an derselben Stelle. Rückgabe: Zahl der Elemente"""
+    zeichen_pruefen(neu, erg)
     vor = (neu / "14ShowFile.bin").read_bytes()
     nach = erg["14ShowFile.bin"]
     ico_vor = {d: ico_lesen(b) for d, b in dateien_lesen(neu).items()}
     ico_nach = {int(n.split("_")[0]): ico_lesen(b) for n, b in erg.items() if n.endswith(".ICO")}
-    lagen = sorted((d, d + -(-len(erg[n]) // BLOCK)) for n in erg if n.endswith(".ICO") for d in [int(n.split("_")[0])])
+    lagen = sorted((d, d + -(-len(erg[n]) // BLOCK)) for n in erg if n.endswith((".ICO", ".BIN")) for d in [int(n.split("_")[0])])
     if any(a1 > b0 for (_, a1), (b0, _) in zip(lagen, lagen[1:])) or lagen[-1][1] > BIS + 1 or lagen[0][0] < 23:
-        raise ValueError(f"ICO-Dateien überschneiden sich: {lagen}")
+        raise ValueError(f"Icons und Zeichen überschneiden sich: {lagen}")
     stellen = element_stellen(vor)
     if stellen != element_stellen(nach):
         raise ValueError("14ShowFile.bin: andere Elemente")

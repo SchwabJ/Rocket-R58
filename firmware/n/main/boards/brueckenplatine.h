@@ -1,4 +1,4 @@
-// Brückenplatine Rev. A, Quelle: hardware/brueckenplatine/pins.md (Stand 09.12.2026, Layout zweite Fassung).
+// Brückenplatine Rev. A, Quelle: hardware/brueckenplatine/pins.md (Stand, Layout zweite Fassung).
 // Modul ESP32-S3-WROOM-1-N8R2: 8 MB Quad-Flash, 2 MB Quad-PSRAM (sdkconfig.defaults).
 // Konsole und Flashen über USB-C (USB-Serial-JTAG, GPIO19/20). UART0 ist nicht herausgeführt.
 // Ändert sich ein Pin, steht das in pins.md unter „Änderungen“: hier nachziehen.

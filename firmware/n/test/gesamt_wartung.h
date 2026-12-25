@@ -1,11 +1,26 @@
 // Wartung und geführtes Rückspülen (gesamt_platine.c): echter Regelkern und or_anzeige.c, dazu der Satz mit den Seiten 35 und 36.
 // Am Display getippt, am Hebel gezogen. Ohne diese Seiten im Satz (älterer Stand in B_T5_eigen) läuft der Teil nicht.
 #pragma once
+#include "n_glyphen.h"
 
+static int spuel_bild(void)                      // nsh_spuel_t der Anweisung auf Seite 36, −1 = keine, −2 = nur die Taste
+{
+    if (da_vp(NANZ_VP_SP_BILD) != NSH_G_KOPIE || !da_vp(NANZ_VP_SP_BILD + 1)) return -1;
+    const int seite = da_vp(NANZ_VP_SP_BILD + 2), oben = da_vp(NANZ_VP_SP_BILD + 4);
+    if (seite == NSH_SPUEL_KNOPF) return -2;
+    return seite < NSH_SPUEL_TEXT ? 3 * (seite - NSH_SPUEL_SEITE) + oben / NSH_SPUEL_B : (10 * (seite - NSH_SPUEL_TEXT) + oben / NSH_SPUEL_H) % NSH_SP_N;
+}
+
+// Die Pumpe läuft ab dem Hebel ohne Pause durch (Vorbrühen ist beim Rückspülen aus)
+static int g_pumpe_stand;
 static void spuel_zug(int s)
 {
     hebel(true);
-    laufen(s * 1000);
+    g_pumpe_stand = 0;
+    for (int i = 0; i < s * 10; i++) {
+        laufen(100);
+        if (i >= 5 && !(R.status.ausgaenge >> RR_A_PUMPE & 1)) g_pumpe_stand++;
+    }
     hebel(false);
     laufen(12000);
 }
@@ -22,7 +37,15 @@ static void teil_wartung(void)
     anlage_neu(94, 120);
     PRUEFE(BIS(n_regel_bereit(&R) && warm(), 2400), "nicht warm");
     laufen(5000);
+    n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 1, 0);
+    n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 3000, 0);
+    n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_PAUSE, 5000, 0);
+    laufen(2000);
+    const nrg_einst_t *va = n_regel_einst(&R, RR_E_VORBRUEHEN_AN);
+    const bool vorbr = va && va->max > va->min;
+    PRUEFE(!vorbr || va->wert == 1, "Vorbrühen ist nicht an");
     spuel_zug(27);
+    PRUEFE(!vorbr || (g_pumpe_stand >= 40 && g_pumpe_stand <= 60), "Vorbrühen im Shot: Pumpe steht %d00 ms", g_pumpe_stand);
     spuel_zug(27);
     const int32_t gesamt = K->l.gesamt;
     PRUEFE(gesamt == 2, "%d Bezüge", (int)gesamt);
@@ -31,21 +54,34 @@ static void teil_wartung(void)
     PRUEFE(DA.seite == 35 && da_vp(0x3100) == 3, "Seite %d, Stand %u", DA.seite, da_vp(0x3100));
     PRUEFE(tippen(157), "geführt");
     laufen(2000);
-    PRUEFE(DA.seite == 36 && da_vp(0x3123) == 1 && K->l.reinigung_an, "Seite %d, Phase %u", DA.seite, da_vp(0x3123));
+    PRUEFE(DA.seite == 36 && spuel_bild() == -2 && !K->l.reinigung_an, "vor Start: Seite %d, Bild %d", DA.seite, spuel_bild());
+    PRUEFE(tippen(NANZ_T_SP_START), "Start");
+    laufen(2000);
+    PRUEFE(DA.seite == 36 && spuel_bild() == NSH_SP_HOCH && K->l.reinigung_an, "Start: Seite %d, Bild %d", DA.seite, spuel_bild());
+    PRUEFE(!n_regel_vorbr_an(&R) && (!vorbr || n_regel_einst(&R, RR_E_VORBRUEHEN_AN)->wert == 1), "Vorbrühen aus, nach außen an");
 
     hebel(true);
     laufen(3000);
-    PRUEFE(DA.seite == 3 && da_vp(0x3120) == 2 && da_vp(0x3122) >= 6, "Bezugsseite %d: Uhr %u, Rest %u", DA.seite, da_vp(0x3120),
-           da_vp(0x3122));
+    PRUEFE(DA.seite == 3 && !da_vp(0x3120) && da_vp(NSH_VP_WAAGE + 9) == NSH_SPUEL_ZAHL && da_vp(NSH_VP_WAAGE + 11) / NSH_SPUEL_ZAHL_H >= 3,
+           "Bezugsseite %d: Uhr %u, Zahl von Seite %u, y %u", DA.seite, da_vp(0x3120), da_vp(NSH_VP_WAAGE + 9), da_vp(NSH_VP_WAAGE + 11));
     laufen(8000);
-    PRUEFE(da_vp(0x3122) == 1, "bei 0: %u", da_vp(0x3122));
+    PRUEFE(!da_vp(0x3120) && da_vp(NSH_VP_WAAGE + 1) == 3 && da_vp(NSH_VP_WAAGE + 9) == NSH_SPUEL_SEITE, "bei 0: Uhr %u, Bild von %u", da_vp(0x3120), da_vp(NSH_VP_WAAGE + 9));
     hebel(false);
     laufen(12000);
     PRUEFE(DA.seite == 36 && da_vp(0x3126) == 2, "nach Zug 1: Seite %d, Zähler %u", DA.seite, da_vp(0x3126));
     laufen(90000);
     PRUEFE(DA.seite == 36, "die Seite bleibt: %d", DA.seite);
-    for (int i = 2; i <= 10; i++) spuel_zug(10);
-    PRUEFE(DA.seite == 36 && da_vp(0x3129) == 3 && !K->l.reinigung_an, "fertig: Seite %d, Bohne %u", DA.seite, da_vp(0x3129));
+    for (int i = 2; i <= 10; i++) {
+        spuel_zug(10);
+        PRUEFE(!g_pumpe_stand, "Zug %d: Pumpe steht %d00 ms", i, g_pumpe_stand);
+        if (i != 5) continue;
+        PRUEFE(DA.seite == 36 && spuel_bild() == NSH_SP_SIEB, "nach fünf: Seite %d, Bild %d", DA.seite, spuel_bild());
+        PRUEFE(tippen(NANZ_T_SP_START), "Weiter");
+        laufen(2000);
+        PRUEFE(spuel_bild() == NSH_SP_HOCH, "nach Weiter: Bild %d", spuel_bild());
+    }
+    PRUEFE(DA.seite == 36 && spuel_bild() == NSH_SP_FERTIG && !K->l.reinigung_an, "fertig: Seite %d, Bild %d", DA.seite, spuel_bild());
+    PRUEFE(!vorbr || n_regel_vorbr_an(&R), "Vorbrühen nicht zurück");
     PRUEFE(K->l.gesamt == gesamt, "Statistik: %d", (int)K->l.gesamt);
     for (int i = 0; i < 10; i++) PRUEFE(nl_bezug_nr(&K->l, i)->klasse == NLK_REINIGUNG, "Bezug %d: Klasse %d", i, nl_bezug_nr(&K->l, i)->klasse);
     laufen(70000);                       // fertig: Ohne Taste führt das Mainboard wieder zur Hauptseite
@@ -58,9 +94,12 @@ static void teil_wartung(void)
     g_wo = "Rückspülen abgebrochen";
     PRUEFE(tippen(157), "geführt");
     laufen(2000);
+    PRUEFE(tippen(NANZ_T_SP_START), "Start");
+    laufen(2000);
     spuel_zug(10);
     PRUEFE(DA.seite == 36 && tippen(158), "zurück von Seite %d", DA.seite);
     laufen(2000);
+    PRUEFE(!vorbr || n_regel_vorbr_an(&R), "Vorbrühen nicht zurück");
     spuel_zug(27);
     PRUEFE(DA.seite == 2 && K->l.gesamt == gesamt + 1 && nl_bezug_nr(&K->l, 0)->klasse == NLK_BEZUG, "Seite %d, %d Bezüge", DA.seite,
            (int)K->l.gesamt);
@@ -69,6 +108,8 @@ static void teil_wartung(void)
     PRUEFE(wischen(4) && tippen(150), "Menü, Wartung");
     laufen(2000);
     PRUEFE(tippen(157), "geführt");
+    laufen(2000);
+    PRUEFE(tippen(NANZ_T_SP_START), "Start");
     laufen(2000);
     spuel_zug(27);
     PRUEFE(DA.seite == 2 && !K->l.reinigung_an && K->l.gesamt == gesamt + 2, "Seite %d, %d Bezüge", DA.seite, (int)K->l.gesamt);

@@ -50,7 +50,7 @@ PLAN_QUELLE = W / "hardware/ersatzplatine/verkabelung_web.svg"
 AUS_PLAN = AUS_DIR / "verkabelung.svg"
 
 # Netze der Platine, die 230 V führen.
-# Stand 18.12.2026, abgeleitet aus der Netzliste des Schaltplans (kicad-cli sch export netlist): alle Netze, die über
+# Abgeleitet aus der Netzliste des Schaltplans (kicad-cli sch export netlist): alle Netze, die über
 # Sicherungen, Widerstände (MELF-Ketten R174-R179), Dioden, Varistoren, Relaiskontakte, den Strompfad von U14 oder die
 # LED-Seite von U22/U23 bzw. die Primärseite von PS1 galvanisch an L_*, N_*, PUMPE_L oder VENTIL*_L hängen.
 # netzseite_pruefen() leitet dieselbe Menge bei jedem Lauf aus der Platinendatei ab: Liegt ein Steckerpol an einem
@@ -723,6 +723,8 @@ def main():
     if plan is None:
         fehl(f"{PLAN_QUELLE.relative_to(W)} fehlt, werkzeuge/verkabelung.py ausführen")
     ausgabe = json.dumps(daten, ensure_ascii=False, separators=(",", ":")) + "\n"
+    # Entscheidungsvermerke aus Handbuch, Pinliste und Teileliste gehören nicht in die App
+    ausgabe = re.sub(r",? Der Betreiber \d{1,2}\.\d{1,2}\.(?:\d{4})?", "", ausgabe)
     if "--pruefen" in sys.argv:
         for pfad, soll in ((AUS_JSON, ausgabe), (AUS_SVG, svg)) + (((AUS_PLAN, plan),) if plan is not None else ()):
             if not pfad.exists() or lesen(pfad) != soll:

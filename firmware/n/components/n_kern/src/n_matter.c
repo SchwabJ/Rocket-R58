@@ -187,7 +187,7 @@ bool n_kern_matter_anlegen(const n_kern_t *k, int endpunkt_id)
 void n_kern_matter_name(const n_kern_t *k, int endpunkt_id, char aus[N_MATTER_NAME_ZEICHEN + 1])
 {
     const nv_endpunkt_t *e = endpunkt(k, endpunkt_id);
-    n_kopieren(aus, N_MATTER_NAME_ZEICHEN + 1, e ? e->name : NULL);
+    n_kopieren(aus, N_MATTER_NAME_ZEICHEN + 1, endpunkt_id == N_MATTER_MUEHLE ? "Mühle" : e ? e->name : NULL);
 }
 
 bool n_kern_matter_name_schreiben(const char *gespeichert, int steuerungen)
@@ -298,11 +298,13 @@ static void lit_json(n_json_t *j, const n_lit_t *l)
 
 static void kopplung_json(n_kern_t *k, n_json_t *j)
 {
+    // Ohne Bluetooth findet ein Controller das Gerät nur im WLAN
+    const uint8_t entdeckung = n_kern_bluetooth_aus(k) ? 4 : k->v.entdeckung_bits;
     nj_obj(j);
     char manuell[12] = "", lesbar[32] = "", qr[32] = "";
     bool frei = k->kopplungsdaten &&
                 nm_manueller_code(k->diskriminator, k->passcode, manuell) &&
-                nm_qr_nutzlast(k->v.vendor_id, k->v.product_id, k->diskriminator, k->passcode, k->v.entdeckung_bits,
+                nm_qr_nutzlast(k->v.vendor_id, k->v.product_id, k->diskriminator, k->passcode, entdeckung,
                                qr, sizeof qr);
     if (frei) {
         nm_manueller_code_lesbar(manuell, lesbar, sizeof lesbar);
@@ -319,7 +321,8 @@ static void kopplung_json(n_kern_t *k, n_json_t *j)
     else nj_kn(j, "diskriminator");
     nj_key(j, "entdeckung");
     nj_arr(j);
-    for (int i = 0; i < k->v.n_entdeckung; i++) nj_str(j, k->v.entdeckung[i]);
+    if (entdeckung == 4) nj_str(j, "netzwerk");
+    for (int i = 0; entdeckung != 4 && i < k->v.n_entdeckung; i++) nj_str(j, k->v.entdeckung[i]);
     nj_arr_ende(j);
     nj_kb(j, "demo", false);
     nj_kb(j, "gesperrt", !frei);
@@ -389,6 +392,44 @@ static void endpunkt_json(n_kern_t *k, const nv_endpunkt_t *e, n_json_t *j)
     nj_obj_ende(j);
 }
 
+void n_kern_matter_muehle(n_kern_t *k, uint8_t stand)
+{
+    // 4 = nichts Neues: Der letzte Stand bleibt, solange einer da ist
+    if (stand != 4 || !k->matter_muehle) k->matter_muehle = stand;
+}
+
+static void muehle_json(n_kern_t *k, n_json_t *j)
+{
+    const nv_mtypinfo_t *t = nv_mtyp(&k->v, "ein_aus");
+    const uint8_t s = k->matter_muehle;
+    char name[N_MATTER_NAME_ZEICHEN + 1];
+    n_kern_matter_name(k, N_MATTER_MUEHLE, name);
+    nj_obj(j);
+    nj_ki(j, "id", N_MATTER_MUEHLE);
+    nj_ks(j, "name", name);
+    nj_ks(j, "typ", "ein_aus");
+    nj_kn(j, "stufe");
+    nj_kb(j, "geplant", false);
+    nj_ks(j, "geraetetyp", t ? t->geraetetyp_hex : NULL);
+    nj_ks(j, "geraetetyp_name", t ? t->geraetetyp_name : NULL);
+    nj_ks(j, "cluster", t ? t->cluster_hex : NULL);
+    nj_ks(j, "cluster_name", t ? t->cluster_name : NULL);
+    nj_ks(j, "attribut", t ? t->attribut : NULL);
+    nj_ks(j, "wert_id", "muehle");
+    nj_ks(j, "wert_status", nv_status_text(RP_ST_BELEGT));
+    for (int i = 0; i < 2; i++) {
+        nj_key(j, i ? "matter_wert" : "wert");
+        if (s == 1 || s == 2) nj_bool(j, s == 2);
+        else nj_null(j);
+    }
+    nj_kn(j, "einheit");
+    nj_ks(j, "zustand", s == 3 ? "wartet" : "aktiv");
+    nj_ks(j, "grund", s == 3 ? "antwortet nicht" : NULL);
+    nj_kn(j, "text");
+    nj_kb(j, "gleich", true);
+    nj_obj_ende(j);
+}
+
 void nm_info_json(n_kern_t *k, n_json_t *j)
 {
     nj_obj(j);
@@ -420,6 +461,7 @@ void nm_info_json(n_kern_t *k, n_json_t *j)
     nj_key(j, "endpunkte");
     nj_arr(j);
     for (int i = 0; i < k->v.n_endpunkte; i++) endpunkt_json(k, &k->v.endpunkte[i], j);
+    if (k->matter_muehle) muehle_json(k, j);
     nj_arr_ende(j);
     nj_obj_ende(j);
 }

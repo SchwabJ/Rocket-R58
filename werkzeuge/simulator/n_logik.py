@@ -126,7 +126,9 @@ class NLogik:
         self.rezepte = None        # rezepte.Rezepte (vom Kern gesetzt)
         self.lauf_rezept = 0       # beim Start des laufenden Bezugs aktives Rezept
         self.letzter_rezept: int | None = None   # Rezept, nach dessen Ziel der letzte Shot bewertet ist (0 = keins), None = kein Shot
+        self.letzter_fest = None   # (Fenster,): vor dem Umstellen durch ein Rezept festgehalten
         self.lauf_soll = None      # Kaffee-Soll beim Start des laufenden Bezugs
+        self.lauf_vorbr = None     # Vorbrühen beim Start, fürs Logbuch
         self.nr = 0
         self.gesamt = 0
         self.letztes_bezug_ende_ms: int | None = None
@@ -673,6 +675,14 @@ class NLogik:
         self._ereignis("aufheizung", a)
 
     # ------------------------------------------------------------ Bewertung (Rezepte, wie n_logik.c)
+    def rezept_jetzt(self, rezept: int) -> int:
+        """0, wenn das Fenster von Hand über das aktive Rezept ging (nl_rezept_jetzt)."""
+        return 0 if self.rezepte and self.rezepte.ziel_hand and rezept == self.rezepte.aktiv_id else rezept
+
+    def letzter_festhalten(self, regeln: dict) -> None:
+        if self.letzter_rezept is not None and self.letzter_fest is None:
+            self.letzter_fest = (self.ziel(self.letzter_rezept, regeln),)
+
     def ziel(self, rezept: int, regeln: dict) -> dict | None:
         """Die eine Quelle für das Shot-Ziel (nl_ziel): Ziel des Rezepts, sonst die Regeln. Ein Ziel braucht von und bis;
         „zu lang ab“ ist freiwillig und kommt immer aus der Regel. Fehlt es oder liegt es nicht hinter bis, ist alles nach
@@ -690,13 +700,16 @@ class NLogik:
         """Block „shot_ziel“ im Zustand: jetzt (im Bezug mit dem Rezept vom Start, sonst mit dem aktiven) und letzter (das
         Ziel, nach dem der letzte Shot bewertet ist)."""
         aktiv = self.rezepte.aktiv_id if self.rezepte else 0
-        return {"jetzt": self.ziel(self.lauf_rezept if self.bezug_aktiv else aktiv, regeln),
-                "letzter": self.ziel(self.letzter_rezept, regeln) if self.letzter_rezept is not None else None}
+        letzter = None if self.letzter_rezept is None else \
+            self.letzter_fest[0] if self.letzter_fest else self.ziel(self.letzter_rezept, regeln)
+        return {"jetzt": self.ziel(self.rezept_jetzt(self.lauf_rezept if self.bezug_aktiv else aktiv), regeln),
+                "letzter": letzter}
 
     def bewertung(self, rezept: int, dauer: float, regeln: dict) -> str | None:
         z = self.ziel(rezept, regeln)
         if z is None:
             return None
+        dauer = int(dauer)      # ganze Sekunden wie beide Displays (abgeschnitten), siehe nl_sekunden
         if dauer < z["von_s"]:
             return "kurz"
         if dauer <= z["bis_s"]:
@@ -714,11 +727,17 @@ class NLogik:
         self.bew_regeln = schluessel
         lb = self.rezepte.logbuch if self.rezepte else {}
         self.letzter_rezept = None
+        fest = None
+        if self.letzter_fest:   # der letzte Shot bleibt, wie er bewertet wurde
+            fest = next((b for b in reversed(self.bezuege) if b["klasse"] == "bezug"), None)
+            alt = fest["bewertung"] if fest else None
         for b in self.bezuege:   # ältester zuerst, der letzte Shot gewinnt
             e = lb.get(b["nr"])
             if b["klasse"] == "bezug":
                 self.letzter_rezept = e["rezept"] if e else 0
             b["bewertung"] = self.bewertung(e["rezept"] if e else 0, b["dauer_s"], regeln) if b["klasse"] == "bezug" else None
+        if fest:
+            fest["bewertung"] = alt
         # Kaffee heute: je Eintrag von heute seine Dosis, sonst die seines Rezepts, sonst die Regel; Bezüge ohne Eintrag
         # mit der Regel. Fehlt eine Dosis: nicht bekannt. Ohne Einträge von heute wie bisher: Anzahl × Regel.
         t = self.tage.get(heute)
@@ -749,6 +768,8 @@ class NLogik:
             # Rezept und Kaffee-Soll beim Start: ein Wechsel während des Bezugs verfälscht nichts
             self.lauf_rezept = self.rezepte.aktiv_id if self.rezepte else 0
             self.lauf_soll = sk
+            m = self.rezepte.maschine if self.rezepte else None
+            self.lauf_vorbr = m.rz_vorbr_jetzt() if m else None
             self.erholung_offen = None
             self.bezug_aktiv = True
             self.bezug = {"start_ms": ms, "kurve_kaffee": [tk], "kaffee_start": tk, "kaffee_min": tk,
@@ -786,11 +807,16 @@ class NLogik:
             e = {"nr": self.nr, "start_ms": b["start_ms"], "dauer_s": d, "klasse": k,
                  "kaffee_start": b["kaffee_start"], "kaffee_min": b["kaffee_min"],
                  "dampf_start": b["dampf_start"],
-                 "bewertung": self.bewertung(self.lauf_rezept, d, regeln) if k == "bezug" else None,
+                 "bewertung": self.bewertung(self.rezept_jetzt(self.lauf_rezept), d, regeln) if k == "bezug" else None,
                  "erholung_s": None,
                  "unter_soll": b["unter_soll"],
                  "kurve_kaffee": b["kurve_kaffee"]}
             self.bezuege.append(e)
+            if k == "bezug":
+                self.letzter_fest = None
+                if self.rezept_jetzt(self.lauf_rezept) != self.lauf_rezept:   # Fenster von Hand: so bleibt es
+                    self.letzter_rezept = 0
+                    self.letzter_festhalten(regeln)
             self.letztes_bezug_ende_ms = ms
             # Erholung nur, wenn die Temperatur beim Bezug sichtbar unter das Soll fiel (sonst meldet die Maschine das Soll)
             self.erholung_offen = e if k != "geste" and e["unter_soll"] else None
@@ -806,7 +832,7 @@ class NLogik:
             self.geaendert.add("bezuege")
             # Logbuch: jeder Bezug (Klasse bezug, auch nach der Reinigungserkennung) mit Rezept und Soll vom Start
             if e["klasse"] == "bezug" and self.rezepte:
-                self.rezepte.bezug_fertig(e, self.lauf_rezept, self.lauf_soll)
+                self.rezepte.bezug_fertig(e, self.lauf_rezept, self.lauf_soll, self.lauf_vorbr)
             self.bew_neu = True
             self._ereignis("bezug", {"phase": "ende", "bezug": dict(e)})   # Stand am Ende (wie n_logik.c)
             if e["klasse"] != "geste":

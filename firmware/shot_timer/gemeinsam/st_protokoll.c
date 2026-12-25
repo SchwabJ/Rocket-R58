@@ -1,12 +1,29 @@
 #include "st_protokoll.h"
 
+static void abschliessen(uint8_t *aus)
+{
+    aus[0] = ST_KENNUNG;
+    aus[1] = ST_VERSION;
+    const uint16_t c = st_crc(aus, ST_LAENGE - 2u);
+    aus[10] = (uint8_t)(c >> 8);
+    aus[11] = (uint8_t)c;
+}
+
+bool st_kodieren_sprache(uint8_t sprache, uint8_t aus[ST_LAENGE])
+{
+    if (sprache >= ST_SPRACHEN) return false;
+    for (uint8_t i = 4; i < ST_LAENGE; i++) aus[i] = 0;
+    aus[2] = ST_SPRACHE;
+    aus[3] = sprache;
+    abschliessen(aus);
+    return true;
+}
+
 bool st_kodieren(const st_rahmen_t *r, uint8_t aus[ST_LAENGE])
 {
     if (r->lage >= ST_LAGEN || r->laeuft > ST_L_ALLE || r->helligkeit > 100 || r->drehung > 3 || r->sh1106 > 1 || r->mitte_x < -8 || r->mitte_x > 7 ||
         r->mitte_y < -8 || r->mitte_y > 7)
         return false;
-    aus[0] = ST_KENNUNG;
-    aus[1] = ST_VERSION;
     aus[2] = r->lage;
     aus[3] = (uint8_t)(r->dauer_ds >> 8);
     aus[4] = (uint8_t)r->dauer_ds;
@@ -15,9 +32,7 @@ bool st_kodieren(const st_rahmen_t *r, uint8_t aus[ST_LAENGE])
     aus[7] = (uint8_t)(r->drehung | r->sh1106 << 2);
     aus[8] = (uint8_t)((uint8_t)r->mitte_x << 4 | ((uint8_t)r->mitte_y & 0x0Fu));
     aus[9] = r->halten_s;
-    const uint16_t c = st_crc(aus, ST_LAENGE - 2u);
-    aus[10] = (uint8_t)(c >> 8);
-    aus[11] = (uint8_t)c;
+    abschliessen(aus);
     return true;
 }
 
@@ -33,6 +48,7 @@ static uint8_t lesen(const uint8_t *p, st_rahmen_t *r)
     const uint16_t c = st_crc(p, ST_LAENGE - 2u);
     if (p[10] != (uint8_t)(c >> 8) || p[11] != (uint8_t)c) return ST_NICHTS;
     if (p[1] == ST_BEFEHL) return p[3] == ST_TYP ? ST_KAM_BEFEHL : ST_NICHTS;
+    if (p[2] == ST_SPRACHE) return p[3] < ST_SPRACHEN ? ST_KAM_SPRACHE : ST_NICHTS;
     if (p[2] >= ST_LAGEN || p[5] > ST_L_ALLE || p[6] > 100u || (p[7] & 0xF8u)) return ST_NICHTS;
     r->lage = p[2];
     r->dauer_ds = (uint16_t)((uint16_t)p[3] << 8 | p[4]);

@@ -176,9 +176,8 @@ static void pumpe_schritt(n_kern_t *k, const rr_status_t *s)
     }
     const nrg_einst_t *max = n_regel_einst(k->rg, RR_E_BEZUG_MAX_S);
     // Die Höchstdauer läuft ab Hebel, bezug_ds erst ab dem Ende des Vorbrühens
-    const nrg_einst_t *va = n_regel_einst(k->rg, RR_E_VORBRUEHEN_AN), *vm = n_regel_einst(k->rg, RR_E_VORBRUEHEN_MS),
-                      *vp = n_regel_einst(k->rg, RR_E_VORBRUEHEN_PAUSE);
-    const int32_t vorbr_ds = va && va->wert == 1 && vm && vp ? (vm->wert + vp->wert) / 100 : 0;
+    const nrg_einst_t *vm = n_regel_einst(k->rg, RR_E_VORBRUEHEN_MS), *vp = n_regel_einst(k->rg, RR_E_VORBRUEHEN_PAUSE);
+    const int32_t vorbr_ds = n_regel_vorbr_an(k->rg) && vm && vp ? (vm->wert + vp->wert) / 100 : 0;
     if (e->zustand_vor == RR_Z_BEZUG && hebel && max && max->wert > 0 && s->bezug_ds + vorbr_ds + 5 >= max->wert * 10 &&
         (s->zustand == RR_Z_BEREIT || s->zustand == RR_Z_AUFHEIZEN)) {
         char t[120];

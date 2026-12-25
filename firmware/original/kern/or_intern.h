@@ -92,7 +92,8 @@ void or_ee_100ms(void);
 // ------------------------------------------------------------------ Zustand (or_kern.c)
 extern OR_NULL uint8_t or_zustand;        // rr_zustand_t
 extern uint8_t or_aus, or_aus_n;  // Lasten und ihr Komplement
-extern uint32_t or_aktiv, or_verriegelt;
+extern uint32_t or_aktiv;
+extern OR_NULL uint32_t or_verriegelt;
 extern uint8_t or_sonde[2];       // entprellt, rr_sonde_t
 extern uint8_t or_hebel;          // entprellt
 extern OR_NULL uint8_t or_bezug;          // Bezug läuft
@@ -101,9 +102,9 @@ extern uint8_t or_vorbr_pause;    // Pause nach dem Vorbrühen: Der Bezug läuft
 extern uint8_t or_haengt;         // Hebel oben, ohne dass ein Bezug erlaubt ist
 extern uint16_t or_bezug_ds;      // ab Hebel oben, danach gehen Höchstdauer und Wächter
 extern uint16_t or_shot_ds;       // nur Anzeige und STATUS: ab dem Ende des Vorbrühens, ohne Vorbrühen gleich or_bezug_ds
-extern uint8_t or_fuellt;         // Füllvorgang läuft
+extern OR_NULL uint8_t or_fuellt; // Füllvorgang läuft
 extern uint8_t or_fuell_offen;    // EV.C soll offen sein
-extern uint8_t or_weiter;         // F12 am kalten, trockenen Kessel quittiert: einmal eine ganze Füllzeit. Nur im RAM, Netz-Aus löscht es
+extern OR_NULL uint8_t or_weiter; // F12 am kalten, trockenen Kessel quittiert: einmal eine ganze Füllzeit. Nur im RAM, Netz-Aus löscht es
 extern uint8_t or_pumpe_pause;
 extern uint8_t or_verbunden;
 extern uint8_t or_start_fertig;
@@ -132,7 +133,7 @@ extern uint8_t or_gebremst;       // Dampf bekommt weniger, als er braucht
 extern uint8_t or_geteilt;        // beide Kessel weit unter Soll: jeder bekommt höchstens 50 %, im Wechsel je 3 s
 extern uint8_t or_ausgesetzt[2];  // Heizung ausgesetzt, weil Heizen nicht wirkt: Sekunden + 1, 0 = nein (or_waechter.c, K3)
 #define OR_T_PROBE 8000              // 80 °C, K4: Darüber schaltet bei vertauschten Fühlern F04 ab, bevor der andere Kessel zu heiß wird (abgeleitet)
-extern uint8_t or_probe;          // Start mit kaltem Kaffeekessel: nur er heizt, bis sein Fühler steigt (or_waechter.c, K4)
+extern OR_NULL uint8_t or_probe;  // Start mit kaltem Kaffeekessel: nur er heizt, bis sein Fühler steigt (or_waechter.c, K4)
 extern uint8_t or_puls;        // > 0: Kontrollpuls, so viele Sekunden heizt der Kessel nicht (or_waechter.c)
 extern int32_t or_pid_p[2], or_pid_i[2], or_pid_d[2];   // p, d in 1e-5 %, i in 1e-6 %
 extern uint8_t or_pid_vor;

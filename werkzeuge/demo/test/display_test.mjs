@@ -1,9 +1,10 @@
 // Prüft die Demo des großen Displays:  node --test werkzeuge/demo/test/display_test.mjs
 //   1. Das Erzeugte passt zum Quellstand (display_bauen.py --pruefen).
 //   2. Jede Tastfläche wirkt, jede Seite ist erreichbar und hat einen Weg zurück (Modell aus display.js).
-//   3. Im echten Chrome unter einem Unterpfad: keine Fehler, kein Abruf daneben, ein Klickweg durch die Menüs,
-//      und die gezeichneten Seiten gleichen den Vorschaubildern des Display-Satzes Punkt für Punkt.
-// Ohne Chrome (CHROME=Pfad) wird Teil 3 übersprungen. DEMO_BILDER=Ordner legt Bildschirmfotos ab.
+//   3. Die Texte, die das Modell setzt, sind Wort für Wort die von n_shots.c (mit einem C-Compiler übersetzt).
+//   4. Im echten Chrome unter einem Unterpfad: keine Fehler, kein Abruf daneben, ein Klickweg durch die Menüs,
+//      und die gezeichneten Seiten gleichen den Vorschaubildern des Display-Satzes bzw. dwin_t5.rendern Punkt für Punkt.
+// Ohne Chrome (CHROME=Pfad) wird Teil 4 übersprungen. DEMO_BILDER=Ordner legt Bildschirmfotos ab.
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import fs from 'node:fs';
@@ -18,6 +19,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const DOCS = path.join(REPO, 'docs'), DEMO = path.join(DOCS, 'demo/display');
 const {Maschine, S, STOERUNGEN} = createRequire(import.meta.url)(path.join(DEMO, 'display.js'));
 const daten = JSON.parse(fs.readFileSync(path.join(DEMO, 'daten.json')));
+Maschine.glyphen = daten.glyphen;
 const SEITEN = Object.keys(daten.seiten).map(Number);
 const FEHLERSEITEN = new Set([S.FUELLZEIT, ...SEITEN.filter(s => s >= 60 && s < 99)]);
 
@@ -50,7 +52,8 @@ function kopie(m) {
 }
 const merkmale = m => JSON.stringify([m.zeigt, m.seite, m.zustand, m.verriegelt, m.hinweis, m.gesehen, m.einrichtung, m.einst.dampf_an,
   m.kalender, m.bezug, m.kal && [m.kal.ansicht, m.kal.feld, m.kal.entwurf[m.kal.tag].map(z => z.an)], m.herkunft, m.ziel,
-  m.esp.sp, m.esp.gesperrt, m.esp.tipps, m.esp.frage, m.soll_alt]);
+  m.zeigt === S.UHR && m.uhr_manuell, m.zeigt === S.ENDE && m.esp.ende.art, m.bezug && m.wg.hand, m.esp.sp, m.esp.gesperrt, m.esp.tipps, m.esp.frage, m.soll_alt,
+  [S.SHOTS, S.REZEPT, S.SHOT].includes(m.zeigt) && [m.sh.verlauf, m.sh.blatt, m.zeigt === S.REZEPT && [m.sh.rezept > 1, m.sh.frage_s > 0], m.sh.rezepte.length > 3]]);
 
 function schritte(m, mitKnoepfen) {
   const liste = daten.seiten[m.zeigt].tasten.map((t, i) => [`Taste ${i} auf Seite ${m.zeigt}`, n => n.tippe(t)]);
@@ -153,14 +156,212 @@ test('jede Tastfläche bewirkt irgendwann etwas', () => {
     const [s, i] = k.split(':').map(Number), t = daten.seiten[s].tasten[i];
     return `${s}:${t.code ?? 'vp' + t.vp}`;
   });
-  assert.deepEqual(nie.sort(), OHNE_WIRKUNG.sort());
+  assert.deepEqual(nie.sort(), [...OHNE_WIRKUNG].sort());
   assert.equal(tasten.size, SEITEN.reduce((n, s) => n + daten.seiten[s].tasten.length, 0), 'nicht jede Tastfläche wurde angetippt');
+});
+
+// ------------------------------------------------------------------ Texte als Basisgrafik (n_shots.c)
+const vieleShots = h => Array.from({length: 14}, (_, i) => ({...h.shots[0], nr: 30 - i, ms: h.shots[0].ms - i * 36e5}));
+const ZUSTAENDE = (() => {
+  const neu = (tun = () => {}) => { const m = new Maschine(UHR); tun(m, m.sh); return m; };
+  const lang = 'Ein sehr langer Name – mit … ★ Sternen und ’ ☆ 中 Zeichen';
+  const liste = [];
+  const fall = (name, seite, tun) => liste.push({name, seite, m: neu(tun)});
+  for (let spr = 0; spr < 5; spr++) {
+    const s = m => { m.einst.sprache = spr; m.fahrenheit = spr % 2 === 1; };
+    fall('haupt' + spr, S.HAUPT, m => s(m));
+    fall('rezepte' + spr, S.SHOTS, (m, h) => { s(m); h.standard = 2; });
+    fall('verlauf' + spr, S.SHOTS, (m, h) => { s(m); h.verlauf = true; });
+    fall('rezept' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 1; });
+    fall('shot' + spr, S.SHOT, (m, h) => { s(m); h.shot = 7; });
+    fall('sicher' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.frage_s = 5; });
+    fall('uebernommen' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.meldung = 'uebernommen'; h.meldung_s = 5; });
+    fall('aktiv' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; m.shotsTaste(S.REZEPT, 198); });
+    fall('beides' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; m.shotsTaste(S.REZEPT, 198); m.shotsTaste(S.REZEPT, 199); });
+    fall('weder' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; });
+    fall('voll' + spr, S.SHOT, (m, h) => { s(m); h.shot = 6; h.meldung = 'voll'; });
+    fall('leer' + spr, S.SHOTS, (m, h) => { s(m); h.rezepte = []; });
+    const bezug = (m, s) => { m.hebel(true); m.gehe(S.BEZUG); for (let i = 0; i < 10 * s; i++) m.takt(0.1); };
+    fall('bezug' + spr, S.BEZUG, m => { s(m); bezug(m, 18); });
+    fall('bezug_hand' + spr, S.BEZUG, m => { s(m); bezug(m, 8); m.taste(216); m.taste(218); });
+    fall('bezug_ende' + spr, S.BEZUG, m => { s(m); bezug(m, 27); });
+    fall('ende' + spr, S.ENDE, m => { s(m); m.esp.ende = {art: spr % 4, g: 28 + spr, s: 30 + spr}; });
+    fall('ohne_shots' + spr, S.SHOTS, (m, h) => { s(m); h.shots = []; h.verlauf = true; });
+  }
+  fall('blatt2', S.SHOTS, (m, h) => { h.verlauf = true; h.blatt = 1; });
+  fall('viele_shots', S.SHOTS, (m, h) => { h.shots = vieleShots(h); h.verlauf = true; h.blatt = 1; });
+  fall('langer_name', S.SHOTS, (m, h) => { h.rezepte[0].name = lang; h.rezepte[1].name = lang; h.standard = 2; h.rezepte[2].name = 'i'.repeat(60); });
+  fall('langer_rezept', S.REZEPT, (m, h) => { h.rezepte[0].name = lang; h.rezept = 1; });
+  fall('ohne_werte', S.REZEPT, (m, h) => { Object.assign(h.rezepte[0], {vorbr: null, dosis: 0, ausbeute: 0, k: 0}); h.rezept = 1; h.standard = 2; });
+  fall('nur_dosis', S.REZEPT, (m, h) => { Object.assign(h.rezepte[1], {ausbeute: 0, vorbr: [0, 0, 0]}); h.rezept = 2; });
+  fall('gespeichert', S.SHOT, (m, h) => { h.shot = 7; h.meldung = ''; m.shotsTaste(S.SHOT, 196); });
+  fall('bezug_lang', S.BEZUG, m => { m.esp.ende.g = 120; m.hebel(true); for (let i = 0; i < 720; i++) m.takt(0.1); });
+  fall('bezug_waage_geht_an', S.BEZUG, m => { m.hebel(true); for (let i = 0; i < 10; i++) m.takt(0.1); });
+  fall('bezug_ohne_waage', S.BEZUG, m => { m.esp.waage = false; m.hebel(true); for (let i = 0; i < 200; i++) m.takt(0.1); });
+  fall('bezug_von_hand_eingestellt', S.BEZUG, m => { m.esp.ende.art = 0; m.hebel(true); for (let i = 0; i < 200; i++) m.takt(0.1); });
+  for (let spr = 0; spr < 5; spr++) {
+    fall('werte' + spr, S.ZIEL, m => { m.einst.sprache = spr; m.fahrenheit = spr % 2 === 1; m.sh.aktiv = 1 + spr % 3; });
+    fall('werte_ohne' + spr, S.ZIEL, m => { m.einst.sprache = spr; m.sh.aktiv = 0; });
+  }
+  fall('werte_lang', S.ZIEL, m => { m.sh.rezepte[0].name = lang; m.wertTaste(0, 1); m.wertTaste(5, 1); });
+  fall('taste_aus', S.HAUPT, m => { m.esp.shots_taste = false; });
+  fall('region', S.REGION);
+  fall('uhr_internet', S.UHR);
+  fall('uhr_manuell', S.UHR, m => { m.uhr_manuell = true; });
+  return liste;
+})();
+
+test('Rezept: „✓ Aktiv“ und „✓ Standard“ sofort auf der Taste, darüber keine wechselnde Zeile', () => {
+  const m = new Maschine(UHR), h = m.sh, k = daten.glyphen.knopf;
+  h.rezept = 3; m.zeigt = S.REZEPT;
+  const seiten = () => { const v = m.werte(); return Array.from({length: v[0x3D61]}, (_, i) => v[0x3D62 + 7 * i] - k.seite); };
+  const zeile = () => { const v = m.werte(); return Array.from({length: 80}, (_, i) => v[0x3B40 + 3 + 3 * i]).some(y => y > 262 && y < 306); };
+  assert.deepEqual(seiten(), []);
+  m.shotsTaste(S.REZEPT, 198); assert.deepEqual(seiten(), [0]);
+  m.shotsTaste(S.REZEPT, 199); assert.deepEqual(seiten(), [0, 2]);
+  m.shotsTaste(S.REZEPT, 195); assert.deepEqual(seiten(), [0, 2, 3]);
+  m.shotsTaste(S.REZEPT, 195); assert.deepEqual(seiten(), [0, 2, 4]);
+  assert.ok(!zeile());
+  for (let i = 0; i < 51; i++) m.takt(0.1);
+  assert.deepEqual(seiten(), [0, 2]);
+  assert.ok(!zeile());
+});
+
+test('Seite „Rezept“: jede Zeile stellt das aktive Rezept, Vorbrühen lässt sich aus- und einschalten', () => {
+  const m = new Maschine(UHR), r = m.sh.rezepte[0], vorher = m.stellen().w;
+  m.gehe(S.MENUE); m.zeigt = S.ZIEL;
+  for (let c = 229; c <= 241; c += 2) m.taste(c);
+  assert.deepEqual(m.stellen().w, [185, 370, 26, 31, 94, 3500, 5500]);
+  assert.deepEqual([r.dosis, r.ausbeute, r.ziel, r.k, r.vorbr], [185, 370, [26, 31], 94, [1, 3500, 5500]]);
+  assert.deepEqual([m.einst.soll_k, m.einst.vorbr_ms, m.esp.ziel, m.esp.ende.g], [94, 3500, [26, 31], 37]);
+  for (let c = 228; c <= 240; c += 2) m.taste(c);
+  assert.deepEqual(m.stellen().w, vorher);
+  for (let i = 0; i < 6; i++) m.taste(238);
+  assert.equal(r.vorbr[0], 0);
+  m.taste(241); assert.equal(m.stellen().w[6], 5000);
+  m.taste(239); assert.deepEqual(r.vorbr, [1, 500, 5000]);
+  assert.deepEqual(m.unbekannt, []);
+});
+
+test('höchstens zwanzig Rezepte, im Verlauf die zehn neuesten Shots auf zwei Blättern', () => {
+  const m = new Maschine(UHR), h = m.sh;
+  h.shots = vieleShots(h); h.verlauf = true;
+  m.zeigt = S.SHOTS;
+  for (let i = 0; i < 4; i++) m.shotsTaste(S.SHOTS, 188);
+  assert.equal(h.blatt, 1);
+  assert.equal(m.werte()[0x3955], 1, 'kein Pfeil weiter');
+  m.shotsTaste(S.SHOTS, 186);
+  assert.equal(h.shot, 21);
+  h.shots = Array.from({length: 24}, (_, i) => ({...h.shots[0], nr: 40 - i}));
+  for (let nr = 17; nr <= 40; nr++) { h.shot = nr; m.shotsTaste(S.SHOT, 196); }
+  assert.equal(h.rezepte.length, 20);
+  assert.equal(h.meldung, 'voll');
+});
+
+test('Seite „Uhrzeit“: − und + mit Umlauf wie n_uhr_aendern, Internet stellt nichts', () => {
+  const nach = (von, c, hand = true) => {
+    const m = new Maschine(() => new Date(...von));
+    m.uhr_manuell = hand;
+    m.uhrTaste(c);
+    const u = m.uhr();
+    return [u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()];
+  };
+  assert.deepEqual(nach([2027, 0, 4, 0, 30], 206), [23, 30, 4, 1, 2027]);
+  assert.deepEqual(nach([2027, 0, 4, 7, 59], 209), [7, 0, 4, 1, 2027]);
+  assert.deepEqual(nach([2027, 0, 1, 7, 30], 210), [7, 30, 31, 1, 2027]);
+  assert.deepEqual(nach([2027, 0, 31, 7, 30], 213), [7, 30, 28, 2, 2027]);
+  assert.deepEqual(nach([2028, 1, 29, 7, 30], 215), [7, 30, 28, 2, 2029]);
+  assert.deepEqual(nach([2037, 0, 4, 7, 30], 215), [7, 30, 4, 1, 2026]);
+  assert.deepEqual(nach([2026, 0, 4, 7, 30], 214), [7, 30, 4, 1, 2037]);
+  for (let c = 206; c <= 215; c++) assert.deepEqual(nach([2027, 0, 4, 7, 30], c, false), [7, 30, 4, 1, 2027]);
+  const m = new Maschine(UHR);
+  m.uhrTaste(205); m.uhrTaste(207);
+  assert.notEqual(m.uhr_versatz, 0);
+  m.uhrTaste(204);
+  assert.equal(m.uhr_versatz, 0);
+});
+
+test('die Texte sind Wort für Wort die von n_shots.c', () => {
+  const c = s => JSON.stringify([...new TextEncoder().encode(s)].map(b => '\\' + b.toString(8).padStart(3, '0')).join('')).replaceAll('\\\\', '\\');
+  const teile = [], faelle = [];
+  ZUSTAENDE.forEach(({m}, i) => {
+    const h = m.sh, u = m.uhr();
+    const rz = h.rezepte.map(r => `{${[r.id, r.bestes, c(r.name), r.k, !r.vorbr ? 0 : r.vorbr[0] ? 2 : 1, r.vorbr?.[1] || 0, r.vorbr?.[2] || 0,
+      r.ziel[0], r.ziel[1], r.dosis, r.ausbeute]}}`);
+    const sh = h.shots.map(x => { const d = new Date(x.ms);
+      return `{${[x.nr, d.getDate(), d.getMonth() + 1, d.getHours(), d.getMinutes(), x.s, x.k, x.sterne, x.dg, x.dosis]}}`; });
+    const w = m.wg, da = m.esp.waage, dort = m.zeigt === S.BEZUG && w.gilt, r1 = h.rezepte.find(r => r.id === h.aktiv), en = m.esp.ende;
+    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : en.art, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : 10 * en.g,
+      dort ? w.dosis : r1 ? r1.dosis : 0, en.art, 10 * en.g, en.s];
+    teile.push(`static const rz_t R${i}[] = {${rz.join() || '{0}'}};\nstatic const sh_t H${i}[] = {${sh.join() || '{0}'}};`);
+    faelle.push(`{${[m.einst.sprache, +m.fahrenheit, +m.esp.shots_taste, ...m.esp.ziel, +h.verlauf, h.blatt, h.rezept, h.shot, +(h.frage_s > 0),
+      {uebernommen: 1, voll: 2}[h.meldung] || 0, 0, +m.uhr_manuell]}, ${h.aktiv}, ${h.standard}, `
+      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${c(m.stellen().name)}}}`);
+  });
+  const bau = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-nsh-'));
+  try {
+    fs.writeFileSync(path.join(bau, 'faelle.h'), teile.join('\n') + `\nstatic const fall_t FAELLE[] = {\n${faelle.join(',\n')}};\n`);
+    const kern = path.join(REPO, 'firmware/n/components/n_kern');
+    execFileSync(process.env.CC || 'cc', ['-std=c11', '-Wall', '-I', bau, '-I', path.join(kern, 'include'), path.join(kern, 'src/n_shots.c'),
+      path.join(REPO, 'werkzeuge/demo/test/nsh_rahmen.c'), '-o', path.join(bau, 'rahmen')], {stdio: 'pipe'});
+    const soll = ZUSTAENDE.map(() => new Map());
+    for (const zeile of execFileSync(path.join(bau, 'rahmen'), {maxBuffer: 1e8}).toString().trim().split('\n')) {
+      const [i, vp, w] = zeile.split(' ').map(Number);
+      soll[i].set(vp, w);
+    }
+    ZUSTAENDE.forEach(({name, m}, i) => {
+      const v = m.werte();
+      const falsch = [...soll[i]].filter(([vp, w]) => (v[vp] || 0) !== w).map(([vp, w]) => `${vp.toString(16)}: ${v[vp]} statt ${w}`);
+      assert.deepEqual(falsch.slice(0, 8), [], name);
+      assert.ok(soll[i].size > 700, name);
+    });
+  } finally {
+    fs.rmSync(bau, {recursive: true, force: true});
+  }
+});
+
+// Rückspülen: ganze Anleitung wie am Hebel, jeder Stand gegen den Code des Moduls (n_anzeige_wartung.c)
+test('Rückspülen: führt wie das Modul', () => {
+  const bau = fs.mkdtempSync(path.join(os.tmpdir(), 'spuel-')), faelle = [], ist = [];
+  const kern = path.join(REPO, 'firmware/n/components/n_kern'), gem = path.join(REPO, 'firmware/gemeinsam');
+  const m = new Maschine(UHR), e = m.esp;
+  m.einst.vorbr_an = 1;
+  const blick = () => {                              // Stand der Demo → nanz_spuelen_t
+    const seit = m.zeit - (e.sp_zug ? e.sp_seit : e.sp_ende);
+    faelle.push([m.zeigt, m.einst.sprache, [0, 2, 3, 4][e.sp], e.sp_n, +e.sp_zug, !e.sp || seit > 60 ? -1 : Math.round(seit * 10)].join(' '));
+    ist.push(m.werte());
+  };
+  const zug = s => {
+    m.hebel(true); lauf(m, 1); blick(); assert.equal(m.vorbr_phase, '', 'kein Vorbrühen');
+    lauf(m, s - 1); m.hebel(false); lauf(m, 3.5); blick(); lauf(m, 8); blick();
+  };
+  m.gehe(S.WARTUNG); m.taste(157); blick();
+  assert.equal(e.sp, 0);
+  m.taste(227); blick();
+  for (let i = 0; i < 10; i++) {
+    m.einst.sprache = i % 5;
+    if (i === 5) { assert.equal(e.sp, 2); m.taste(227); blick(); }
+    m.hebel(true); lauf(m, 10.5); blick(); m.hebel(false); lauf(m, 3.5); blick(); lauf(m, 8); blick();
+  }
+  assert.deepEqual([e.sp, e.sp_n, e.wartung[0].seit], [3, 10, 0]);
+  const shots = m.sh.shots.length;
+  m.taste(158); m.taste(157);
+  m.taste(227); zug(10); assert.equal(m.sh.shots.length, shots, 'zählt nicht als Shot');
+  try {
+    execFileSync(process.env.CC || 'cc', ['-std=gnu11', '-Wall', '-I', path.join(kern, 'include'), '-I', gem, path.join(REPO, 'werkzeuge/demo/test/spuel_rahmen.c'),
+      ...['n_anzeige', 'n_anzeige_info', 'n_anzeige_wartung', 'n_shots'].map(n => path.join(kern, `src/${n}.c`)), path.join(gem, 'rr_protokoll.c'), '-o', path.join(bau, 'rahmen')], {stdio: 'pipe'});
+    for (const zeile of execFileSync(path.join(bau, 'rahmen'), {input: faelle.join('\n'), maxBuffer: 1e8}).toString().trim().split('\n')) {
+      const [i, vp, w] = zeile.split(' ').map(Number);
+      if (vp < 0x3130 || vp >= 0x3E00 || faelle[i].startsWith('36 ')) assert.equal(ist[i][vp] || 0, w, `Fall ${i} (${faelle[i]}): ${vp.toString(16)}`);
+    }
+  } finally { fs.rmSync(bau, {recursive: true, force: true}); }
 });
 
 // ------------------------------------------------------------------ Kleines Display (n_mini.c und st_logik.c)
 const lauf = (m, s) => { for (let i = 0; i < s * 10; i++) m.takt(0.1); };
-function warm() { const m = new Maschine(UHR); lauf(m, 45); assert.equal(m.mini(), 'bereit0'); return m; }
-function mit(regel, m = new Maschine(UHR)) { Object.assign(m.regel, regel); lauf(m, 0.1); return m; }
+const ohneWaage = () => { const m = new Maschine(UHR); m.esp.waage = false; m.esp.ende.art = 0; return m; };
+function warm() { const m = ohneWaage(); lauf(m, 45); assert.equal(m.mini(), 'bereit0'); return m; }
+function mit(regel, m = ohneWaage()) { Object.assign(m.regel, regel); lauf(m, 0.1); return m; }
 
 test('kleines Display: Ablauf vom Aufheizen bis nach dem Bezug', () => {
   const m = new Maschine(UHR);
@@ -202,8 +403,41 @@ test('Schalter „Zeit stehen lassen“ und Nacht-Helligkeit', () => {
   assert.equal(m.helligkeit(), 0.4);
 });
 
+test('kleines Display: mit Waage ganze Gramm statt der Symbole', () => {
+  const m = warm();
+  m.esp.waage = true;
+  m.hebel(true); lauf(m, 1); assert.equal(m.miniGramm(), -1, 'die Waage geht erst an');
+  lauf(m, 2); assert.equal(m.mini(), 'bezug0_3'); assert.equal(m.miniGramm(), 0);
+  lauf(m, 12); assert.equal(m.miniGramm(), 17);
+  m.hebel(false); assert.match(m.mini(), /^ende_15/); assert.equal(m.miniGramm(), -1);
+});
+
+test('Ende des Bezugs: nach Gewicht, Zeit oder was zuerst eintritt; „Automatik“ und − + nur für diesen Bezug', () => {
+  const dauer = (art, tun = () => {}) => {
+    const m = new Maschine(UHR);
+    m.esp.ende.art = art;
+    m.hebel(true); lauf(m, 10); tun(m);
+    for (let i = 0; i < 600 && m.bezug; i++) m.takt(0.1);
+    return [m, m.bezug ? 0 : Math.round(m.dauer_ds / 10)];
+  };
+  assert.equal(dauer(0)[1], 0);
+  assert.equal(dauer(1)[1], 25);
+  assert.equal(dauer(2)[1], 35);
+  assert.equal(dauer(3)[1], 25);
+  assert.equal(dauer(1, m => m.taste(216))[1], 0, '„Automatik“ aus');
+  const [m, s] = dauer(1, m => { for (let i = 0; i < 6; i++) m.taste(217); });
+  assert.equal(s, 22);
+  assert.equal(m.esp.ende.g, 36, 'die Einstellung bleibt');
+  lauf(m, 3);
+  assert.ok(Math.abs(m.wg.dg - 300) < 5 && Math.abs(m.sh.shots[0].dg - 300) < 5, `${m.wg.dg}`);
+  // Ohne Waage nach Zeit, nie nach Gewicht; beim Rückspülen gar nicht
+  assert.equal(dauer(1, m => { m.esp.waage = false; m.wg.gilt = false; })[1], 0);
+  const sp = new Maschine(UHR); sp.esp.ende.art = 2; sp.esp.ende.s = 5;
+  sp.gehe(S.WARTUNG); sp.taste(157); sp.taste(227); sp.hebel(true); lauf(sp, 9); assert.ok(sp.bezug);
+});
+
 test('Vorbrühen: die Shot-Zeit läuft erst nach der Pause', () => {
-  const m = new Maschine(UHR);
+  const m = ohneWaage();
   m.einst.vorbr_an = 1;
   m.hebel(true);
   const lauf = s => { for (let i = 0; i < s * 10; i++) m.takt(0.1); };
@@ -250,7 +484,7 @@ g = rb.t5_quelle(r)
 print(json.dumps([[s, n, {str(k): v for k, v in w.items()}] for s, n, w in rb.eigen_seiten(g)]))
 `], {cwd: REPO}).toString());
 
-test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein Chrome', timeout: 60000}, async t => {
+test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein Chrome', timeout: 120000}, async t => {
   const abrufe = [], fehler = [];
   const server = http.createServer((q, a) => {
     const url = decodeURIComponent(q.url.split('?')[0]);
@@ -348,21 +582,38 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await tippe(code(47), 4);
   await tippe(code(26), 10); await foto('handy_kalender'); await tippe(code(43), 4);
   await tippe(code(104), 29); await foto('handy_aufheizen'); await tippe(code(102), 4);
-  await tippe(nach(99), 99); await foto('handy_shotziel'); await tippe(nach(4), 4);
+  await tippe(nach(99), 99); await tippe(code(229), 99); await foto('handy_shotziel');
+  assert.deepEqual(await js('demo.maschine.stellen().w[0]'), 185);
+  await tippe(nach(58), 58); await tippe(code(222), 58); await tippe(code(224), 58); await foto('handy_ende');
+  assert.deepEqual(await js('demo.maschine.esp.ende'), {art: 3, g: 37, s: 35});
+  await tippe(nach(99), 99); await tippe(nach(4), 4);
   await tippe(nach(50), 50); await tippe(code(160), 50); await foto('handy_vorbruehen'); await tippe(nach(4), 4);
   await tippe(code(150), 35); await foto('handy_wartung'); await tippe(code(157), 36); await tippe(code(158), 35); await tippe(code(158), 4);
-  await tippe(code(111), 31); await tippe(code(112), 32); await foto('handy_display'); await tippe(nach(11), 11);
-  await tippe('t.wert === 1', 11); await tippe(code(12), 32);
+  await tippe(nach(55), 55); await tippe(nach(34), 34);
+  await tippe(nach(57), 57); await foto('handy_uhr_internet');
+  await tippe(code(205), 57); await tippe(code(207), 57); await foto('handy_uhr_manuell');
+  assert.equal(await js('demo.maschine.uhr_manuell && demo.maschine.uhr_versatz !== 0'), true, 'Uhr nicht gestellt');
+  await tippe(code(204), 57); await tippe(nach(34), 34);
+  await tippe(nach(11), 11);
+  await tippe('t.wert === 1', 11); await tippe(code(12), 34);
+  await tippe(nach(55), 55); await tippe(nach(32), 32); await foto('handy_display');
   await tippe(code(174), 38); await foto('handy_sperre');
   await tippe(code(170)); await tippe(code(170)); await tippe(code(170), 4);
-  await tippe(code(101), 37); await foto('handy_info'); await tippe(code(101), 26); await tippe(code(102), 37); await tippe(code(102), 4);
+  await tippe(code(101), 37); await foto('handy_info'); await tippe(nach(53), 53); await tippe(nach(37), 37); await tippe(code(102), 4);
   await tippe(nach(2), 2);
+  await tippe(code(180), 26); await foto('handy_rezepte');
+  await tippe(code(182), 31); await foto('handy_rezept'); await tippe(nach(26), 26);
+  await tippe(code(177), 26); await foto('handy_verlauf');
+  await tippe(code(183), 33); await tippe(code(193), 33); await tippe(code(196), 33); await foto('handy_shot_bewerten');
+  await tippe(nach(26), 26); await tippe(nach(2), 2);
   await knopf('kaffee');
   assert.equal(await js('Number(document.getElementById("lcd").dataset.seite)'), 3);
   assert.match(await js('document.getElementById("oled").dataset.bild'), /^vorbruehen_/);
   await foto('handy_vorbruehen_bezug');
   await js('for (let i = 0; i < 230; i++) demo.maschine.takt(0.1); demo.zeichne()');
   await foto('handy_bezug');
+  await tippe(code(216), 3); await tippe(code(218), 3);
+  assert.deepEqual(await js('[demo.maschine.wg.hand, demo.maschine.wg.ziel]'), [true, 380]);
   await knopf('kaffee');
   await knopf('stoerung'); await foto('handy_stoerung');
   assert.equal(await js('Number(document.getElementById("lcd").dataset.seite)'), 79, 'Störung nicht sofort zu sehen');
@@ -424,6 +675,33 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
     verglichen++;
   }
   assert.ok(verglichen >= 30, `nur ${verglichen} Seiten verglichen`);
+
+  // Seiten mit Basisgrafik: Punkt für Punkt gegen dwin_t5.rendern mit denselben Worten
+  const gemalt = [];
+  for (const {name, seite, m} of ZUSTAENDE) {
+    const werte = m.werte();
+    const png = await js(`(() => { const d = window.demo; d.male(${seite}, ${JSON.stringify(werte)});
+      return document.getElementById('lcd').toDataURL(); })()`);
+    gemalt.push({name, seite, werte, png});
+  }
+  const abweichend = JSON.parse(execFileSync('python3', ['-B', '-c', `
+import base64, io, json, sys
+from pathlib import Path
+sys.path.insert(0, 'firmware/dwin')
+import dwin_t5
+from PIL import Image, ImageChops
+satz = dwin_t5.t5_satz_lesen(Path('firmware/dwin/rocket/B_T5_eigen/DWIN_SET'))
+erg = {}
+for f in json.load(sys.stdin):
+    soll = dwin_t5.rendern(satz, f['seite'], {int(k): v for k, v in f['werte'].items()}).convert('RGB')
+    ist = Image.open(io.BytesIO(base64.b64decode(f['png'].split(',')[1]))).convert('RGB')
+    r, g, b = ImageChops.difference(soll, ist).split()
+    n = sum(ImageChops.add(ImageChops.add(r, g), b).histogram()[13:])
+    if n:
+        erg[f['name']] = n
+print(json.dumps(erg))
+`], {cwd: REPO, input: JSON.stringify(gemalt), maxBuffer: 1e8}).toString());
+  assert.deepEqual(abweichend, {});
   assert.deepEqual(fehler, []);
   assert.deepEqual(abrufe.filter(u => !u.startsWith(UNTERPFAD)), []);
 });

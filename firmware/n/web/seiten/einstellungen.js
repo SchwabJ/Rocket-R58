@@ -2,51 +2,58 @@
 // darunter drei Gruppen wie im Entwurf A_app_einstellungen.png: Maschine (Temperaturen und Eco, Wasser und Bezug),
 // An der Maschine (Display, Licht, Töne, Mini-Display) und Erinnerungen, System (Verbindungen, Technik und Service,
 // Sichern und Handbuch). Alles Technische liegt eine Ebene tiefer in „Technik und Service“.
-import { S, esc, setHTML, api, absichtSenden, laufendFuer, AUSSEHEN, darfSenden, ohneDisplay } from "../app.js";
-import { regelDa, ersatzDa, lichtDa } from "../regel.js";
+import { S, esc, setHTML, api, absichtSenden, laufendFuer, AUSSEHEN, darfSenden, ohneDisplay, abfrageTakt } from "../app.js";
+import { regelDa, ersatzDa, originalDa, lichtDa } from "../regel.js";
 import { DREH, SYMBOL, gruppenKopf } from "../ui.js";
 import { link } from "./gruppe.js";
+import { muehleLaden } from "../muehle.js";
+import { STAND, ENDE, waageLaden, waageJetzt, waageAus } from "../waage.js";
 import { einheit, druckEinheit } from "../einheiten.js";
+import { t as tr } from "../sprache.js";
 
 export default function seite() {
-  let el, timer, regeln = null, wartung = null, matter;
+  let el, timer, regeln = null, wartung = null, matter, muehle = null, waage = null;
 
   function pflege() {
     const f = (wartung?.wartungen || []).filter(x => x.verwertbar && x.faellig);
     if (!f.length) return "";
     const lauf = laufendFuer("wartung_erledigt");
-    return `<div class="liste pflege">${f.map(x => `<div class="zeile"><span class="links"><span class="titel pflege-titel">${esc(x.label)}</span><span class="sub heiztf">fällig</span></span>
-      <span class="r">${lauf?.zustand === "ausstehend" && lauf.wert === x.art ? DREH : `<button class="knopf klein" data-pflege="${esc(x.art)}">Erledigt</button>`}</span></div>`).join("")}</div><div class="luecke"></div>`;
+    return `<div class="liste pflege">${f.map(x => `<div class="zeile"><span class="links"><span class="titel pflege-titel">${esc(x.label)}</span><span class="sub heiztf">${tr("fällig")}</span></span>
+      <span class="r">${lauf?.zustand === "ausstehend" && lauf.wert === x.art ? DREH : `<button class="knopf klein" data-pflege="${esc(x.art)}">${tr("Erledigt")}</button>`}</span></div>`).join("")}</div><div class="luecke"></div>`;
   }
   // Überschrift der Gruppe nur, wo das Aussehen sie zeichnet (Glimmlicht); in Klar und Crema trennt der Abstand
   const liste = (titel, z) => { const l = z.filter(Boolean); return l.length ? `${titel ? gruppenKopf(titel) : ""}<div class="liste">${l.join("")}</div>` : ""; };
   function gruppen() {
     const v = id => regeln?.[id], da = regelDa(), er = ersatzDa();
-    const erin = [["Rückspülen", "wartung.rueckspuelen_bezuege"], ["Filter", "wartung.filter_monate"], ["Entkalken", "wartung.entkalken_monate"]]
+    const erin = [[tr("Rückspülen"), "wartung.rueckspuelen_bezuege"], [tr("Filter"), "wartung.filter_monate"], [tr("Entkalken"), "wartung.entkalken_monate"]]
       .filter(([, id]) => v(id)).map(([t]) => t);
-    const amGeraet = [(!ohneDisplay() || lichtDa()) && "Display", er && S.rdef["licht.modus"] && "Licht", er && S.rdef["summer.modus"] && "Töne", er && S.rdef["mini.protokoll"] && "Mini-Display", "Mühle"].filter(Boolean);
-    const verb = [matter && "Apple Home", "WLAN", "MQTT", "System"].filter(Boolean);
+    const amGeraet = [(!ohneDisplay() || lichtDa()) && tr("Display"), er && S.rdef["licht.modus"] && tr("Licht"), er && S.rdef["summer.modus"] && tr("Töne"), er && S.rdef["mini.protokoll"] && tr("Mini-Display"), originalDa() && S.rdef["mini.an"] && tr("Kleines Display")].filter(Boolean);
+    const verb = [matter && "Apple Home", tr("WLAN"), "MQTT", tr("System")].filter(Boolean);
     const name = id => AUSSEHEN[v(id)] || AUSSEHEN.A;
     return [
-      liste("", [link("#/aussehen", "Aussehen", `App ${name("web.aussehen")}${ohneDisplay() ? "" : ` · Display ${name("anzeige.aussehen")}`}`, SYMBOL.palette),
-        S.rdef["anzeige.temperatur"] && link("#/region", "Region", `${einheit()} · ${druckEinheit()}`, SYMBOL.welt)]),
-      liste("Maschine", [link("#/temperaturen", "Temperaturen und Eco", darfSenden() ? "Soll, Aufheizen, Standby bei Pause" : "Soll", SYMBOL.thermo),
-        da && darfSenden() && link("#/wasser", "Wasser und Bezug", er ? "Füllen, Pumpe, Spülen" : "Füllen, Bezug, Pumpe", SYMBOL.tropfen)]),
-      liste("Gerät", [link("#/an-der-maschine", "An der Maschine", amGeraet.join(", "), SYMBOL.display),
-        link("#/erinnerungen", "Erinnerungen", regeln ? (erin.length ? erin.join(", ") : "keine eingestellt") : "", SYMBOL.glocke)]),
-      liste("System", [link("#/verbindungen", "Verbindungen", verb.join(", "), SYMBOL.haus),
-        link("#/technik-service", "Technik und Service", da ? (darfSenden() ? "Sicherheit, Regler, Diagnose" : "Regler, Diagnose, Service") : "Werte, Regeln, Admin", SYMBOL.zahnrad),
-        da && darfSenden() && link("#/sichern-handbuch", "Sichern und Handbuch", "Datei laden, Anleitung", SYMBOL.kiste)]),
+      liste("", [link("#/aussehen", tr("Aussehen"), `${tr("App {a}", { a: name("web.aussehen") })}${ohneDisplay() ? "" : ` · ${tr("Display {a}", { a: name("anzeige.aussehen") })}`}`, SYMBOL.palette),
+        S.rdef["anzeige.temperatur"] && link("#/region", tr("Region"), `${einheit()} · ${druckEinheit()}`, SYMBOL.welt)]),
+      liste(tr("Maschine"), [link("#/temperaturen", tr("Temperaturen und Eco"), darfSenden() ? tr("Soll, Aufheizen, Standby bei Pause") : tr("Soll"), SYMBOL.thermo),
+        da && darfSenden() && link("#/wasser", tr("Wasser und Bezug"), er ? tr("Füllen, Pumpe, Spülen") : tr("Füllen, Bezug, Pumpe"), SYMBOL.tropfen)]),
+      liste(tr("Gerät"), [amGeraet.length && link("#/an-der-maschine", tr("An der Maschine"), amGeraet.join(", "), SYMBOL.display),
+        link("#/muehle", tr("Mühle"), !muehle ? "" : !muehle.eingerichtet ? tr("nicht eingerichtet") : muehle.anzeige === 3 ? tr("antwortet nicht") : muehle.anzeige === 2 ? tr("An") : tr("Aus"), SYMBOL.muehle),
+        da && link("#/waage", tr("Waage"), waageJetzt()?.quelle === "platine" ? tr("eingebaut") : waage?.verbunden && waageAus() ? ENDE.aus : waage ? STAND[waage.zustand] || "" : "", SYMBOL.waage),
+        link("#/erinnerungen", tr("Erinnerungen"), regeln ? (erin.length ? erin.join(", ") : tr("keine eingestellt")) : "", SYMBOL.glocke)]),
+      liste(tr("System"), [link("#/verbindungen", tr("Verbindungen"), verb.join(", "), SYMBOL.haus),
+        link("#/technik-service", tr("Technik und Service"), da ? (darfSenden() ? tr("Sicherheit, Regler, Diagnose") : tr("Regler, Diagnose, Service")) : tr("Werte, Regeln, Admin"), SYMBOL.zahnrad),
+        da && darfSenden() && link("#/sichern-handbuch", tr("Sichern und Handbuch"), tr("Datei laden, Anleitung"), SYMBOL.kiste)]),
     ].filter(Boolean).join(`<div class="luecke"></div>`);
   }
   function zeichnen() {
     if (!el) return;
-    setHTML(el, `<h1>Einstellungen</h1><div class="eng">${pflege()}${gruppen()}</div>`);
+    setHTML(el, `<h1>${tr("Einstellungen")}</h1><div class="eng">${pflege()}${gruppen()}</div>`);
   }
 
   async function laden() {
     try { regeln = await api("/api/v1/regeln"); } catch { /* bleibt */ }
     try { wartung = await api("/api/v1/wartung"); } catch { /* bleibt */ }
+    muehle = await muehleLaden() || muehle;
+    if (regelDa()) waage = await waageLaden() || waage;
     zeichnen();
   }
 
@@ -61,7 +68,7 @@ export default function seite() {
       await laden();
       try { matter = await api("/api/v1/matter", { still: true }); } catch (e) { matter = e.status === 401 ? {} : null; }
       zeichnen();
-      timer = setInterval(laden, 15000);
+      timer = abfrageTakt(laden, 15000);
     },
     zustand() { zeichnen(); },
     abbauen() { clearInterval(timer); },

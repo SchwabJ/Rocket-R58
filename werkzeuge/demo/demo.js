@@ -71,6 +71,7 @@
       S.stand = START;
     }
     S.stand ||= START;
+    S.waage ||= { ...WAAGE };
     speichern();
     maschineStarten();
     setInterval(takt, 250);
@@ -84,10 +85,12 @@
   const regeln = () => ({ ...D.regeln, ...S.regeln });
   // Was von außen kommt (Sicherung aus einer Datei, Regeln, Pläne), prüft das Modell wie der ESP: nur bekannte Namen und gültige Werte
   const UHRZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const zoneGut = z => { try { new Intl.DateTimeFormat("de", { timeZone: z }); return /^[\w/+-]{1,40}$/.test(z); } catch { return false; } };
   const regelGut = (id, w) => {
     const r = D.vertrag.regeln.find(x => x.id === id);
     if (!r) return false;
     if (w === null) return r.standard === null || D.regeln[id] === null;
+    if (id === "uhr.zone") return typeof w === "string" && zoneGut(w);
     if (r.bereich) return Number.isFinite(w) && w >= r.bereich[0] && w <= r.bereich[1];
     if (r.werte) return r.werte.some(x => (x?.wert ?? x) === w);
     return UHRZEIT.test(w);
@@ -150,6 +153,7 @@
     M.aus = {};
     M.einSeit = M.bereitSeit = M.gruppe = null;
     S.an = false;
+    waageAus();
     speichern();
     zustandSetzen(3);
   }
@@ -160,8 +164,12 @@
     if (M.nr === 12 || M.nr === 11) return false;
     if (M.nr === 3) einschalten();
     const vorbr = einst("vorbruehen_an") === 1;
-    M.bezug = { hebel: Date.now(), pumpe: vorbr ? einst("vorbruehen_ms") / 1000 : 0, pause: vorbr ? einst("vorbruehen_pause_ms") / 1000 : 0,
-      vorher: M.nr, k0: M.k, d0: M.d, min: M.k, kurve: [], naechste: 0, ende: regel("shot.ziel_bis_s") };
+    // Vorbrühen beim Bezugsstart, wie es das Logbuch des Kerns liefert
+    const vb = einst("vorbruehen_ms") == null ? {} : { vorbruehen_an: vorbr, vorbruehen_ms: einst("vorbruehen_ms"), vorbruehen_pause_ms: einst("vorbruehen_pause_ms") };
+    M.bezug = { vb, hebel: Date.now(), pumpe: vorbr ? einst("vorbruehen_ms") / 1000 : 0, pause: vorbr ? einst("vorbruehen_pause_ms") / 1000 : 0,
+      vorher: M.nr, k0: M.k, d0: M.d, min: M.k, kurve: [], naechste: 0, ende: regel("shot.ziel_bis_s"), wahl: waageWahl(), gewogen: S.waage.eingerichtet, hand: false };
+    M.nach = null;
+    waageEin();
     zustandSetzen(7);
     leisteZeichnen();
     return true;
@@ -180,6 +188,7 @@
     const b = M.bezug;
     if (!b) return;
     M.bezug = null;
+    M.waageFrist = Date.now();
     const s = eins(gezaehlt(b));
     if (M.nr === 7) zustandSetzen(b.vorher === 6 ? 6 : 5);
     leisteZeichnen();
@@ -191,9 +200,10 @@
     S.bezuege.unshift(e);
     S.bezuege.length = Math.min(S.bezuege.length, 60);
     if (klasse === "bezug") {
-      S.logbuch.unshift({ nr: e.nr, rezept_id: rid || null, start_ms: e.start_ms, dauer_s: s, kaffee_soll: Math.round(sollK()), dosis_g: null, ausbeute_g: null, mahlgrad: null, notiz: null, bewertung: null });
+      S.logbuch.unshift({ nr: e.nr, rezept_id: rid || null, start_ms: e.start_ms, dauer_s: s, kaffee_soll: Math.round(sollK()), dosis_g: null, ausbeute_g: null, mahlgrad: null, notiz: null, bewertung: null, ...b.vb });
       S.logbuch.length = Math.min(S.logbuch.length, 200);
     }
+    if (klasse === "bezug" && b.gewogen) M.nach = { nr: e.nr, start_ms: e.start_ms, dauer_s: s, stopp: gezaehlt(b), ab: Date.now(), wahl: b.wahl, beendet: b.beendet || null };
     M.erholt = { nr: e.nr, ab: Date.now() };
     speichern();
     journal("bezug", `${klasse === "bezug" ? "Bezug" : klasse === "spuelen" ? "Spülen" : "Wasser"} ${String(s).replace(".", ",")} s`);
@@ -290,8 +300,11 @@
     if (M.bezug) {
       const s = gezaehlt(M.bezug);
       while (s >= M.bezug.naechste && M.bezug.kurve.length < 61) { M.bezug.kurve.push(Math.round(M.k)); M.bezug.naechste += 1; }
-      if (s >= Math.min(einst("bezug_max_s") || 120, 75)) bezugEnde();
+      M.bezug.beendet = waageSchluss(M.bezug, s);
+      if (M.bezug.beendet || s >= Math.min(einst("bezug_max_s") || 120, 75)) bezugEnde();
     }
+    if (M.nach && t - M.nach.ab > 4000) nachgetropft();
+    if (M.waageFrist && !M.bezug && t - M.waageFrist >= (regel("waage.aus_nach_min") || Infinity) * 60000) waageAus();
     if (M.erholt && M.k >= sollK() - .5) {
       const b = S.bezuege.find(x => x.nr === M.erholt.nr);
       if (b) { b.erholung_s = Math.round((t - M.erholt.ab) / 1000); speichern(); }
@@ -401,7 +414,7 @@
       stell_prozent: { kaffee: !an ? 0 : k ? 100 : 11 + (t / 3000 % 3 | 0), dampf: !an || !dampfAn() ? 0 : d ? 100 : 7 + (t / 4000 % 2 | 0) },
       ausgaenge: { ...basis.ausgaenge, pumpe, ssr_kaffee: ssrK, ssr_dampf: ssrD, fuellventil: !!M.aus.ventil_kessel, festwasser: !!M.aus.ventil_netz },
       eingaenge: { ...basis.eingaenge, hebel: !!b }, netz: basis.netz,
-      bezug: { dauer_s: b ? eins(gezaehlt(b)) : 0, ml: 0, gramm: null },
+      bezug: { dauer_s: b ? eins(gezaehlt(b)) : 0, ml: 0, gramm: null }, waage: waageLive(),
       fehler: Object.entries(M.fehler).map(([n, f]) => ({ nr: +n, text: D["demo/fehlertexte"][n], aktiv: f.aktiv, verriegelt: true })) };
   }
 
@@ -592,7 +605,7 @@
   }
 
   // ================================================================ Rezepte und Logbuch
-  const FELDER_R = ["kurzname", "bohne", "roester", "roestdatum", "getraenk", "mahlgrad", "notiz", "dosis_g", "ausbeute_g", "ziel_von_s", "ziel_bis_s", "kaffee_soll", "dampf_soll"];
+  const FELDER_R = ["kurzname", "bohne", "roester", "roestdatum", "getraenk", "mahlgrad", "notiz", "dosis_g", "ausbeute_g", "ziel_von_s", "ziel_bis_s", "kaffee_soll", "dampf_soll", "ende_art", "ende_s"];
   function rezeptPruefen(r) {
     const f = {};
     if (!String(r.kurzname || "").trim()) f.kurzname = "Pflichtfeld";
@@ -601,19 +614,20 @@
     return f;
   }
   function rezeptListe() {
-    return { ...D.rezepte, rezepte: S.rezepte, aktiv: S.aktiv || null, eintraege_belegt: S.logbuch.length };
+    return { ...D.rezepte, rezepte: S.rezepte, aktiv: S.aktiv || null, standard: S.standard || null, eintraege_belegt: S.logbuch.length };
   }
   function rezeptWeg(m, p, k) {
     if (p === "" && m === "GET") return gut(rezeptListe());
     if (p === "aktiv" && m === "PUT") { S.aktiv = k?.id || null; speichern(); gesendetAm = 0; return gut({ aktiv: S.aktiv }); }
+    if (p === "standard" && m === "PUT") { S.standard = k?.id || null; speichern(); return gut({ standard: S.standard }); }
     const [id, was] = p.split("/");
-    if (was === "loeschen") { S.rezepte = S.rezepte.filter(r => r.id !== +id); if (S.aktiv === +id) S.aktiv = null; speichern(); return gut({ ok: true }); }
+    if (was === "loeschen") { S.rezepte = S.rezepte.filter(r => r.id !== +id); if (S.aktiv === +id) S.aktiv = null; if (S.standard === +id) S.standard = null; speichern(); return gut({ ok: true }); }
     const alt = id ? S.rezepte.find(r => r.id === +id) : Object.fromEntries([...FELDER_R.map(f => [f, null]), ["bestes_nr", null]]);
     if (!alt) return [404, { fehler: "Rezept nicht gefunden", code: "nicht_gefunden" }];
     const r = { ...alt, ...k };
     const f = rezeptPruefen(r);
     if (Object.keys(f).length) return [400, { fehler: "Rezept ungültig", code: "ungueltig", felder: f }];
-    if (!id) { if (S.rezepte.length >= 32) return [409, { fehler: "Höchstens 32 Rezepte", code: "voll" }]; r.id = S.naechsteId++; S.rezepte.push(r); }
+    if (!id) { if (S.rezepte.length >= 20) return [409, { fehler: "Höchstens 20 Rezepte", code: "voll" }]; r.id = S.naechsteId++; S.rezepte.push(r); }
     else Object.assign(alt, r);
     speichern();
     return [id ? 200 : 201, r];
@@ -632,13 +646,108 @@
       speichern();
       return gut(r);
     }
+    if (was === "kurve") return e.waage?.kurve ? gut(waageKurve(e)) : [404, { fehler: "Keine Kurve", code: "nicht_gefunden" }];
     Object.assign(e, k);
     speichern();
     return gut(e);
   }
 
+  // ================================================================ Waage: eingerichtet, der Kaffee ist ausgedacht
+  const WAAGE = { eingerichtet: true, name: "Kaffeewaage", adresse: "192.0.2.30", port: 80, art: "waage", fest: false };   // Beispieladresse (RFC 5737)
+  const TROPFEN = 6, ANLAUF = 3, NACH = 1.8;   // Sekunden bis zum ersten Tropfen, bis zum vollen Fluss, Gramm nach dem Stopp
+  let waageSuche = 0, waageGefunden = false;
+  // Der Hebel schaltet sie ein, das erste Gewicht kommt 1,5 s später. Aus geht sie nach waage.aus_nach_min und mit dem Standby
+  const waageMit = () => regel("waage.beim_bezug") !== "aus";
+  const waageEin = () => { if (!waageMit()) return; if (M.waageAus) { M.waageAus = false; M.waageAb = Date.now() + 1500; } M.waageFrist = null; };
+  const waageAus = () => { M.waageAus = true; M.waageFrist = null; };
+  const waageWach = () => S.waage.eingerichtet && !M.waageAus && Date.now() >= (M.waageAb || 0);
+  /** Gramm nach s Sekunden bei vollem Fluss f in g/s */
+  const menge = (s, f) => { const t = Math.max(0, s - TROPFEN); return t < ANLAUF ? f * t * t / (2 * ANLAUF) : f * (t - ANLAUF / 2); };
+  const nachMenge = (s, stopp, f) => menge(Math.min(s, stopp), f) + (s > stopp ? Math.min(NACH, menge(stopp, f) / 4) * (1 - Math.exp((stopp - s) / .9)) : 0);
+  const FLUSS = 1.75;
+  /** Was für diesen Bezug gilt: Rezept vor Regel, wie im Kern. Steht beim Hebel fest. */
+  function waageWahl() {
+    const r = S.rezepte.find(x => x.id === S.aktiv);
+    return { ziel: r?.ausbeute_g ?? regel("shot.ausbeute_g"), quelle: r?.ausbeute_g != null ? "rezept" : "regel", dosis: r?.dosis_g ?? regel("shot.dosis_doppelt_g"),
+      art: (a => waageMit() ? a : { gewicht: "aus", zuerst: "zeit" }[a] || a)(r?.ende_art ?? regel("shot.ende_art")), artQuelle: r?.ende_art ? "rezept" : "regel", zeit: r?.ende_s ?? r?.ziel_bis_s ?? regel("shot.ende_s"),
+      grenze: regel("shot.ende_notgrenze_s") || 0, tropfen: regel("shot.ende_ab") === "tropfen" };
+  }
+  function waageSchluss(b, s) {
+    const w = b.wahl, zeit = w.tropfen && w.grenze && b.gewogen ? s - TROPFEN : s;
+    if (b.hand || w.art === "aus") return null;
+    if (["gewicht", "zuerst"].includes(w.art) && b.gewogen && w.ziel && menge(s, FLUSS) + NACH >= w.ziel) return "gewicht";
+    if (["zeit", "zuerst"].includes(w.art) && zeit >= w.zeit) return "zeit";
+    return w.grenze && s >= w.grenze ? "notgrenze" : null;
+  }
+  /** Nach dem Nachtropfen kommt das Gewicht an den Eintrag im Logbuch. */
+  function nachgetropft() {
+    const n = M.nach, e = S.logbuch.find(x => x.nr === n.nr), w = n.wahl, g = eins(nachMenge(n.stopp + 4, n.stopp, FLUSS));
+    M.nach = null;
+    M.gewogen = { start_ms: n.start_ms, nr: n.nr, dauer_s: n.dauer_s, energie_wh: null, kosten_ct: null, ml: null, netto_g: g, ziel_g: w.ziel, ziel_quelle: w.quelle, stopp: !!n.beendet, ziel_erreicht: !!w.ziel && g >= w.ziel };
+    if (!e) return;
+    e.waage = { gewicht_g: g, ziel_g: w.ziel, dosis_g: w.dosis, verhaeltnis: w.dosis ? Math.round(g / w.dosis * 100) / 100 : null, ende_art: w.art, beendet: n.beendet,
+      hinweis: n.beendet === "zeit" && w.ziel && g < w.ziel * .9 ? "groeber" : null, gewicht_zaehlt_nicht: null, fluss_gs: FLUSS, bezug_s: n.dauer_s, tropfen_s: TROPFEN, hebel_s: null, kurve: true };
+    if (n.beendet) S.waage.gelernt = (S.waage.gelernt || 0) + 1;
+    speichern();
+  }
+  function waageKurve(e) {
+    const vor = e.vorbruehen_an ? (e.vorbruehen_ms + e.vorbruehen_pause_ms) / 1000 : 0, s = e.dauer_s, ziel = e.waage.gewicht_g - NACH;
+    const f = Math.max(0, ziel) / (menge(s, 1) || 1);
+    return { nr: e.nr, abstand_s: .5, gewicht_g: Array.from({ length: Math.round((vor + s + 4) * 2) }, (_, i) => eins(nachMenge(i / 2 - vor, s, f))) };
+  }
+  function waageLive() {
+    const b = M.bezug, n = M.nach, w = b?.wahl || n?.wahl || waageWahl(), da = waageWach();
+    const g = !da ? null : b?.gewogen ? menge(gezaehlt(b), FLUSS) : n ? nachMenge(n.stopp + (Date.now() - n.ab) / 1000, n.stopp, FLUSS) : null;
+    const verh = x => x != null && w.dosis ? Math.round(x / w.dosis * 100) / 100 : null, zwei = x => x == null ? null : Math.round(x * 100) / 100;
+    const fluss = b && g != null ? FLUSS * klemme((gezaehlt(b) - TROPFEN) / ANLAUF, 0, 1) : null;
+    return { quelle: S.waage.eingerichtet ? "funk" : null, beim_bezug: waageMit(), stand: da ? "an" : S.waage.eingerichtet ? "aus" : null, da, gewicht_g: da ? zwei(g ?? 0) : null, bezug: !!b, netto_g: zwei(g), ziel_g: w.ziel, ziel_quelle: w.ziel ? w.quelle : null,
+      dosis_g: w.dosis, verhaeltnis: verh(g), ziel_verhaeltnis: verh(w.ziel), fluss_gs: fluss == null ? null : eins(fluss), stopp_in_s: null,
+      ende: { art: w.art, quelle: w.artQuelle, zeit_s: w.zeit, ab: w.tropfen && w.grenze ? "tropfen" : "hebel", tropfen_braucht_notgrenze: w.tropfen && !w.grenze, notgrenze_s: w.grenze || null },
+      beenden: w.art !== "aus", von_hand: !!b?.hand, gewicht_zaehlt_nicht: null, vorlauf_g: NACH, gelernt_aus: S.waage.gelernt || 0, stopp_gesendet: false, stopp_abgelehnt: false,
+      ziel_erreicht: !!w.ziel && g != null && g >= w.ziel, energie_wh: null, letzter: M.gewogen || null };
+  }
+  /** Nur im laufenden Bezug: Ziel und Automatik. Immer: Gelerntes löschen. */
+  function waageBezug(m, k) {
+    if (m === "POST") {
+      if (k?.aktion === "lernen_loeschen") { S.waage.gelernt = 0; speichern(); }
+      else if (!M.bezug) return [409, { fehler: "Es läuft kein Bezug", code: "kein_bezug" }];
+      else if (k?.aktion === "ziel" && k.ziel_g >= 10 && k.ziel_g <= 200) Object.assign(M.bezug.wahl, { ziel: k.ziel_g, quelle: "bezug" });
+      else if (k?.aktion === "von_hand") M.bezug.hand = !!k.an;
+      else return UNGUELTIG;
+      gesendetAm = 0;
+    }
+    return gut(waageLive());
+  }
+  function waageStand() {
+    const x = S.waage, sucht = Date.now() - waageSuche < 2000;
+    const { gelernt, ...rest } = x;
+    return { ...rest, verbunden: x.eingerichtet, zustand: x.eingerichtet ? "verbunden" : "aus", modell: x.eingerichtet ? "Demo" : null, fassung: x.eingerichtet ? "1.0" : null, rssi: x.eingerichtet ? -58 : null,
+      werte: 0, verworfen: 0, abbrueche: 0, sucht, gefunden: !sucht && waageGefunden ? [WAAGE, { name: "hds", adresse: "192.0.2.31", port: 80, art: "hds" }].map(({ name, adresse, port, art }) => ({ name, adresse, port, art })) : [] };
+  }
+  function waageWeg(m, k) {
+    if (m !== "POST") return gut(waageStand());
+    const x = S.waage, a = k?.aktion;
+    if (a === "suchen") { waageSuche = Date.now(); waageGefunden = true; return [202, { ok: true }]; }
+    if (a === "tara" || a === "an" || a === "aus") {
+      if (!x.eingerichtet) return [409, { fehler: "Die Waage ist nicht verbunden", code: "getrennt" }];
+      if (a === "aus") waageAus();
+      else { if (a === "an") M.waageAus = false; if (M.waageFrist) M.waageFrist = Date.now(); }
+      gesendetAm = 0;
+      return [202, { ok: true }];
+    }
+    if (a === "einrichten") {
+      const f = [WAAGE, { name: "hds", adresse: "192.0.2.31", art: "hds" }].find(y => y.name === k.name);
+      if (!f) return [422, { fehler: "Keine Adresse im eigenen Netz", code: "adresse" }];
+      Object.assign(x, WAAGE, { name: f.name, adresse: f.adresse, art: f.art });
+      M.waageAus = false;
+    } else if (a === "entfernen") Object.assign(x, { eingerichtet: false, name: null, adresse: null, port: null, art: null });
+    else return fehlt(`waage ${a}`);
+    speichern(); gesendetAm = 0;
+    return gut(waageStand());
+  }
+
   // ================================================================ Mühle
-  let suche = 0;
+  let suche = 0, anlernen = 0, uebernommen = 0;
   function muehleWeg(m, k) {
     const x = S.muehle;
     if (m === "POST") {
@@ -646,29 +755,62 @@
       else if (k?.aktion === "suchen") { suche = Date.now(); }
       else if (k?.aktion === "einrichten") { Object.assign(x, { typ: k.typ || x.typ, adresse: k.adresse ?? x.adresse }); x.eingerichtet = !!x.adresse; x.erreichbar = x.eingerichtet; speichern(); }
       else if (k?.aktion === "entfernen") { Object.assign(x, { adresse: "", eingerichtet: false, erreichbar: false, an: false }); speichern(); }
-      else return fehlt(`muehle ${k?.aktion}`);
+      else if (k?.aktion === "koppeln") return nicht();
+      else if (k?.aktion === "anlernen" || k?.aktion === "anlernen_suchen") { anlernen = Date.now(); }
+      else if (k?.aktion === "anlernen_abbrechen") { if (anlernStand().zustand !== "findet") anlernen = 0; }
+      else if (k?.aktion !== "koppeln_abbrechen") return fehlt(`muehle ${k?.aktion}`);
       return [k.aktion === "einrichten" ? 200 : 202, muehleStand()];
     }
     return gut(muehleStand());
   }
+  // Steckdose anlernen: dieselben Schritte wie am Gerät, in ein paar Sekunden
+  function anlernStand() {
+    const s = (Date.now() - anlernen) / 1000;
+    const zustand = !anlernen ? "aus" : s < 2 ? "sucht" : s < 6 ? "gleich" : s < 9 ? "findet" : "fertig";
+    return { zustand, fehler: null, rest_s: { sucht: 20, gleich: Math.round(95 - s), findet: Math.round(150 - s) }[zustand] || 0, vorgemerkt: zustand === "findet", art: "", netze: [] };
+  }
   function muehleStand() {
+    const a = anlernStand();
+    if (a.zustand === "fertig" && uebernommen !== anlernen) { Object.assign(S.muehle, { typ: "meross", adresse: "meross.local", schluessel_da: true, eingerichtet: true, erreichbar: true }); uebernommen = anlernen; speichern(); }
     const x = S.muehle, sucht = Date.now() - suche < 2000;
     return { ...x, an: x.eingerichtet ? !!x.an : null, anzeige: !x.eingerichtet ? 0 : x.an ? 2 : 1, sucht,
-      gefunden: !sucht && suche ? [{ typ: "shelly", adresse: "muehle.local", kennung: "DEMO01", name: "Mühle" }] : [] };
+      gefunden: !sucht && suche ? [{ typ: "shelly", adresse: "muehle.local", kennung: "DEMO01", name: "Mühle" }] : [], anlernen: a };
+  }
+
+  // Uhr wie n_uhr.c: aus dem Internet oder von Hand. Gestellt wird nur diese Anzeige (Versatz), nie die Uhr des Browsers
+  const uhrzeit = () => {
+    const f = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: regel("uhr.zone"), hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(Date.now() + (S.uhr || 0)).map(x => [x.type, x.value]));
+    return `${f.year}-${f.month}-${f.day}T${f.hour}:${f.minute}`;
+  };
+  function uhrWeg(m, k) {
+    const manuell = regel("uhr.quelle") === "manuell";
+    if (!manuell) S.uhr = 0;
+    if (m === "POST") {
+      if (!manuell) return [409, { fehler: "Die Uhr kommt aus dem Internet", code: "quelle" }];
+      const neu = Date.parse(`${k?.zeit}:00Z`);
+      if (!/^20(2[6-9]|3[0-7])-\d\d-\d\dT\d\d:\d\d$/.test(k?.zeit) || !Number.isFinite(neu) || new Date(neu).toISOString().slice(0, 16) !== k.zeit) return [400, { fehler: "Ungültige Zeit (2026 bis 2037)", code: "ungueltig" }];
+      S.uhr = (S.uhr || 0) + neu - Date.parse(`${uhrzeit()}:00Z`);
+      speichern(); journal("system", "Uhr von Hand gestellt");
+    }
+    return gut({ quelle: regel("uhr.quelle"), zone: regel("uhr.zone"), gueltig: true, zeit: uhrzeit() });
   }
 
   // ================================================================ Weiche
   function api(m, pfad, q, k) {
-    if (pfad === "/geraet/uhr") return gut({ ok: true });
     if (pfad.startsWith("/geraet/")) return nicht();
     const r = pfad.replace(/^\/api\/v1\//, "").replace(/\/$/, "");
     const rest = a => r.slice(a.length).replace(/^\//, "");
+    if (r === "wlan/netze") return gut(D["wlan/netze"]);   // POST stößt nur die Suche an, ändert nichts
     if (m !== "GET" && GESPERRT.test(r)) return nicht();
+    if (r === "regel/waage") return waageBezug(m, k);
     if (r === "regel" || r.startsWith("regel/")) return regelWeg(m, rest("regel"), k);
     if (r.startsWith("platine/")) return platineWeg(m, rest("platine"), k);
     if (r === "rezepte" || r.startsWith("rezepte/")) return rezeptWeg(m, rest("rezepte"), k);
     if (r === "logbuch" || r.startsWith("logbuch/")) return logbuchWeg(m, rest("logbuch"), k, q);
     if (r === "muehle") return muehleWeg(m, k);
+    if (r === "waage") return waageWeg(m, k);
+    if (r === "uhr" && (m === "GET" || m === "POST")) return uhrWeg(m, k);
     if (r === "absicht" && m === "POST") return absicht(k);
     if (r === "marke" && m === "POST") { journal("marke", String(k?.text || "Marke").slice(0, 120)); return gut({ ok: true, ms: Date.now() }); }
     if (r === "regeln" && m === "PUT") { if (!regelnGut(k)) return UNGUELTIG; Object.assign(S.regeln, k); speichern(); journal("regeln", "Regeln geändert"); gesendetAm = 0; return gut(regeln()); }

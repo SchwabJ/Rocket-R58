@@ -1,5 +1,5 @@
-// Echter Verlauf vom Dampftest am 24.12.2026, 10:13:35 bis 10:20:28, Hauptplatine 1.9, ein Wert je Sekunde (Soll 96 und 123 °C).
-// Zwei Kontrollpausen: Dampf ab Zeile 182 (10:16:38, 41 s), Kaffee ab Zeile 363 (10:19:40, 28 s). Die Aufzeichnung enthält keine Flags:
+// Echter Verlauf vom Dampftest, Hauptplatine 1.9, ein Wert je Sekunde (Soll 96 und 123 °C).
+// Zwei Kontrollpausen: Dampf ab Zeile 182 (41 s), Kaffee ab Zeile 363 (28 s). Die Aufzeichnung enthält keine Flags:
 // Der Test rechnet RR_FL_STROMGRENZE nach wie firmware/original/kern/or_regler.c (Dampfpause: Stellgröße 0 unter dem Soll; sonst Lastverteilung).
 // Spalten: Kaffee und Dampf in 0,01 °C, Stellgrößen in %, 1 = Stufe „aufheizen“
 static const struct { int16_t tk, td; uint8_t sk, sd, auf; } DAMPFTEST[] = {

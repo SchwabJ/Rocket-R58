@@ -34,6 +34,16 @@ bool na_grundsaetzlich(n_kern_t *k, int art, const char *quelle, char *grund, si
     return true;
 }
 
+// Ein Standby ist unterwegs, maschine.zustand zeigt noch den alten Stand. „Ein“ direkt danach darf daran nicht scheitern
+static bool standby_unterwegs(const n_kern_t *k)
+{
+    for (int i = 0; i < k->a_n; i++) {
+        const na_eintrag_t *e = &k->archiv[(k->a_kopf + i) % NA_ARCHIV];
+        if (e->art == RP_A_STANDBY && e->zustand == NA_AUSSTEHEND) return true;
+    }
+    return false;
+}
+
 // Reihenfolge genau wie §7. zustand: maschine.zustand (NULL = None)
 bool na_verfuegbarkeit(n_kern_t *k, int art, const char *quelle, const char *zustand, char *grund, size_t max)
 {
@@ -58,7 +68,8 @@ bool na_verfuegbarkeit(n_kern_t *k, int art, const char *quelle, const char *zus
         if (z_fehler) return setze(grund, max, "Fehler aktiv");
         if (art == RP_A_EIN) {
             bool ruht = zustand && (strcmp(zustand, "standby") == 0 || strcmp(zustand, "eco") == 0 || z_aus);
-            if (!ruht) return setze(grund, max, "läuft schon");
+            // Nur mit Regelrechner: Dort hält n_regel das EIN bis zum neuen STATUS, per Tastenfolge gibt es das nicht
+            if (!ruht && !(k->rg && standby_unterwegs(k))) return setze(grund, max, "läuft schon");
         }
     }
     // 5b. Tastenfolge über die Display-Emulation (Brücke „Eigenes DWIN“): Sollwerte nur so, wie sie belegt sind.
@@ -362,7 +373,8 @@ static void ausfuehren(n_kern_t *k, na_eintrag_t *e)
         default:  // freigabe: gehört zur Box, die es ohne Box nicht gibt
             break;
         }
-        nk_einstellungen_speichern(k);
+        // Nicht gleich ins Flash: der Takt schreibt spätestens 3 s nach der ersten Änderung (n_kern_schritt)
+        if (k->einst_offen_ms == N_KEINE) k->einst_offen_ms = k->ms;
         return;
     }
     // Tastenfolge: nur über den Sendeweg der Plattform. Ohne ihn scheitert die Absicht an der Frist.
@@ -429,6 +441,12 @@ na_eintrag_t *na_neu(n_kern_t *k, int64_t ms, int art, const n_wert_t *wert, con
     for (int i = 0; i < k->a_n; i++) {
         na_eintrag_t *alt = archiv_nr(k, i);
         if (alt->art == art && alt->zustand == NA_AUSSTEHEND) ende(k, alt, ms, NA_GESCHEITERT, "ersetzt");
+    }
+    // „Ein“ gleich nach Standby (Ausnahme in na_verfuegbarkeit): Das Standby wird nie mehr beobachtet, sonst meldete es
+    // nach 10 s „keine Bestätigung von der Maschine“
+    for (int i = 0; art == RP_A_EIN && k->rg && i < k->a_n; i++) {
+        na_eintrag_t *alt = archiv_nr(k, i);
+        if (alt->art == RP_A_STANDBY && alt->zustand == NA_AUSSTEHEND) ende(k, alt, ms, NA_ERLEDIGT, NULL);
     }
     uint16_t pos = (uint16_t)((k->a_kopf + k->a_n) % NA_ARCHIV);
     if (k->a_n < NA_ARCHIV) k->a_n++;

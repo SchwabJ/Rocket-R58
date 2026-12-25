@@ -17,8 +17,11 @@
 #include <string.h>
 
 #include "cJSON.h"
+#include "n_glyphen.h"
 #include "n_anzeige_intern.h"
+#include "n_api_platine.h"
 #include "n_muehle.h"
+#include "n_waage_kern.h"
 #include "n_regel.h"
 
 #ifndef N_LED_FREI
@@ -80,6 +83,7 @@ static struct {
     int gemeldet;                      // letzte Seite, die beim ESP ankam
     int gesendet_n;
     bool falsche_seite_erlaubt;
+    bool letzter_zeichen;
     bool sperre;                       // „Tastensperre“ (Taste 174) gedrückt: Seite 38 darf er dann von selbst holen
 } M;
 static int64_t T;
@@ -129,27 +133,57 @@ static void seite_setzen(uint8_t s)
 
 static int block(uint8_t seite)   // der erste Block der Seite
 {
-    if (seite >= 31 && seite <= 34) return NANZ_BL_ANZEIGEN;
+    if (seite == 55 || seite == 32 || seite == 52 || seite == 34 || seite == 51) return NANZ_BL_ANZEIGEN;
     if (seite == 25 || seite == 27) return NANZ_BL_WLAN;
     if (seite == 37) return NANZ_BL_INFO;
-    if (seite == 26) return NANZ_BL_ZUSTAND;
+    if (seite == 53) return NANZ_BL_ZUSTAND;
     if (seite == 2 || seite == 4 || seite == 29 || seite == 30) return NANZ_BL_MUEHLE;
     if (seite == 35) return NANZ_BL_WARTUNG;
     if (seite == 3 || seite == 36) return NANZ_BL_SPUELEN;
     if (seite == 50) return NANZ_BL_VORBRUEHEN;
+    if (seite == 57) return NANZ_BL_UHR;
     if (seite == 8 || seite == 9 || seite == 10 || (seite >= 18 && seite <= 21)) return NANZ_BL_KAL;
     return NANZ_BL_KEINER;
 }
+// Wo die Blöcke von „Shots“ hingehören: auf ihre Seite und dorthin, wo sie im Voraus geschrieben werden
+static bool shots_auf(int b, uint8_t s)
+{
+    b -= NANZ_BL_SHOTS;
+    if (b < 0) return false;
+    if (b < NSH_B_REZEPT || b == NSH_B_SCHALTER) return s == 2 || s == 4 || s == 26;
+    if (b < NSH_B_SHOT) return s == 31;
+    if (b < NSH_B_SCHALTER || b == NSH_B_STERNE) return s == 33;
+    switch (b) {
+    case NSH_B_LEISTE: return s == 2;
+    case NSH_B_KNOEPFE: return s == 31;
+    case NSH_B_ZIEL: return s == 2 || s == 3 || s == 4 || s == 99;
+    case NSH_B_ENDE: return s == 4 || s == 58 || s == 99;
+    }
+    if (b >= NSH_B_WAAGE && b < NSH_B_ENDE) return s == 2 || s == 3 || s == 36;
+    return false;
+}
 static bool block_auf(int b, uint8_t seite)   // gehört der Block zur Seite?
 {
-    return b == block(seite) || (seite == 27 && (b == NANZ_BL_QRWLAN || b == NANZ_BL_SCHLUESSEL)) ||
-           (seite == 4 && b == NANZ_BL_VORBRUEHEN);      // schon im Menü, damit die Seite beim Erscheinen stimmt
+    return b == block(seite) || (seite == 36 && (b == NANZ_BL_SP_BILD || b == NANZ_BL_SP_ZAHL)) || (seite == 27 && (b == NANZ_BL_QRWLAN || b == NANZ_BL_SCHLUESSEL)) ||
+           (seite == 4 && (b == NANZ_BL_VORBRUEHEN || b == NANZ_BL_ANZEIGEN)) ||   // schon im Menü, das Display wechselt selbst
+           (seite == 37 && b == NANZ_BL_ZUSTAND) || ((seite == 34 || seite == 57) && (b == NANZ_BL_UHR || b == NANZ_BL_UHR2)) || shots_auf(b, seite);
 }
 static int block_vp(uint16_t vp)
 {
+    if (vp >= NSH_VP_ENDE) return NANZ_BL_SHOTS + NSH_B_ENDE;
+    if (vp >= NSH_VP_WAAGE_TEXT) return NANZ_BL_SHOTS + NSH_B_WAAGE_TEXT + (vp < NSH_VP_WAAGE_TEXT + 32 ? 0 : (vp - NSH_VP_WAAGE_TEXT - 2) / 30);
+    if (vp >= NSH_VP_WAAGE) return NANZ_BL_SHOTS + NSH_B_WAAGE;
+    if (vp >= NSH_VP_KNOEPFE) return NANZ_BL_SHOTS + NSH_B_KNOEPFE;
+    if (vp >= NANZ_VP_UHR) return vp < NANZ_VP_UHR2 ? NANZ_BL_UHR : NANZ_BL_UHR2;
+    if (vp >= NSH_VP_LEISTE) return NANZ_BL_SHOTS + NSH_B_LEISTE;
+    if (vp >= NSH_VP_SHOT) return NANZ_BL_SHOTS + NSH_B_SHOT + (vp < NSH_VP_SHOT + 32 ? 0 : (vp - NSH_VP_SHOT - 2) / 30);
+    if (vp >= NSH_VP_REZEPT) return NANZ_BL_SHOTS + NSH_B_REZEPT + (vp < NSH_VP_REZEPT + 32 ? 0 : (vp - NSH_VP_REZEPT - 2) / 30);
+    if (vp >= NSH_VP_LISTE) return NANZ_BL_SHOTS + NSH_B_LISTE + (vp < NSH_VP_LISTE + 32 ? 0 : (vp - NSH_VP_LISTE - 2) / 30);
+    if (vp >= 0x3900) return NANZ_BL_SHOTS + (vp < NSH_VP_STERNE ? NSH_B_SCHALTER : vp < NSH_VP_ZIEL ? NSH_B_STERNE : NSH_B_ZIEL);
     if (vp >= 0x3800) return vp < 0x3818 ? NANZ_BL_QRWLAN : vp < 0x3830 ? NANZ_BL_SCHLUESSEL : NANZ_BL_INFO;
     return vp < 0x3000 ? NANZ_BL_KAL : vp < 0x3020 ? NANZ_BL_WLAN : vp < 0x303D ? NANZ_BL_ZUSTAND : vp < 0x3047 ? NANZ_BL_MUEHLE
-           : vp < 0x3100 ? NANZ_BL_ANZEIGEN : vp < 0x3120 ? NANZ_BL_WARTUNG : vp < 0x312A ? NANZ_BL_SPUELEN : NANZ_BL_VORBRUEHEN;
+           : vp < 0x3100 ? NANZ_BL_ANZEIGEN : vp < 0x3120 ? NANZ_BL_WARTUNG : vp < 0x312A ? NANZ_BL_SPUELEN
+           : vp < NANZ_VP_SP_BILD ? NANZ_BL_VORBRUEHEN : vp < NANZ_VP_SP_ZAHL ? NANZ_BL_SP_BILD : NANZ_BL_SP_ZAHL;
 }
 
 static void mainboard(const rahmen_t *r)
@@ -213,8 +247,11 @@ static bool senden(void *ctx, uint8_t typ, const uint8_t *nutz, size_t n)
     (void)ctx;
     if (!L.verbunden || T < M.voll_bis) return false;
     M.gesendet_n++;
-    PRUEFE(T - M.letzter_ms >= NANZ_ABSTAND_MS, "nur %d ms nach dem letzten Rahmen", (int)(T - M.letzter_ms));
+    PRUEFE(T - M.letzter_ms >= (M.letzter_zeichen ? NANZ_ABSTAND_ZEICHEN_MS : NANZ_ABSTAND_MS), "nur %d ms nach dem letzten Rahmen", (int)(T - M.letzter_ms));
     M.letzter_ms = T;
+    M.letzter_zeichen = typ == RR_ANZ_SCHREIBEN && (((nutz[0] | nutz[1] << 8) >= NSH_VP_LISTE && (nutz[0] | nutz[1] << 8) < NSH_VP_LEISTE) ||
+                                                      ((nutz[0] | nutz[1] << 8) >= NSH_VP_WAAGE && (nutz[0] | nutz[1] << 8) < NSH_VP_ENDE) ||
+                                                      (nutz[0] | nutz[1] << 8) >= NSH_VP_WERTE);
     if (typ == RR_ANZ_SCHREIBEN) {
         uint16_t vp, w[RR_ANZ_WORTE];
         uint8_t wn;
@@ -338,9 +375,9 @@ static void vorbruehen_setzen(void *ctx, nanz_vorbr_t was, int32_t wert)
     if (was < NANZ_V_ANZAHL) L.vorbr.wert[was] = wert;
 }
 static const nanz_anbindung_t ANB = {NULL, senden, lage, woche_lesen, woche_schreiben, kalender_setzen, muehle_schalten, muehle_regel,
-                                     regel_setzen, wlan_oeffnen, kopplung_starten, wartung_erledigt, reinigung, NULL, vorbruehen_setzen};
+                                     regel_setzen, wlan_oeffnen, kopplung_starten, wartung_erledigt, reinigung, NULL, vorbruehen_setzen, {0}, NULL, NULL, NULL};
 // Ab Werk: Nacht 22:00–06:00, Helligkeit 100/40/15, kleines Display alles an, 20 s, 100/30, LED aus, Standby aus, blinkt an/an
-static const uint16_t WERK[NANZ_R_ANZAHL] = {1320, 360, 100, 40, 15, 1, 1, 1, 1, 1, 20, 100, 30, 0, 1, 1, 1};
+static const uint16_t WERK[NANZ_R_ANZAHL] = {1320, 360, 100, 40, 15, 1, 1, 1, 1, 1, 20, 100, 30, 0, 1, 1, 1, 1, 1};
 
 static void warte(int ms)
 {
@@ -361,7 +398,7 @@ static void warte(int ms)
                 if (r.typ == RR_ANZEIGE) {
                     if (M.gemeldet != r.nutz[1]) M.taste_100 = false;
                     M.gemeldet = r.nutz[1];
-                    if (r.nutz[0] == RR_ANZ_TASTE && (r.nutz[2] == 100 || r.nutz[2] == 101)) M.taste_100 = true;
+                    if (r.nutz[0] == RR_ANZ_TASTE && (r.nutz[2] == 100 || r.nutz[2] == 101 || r.nutz[2] == NSH_T_LEISTE || r.nutz[2] == NSH_T_MENUE)) M.taste_100 = true;
                 }
                 nanz_empfang(&N, r.typ, r.nutz, r.n, T);
             }
@@ -428,7 +465,7 @@ static void menue(void)                 // der Benutzer geht ins Menü, das mach
 {
     M.taste_ms = T;
     seite_setzen(4);
-    warte(300);
+    warte(900);
 }
 
 // Stimmt das Display mit dem Automaten überein? Unabhängig gerechnet aus Entwurf bzw. Lage
@@ -444,7 +481,7 @@ static bool kal_zeigt(int tag, int feld, const nanz_zeit_t *a, const nanz_zeit_t
 static void test_tabelle(void)
 {
     g_fall = "Feldertabelle";
-    PRUEFE(NANZ_FELD_N == 68, "%d Felder", (int)NANZ_FELD_N);
+    PRUEFE(NANZ_FELD_N == 67, "%d Felder", (int)NANZ_FELD_N);
     for (size_t i = 0; i < NANZ_FELD_N; i++) {
         const nanz_feld_t *f = &NANZ_FELD[i];
         PRUEFE(rr_anz_vp_erlaubt(f->vp, f->worte), "%s nicht erlaubt", f->name);
@@ -525,15 +562,14 @@ static int erwartet(int seite, int code)
     const int fs[4] = {10, 18, 19, 20};
     if (seite == 38) return 0;                                       // gesperrt: nur dreimal 170, einzeln geschieht nichts
     if (code == 100) return seite == 25 ? 0 : 25;
-    if (code == 101) return seite == 4 ? 37 : seite == 26 ? 0 : 26;
-    if (code == 102) return seite == 26 ? 37 : (seite >= 25 && seite <= 28) || seite == 31 || seite == 37 ? 4 : seite >= 32 && seite <= 34 ? 31 : 0;
+    if (code == 101) return seite == 37 ? 0 : 37;              // „Zustand“ (53) öffnet das Display selbst
+    if (code == 102) return seite == 25 || seite == 27 || seite == 28 || seite == 37 ? 4 : 0;   // „Anzeigen“ und Unterseiten: ohne ESP
     if (seite == 37 && code == 172) return 27;
     if (seite == 4 && code == 150) return 35;                        // Wartung, geführtes Rückspülen und zurück
     if (seite == 35 && code == 157) return 36;
     if (code == 158) return seite == 35 ? 4 : seite == 36 ? 35 : 0;
     if (seite == 32 && code == 174) return 38;
-    if (seite == 4 && code == 111) return 31;
-    if (seite == 31 && code >= 112 && code <= 114) return 32 + code - 112;
+    if (seite == 4 && code == 181) return 26;                       // Menüzeile „Shots“
     if (seite == 4 && code == 26) return 10;
     if (seite == 4 && code == 44) return 24;
     if (seite == 4 && code == 104) return 30;                       // ohne Mühle: „Aufheizen“ ohne Mühlenteil
@@ -568,14 +604,24 @@ static void auf_seite(int s)
     if (s == 35 || s == 36) druecke(150);
     if (s == 36) druecke(157);
     if (s == 25 || s == 27 || s == 28) druecke(100);
-    if (s == 26 || s == 37) druecke(101);
-    if (s == 26) druecke(101);
-    if ((s >= 31 && s <= 34) || s == 38) druecke(111);
-    if (s >= 32 && s <= 34) druecke(112 + s - 32);
-    if (s == 38) {
-        druecke(112);
-        druecke(174);
+    if (s == 37) druecke(101);
+    if (s == 26) druecke(181);
+    if (s == 31 || s == 33) seite_setzen((uint8_t)s);
+    if (s == 32 || s == 34 || s == 38 || s == 52 || s == 53 || s == 55) {   // diese Wege wechselt das Display selbst
+        if (s == 53) druecke(101);
+        seite_setzen(s == 53 ? 53 : 55);
+        warte(700);
+        if (s != 53 && s != 55) seite_setzen(s == 38 ? 32 : (uint8_t)s);
+        warte(700);
     }
+    if (s == 51) {                                                 // „Status-LED“: Das Display wechselt selbst aus „Anzeigen“
+        menue();
+        seite_setzen(55);
+        warte(200);
+        seite_setzen(51);
+        warte(200);
+    }
+    if (s == 38) druecke(174);
     if (block((uint8_t)s) == NANZ_BL_KAL) druecke(26);
     if (s == 18) druecke(34);
     if (s == 19) druecke(36);
@@ -587,15 +633,15 @@ static void auf_seite(int s)
 
 static void test_jede_taste(void)
 {
-    static const uint8_t seiten[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39, 50, 54, 60, 65, 88};
+    static const uint8_t seiten[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 39, 50, 51, 52, 53, 54, 55, 60, 65, 88};
     int n = 0;
     for (size_t i = 0; i < sizeof seiten; i++)
-        for (int code = 26; code <= 174; code++) {
+        for (int code = 26; code <= 241; code++) {
             if (!rr_anz_taste_esp((uint16_t)code)) continue;
             start("jede Taste auf jeder Seite");
             const int s = seiten[i];
             auf_seite(s);
-            const bool fremd = !rr_anz_seite_esp((uint8_t)s) || s == 4;
+            const bool fremd = (!rr_anz_seite_esp((uint8_t)s) && s != 51 && s != 52 && s != 55) || s == 4;
             if (s == 27 || s == 28) L.wlan = true;                    // damit 100 ein eigenes Ziel hat
             const int vorher = M.gesendet_n;
             // 100 und 101 legt der Satz auch auf Seite 60. Ob er dort wechselt, entscheidet das Mainboard
@@ -609,12 +655,12 @@ static void test_jede_taste(void)
                 continue;
             }
             PRUEFE(M.seite == (soll ? soll : s), "Seite %d, Taste %d: jetzt %d statt %d", s, code, M.seite, soll ? soll : s);
-            if (!soll && fremd) PRUEFE(M.gesendet_n == vorher, "Seite %d, Taste %d: %d Rahmen", s, code, M.gesendet_n - vorher);
+            if (!soll && fremd) PRUEFE(M.gesendet_n == vorher, "Seite %d, Taste %d: %d Rahmen %d %d %d", s, code, M.gesendet_n - vorher, N.u_block, N.u_von, N.u_n);
             PRUEFE(g_gespeichert == 0, "Seite %d, Taste %d: gespeichert", s, code);
-            const int seite_der_taste = code >= 115 && code <= 118 ? 31 : code >= 119 && code <= 124 ? 32 :
-                                        code >= 125 && code <= 135 ? 33 : code >= 136 && code <= 141 ? 34 : 0;
+            const int seite_der_taste = code >= 115 && code <= 118 ? 55 : code == 197 || (code >= 119 && code <= 124) ? 32 :
+                                        code >= 125 && code <= 135 ? 52 : code >= 136 && code <= 141 ? 51 : code == 142 || code == 143 ? 34 : 0;
             // Was schon so steht (hellste Stufe plus, LED-Standby „aus“), wird nicht noch einmal geschrieben
-            const bool steht = code == 120 || code == 133 || code == 137;
+            const bool steht = code == 120 || code == 133 || code == 137 || code == 142;
             PRUEFE(g_r_n == (s == seite_der_taste && !steht), "Seite %d, Taste %d: %d Regeln geschrieben", s, code, g_r_n);
             PRUEFE((g_schalter_n == 1) == (s == 24 && code == 27), "Seite %d, Taste %d: Schalter", s, code);
             PRUEFE(!g_v_n, "Seite %d, Taste %d: Vorbrühen ohne Platine, die es kann", s, code);
@@ -826,7 +872,7 @@ static void test_wlan(void)
     L.ip[3] = 5;
     L.balken = 3;
     warte(2000);
-    PRUEFE(M.gesendet_n == 0, "schreibt ohne sichtbare Seite");
+    PRUEFE(M.gesendet_n == 0, "schreibt ohne sichtbare Seite: %d, Block %d, Seite %d", M.gesendet_n, N.u_block, N.seite);
     menue();
     druecke(100);
     PRUEFE(M.seite == 25 && memcmp(&M.vp[0x3000], bsp, sizeof bsp) == 0 && M.vp[0x3014] == 3, "Seite %d, Werte", M.seite);
@@ -875,13 +921,99 @@ static void test_wlan(void)
     PRUEFE(M.seite == 4, "Seite %d", M.seite);
 }
 
+// Nur der ESP startet neu: Das Display behält, was vorher dastand. Alles, auch lauter Nullen, muss einmal hinaus
+static void shots_altlasten(uint8_t seite, bool da)
+{
+    start("Shots: alte Werte nach dem ESP-Start");
+    L.shots.echt = true;
+    L.shots.da = da;
+    for (int i = 0x3900; i < 0x3D00; i++) M.vp[i] = 7;
+    for (int i = 0; i < NSH_WORTE_LEISTE; i++) M.vp[NSH_VP_LEISTE + i] = 7;
+    for (int i = 0; i < NSH_WORTE_KNOEPFE; i++) M.vp[NSH_VP_KNOEPFE + i] = 7;
+    seite_setzen(seite);
+    warte(2500);
+}
+static void shots_alles_null(int von, int bis, const char *was)
+{
+    for (int i = von; i < bis; i++) PRUEFE(M.vp[i] != 7, "%s: alter Wert bleibt bei %04X", was, (unsigned)i);
+}
+
+static void test_shots_anzeige(void)
+{
+    shots_altlasten(2, true);
+    PRUEFE(M.vp[0x39F0] == 0 && M.vp[0x39F1] == 0, "altes Shot-Ziel bleibt stehen: %d %d", M.vp[0x39F0], M.vp[0x39F1]);
+    for (int i = 0; i < NSH_WORTE_LEISTE; i++) PRUEFE(!M.vp[NSH_VP_LEISTE + i], "ausgeschaltete Taste bleibt sichtbar: Wort %d", i);
+    shots_alles_null(NSH_VP_LISTE, NSH_VP_LISTE + NSH_G_WORTE(NSH_BL_LISTE), "Liste");
+    shots_altlasten(33, true);
+    shots_alles_null(NSH_VP_SHOT, NSH_VP_SHOT + NSH_G_WORTE(NSH_BL_SHOT), "Shot");
+    shots_alles_null(NSH_VP_STERNE, NSH_VP_STERNE + 5, "Sterne");
+    shots_altlasten(31, true);
+    shots_alles_null(NSH_VP_REZEPT, NSH_VP_REZEPT + NSH_G_WORTE(NSH_BL_REZEPT), "Rezept");
+    for (int i = 0; i < NSH_WORTE_KNOEPFE; i++) PRUEFE(!M.vp[NSH_VP_KNOEPFE + i], "Rezept ohne Zustand: alte Taste bleibt, Wort %d", i);
+    shots_altlasten(2, false);
+    for (int i = 0; i < NSH_WORTE_LEISTE; i++) PRUEFE(!M.vp[NSH_VP_LEISTE + i], "ohne Rezepte: Taste bleibt sichtbar: Wort %d", i);
+    shots_altlasten(26, false);
+    shots_alles_null(NSH_VP_LISTE, NSH_VP_LISTE + NSH_G_WORTE(NSH_BL_LISTE), "ohne Rezepte: Liste");
+
+    start("Shots: Werte nur, wo sie hingehören");
+    L.shots.da = true;
+    L.shots.taste = true;
+    L.shots.ziel_von = 27;
+    L.shots.ziel_bis = 33;
+    warte(1500);
+    PRUEFE(M.vp[NSH_VP_LEISTE] == NSH_G_KOPIE && M.vp[0x39F0] == 2 && M.vp[0x39F1] == 3, "Leiste %d, Ziel %d %d", M.vp[NSH_VP_LEISTE], M.vp[0x39F0], M.vp[0x39F1]);
+    PRUEFE(M.vp[0x3954] != 0, "Liste nicht im Voraus");
+    druecke(NSH_T_LEISTE);
+    PRUEFE(M.seite == 26, "Seite %d", M.seite);
+    seite_setzen(2);
+    warte(700);
+    menue();
+    druecke(NSH_T_MENUE);
+    PRUEFE(M.seite == 26, "aus dem Menü: Seite %d", M.seite);
+
+    // Bezug mit Waage: Was der vorige ESP-Start hinterließ, verschwindet, wenn keine Waage da ist
+    start("Waage: alte Werte nach dem ESP-Start");
+    L.shots.echt = true;
+    for (int i = NSH_VP_WAAGE; i < NSH_VP_WAAGE + NSH_WORTE_WAAGE; i++) M.vp[i] = 7;
+    for (int i = NSH_VP_WAAGE_TEXT; i < NSH_VP_WAAGE_TEXT + 122; i++) M.vp[i] = 7;
+    seite_setzen(3);
+    warte(2500);
+    for (int i = NSH_VP_WAAGE; i < NSH_VP_WAAGE + NSH_WORTE_WAAGE; i++) PRUEFE(!M.vp[i], "Kopie %04X bleibt", (unsigned)i);
+    for (int i = NSH_VP_WAAGE_TEXT; i < NSH_VP_WAAGE_TEXT + 122; i++) PRUEFE(!M.vp[i], "Zeichen %04X bleibt", (unsigned)i);
+    // Schon auf der Hauptseite bereit, und im Bezug kommt jeder neue Wert schnell genug an
+    start("Waage: Bezug");
+    L.shots.echt = true;
+    L.shots.waage = (nsh_waage_t){.da = true, .bereit = true, .art = 3, .ziel_dg = 300, .dosis_dg = 160, .tasten = true, .ende_s = 35};
+    seite_setzen(2);
+    warte(2500);
+    PRUEFE(M.vp[NSH_VP_WAAGE] == NSH_G_KOPIE && M.vp[NSH_VP_WAAGE + 1] == 3 && M.vp[NSH_VP_WAAGE_TEXT] == NSH_G_BEFEHL, "nicht bereit: %d", M.vp[NSH_VP_WAAGE + 1]);
+    seite_setzen(3);
+    L.shots.waage.bezug = L.shots.waage.misst = true;
+    for (int i = 1; i <= 60; i++) {
+        L.shots.waage.zeit_s = (uint16_t)(i / 2), L.shots.waage.netto_dg = (uint16_t)(i * 5);
+        warte(500);
+        uint16_t w[RR_ANZ_WORTE] = {0};
+        nsh_werte(&N.sh, &N.lage.shots, NSH_B_WAAGE, w);
+        PRUEFE(N.lage.shots.waage.netto_dg == i * 5 && !memcmp(&M.vp[NSH_VP_WAAGE], w, 2 * NSH_WORTE_WAAGE), "%d: Kopie hinkt nach", i);
+        for (int b = 0; b < NSH_BL_WAAGE; b++) {
+            memset(w, 0, sizeof w);
+            nsh_werte(&N.sh, &N.lage.shots, (nsh_block_t)(NSH_B_WAAGE_TEXT + b), w);
+            PRUEFE(!memcmp(&M.vp[NSH_G_VP(NSH_VP_WAAGE_TEXT, b)], w, b ? 60 : 64), "%d: Zeichen %d hinken nach", i, b);
+        }
+    }
+    seite_setzen(99);
+    warte(900);
+    PRUEFE(M.vp[NSH_VP_ENDE] == NSH_G_BEFEHL && M.vp[NSH_VP_ENDE + 29] == 1, "„Ende des Bezugs“ steht schon auf 99 bereit");
+}
+
 static void test_zustand(void)
 {
     start("Zustand");
     menue();
     druecke(101);                       // ⓘ im Menü: „Weitere Einstellungen“
-    druecke(101);                       // dort „Zustand“
-    PRUEFE(M.seite == 26, "Seite %d", M.seite);
+    seite_setzen(53);                   // dort „Zustand“: Das Display wechselt selbst
+    warte(900);
+    PRUEFE(M.seite == 53, "Seite %d", M.seite);
     for (int i = 0; i < NANZ_ZUSTAND_WORTE; i++) PRUEFE(M.vp[0x3020 + i] == 0, "Wort %d ohne Angaben: %d", i, M.vp[0x3020 + i]);
     L.fw_platine = 0x0100;
     strcpy(L.fw_esp, "0.1.0");
@@ -906,7 +1038,8 @@ static void test_zustand(void)
     PRUEFE(M.vp[0x3031] == 0 && M.vp[0x303B] == 0 && M.vp[0x3030] == 0, "Zeit oder Nummer bleibt stehen");
     PRUEFE(M.vp[0x3020] == 6 && M.vp[0x3026] == 3 + 16 && M.vp[0x3027] == 0, "255.255");
     PRUEFE(M.vp[0x3028] == 4 && M.vp[0x302F] == 2 + 32, "10.12.13");
-    druecke(102);
+    seite_setzen(37);                   // Pfeil: Das Display wechselt selbst auf „Weitere Einstellungen“
+    warte(900);
     druecke(102);
     PRUEFE(M.seite == 4, "zurück ins Menü, Seite %d", M.seite);
 }
@@ -914,7 +1047,7 @@ static void test_zustand(void)
 // Seiten 31–34: Wort für Wort aus den Regeln
 static void anzeigen_pruefen(const char *was)
 {
-    static const char KOD[NANZ_R_ANZAHL + 1] = "HHFFFSSSSSFFFSDSS";   // Halbe, Fünftel, Schalter, Drei
+    static const char KOD[NANZ_R_ANZAHL + 1] = "HHFFFSSSSSFFFSDSSD";   // Halbe, Fünftel, Schalter, Drei
     for (int i = 0; i < NANZ_R_ANZAHL; i++) {
         const int v = L.regel[i], soll = KOD[i] == 'H' ? 100 + v / 30 : KOD[i] == 'F' ? 100 + (v + 2) / 5 : v;
         PRUEFE(M.vp[0x3047 + i] == soll, "%s: Seite %d, Wort %d ist %d statt %d", was, M.seite, i, M.vp[0x3047 + i], soll);
@@ -926,8 +1059,8 @@ static void stimmt(const char *was)   // Display zeigt, was der Automat meint
         PRUEFE(N.ansicht && kal_zeigt(N.tag, N.feld, &N.entwurf.z[N.tag][0], &N.entwurf.z[N.tag][1]), "%s: Kalender auf Seite %d falsch", was,
                M.seite);
     if (M.seite == 25) PRUEFE(M.vp[0x3014] == L.balken && (M.vp[0x3000] & 15) == L.ip[3] % 10 + 1, "%s: WLAN falsch", was);
-    if (M.seite == 26) PRUEFE(M.vp[0x3030] == L.fehler, "%s: Zustand falsch", was);
-    if (M.seite >= 31 && M.seite <= 34) anzeigen_pruefen(was);
+    if (M.seite == 53) PRUEFE(M.vp[0x3030] == L.fehler, "%s: Zustand falsch", was);
+    if (block(M.seite) == NANZ_BL_ANZEIGEN) anzeigen_pruefen(was);
 }
 
 static void test_leitung(void)
@@ -1233,8 +1366,12 @@ static void test_zufall(void)
 static void anzeigen_oeffnen(int seite)
 {
     menue();
-    druecke(NANZ_T_ANZEIGEN);
-    if (seite > 31) druecke(NANZ_T_GROSS + seite - 32);
+    seite_setzen(55);                           // Menüzeile: Das Display wechselt selbst
+    warte(700);
+    if (seite != 55) {
+        seite_setzen((uint8_t)seite);
+        warte(700);
+    }
     PRUEFE(M.seite == seite, "Seite %d nicht erreicht, steht auf %d", seite, M.seite);
 }
 
@@ -1242,19 +1379,22 @@ static void test_anzeigen(void)
 {
     start("Anzeigen: Wege und Werte");
     menue();
-    druecke(NANZ_T_ANZEIGEN);
-    PRUEFE(M.seite == 31, "Menü → %d", M.seite);
-    anzeigen_pruefen("Seite 31");
-    for (int s = 32; s <= 34; s++) {
-        druecke(NANZ_T_GROSS + s - 32);
-        PRUEFE(M.seite == s, "31 → %d statt %d", M.seite, s);
+    warte(700);
+    seite_setzen(55);
+    warte(100);
+    anzeigen_pruefen("Seite 55, schon mit dem Menü geschrieben");
+    static const uint8_t UNTER[3] = {32, 52, 34};
+    for (int i = 0; i < 3; i++) {
+        seite_setzen(UNTER[i]);
+        warte(700);
         anzeigen_pruefen("Unterseite");
-        druecke(NANZ_T_MENUE);
-        PRUEFE(M.seite == 31, "%d zurück → %d", s, M.seite);
+        seite_setzen(55);
+        warte(700);
     }
-    druecke(NANZ_T_MENUE);
-    PRUEFE(M.seite == 4, "31 zurück → %d", M.seite);
-    druecke(NANZ_T_ANZEIGEN);
+    seite_setzen(4);
+    warte(700);
+    PRUEFE(M.seite == 4 && M.seiten_abgelehnt_n == 0, "55 zurück → %d", M.seite);
+    seite_setzen(55);
     L.regel[NANZ_R_NACHT_VON] = 23 * 60 + 47;      // in der App geändert, krumm: abgerundet
     L.regel[NANZ_R_HELL_TAG] = 72;
     warte(700);
@@ -1262,7 +1402,7 @@ static void test_anzeigen(void)
     PRUEFE(M.vp[0x3047] == 147 && M.vp[0x3049] == 114 && g_r_n == 0, "%d %d, %d geschrieben", M.vp[0x3047], M.vp[0x3049], g_r_n);
 
     start("Anzeigen: Nachtzeiten in halben Stunden");
-    anzeigen_oeffnen(31);
+    anzeigen_oeffnen(55);
     static const uint16_t ZEIT[][3] = {{1330, 115, 1320}, {1330, 116, 1350}, {0, 115, 1410}, {1410, 116, 0}, {1320, 116, 1350},
                                        {1320, 115, 1290}, {10, 115, 0}, {1439, 116, 0}};
     for (int regel = 0; regel < 2; regel++)
@@ -1279,7 +1419,7 @@ static void test_anzeigen(void)
                                       {25, 1, 30}, {25, 0, 20}, {22, 0, 20}, {95, 1, 100}, {95, 0, 90}, {100, 1, 100}, {100, 0, 90}};
     static const struct { uint8_t minus, regel, seite, unten; } H[] = {
         {119, NANZ_R_HELL_TAG, 32, 5}, {121, NANZ_R_HELL_NACHT, 32, 5}, {123, NANZ_R_HELL_STANDBY, 32, 5},
-        {132, NANZ_R_MINI_TAG, 33, 0}, {134, NANZ_R_MINI_NACHT, 33, 0}};
+        {132, NANZ_R_MINI_TAG, 52, 0}, {134, NANZ_R_MINI_NACHT, 52, 0}};
     for (size_t h = 0; h < sizeof H / sizeof *H; h++) {
         anzeigen_oeffnen(H[h].seite);
         for (size_t i = 0; i < sizeof HELL / sizeof *HELL; i++) {
@@ -1294,7 +1434,7 @@ static void test_anzeigen(void)
     }
 
     start("Anzeigen: letzte Zeit");
-    anzeigen_oeffnen(33);
+    anzeigen_oeffnen(52);
     static const uint8_t HALT[][3] = {{20, 1, 25}, {20, 0, 15}, {0, 0, 0}, {60, 1, 60}, {3, 0, 0}, {7, 1, 10}, {60, 0, 55}};
     for (size_t i = 0; i < sizeof HALT / sizeof *HALT; i++) {
         L.regel[NANZ_R_MINI_HALTEN] = HALT[i][0];
@@ -1304,9 +1444,9 @@ static void test_anzeigen(void)
     }
 
     start("Anzeigen: Schalter");
-    static const uint8_t SCHALT[][3] = {{125, NANZ_R_MINI_AN, 33}, {126, NANZ_R_MINI_TIMER, 33}, {127, NANZ_R_MINI_HEIZEN, 33},
-                                        {128, NANZ_R_MINI_PUMPE, 33}, {129, NANZ_R_MINI_BEREIT, 33}, {136, NANZ_R_LED_AN, 34},
-                                        {140, NANZ_R_LED_AUFHEIZEN, 34}, {141, NANZ_R_LED_FEHLER, 34}};
+    static const uint8_t SCHALT[][3] = {{125, NANZ_R_MINI_AN, 52}, {126, NANZ_R_MINI_TIMER, 52}, {127, NANZ_R_MINI_HEIZEN, 52},
+                                        {128, NANZ_R_MINI_PUMPE, 52}, {129, NANZ_R_MINI_BEREIT, 52}, {136, NANZ_R_LED_AN, 51},
+                                        {140, NANZ_R_LED_AUFHEIZEN, 51}, {141, NANZ_R_LED_FEHLER, 51}};
     for (size_t i = 0; i < sizeof SCHALT / sizeof *SCHALT; i++) {
         anzeigen_oeffnen(SCHALT[i][2]);
         const int vorher = L.regel[SCHALT[i][1]];
@@ -1315,7 +1455,7 @@ static void test_anzeigen(void)
         druecke(SCHALT[i][0]);
         PRUEFE(L.regel[SCHALT[i][1]] == vorher, "Taste %d zurück", SCHALT[i][0]);
     }
-    anzeigen_oeffnen(34);
+    anzeigen_oeffnen(51);
     for (int i = 2; i >= 0; i--) {
         druecke(NANZ_T_LED_STANDBY + i);
         PRUEFE(L.regel[NANZ_R_LED_STANDBY] == i + 1 && M.vp[0x3047 + NANZ_R_LED_STANDBY] == i + 1, "Wahl %d: %d", 137 + i, L.regel[NANZ_R_LED_STANDBY]);
@@ -1325,19 +1465,42 @@ static void test_anzeigen(void)
     warte(700);
     PRUEFE(!L.regel[NANZ_R_LED_AN], "zweimal im selben Takt: %d", L.regel[NANZ_R_LED_AN]);
 
+    start("Region: °C und °F");
+    anzeigen_oeffnen(34);
+    PRUEFE(M.vp[0x3058] == 1, "ab Werk °C: %d", M.vp[0x3058]);
+    druecke(NANZ_T_EINHEIT_C);
+    PRUEFE(g_r_n == 0 && M.vp[0x3058] == 1, "gewählte Zeile noch einmal: %d geschrieben", g_r_n);
+    druecke(NANZ_T_EINHEIT_F);
+    PRUEFE(g_r_n == 1 && L.regel[NANZ_R_TEMPERATUR] == 2 && M.vp[0x3058] == 2 && M.seite == 34, "°F: %d %d", g_r_n, M.vp[0x3058]);
+    druecke(NANZ_T_EINHEIT_F);
+    PRUEFE(g_r_n == 1, "°F bleibt, nichts umgeschaltet: %d", g_r_n);
+    druecke(NANZ_T_EINHEIT_C);
+    PRUEFE(g_r_n == 2 && L.regel[NANZ_R_TEMPERATUR] == 1 && M.vp[0x3058] == 1, "°C: %d %d", g_r_n, M.vp[0x3058]);
+    L.regel[NANZ_R_TEMPERATUR] = 2;              // in der App geändert
+    warte(700);
+    PRUEFE(M.vp[0x3058] == 2, "aus der App: %d", M.vp[0x3058]);
+
+    start("Status-LED: das Display wechselt selbst, der Pfeil auch");
+    anzeigen_oeffnen(51);
+    anzeigen_pruefen("Status-LED");
+    seite_setzen(55);
+    warte(700);
+    PRUEFE(M.seite == 55, "zurück: %d", M.seite);
+    anzeigen_pruefen("zurück auf Anzeigen");
+
     start("Anzeigen: zurück von der Sprachwahl");
-    anzeigen_oeffnen(32);
+    anzeigen_oeffnen(34);
     seite_setzen(11);
     warte(700);
     PRUEFE(M.seite == 11, "Sprachwahl: %d", M.seite);
     seite_setzen(4);
     warte(700);
-    PRUEFE(M.seite == 32, "nach der Sprache: %d", M.seite);
+    PRUEFE(M.seite == 34, "nach der Sprache: %d", M.seite);
     anzeigen_pruefen("nach der Sprache");
     seite_setzen(4);                            // jetzt will der Benutzer wirklich ins Menü
     warte(700);
     PRUEFE(M.seite == 4, "nur einmal: %d", M.seite);
-    static const uint8_t NIE[][3] = {{32, 2, 4}, {32, 4, 4}, {4, 11, 4}, {31, 11, 4}, {33, 11, 4}, {32, 11, 2}};
+    static const uint8_t NIE[][3] = {{34, 2, 4}, {34, 4, 4}, {4, 11, 4}, {55, 11, 4}, {32, 11, 4}, {52, 11, 4}, {34, 11, 2}};
     for (size_t i = 0; i < sizeof NIE / sizeof *NIE; i++) {
         start("Anzeigen: kein Rücksprung");
         if (NIE[i][0] == 4) menue();
@@ -1350,7 +1513,7 @@ static void test_anzeigen(void)
         PRUEFE(M.seite == NIE[i][2], "Folge %d %d %d: steht auf %d", NIE[i][0], NIE[i][1], NIE[i][2], M.seite);
     }
     start("Anzeigen: Sprache, Display zwischendurch neu");
-    anzeigen_oeffnen(32);
+    anzeigen_oeffnen(34);
     seite_setzen(11);
     warte(500);
     melden(RR_ANZ_DA, 0);
@@ -1359,7 +1522,7 @@ static void test_anzeigen(void)
     warte(1000);
     PRUEFE(M.seite == 4, "nach DA: %d", M.seite);
     start("Anzeigen: Sprache, dann Hauptseite, später Menü");
-    anzeigen_oeffnen(32);
+    anzeigen_oeffnen(34);
     seite_setzen(11);
     warte(500);
     seite_setzen(2);
@@ -1470,13 +1633,85 @@ static void zug(int ms)
     warte(1000);
 }
 
-static void spuelen_oeffnen(const char *fall)
+// Was ab vp kopiert wird: die Anweisung (nsh_spuel_t, −1 = keine, −2 = mehrere oder falsche Sprache), daneben Bild und Taste
+static int kopiert(int vp, int *bild, int *knopf)
+{
+    int text = -1;
+    *bild = *knopf = -1;
+    if (M.vp[vp] != NSH_G_KOPIE) return M.vp[vp] || M.vp[vp + 1] ? -2 : -1;
+    for (int i = 0; i < M.vp[vp + 1]; i++) {
+        const uint16_t *p = &M.vp[vp + 2 + 7 * i];
+        if (p[0] == NSH_SPUEL_ZAHL || (p[0] == NSH_SPUEL_SEITE + 1 && p[2] >= NSH_SPUEL_B)) continue;   // großer Countdown, leere Fläche
+        if (p[0] == NSH_SPUEL_KNOPF) *knopf = p[2] / NSH_SPUEL_H / 2 == L.shots.sprache ? p[2] / NSH_SPUEL_H % 2 : -2;
+        else if (p[0] >= NSH_SPUEL_TEXT) {
+            const int n = 10 * (p[0] - NSH_SPUEL_TEXT) + p[2] / NSH_SPUEL_H;
+            text = text != -1 || n / NSH_SP_N != L.shots.sprache ? -2 : n % NSH_SP_N;
+        } else if (*bild < 0) *bild = 3 * (p[0] - NSH_SPUEL_SEITE) + p[2] / NSH_SPUEL_B;
+    }
+    return text;
+}
+static int g_bild, g_knopf;
+#define ANWEISUNG() kopiert(NANZ_VP_SP_BILD, &g_bild, &g_knopf)
+#define TAFEL() kopiert(NSH_VP_WAAGE, &g_bild, &g_knopf)
+// Der große Countdown auf Seite 3, −1 = keiner, −2 = Ziel und Glas sind nicht ganz zugedeckt
+static int countdown(void)
+{
+    const uint16_t *p = &M.vp[NSH_VP_WAAGE];
+    if (p[0] != NSH_G_KOPIE || p[2] != NSH_SPUEL_SEITE + 1 || p[3] || p[4] < NSH_SPUEL_B || p[5] != 319 || p[7] || p[8] > 190 || p[8] + p[6] - p[4] < 420) return -2;
+    for (int i = NSH_VP_WAAGE_TEXT; i < NSH_VP_WAAGE_TEXT + 122; i++) if (M.vp[i]) return -2;       // vom Gewicht darf nichts darüberstehen
+    return p[1] > 1 && p[9] == NSH_SPUEL_ZAHL ? 1 + p[10] / NSH_SPUEL_ZAHL_B + 2 * (p[11] / NSH_SPUEL_ZAHL_H) : -1;
+}
+// Ziel und Glas sind frei wie bei jedem Bezug, und nichts zählt herunter
+static bool frei(void) { return !M.vp[NSH_VP_WAAGE] && !M.vp[NSH_VP_WAAGE + 1] && !M.vp[0x3120] && zahl_links(0x3121, 2) == -1; }
+// Ein Bezug von ms, bei dem ab dem Hebel alles frei sein muss
+static void bezug_frei(int ms)
+{
+    M.gesperrt = true;
+    L.bezug = true;
+    seite_setzen(3);
+    warte(200);
+    for (int t = 0; t < ms; t += 100) {
+        warte(100);
+        PRUEFE(frei(), "%d ms: Tafel %d, Stoppuhr %d", t, M.vp[NSH_VP_WAAGE], M.vp[0x3120]);
+    }
+    L.bezug = false;
+    warte(5000);
+    PRUEFE(frei(), "nach dem Bezug: Tafel %d", M.vp[NSH_VP_WAAGE]);
+    M.gesperrt = false;
+    seite_setzen(2);
+    M.taste_ms = T;
+    warte(1000);
+}
+// Die großen Sekunden der Pause, −1 = keine
+static int sekunden(void)
+{
+    int z = -1;
+    for (int i = 0; i < M.vp[NANZ_VP_SP_ZAHL + 1]; i++) {
+        const int c = M.vp[NANZ_VP_SP_ZAHL + 4 + 3 * i] - NSH_GROSS_AB;
+        if (c >= 0 && c < 10) z = 10 * (z < 0 ? 0 : z) + c;
+    }
+    return M.vp[NANZ_VP_SP_ZAHL] == NSH_G_BEFEHL ? z : -1;
+}
+
+// Seite 36 vor dem Start: die Taste „Start“, 0/5 und noch keine Anweisung. Reinigung ist es erst nach dem Start
+static void spuelen_seite(const char *fall)
 {
     wartung_oeffnen(fall);
+    L.shots.da = true;                                              // „Hebel runter“ liegt auf der Kopie der Waagen-Ansicht
     druecke(NANZ_T_SPUELEN);
+    PRUEFE(M.seite == 36 && !g_reinigung, "Seite %d, Kennzeichnung %d", M.seite, g_reinigung);
+    PRUEFE(ANWEISUNG() == -1 && g_bild == -1 && g_knopf == 0 && sekunden() == -1 && zahl_links(0x3126, 1) == 0 && zahl_links(0x3128, 1) == 0,
+           "vor dem Start: Anweisung %d, Taste %d", ANWEISUNG(), g_knopf);
+}
+
+static void spuelen_oeffnen(const char *fall)
+{
+    spuelen_seite(fall);
+    L.spuel_bereit = true;
+    druecke(NANZ_T_SP_START);
+    warte(300);
     PRUEFE(M.seite == 36 && g_reinigung, "Seite %d, Kennzeichnung %d", M.seite, g_reinigung);
-    PRUEFE(M.vp[0x3123] == 1 && zahl_links(0x3126, 1) == 0 && zahl_links(0x3128, 1) == 0 && M.vp[0x3127] == 2 && !M.vp[0x3129],
-           "Anfang: Phase %d", M.vp[0x3123]);
+    PRUEFE(ANWEISUNG() == NSH_SP_HOCH && g_bild == NSH_SP_HOCH && g_knopf == -1, "nach Start: %d, Taste %d", ANWEISUNG(), g_knopf);
 }
 
 // Hauptplatine ab 1.12: Beim Vorbrühen stehen die Sekunden des Displays auf 0: Darunter zählt die Stoppuhr, bis es losgeht
@@ -1506,64 +1741,140 @@ static void test_spuelen(void)
     spuelen_oeffnen("Rückspülen: zehn Durchgänge");
     // erster Zug: die Bezugsseite zählt herunter
     M.gesperrt = true;
+    PRUEFE(countdown() == 10, "die 10 steht nicht bereit: %d", countdown());
     L.bezug = true;
     seite_setzen(3);
-    warte(3000);
-    PRUEFE(M.seite == 3 && M.vp[0x3120] == 2, "Stoppuhr %d", M.vp[0x3120]);
-    PRUEFE(zahl_links(0x3121, 2) >= 6 && zahl_links(0x3121, 2) <= 8, "Rest %d", zahl_links(0x3121, 2));
-    PRUEFE(M.vp[0x3123] == 1, "Hebel bleibt oben: %d", M.vp[0x3123]);
-    warte(8000);
-    PRUEFE(zahl_links(0x3121, 2) == 0 && M.vp[0x3123] == 2, "jetzt runter: %d %d", zahl_links(0x3121, 2), M.vp[0x3123]);
+    int letzte = 10;
+    for (int t = 0; t < 9900; t += 50) {                            // ab dem Hebel zugedeckt, 10 … 1 ohne Sprung, die kleine Stoppuhr fehlt
+        warte(50);
+        const int c = countdown();
+        PRUEFE(c >= 1 && (c == letzte || c == letzte - 1) && abs(c - (10 - t / 1000)) <= 1, "%d ms: Countdown %d nach %d", t, c, letzte);
+        PRUEFE(!M.vp[0x3120] && TAFEL() == -1, "%d ms: Stoppuhr %d, Anweisung %d", t, M.vp[0x3120], TAFEL());
+        letzte = c;
+    }
+    PRUEFE(letzte == 1, "am Ende %d", letzte);
+    warte(1100);
+    PRUEFE(countdown() == -1 && !M.vp[0x3120], "bei 0: Countdown %d, Stoppuhr %d", countdown(), M.vp[0x3120]);
+    PRUEFE(zahl_links(0x3121, 2) == -1 && TAFEL() == NSH_SP_RUNTER && g_bild == NSH_SP_RUNTER, "jetzt runter: %d %d", zahl_links(0x3121, 2), TAFEL());
     L.bezug = false;
     warte(2000);
-    PRUEFE(M.vp[0x3120] == 2 && zahl_links(0x3121, 2) >= 7, "Pause auf der Bezugsseite: %d", zahl_links(0x3121, 2));
+    PRUEFE(TAFEL() == NSH_SP_PAUSE && countdown() >= 7 && !M.vp[0x3120], "Pause auf der Bezugsseite: %d, %d", TAFEL(), countdown());
     warte(3000);
     M.gesperrt = false;
     seite_setzen(2);
     M.taste_ms = T;
     warte(1000);
-    PRUEFE(M.seite == 36 && M.vp[0x3123] == 3 && zahl_links(0x3126, 1) == 1, "nach Zug 1: Seite %d, Phase %d, %d", M.seite, M.vp[0x3123],
-           zahl_links(0x3126, 1));
-    PRUEFE(zahl_links(0x3124, 2) >= 1 && zahl_links(0x3124, 2) <= 5, "Restpause %d", zahl_links(0x3124, 2));
+    PRUEFE(M.seite == 36 && ANWEISUNG() == NSH_SP_PAUSE && g_bild == -1 && zahl_links(0x3126, 1) == 1, "nach Zug 1: Seite %d, Anweisung %d, %d",
+           M.seite, ANWEISUNG(), zahl_links(0x3126, 1));
+    PRUEFE(sekunden() >= 1 && sekunden() <= 5, "Restpause %d", sekunden());
+    druecke(NANZ_T_SP_START);                                       // die Taste ist jetzt nicht zu sehen
+    PRUEFE(ANWEISUNG() == NSH_SP_PAUSE && zahl_links(0x3126, 1) == 1, "Tipp in der Pause: %d", ANWEISUNG());
     warte(5000);
-    PRUEFE(M.vp[0x3123] == 1 && zahl_links(0x3124, 2) == -1 && M.vp[0x3120] == 0, "wieder hoch: %d", M.vp[0x3123]);
+    PRUEFE(ANWEISUNG() == NSH_SP_HOCH && sekunden() == -1 && M.vp[0x3120] == 0, "wieder hoch: %d", ANWEISUNG());
     zug(1500);                                                      // Antippen zählt nicht
     PRUEFE(zahl_links(0x3126, 1) == 1 && g_reinigung, "kurzer Zug");
     for (int i = 0; i < 4; i++) zug(10000);
-    PRUEFE(zahl_links(0x3126, 1) == 5 && zahl_links(0x3128, 1) == 0 && M.vp[0x3127] == 1, "Sieb ausspülen: %d", M.vp[0x3127]);
+    PRUEFE(zahl_links(0x3126, 1) == 5 && zahl_links(0x3128, 1) == 0 && ANWEISUNG() == NSH_SP_SIEB && g_bild == NSH_SP_SIEB && g_knopf == 1,
+           "Sieb ausspülen: %d, Taste %d", ANWEISUNG(), g_knopf);
+    zug(10000);                                                     // ohne „Weiter“ zählt noch nichts als klar, ein Shot ist es auch nicht
+    PRUEFE(zahl_links(0x3126, 1) == 5 && zahl_links(0x3128, 1) == 0 && ANWEISUNG() == NSH_SP_SIEB && g_reinigung && M.seite == 36,
+           "Zug vor „Weiter“: %d", zahl_links(0x3128, 1));
     const int befehle = M.seiten_n;
     warte(100000);                                                  // der Kern fiele nach 60 s zurück: Die Seite hält sich
     PRUEFE(M.seiten_n - befehle >= 2 && M.seiten_n - befehle <= 4, "%d Seitenbefehle in 100 s", M.seiten_n - befehle);
     PRUEFE(M.seite == 36 && g_reinigung, "Seite %d nach 100 s", M.seite);
+    druecke(NANZ_T_SP_START);
+    PRUEFE(ANWEISUNG() == NSH_SP_HOCH && g_knopf == -1 && zahl_links(0x3128, 1) == 0, "nach „Weiter“: %d", ANWEISUNG());
     for (int i = 0; i < 4; i++) zug(10000);
-    PRUEFE(zahl_links(0x3128, 1) == 4 && M.vp[0x3127] == 2 && !g_erledigt[0], "klar 4");
+    PRUEFE(zahl_links(0x3126, 1) == 5 && zahl_links(0x3128, 1) == 4 && !g_erledigt[0], "klar 4");
     zug(10000);
     PRUEFE(g_erledigt[0] == 1 && !g_reinigung && M.seite == 36, "fertig: erledigt %d, Kennzeichnung %d, Seite %d", g_erledigt[0],
            g_reinigung, M.seite);
-    PRUEFE(M.vp[0x3129] == 3 && M.vp[0x3123] == 0 && zahl_links(0x3128, 1) == 5 && !M.vp[0x3120], "Bohne %d", M.vp[0x3129]);
+    PRUEFE(ANWEISUNG() == NSH_SP_FERTIG && g_bild == NSH_SP_FERTIG && g_knopf == -1 && zahl_links(0x3128, 1) == 5 && !M.vp[0x3120], "fertig: %d", ANWEISUNG());
+    druecke(NANZ_T_SP_START);
+    PRUEFE(ANWEISUNG() == NSH_SP_FERTIG && !g_reinigung, "Tipp nach dem Ende: %d", ANWEISUNG());
     warte(RUHE_MS + 2000);                                          // ohne Taste zurück zur Hauptseite, und dort bleibt es
     PRUEFE(M.seite == 2, "nach fertig: %d", M.seite);
-    zug(27000);                                                     // der nächste Shot ist ein Shot
+    bezug_frei(27000);                                              // der nächste Shot ist ein Shot
     PRUEFE(!g_reinigung && g_erledigt[0] == 1 && !N.sp && M.seite == 2, "nach fertig bleibt die Hauptseite: %d", M.seite);
 
     spuelen_oeffnen("Rückspülen: zurück bricht ab");
     zug(10000);
     druecke(NANZ_T_W_ZURUECK);
     PRUEFE(M.seite == 35 && !g_reinigung && !N.sp, "Seite %d, %d", M.seite, g_reinigung);
-    zug(10000);
-    PRUEFE(!M.vp[0x3120] && M.seite == 2, "kein Countdown mehr: %d %d", M.vp[0x3120], M.seite);
+    bezug_frei(10000);
+    PRUEFE(M.seite == 2, "kein Countdown mehr: %d", M.seite);
+
+    spuelen_oeffnen("Rückspülen: neuer Bezug gleich nach „Fertig“");
+    for (int i = 0; i < 10; i++) {
+        if (i == 5) druecke(NANZ_T_SP_START);
+        zug(10000);
+    }
+    PRUEFE(ANWEISUNG() == NSH_SP_FERTIG && T - N.sp_ende_ms < 9000, "fertig: %d", ANWEISUNG());
+    bezug_frei(8000);
+    PRUEFE(!N.sp && !g_reinigung, "gehört nicht mehr dazu");
+
+    spuelen_seite("Rückspülen: ohne Speicher für Shots zählt die kleine Stoppuhr");
+    L.shots.da = false;
+    L.spuel_bereit = true;
+    druecke(NANZ_T_SP_START);
+    M.gesperrt = true;
+    L.bezug = true;
+    seite_setzen(3);
+    warte(3000);
+    PRUEFE(M.vp[0x3120] == 2 && zahl_links(0x3121, 2) >= 6 && zahl_links(0x3121, 2) <= 8 && !M.vp[NSH_VP_WAAGE], "Rest %d", zahl_links(0x3121, 2));
+    warte(8000);
+    PRUEFE(M.vp[0x3120] == 2 && zahl_links(0x3121, 2) == 0, "bei 0: %d", zahl_links(0x3121, 2));
+    L.bezug = false;
+    M.gesperrt = false;
+    seite_setzen(2);
+    warte(1000);
+    L.shots.da = true;
 
     spuelen_oeffnen("Rückspülen: langer Bezug ist ein Shot");
     M.gesperrt = true;
     L.bezug = true;
     seite_setzen(3);
     warte(NANZ_ZUG_MAX_MS + 1000);
-    PRUEFE(!g_reinigung && !N.sp && !M.vp[0x3120], "Ende nach %d ms", NANZ_ZUG_MAX_MS);
+    PRUEFE(!g_reinigung && !N.sp && !M.vp[0x3120] && frei(), "Ende nach %d ms", NANZ_ZUG_MAX_MS);
     L.bezug = false;
     M.gesperrt = false;
     seite_setzen(2);
     warte(2000);
     PRUEFE(M.seite == 2, "kein Zurückholen nach dem Shot: %d", M.seite);
+
+    spuelen_seite("Rückspülen: ohne Start ist der Hebel ein Bezug");
+    bezug_frei(27000);
+    PRUEFE(!g_reinigung && !N.sp && M.seite == 2, "Kennzeichnung %d, Seite %d", g_reinigung, M.seite);
+    spuelen_seite("Rückspülen: ohne Start führt die Ruhe zurück");
+    warte(RUHE_MS + 1000);
+    PRUEFE(M.seite == 2 && !g_reinigung, "Seite %d", M.seite);
+
+    spuelen_seite("Rückspülen: „Hebel hoch“ erst, wenn das Vorbrühen aus ist");
+    druecke(NANZ_T_SP_START);
+    warte(1000);
+    PRUEFE(g_reinigung && ANWEISUNG() == -1 && g_knopf == -1, "wartet: Anweisung %d, Taste %d", ANWEISUNG(), g_knopf);
+    druecke(NANZ_T_SP_START);                                       // noch ein Tipp stört nicht
+    PRUEFE(g_reinigung && ANWEISUNG() == -1, "zweiter Tipp: %d", ANWEISUNG());
+    L.spuel_bereit = true;
+    warte(400);
+    PRUEFE(ANWEISUNG() == NSH_SP_HOCH, "bereit: %d", ANWEISUNG());
+
+    spuelen_seite("Rückspülen: Hebel, bevor das Vorbrühen aus ist");
+    druecke(NANZ_T_SP_START);
+    zug(10000);
+    PRUEFE(g_reinigung && zahl_links(0x3126, 1) == 1 && M.seite == 36, "zählt trotzdem: %d", zahl_links(0x3126, 1));
+
+    for (int spr = 0; spr < 5; spr++) {
+        spuelen_seite("Rückspülen: jede Sprache");
+        L.shots.sprache = (uint8_t)spr;
+        warte(500);
+        PRUEFE(ANWEISUNG() == -1 && g_knopf == 0, "Sprache %d: Taste %d", spr, g_knopf);
+        L.spuel_bereit = true;
+        druecke(NANZ_T_SP_START);
+        warte(300);
+        PRUEFE(ANWEISUNG() == NSH_SP_HOCH, "Sprache %d: %d", spr, ANWEISUNG());
+    }
 
     wartung_oeffnen("Rückspülen: Seite 36 kommt nicht");
     M.gesperrt = true;                                              // der Kern lehnt den Wechsel ab
@@ -1579,7 +1890,7 @@ static void test_spuelen(void)
     warte(NANZ_RUHE_MS - 5000);
     PRUEFE(g_reinigung && M.seite == 36, "noch an: Seite %d", M.seite);
     warte(10000);
-    PRUEFE(!g_reinigung && !N.sp, "aus");
+    PRUEFE(!g_reinigung && !N.sp && ANWEISUNG() == -1 && g_knopf == 0, "aus, wieder „Start“: %d", g_knopf);
     warte(RUHE_MS + 1000);
     PRUEFE(M.seite == 2, "der Kern holt die Seite zurück: %d", M.seite);
 
@@ -1802,6 +2113,7 @@ static struct {
     int anz_schreiben, seite, kalender, kalender_arg;   // was zum Mainboard ging
     int licht;
     int32_t licht_arg;
+    int stopp;
 } c;
 static uint16_t g_fw = 0x0100;         // meldet das Mainboard in HALLO_ANTWORT
 static n_system_info_t g_si;
@@ -1813,6 +2125,7 @@ static void c_vom_stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t n)
 }
 
 static bool g_vorbr_alt, g_vorbr_nein, g_vorbr_stumm, g_vorbr_ungelesen;
+static int g_antwort_weg;              // so viele Antworten auf Vorbrühwerte gehen verloren, der Wert ist aber übernommen
 static int g_vorbr_spaet_ms, g_vorbr_auftraege;
 static void c_stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t nn)
 {
@@ -1837,6 +2150,7 @@ static void c_stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t nn)
         if (schreiben && !nein) g_einst[k] = w;
         const rr_einst_info_t *i = rr_einst_info(k);
         const bool alt = vorbr && g_vorbr_alt;          // Hauptplatine vor 1.11: min == max == 0
+        if (schreiben && vorbr && !nein && g_antwort_weg && g_antwort_weg--) return;
         const rr_einst_wert_t a = {k, g_einst[k], alt ? 0 : i->min, alt ? 0 : i->max, nein ? RR_GRENZE : RR_OK};
         if (schreiben && vorbr && g_vorbr_spaet_ms) leitung(false, RR_EINST, b, rr_pack_einst_wert(&a, b), g_vorbr_spaet_ms);
         else c_vom_stm(RR_EINST, folge, b, rr_pack_einst_wert(&a, b));
@@ -1848,6 +2162,7 @@ static void c_stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t nn)
             int32_t arg;
             rr_unpack_befehl(nutz, nn, &befehl, &arg);
             if (befehl == RR_B_ANZEIGE_SEITE) c.seite++;
+            if (befehl == RR_B_BEZUG_STOP) c.stopp++;
             if (befehl == RR_B_ANZEIGE_KALENDER) c.kalender++, c.kalender_arg = arg;
             if (befehl == RR_B_ANZEIGE_LICHT) {
                 c.licht++, c.licht_arg = arg;
@@ -1882,6 +2197,27 @@ static void c_status(void)
     c_vom_stm(RR_STATUS, 0, n, rr_pack_status(&s, n));
 }
 
+// Vorbrühen beim Rückspülen: Nach außen gilt immer der Wunsch. Jeder andere Stand aus Flash und Hauptplatine wird aufgehoben, der Test
+// startet danach von jedem neu
+static int g_wunsch = -1;              // −1 = nicht prüfen
+static int64_t g_wunsch_ms;
+static struct { char *json; int an, wunsch; bool eben; } g_flash[64];
+static int g_flash_n;
+static bool g_mitschnitt;
+static void vb_blick(void)
+{
+    if (g_wunsch < 0) return;
+    const nrg_einst_t *e = n_regel_einst(&R, RR_E_VORBRUEHEN_AN);
+    if (e) PRUEFE(e->wert == g_wunsch, "nach außen %d statt %d", (int)e->wert, g_wunsch);
+    if (!g_mitschnitt || !g_json) return;
+    const int an = g_einst[RR_E_VORBRUEHEN_AN];
+    for (int i = 0; i < g_flash_n; i++)
+        if (g_flash[i].an == an && g_flash[i].wunsch == g_wunsch && !strcmp(g_flash[i].json, g_json)) return;
+    if (g_flash_n == 64) return;
+    g_flash[g_flash_n].json = strdup(g_json), g_flash[g_flash_n].an = an, g_flash[g_flash_n].wunsch = g_wunsch;
+    g_flash[g_flash_n++].eben = T - g_wunsch_ms <= 200;      // gerade erst geändert, noch nicht gespeichert
+}
+
 static bool g_ohne_kern;   // der Kern rechnet nicht weiter: Die Phase bleibt, wie der Test sie setzt
 static void c_warte(int ms)
 {
@@ -1906,6 +2242,7 @@ static void c_warte(int ms)
             nanz_kern_takt(A, T);
         }
         if (T % 200 == 0 && !g_ohne_kern) n_kern_schritt(K, g_wand);
+        vb_blick();
     }
 }
 
@@ -1921,9 +2258,17 @@ static void c_menue(void)
     c_warte(500);
 }
 
+static bool g_flash_kaputt;
+static int g_gespeichert;
 static void c_speichern(void *ctx, const char *json)
 {
     (void)ctx;
+    if (g_flash_kaputt) {
+        npl_speicher_melden(K, true);
+        return;
+    }
+    if (K && K->einst_fehler_ms != N_KEINE) npl_speicher_melden(K, false);
+    g_gespeichert++;
     free(g_json);
     g_json = strdup(json);
 }
@@ -1947,11 +2292,14 @@ static int c_koppeln(void *ctx)
     return 900;
 }
 
+static bool g_platine_bleibt;          // die Hauptplatine behält ihre Einstellungen über den Neustart des ESP
+static uint8_t g_start_zustand = RR_Z_BEREIT;                      // darin steht die Hauptplatine, wenn der ESP startet
 static void c_start(const char *fall, uint8_t geraet, const char *einstellungen)
 {
     g_fall = fall;
     nanz_kern_frei(A);
     if (K) n_kern_frei(K);
+    K = NULL;
     memset(&M, 0, sizeof M);
     memset(&c, 0, sizeof c);
     g_stumm = false;
@@ -1963,10 +2311,10 @@ static void c_start(const char *fall, uint8_t geraet, const char *einstellungen)
     g_wand = 1796805720000LL;
     g_geraet = geraet;
     memset(&g_st, 0, sizeof g_st);
-    g_st.zustand = RR_Z_BEREIT;
+    g_st.zustand = g_start_zustand;
     g_st.t_kaffee = 9250;
     g_st.t_dampf = 12150;
-    for (int i = 0; i < RR_E_ANZAHL; i++) g_einst[i] = rr_einst_info((uint16_t)i)->werk;
+    for (int i = 0; i < RR_E_ANZAHL && !g_platine_bleibt; i++) g_einst[i] = rr_einst_info((uint16_t)i)->werk;
     memset(&g_si, 0, sizeof g_si);
     g_si.ntp_ok = true;
     g_si.fw = "n-0.1.0";
@@ -2017,7 +2365,10 @@ static void kern_kalender(void)
     c_start("Kalender am Kern", RR_G_ORIGINALPLATINE, NULL);
     PRUEFE(c_rest("PUT", "/api/v1/plaene", PLAENE_EIN, g_t, sizeof g_t) == 200, "PUT /plaene: %s", g_t);
     c_menue();
-    c_druecke(26);
+    taste(26);                       // was das Menü im Voraus schreibt, hält die Seite nicht auf
+    c_warte(300);
+    PRUEFE(M.seite == 10, "Kalender nach 0,3 s: Seite %d", M.seite);
+    c_warte(600);
     PRUEFE(M.seite == 10 && M.vp[0x1113] == 106 && M.vp[0x1114] == 145 && M.vp[0x1115] == 108, "Seite %d, Ein %d:%d", M.seite,
            M.vp[0x1113] - 100, M.vp[0x1114] - 100);
     c_druecke(41);
@@ -2092,9 +2443,10 @@ static void kern_seiten(void)
     PRUEFE(M.seite == 25 && M.vp[0x3000] == 6 && M.vp[0x3014] == 3, "verbunden: Seite %d, Balken %d", M.seite, M.vp[0x3014]);
     c_druecke(102);
     c_druecke(101);
-    c_druecke(101);
+    seite_setzen(53);
+    c_warte(900);
     static const uint16_t fw_mb[3] = {1, 11, 18}, fw_esp[5] = {1, 11, 18, 27, 33};   // „1.0“ und „0.1.0“ (ohne „n-“) von rechts, je Wert +16 wie in Teil A
-    PRUEFE(M.seite == 26 && !memcmp(&M.vp[0x3020], fw_mb, sizeof fw_mb) && !memcmp(&M.vp[0x3028], fw_esp, sizeof fw_esp) &&
+    PRUEFE(M.seite == 53 && !memcmp(&M.vp[0x3020], fw_mb, sizeof fw_mb) && !memcmp(&M.vp[0x3028], fw_esp, sizeof fw_esp) &&
                M.vp[0x3030] == 0 && M.vp[0x303C] == 0, "Zustand: Seite %d, %d %d %d | %d %d %d %d %d | %d %d", M.seite, M.vp[0x3020], M.vp[0x3021], M.vp[0x3022], M.vp[0x3028], M.vp[0x3029], M.vp[0x302A], M.vp[0x302B], M.vp[0x302C], M.vp[0x3030], M.vp[0x303C]);
     nanz_kern_update(A, true);
     c_warte(1000);
@@ -2105,7 +2457,7 @@ static void kern_seiten(void)
     c_vom_stm(RR_EREIGNIS, 0, n, rr_pack_ereignis(&e, n));
     c_warte(2000);
     PRUEFE(M.vp[0x3030] == 12 && M.vp[0x3031] != 0, "Fehler %d, Zeit %d", M.vp[0x3030], M.vp[0x3031]);
-    g_si.ntp_ok = false;
+    g_wand = 100000 - T;    // frisch gestartet, Uhr noch nicht gestellt
     c_warte(2500);
     PRUEFE(M.vp[0x3030] == 12 && M.vp[0x3031] == 0, "Zeit ohne Uhr: %d", M.vp[0x3031]);
 
@@ -2114,8 +2466,9 @@ static void kern_seiten(void)
     c_warte(500);
     c_menue();
     c_druecke(101);
-    c_druecke(101);
-    PRUEFE(M.seite == 26 && M.vp[0x3030] == 7 && M.vp[0x3031] == 0, "Fehler %d, Zeit %d", M.vp[0x3030], M.vp[0x3031]);
+    seite_setzen(53);
+    c_warte(900);
+    PRUEFE(M.seite == 53 && M.vp[0x3030] == 7 && M.vp[0x3031] == 0, "Fehler %d, Zeit %d", M.vp[0x3030], M.vp[0x3031]);
 
     c_start("Weitere Einstellungen am echten Kern", RR_G_ORIGINALPLATINE, NULL);
     n_kern_matter_kopplungsdaten(K, 3840, 20202021);
@@ -2163,6 +2516,7 @@ static void kern_luecke(void)
     c_start("Lücke auf der Leitung", RR_G_ORIGINALPLATINE, NULL);
     g_si.wlan_ssid = "heim";
     g_si.wlan_ip = "10.0.0.5";
+    c_warte(1000);                      // WLAN-Daten holt der Kern jede Sekunde
     c_menue();
     c_druecke(100);
     PRUEFE(M.seite == 25 && M.vp[0x3000] == 6, "Seite %d, IP %d", M.seite, M.vp[0x3000]);
@@ -2198,6 +2552,36 @@ static void c_muehle_taste(void *ctx)
     (void)ctx;
     g_taste_n++;
     g_stand = g_stand == 2 ? 1 : 2;
+}
+
+// Taste der Waage links neben Ein/Aus: ob sie beim Bezug mitmacht (waage.beim_bezug), nicht ob sie gerade Strom hat
+static void kern_waage_taste(void)
+{
+    c_start("Waage oben links", RR_G_ORIGINALPLATINE, NULL);
+    g_st.waage_cg = INT32_MIN;                    // wie die Originalplatine: keine eigene Waage
+    c_warte(1000);
+    PRUEFE(M.seite == 2 && M.vp[0x305A] == 0, "ohne Waage: %d", M.vp[0x305A]);
+    c_druecke(144);
+    PRUEFE(M.vp[0x305A] == 0 && !strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an"), "ohne Waage bleibt die Regel");
+    nwk_netz_t n = {.eingerichtet = true, .verbunden = true, .schlaeft = true};
+    n_waage_netz(K, &n);
+    c_warte(1000);
+    PRUEFE(M.vp[0x305A] == 2, "schläft, macht aber mit: %d", M.vp[0x305A]);
+    c_druecke(144);
+    PRUEFE(M.vp[0x305A] == 1 && !strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "aus") && M.seite == 2, "aus: %d", M.vp[0x305A]);
+    c_druecke(144);
+    PRUEFE(M.vp[0x305A] == 2 && !strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an") && M.vp[0x303D] == 0, "ein: %d", M.vp[0x305A]);
+    n.verbunden = false;                          // kurze Lücke im WLAN: kein „?“
+    n_waage_netz(K, &n);
+    c_warte(5000);
+    PRUEFE(M.vp[0x305A] == 2, "kurze Lücke: %d", M.vp[0x305A]);
+    c_warte(6000);
+    PRUEFE(M.vp[0x305A] == 3, "weg: %d", M.vp[0x305A]);
+    c_druecke(144);                               // auch dann lässt sich der Bezug von Hand beenden
+    PRUEFE(M.vp[0x305A] == 1, "weg und aus: %d", M.vp[0x305A]);
+    c_menue();
+    c_druecke(144);
+    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "aus"), "gilt nur auf der Hauptseite");
 }
 
 static void kern_muehle(void)
@@ -2238,6 +2622,7 @@ static void kern_muehle(void)
     c_warte(5000);
     nmu_kern_lage(K, &l, &r);
     PRUEFE(l.betrieb == NMU_B_NEIN && r.einschalten == NMU_EIN_HAND, "Standby: %d %d", l.betrieb, r.einschalten);
+    PRUEFE(nmu_kern_ruhig(K), "Standby: Anlernen erlaubt");
     static const struct { uint8_t z; bool heizt; } Z[] = {{RR_Z_AUFHEIZEN, true}, {RR_Z_BEZUG, true}, {RR_Z_AUFHEIZEN, true},
                                                           {RR_Z_BEREIT, false}, {RR_Z_ECO, true}};
     for (size_t i = 0; i < sizeof Z / sizeof *Z; i++) {
@@ -2246,6 +2631,7 @@ static void kern_muehle(void)
         nmu_kern_lage(K, &l, &r);
         PRUEFE(l.betrieb == NMU_B_JA && l.heizt == Z[i].heizt && l.eco == (Z[i].z == RR_Z_ECO), "Zustand %d: heizt %d eco %d", Z[i].z,
                l.heizt, l.eco);
+        PRUEFE(nmu_kern_ruhig(K) == (Z[i].z != RR_Z_BEZUG), "Zustand %d: Anlernen nur ohne Bezug", Z[i].z);
     }
 }
 
@@ -2365,28 +2751,354 @@ static void regeln_ergaenzen(void)
     g_vertrag = n;
 }
 
+// Funkwaage, die erst mit dem Hebel angeht: erster Wert nach ab_ms (−1 = nie), Pause von … bis nach dem Hebel. Gezählt werden die
+// Wechsel zwischen den Fassungen, während die Seite steht
+static uint32_t g_wn;
+static void bezug_mit_funkwaage(const char *fall, int ab_ms, int pause_ab, int pause_bis, bool mit_am_ende)
+{
+    c_start(fall, RR_G_ORIGINALPLATINE, NULL);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"shot.ende_art\":\"gewicht\",\"shot.ausbeute_g\":60}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    n_waage_netz(K, &(nwk_netz_t){.eingerichtet = true, .verbunden = true});
+    g_st.waage_cg = INT32_MIN;
+    c_warte(3000);
+    PRUEFE(M.vp[NSH_VP_WAAGE] == NSH_G_KOPIE, "auf der Hauptseite nicht bereit");
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.eingaenge |= 1u << RR_I_HEBEL;
+    g_st.ausgaenge |= 1u << RR_A_PUMPE;
+    g_st.bezug_ds = 0;
+    seite_setzen(3);
+    int wechsel = 0, erster = -1, luecke = 0;
+    bool mit = true;
+    for (int t = 0; t < 20000; t += 100) {
+        if (ab_ms >= 0 && t >= ab_ms && t % 200 == 0 && !(t >= pause_ab && t < pause_bis))
+            n_waage_probe(K, T, &(nwg_probe_t){.start = 9, .nr = ++g_wn, .ms = (uint32_t)T, .cg = t < 8000 ? 0 : (t - 8000) / 5, .ok = true});
+        c_warte(100);
+        g_st.bezug_ds++;
+        const bool jetzt = M.vp[NSH_VP_WAAGE] == NSH_G_KOPIE, wert = M.vp[NSH_VP_WAAGE_TEXT + 16] && M.vp[NSH_VP_WAAGE_TEXT + 16] != NSH_GROSS_AB + 12;
+        wechsel += jetzt != mit, mit = jetzt;
+        if (jetzt && wert && erster < 0) erster = t;
+        if (jetzt && !wert && erster >= 0) luecke++;
+        if (t < 5500) PRUEFE(jetzt, "%d ms: Fassung ohne Waage", t);
+        nwk_anzeige_t w;
+        nwk_anzeige(K, &w);
+        PRUEFE(mit_am_ende == !w.null_weg || t < 6500, "%d ms: Nullwert weg %d", t, w.null_weg);
+    }
+    PRUEFE(mit == mit_am_ende && wechsel == !mit_am_ende, "%d Wechsel, am Ende mit Waage %d", wechsel, mit);
+    if (ab_ms < 0) PRUEFE(erster < 0, "Gewicht ohne Waage nach %d ms", erster);
+    else PRUEFE(erster >= ab_ms && erster <= ab_ms + 900, "erster Wert nach %d ms", erster);
+    PRUEFE((luecke > 0) == (pause_bis - pause_ab > 2000), "%d-mal kein Gewicht", luecke);
+    g_st.zustand = RR_Z_BEREIT;
+    g_st.eingaenge &= ~(1u << RR_I_HEBEL);
+    g_st.ausgaenge = 0;
+    c_warte(3000);
+}
+static void kern_waage_spaet(void)
+{
+    g_fw = 0x0110;
+    bezug_mit_funkwaage("Waage: erster Wert nach 1 s", 1000, 0, 0, true);
+    bezug_mit_funkwaage("Waage: erster Wert nach 3 s", 3000, 0, 0, true);
+    bezug_mit_funkwaage("Waage: erster Wert nach 5 s", 5000, 0, 0, true);
+    bezug_mit_funkwaage("Waage: nie ein Wert", -1, 0, 0, false);
+    bezug_mit_funkwaage("Waage: Funkpause 1,6 s im Bezug", 1000, 12000, 13600, true);
+    bezug_mit_funkwaage("Waage: Funkpause 4 s im Bezug", 1000, 12000, 16000, true);
+}
+
+static int ziel_regel(int i)
+{
+    int idx = -1;
+    nv_regel(&K->v, NL_ZIEL_ID[i], &idx);
+    return idx;
+}
+
+// Seite 99 „Rezept“: je Angabe − und +
+#define WERT_MINUS(w) (NSH_T_WERT + 2 * NSH_W_##w)
+#define WERT_PLUS(w) (WERT_MINUS(w) + 1)
+static const uint16_t *werte_vp(int zeichen) { return &M.vp[NSH_VP_WERTE + 2 + 3 * zeichen]; }
+// Was die Zeile zeigt, als Kennung ihrer Zeichen: gleich heißt gleicher Text
+static uint32_t zeile_99(int w)
+{
+    static const int AB[NSH_W_ANZAHL + 1] = NSH_WERTE_AB;
+    uint32_t h = 0;
+    for (int i = AB[w]; i < AB[w + 1]; i++) h = h * 1000003u + werte_vp(i)[0] * 31u + werte_vp(i)[2];
+    return h;
+}
+#define REZEPT_PRUEFE(d, a, v, b, k)                                                                                                       \
+    PRUEFE(nrz_aktiv(K)->dosis == (d) && nrz_aktiv(K)->ausbeute == (a) && nrz_aktiv(K)->von == (v) && nrz_aktiv(K)->bis == (b) &&          \
+               nrz_aktiv(K)->kaffee == (k),                                                                                                \
+           "Rezept %d %d %d–%d %d", nrz_aktiv(K)->dosis, nrz_aktiv(K)->ausbeute, nrz_aktiv(K)->von, nrz_aktiv(K)->bis, nrz_aktiv(K)->kaffee)
+#define PLATINE_PRUEFE(k, an, ms, pause)                                                                                                   \
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == (k) * 100 && g_einst[RR_E_VORBRUEHEN_AN] == (an) &&                                                \
+               (!(an) || (g_einst[RR_E_VORBRUEHEN_MS] == (ms) && g_einst[RR_E_VORBRUEHEN_PAUSE] == (pause))),                              \
+           "Platine %d °C, %d %d %d", (int)g_einst[RR_E_SOLL_KAFFEE] / 100, (int)g_einst[RR_E_VORBRUEHEN_AN],                              \
+           (int)g_einst[RR_E_VORBRUEHEN_MS], (int)g_einst[RR_E_VORBRUEHEN_PAUSE])
+
+static void kern_rezeptwerte(void)
+{
+    g_fw = 0x0110;
+    c_start("Seite Rezept: jede Angabe im aktiven Rezept", RR_G_ORIGINALPLATINE, NULL);
+    c_warte(3000);
+    PRUEFE(c_rest("POST", "/api/v1/rezepte",
+                  "{\"kurzname\":\"Crema\",\"dosis_g\":18,\"ausbeute_g\":38,\"ziel_von_s\":23,\"ziel_bis_s\":28,\"kaffee_soll\":95,"
+                  "\"vorbruehen_an\":true,\"vorbruehen_ms\":3000,\"vorbruehen_pause_ms\":5000}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Leer\"}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":1}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
+    c_warte(6000);
+    PLATINE_PRUEFE(95, 1, 3000, 5000);
+    // Der Kern meldet aus dem Menü heraus die 4 weiter, auch dort gelten die Tasten; die Werte stehen schon da, bevor 99 aufgeht
+    c_menue();
+    c_warte(3000);
+    PRUEFE(M.vp[NSH_VP_WERTE] == NSH_G_BEFEHL && werte_vp(0)[2] && zeile_99(NSH_W_PAUSE), "nicht im Voraus");
+    uint32_t vorher[NSH_W_ANZAHL];
+    for (int w = 0; w < NSH_W_ANZAHL; w++) vorher[w] = zeile_99(w);
+    const uint32_t geschrieben = nrz_shots_stand(K);
+    for (int w = 0; w < NSH_W_ANZAHL; w++) {
+        taste(NSH_T_WERT + 2 * w + 1);
+        c_warte(500);
+        for (int i = 0; i < NSH_W_ANZAHL; i++) PRUEFE((zeile_99(i) != vorher[i]) == (i <= w), "nach + in Zeile %d: Zeile %d", w, i);
+    }
+    PRUEFE(nrz_shots_stand(K) == geschrieben, "schon beim Tippen gespeichert");
+    c_warte(5000);
+    REZEPT_PRUEFE(185, 390, 24, 29, 96);
+    PLATINE_PRUEFE(96, 1, 3500, 5500);
+    nsh_rezept_t r;
+    PRUEFE(nrz_shots_rezept(K, 1, &r) && r.vorbr == 2 && r.vorbr_ms == 3500 && r.pause_ms == 5500, "Vorbrühen im Rezept %d %d %d", r.vorbr, r.vorbr_ms, r.pause_ms);
+    for (int w = 0; w < NSH_W_ANZAHL; w++) c_druecke(NSH_T_WERT + 2 * w);
+    c_warte(5000);
+    REZEPT_PRUEFE(180, 380, 23, 28, 95);
+    PLATINE_PRUEFE(95, 1, 3000, 5000);
+    for (int w = 0; w < NSH_W_ANZAHL; w++) PRUEFE(zeile_99(w) == vorher[w], "zurück, Zeile %d", w);
+    // Vorbrühen unter die kleinste Zeit ist aus, dann hat die Pause nichts zu sagen; + schaltet wieder ein
+    M.taste_ms = T, seite_setzen(99);
+    for (int i = 0; i < 6; i++) taste(WERT_MINUS(VORBR)), c_warte(300);
+    const uint32_t strich = zeile_99(NSH_W_PAUSE);
+    taste(WERT_PLUS(PAUSE)), c_warte(300);
+    PRUEFE(zeile_99(NSH_W_PAUSE) == strich && strich != vorher[NSH_W_PAUSE], "Pause ohne Vorbrühen");
+    c_warte(5000);
+    PRUEFE(nrz_shots_rezept(K, 1, &r) && r.vorbr == 1, "aus: %d", r.vorbr);
+    PLATINE_PRUEFE(95, 0, 0, 0);
+    taste(WERT_PLUS(VORBR)), c_warte(5000);
+    PRUEFE(nrz_shots_rezept(K, 1, &r) && r.vorbr == 2 && r.vorbr_ms == 500 && r.pause_ms == 5000, "wieder an: %d %d %d", r.vorbr, r.vorbr_ms, r.pause_ms);
+    PLATINE_PRUEFE(95, 1, 500, 5000);
+    // Wer die Seite gleich verlässt, verliert nichts; Dosis und Ausbeute stellen nichts an der Maschine
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(300);
+    taste(WERT_PLUS(DOSIS)), c_warte(100);
+    seite_setzen(2);
+    c_warte(300);
+    PRUEFE(nrz_aktiv(K)->dosis == 185, "Seite verlassen: %d", nrz_aktiv(K)->dosis);
+    // Krumme Werte aus der App rasten ein
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/1", "{\"dosis_g\":18.2,\"ausbeute_g\":37.4}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(1000);
+    taste(WERT_PLUS(DOSIS)), c_warte(100), taste(WERT_MINUS(AUSBEUTE)), c_warte(2500);
+    REZEPT_PRUEFE(185, 370, 23, 28, 95);
+    // Im Bezug meldet die Hauptplatine diese Codes auch von Seite 3: Dort bewirken sie nichts
+    seite_setzen(3);
+    for (int w = 0; w < NSH_W_ANZAHL; w++) taste(NSH_T_WERT + 2 * w), c_warte(50);
+    c_warte(3000);
+    REZEPT_PRUEFE(185, 370, 23, 28, 95);
+    // Ein anderes Rezept wird aktiv, während eine Änderung noch wartet: Sie gehört dem alten
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(500);
+    taste(WERT_PLUS(KAFFEE)), c_warte(200);
+    const uint32_t mit = zeile_99(NSH_W_DOSIS);
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":2}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
+    c_warte(3000);
+    PRUEFE(nrz_rezept(K, 1)->kaffee == 96 && !nrz_aktiv(K)->kaffee, "%d %d", nrz_rezept(K, 1)->kaffee, nrz_aktiv(K)->kaffee);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9500, "Platine %d", (int)g_einst[RR_E_SOLL_KAFFEE]);
+    // Leeres Rezept: Die Seite zeigt, was gilt, und der erste Tipp geht von dort aus. Nur das Getippte kommt ins Rezept
+    PRUEFE(zeile_99(NSH_W_DOSIS) != mit, "anderes Rezept, alte Seite");
+    M.taste_ms = T;
+    taste(WERT_PLUS(KAFFEE)), c_warte(5000);
+    REZEPT_PRUEFE(0, 0, 0, 0, 96);
+    PLATINE_PRUEFE(96, 1, 500, 5000);
+
+    // „Verwenden“ (31) stellt die Temperatur wirklich um, auch wenn die Maschine gerade eine andere hat
+    M.taste_ms = T, seite_setzen(4);
+    c_warte(500);
+    c_druecke(NSH_T_MENUE);
+    c_druecke(NSH_T_REZEPTE);
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/1", "{\"kaffee_soll\":92}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_warte(1000);
+    for (int z = 0; z < 2 && nrz_aktiv(K)->id != 1; z++) {
+        M.taste_ms = T, seite_setzen(26), c_warte(900);
+        c_druecke(NSH_T_ZEILE + z);
+        c_druecke(NSH_T_VERWENDEN);
+    }
+    c_warte(4000);
+    PRUEFE(nrz_aktiv(K)->id == 1 && g_einst[RR_E_SOLL_KAFFEE] == 9200, "Verwenden: Rezept %d, Platine %d", (int)nrz_aktiv(K)->id,
+           (int)g_einst[RR_E_SOLL_KAFFEE]);
+
+    c_start("Seite Rezept ohne aktives Rezept", RR_G_ORIGINALPLATINE, NULL);
+    c_warte(3000);
+    c_menue();
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(3000);
+    PRUEFE(!nrz_aktiv(K) && werte_vp(NSH_WERTE_NAME)[2], "„Ohne Rezept“ steht da");
+    for (int w = 0; w < NSH_W_ANZAHL; w++) taste(NSH_T_WERT + 2 * w + 1), c_warte(300);
+    c_warte(6000);
+    PRUEFE(nk_regel_zahl(K, "shot.dosis_doppelt_g", 0) == 18 && nk_regel_zahl(K, "shot.ausbeute_g", 0) == 30, "Regeln %g %g",
+           nk_regel_zahl(K, "shot.dosis_doppelt_g", 0), nk_regel_zahl(K, "shot.ausbeute_g", 0));
+    PRUEFE(nk_regel_zahl(K, "shot.ziel_von_s", 0) == 26 && nk_regel_zahl(K, "shot.ziel_bis_s", 0) == 31, "Regeln %g–%g",
+           nk_regel_zahl(K, "shot.ziel_von_s", 0), nk_regel_zahl(K, "shot.ziel_bis_s", 0));
+    PLATINE_PRUEFE(94, 1, 500, 3500);
+}
+
 static void kern_anzeigen(void)
 {
     g_fw = 0x0109;
+    c_start("Shots am Kern: Wege", RR_G_ORIGINALPLATINE, NULL);
+    c_warte(2000);
+    c_druecke(NSH_T_LEISTE);
+    PRUEFE(M.seite == 26, "Leiste → %d", M.seite);
+    PRUEFE(M.vp[0x3954] != 0, "Liste leer");
+    seite_setzen(2);
+    c_warte(900);
+    c_menue();
+    c_druecke(NSH_T_MENUE);
+    PRUEFE(M.seite == 26, "Menüzeile → %d", M.seite);
+    seite_setzen(99);                   // Rezept: Seite des Kerns, die Tasten gehen an den ESP
+    c_warte(900);
+    c_druecke(WERT_PLUS(VON));
+    c_druecke(WERT_PLUS(BIS));
+    c_warte(2000);
+    seite_setzen(4);
+    c_warte(900);
+    PRUEFE(M.seite == 4 && M.vp[0x39F0] == 1 && M.vp[0x39F1] == 1, "Seite %d, Ziel %d %d", M.seite, M.vp[0x39F0], M.vp[0x39F1]);
+    // „Ende des Bezugs“: stellt die Regeln der App. Erst wer nach Gewicht enden will, bekommt ein Ziel
+    seite_setzen(58);
+    c_warte(900);
+    PRUEFE(M.vp[NSH_VP_ENDE + 29] == 1 && isnan(nk_regel_zahl(K, "shot.ausbeute_g", NAN)), "ab Werk aus: %d", M.vp[NSH_VP_ENDE + 29]);
+    static const char *const ART[] = {"aus", "gewicht", "zeit", "zuerst"};
+    c_druecke(221);
+    PRUEFE(M.vp[NSH_VP_ENDE + 29] == 3 && isnan(nk_regel_zahl(K, "shot.ausbeute_g", NAN)), "Zeit braucht kein Gewicht");
+    for (int i = 3; i >= 0; i--) {
+        c_druecke((uint16_t)(219 + i));
+        PRUEFE(!strcmp(nk_regel_text(K, "shot.ende_art", ""), ART[i]) && M.vp[NSH_VP_ENDE + 29] == i + 1, "Art %s", nk_regel_text(K, "shot.ende_art", ""));
+        PRUEFE(nk_regel_zahl(K, "shot.ausbeute_g", 0) == 30, "Zielgewicht %g", nk_regel_zahl(K, "shot.ausbeute_g", 0));
+    }
+    c_druecke(224), c_druecke(224), c_druecke(223), c_druecke(225), c_druecke(225), c_druecke(226);
+    PRUEFE(nk_regel_zahl(K, "shot.ausbeute_g", 0) == 31 && nk_regel_zahl(K, "shot.ende_s", 0) == 34, "%g g, %g s", nk_regel_zahl(K, "shot.ausbeute_g", 0),
+           nk_regel_zahl(K, "shot.ende_s", 0));
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"shot.ausbeute_g\":28.5,\"shot.ende_s\":180}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_druecke(226), c_druecke(223);
+    PRUEFE(nk_regel_zahl(K, "shot.ausbeute_g", 0) == 28 && nk_regel_zahl(K, "shot.ende_s", 0) == 180, "auf ganze, an der Grenze: %g g, %g s",
+           nk_regel_zahl(K, "shot.ausbeute_g", 0), nk_regel_zahl(K, "shot.ende_s", 0));
+    // Mit aktivem Rezept ändert Seite 58 das Rezept, die allgemeinen Regeln bleiben. Seine Zeitgrenze ist sein „bis“
+    PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Crema\",\"ziel_von_s\":23,\"ziel_bis_s\":28}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":1}", g_t, sizeof g_t) == 200 && nrz_aktiv(K), "aktiv: %s", g_t);
+    c_warte(5000);
+    seite_setzen(58);
+    c_warte(900);
+    PRUEFE(M.vp[NSH_VP_ENDE + 29] == 1, "ohne eigene Wahl gilt die allgemeine: %d", M.vp[NSH_VP_ENDE + 29]);
+    c_druecke(222);
+    // „Rezept“ (99): − und + stellen das Shot-Ziel im aktiven Rezept, damit Anzeige und Zeitgrenze gleich bleiben. Die Regeln bleiben
+    const double regel_von = nk_regel_zahl(K, "shot.ziel_von_s", 0), regel_bis = nk_regel_zahl(K, "shot.ziel_bis_s", 0);
+    for (int hand = 0; hand < 2; hand++) {      // auch, wenn vorher jemand die Zielzeit über das Rezept hinweg gestellt hat
+        PRUEFE(c_rest("PUT", "/api/v1/rezepte/1", "{\"ziel_von_s\":23,\"ziel_bis_s\":28,\"ende_s\":40}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+        K->rz.ziel_hand = hand;
+        if (hand) K->regel[ziel_regel(0)].z = 23, K->regel[ziel_regel(1)].z = 28;
+        c_warte(1000);
+        seite_setzen(99);
+        c_warte(900);
+        c_druecke(WERT_PLUS(BIS)), c_druecke(WERT_MINUS(VON));
+        seite_setzen(4);
+        c_warte(900);
+        const nrz_rezept_t *r99 = nrz_aktiv(K);
+        PRUEFE(r99->von == 22 && r99->bis == 29 && !r99->ende_s && !K->rz.ziel_hand, "Rezept %d–%d, Ende %d, von Hand %d", r99->von, r99->bis, r99->ende_s,
+               K->rz.ziel_hand);
+        PRUEFE(M.vp[0x39F0] == 22 - 25 + 65536 && M.vp[0x39F1] == 65535, "Anzeige %d %d", M.vp[0x39F0], M.vp[0x39F1]);
+        PRUEFE(nwk_ende_s(K, r99) == 29, "Zeitgrenze %g", (double)nwk_ende_s(K, r99));
+        PRUEFE(hand || (nk_regel_zahl(K, "shot.ziel_von_s", 0) == regel_von && nk_regel_zahl(K, "shot.ziel_bis_s", 0) == regel_bis), "Regeln verstellt");
+    }
+    // „zu lang ab“ rückt nach, sobald das Ziel es erreicht
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"shot.warn_ab_s\":30}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    seite_setzen(99);
+    c_druecke(WERT_PLUS(BIS)), c_warte(1500);
+    PRUEFE(nrz_aktiv(K)->bis == 30 && nk_regel_zahl(K, "shot.warn_ab_s", 0) == 31 && !K->rz.ziel_hand, "bis %d, warnt ab %g", nrz_aktiv(K)->bis,
+           nk_regel_zahl(K, "shot.warn_ab_s", 0));
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/1", "{\"ziel_von_s\":23,\"ziel_bis_s\":28}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    seite_setzen(58);
+    c_warte(900);
+    const nrz_rezept_t *rz = nrz_aktiv(K);
+    PRUEFE(rz->ende_art == NWG_ART_ZUERST + 1 && rz->ausbeute == 300 && M.vp[NSH_VP_ENDE + 29] == 4, "zuerst: %d, %d", rz->ende_art, rz->ausbeute);
+    c_druecke(224), c_druecke(226), c_druecke(226), c_druecke(225);
+    rz = nrz_aktiv(K);
+    PRUEFE(rz->ausbeute == 310 && rz->von == 23 && rz->bis == 29 && !rz->ende_s, "%d, %d–%d, %d", rz->ausbeute, rz->von, rz->bis, rz->ende_s);
+    for (int i = 0; i < 8; i++) c_druecke(225);
+    PRUEFE(nrz_aktiv(K)->bis == 24, "nie bis an „von“: %d", nrz_aktiv(K)->bis);
+    PRUEFE(!strcmp(nk_regel_text(K, "shot.ende_art", ""), "aus") && nk_regel_zahl(K, "shot.ausbeute_g", 0) == 28 && nk_regel_zahl(K, "shot.ende_s", 0) == 180,
+           "die allgemeinen Regeln bleiben");
+    PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, "\"art\":\"zuerst\",\"quelle\":\"rezept\",\"zeit_s\":24"), "Zustand");
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.beim_bezug\":\"aus\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_warte(1000);
+    PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, "\"art\":\"zeit\",\"quelle\":\"rezept\"") && strstr(g_t, "\"beim_bezug\":false"),
+           "ohne Waage bleibt die Zeit");
+    c_druecke(220);
+    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", ""), "an") && nrz_aktiv(K)->ende_art == NWG_ART_GEWICHT + 1, "Gewicht schaltet die Waage wieder zu");
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.beim_bezug\":\"aus\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_warte(1000);
+    PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, "\"art\":\"aus\",\"quelle\":\"rezept\""), "ohne Waage bei „Gewicht“: der Hebel beendet");
+    // Bezug mit Waage am ganzen Kern: Zustand, Waage, Ziel und Tasten. Vor 1.16 kommt keine Taste an, also steht auch keine da
+    for (int fw = 0x010F; fw <= 0x0110; fw++) {
+        g_fw = (uint16_t)fw;
+        c_start(fw == 0x010F ? "Bezug mit Waage, 1.15" : "Bezug mit Waage, 1.16", RR_G_ORIGINALPLATINE, NULL);
+        PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"shot.ende_art\":\"gewicht\",\"shot.ausbeute_g\":30}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+        g_st.waage_cg = 15000;
+        c_warte(3000);
+        PRUEFE(M.vp[NSH_VP_WAAGE] == NSH_G_KOPIE, "auf der Hauptseite nicht bereit");
+        g_st.zustand = RR_Z_BEZUG;
+        g_st.eingaenge |= 1u << RR_I_HEBEL;
+        g_st.bezug_ds = 0;
+        seite_setzen(3);
+        for (int i = 0; i < 40; i++) c_warte(200), g_st.bezug_ds += 2, g_st.waage_cg += i > 20 ? 40 : 0;
+        nwk_anzeige_t w;
+        nwk_anzeige(K, &w);
+        PRUEFE(w.misst && w.netto_cg >= 600 && w.netto_cg <= 800 && w.ziel_cg == 3000 && w.art == 1, "misst %d, %d cg, Ziel %d, Art %d", w.misst,
+               (int)w.netto_cg, (int)w.ziel_cg, w.art);
+        PRUEFE(M.vp[NSH_VP_WAAGE_TEXT + 4] == NSH_GROSS_AB + 7 && M.vp[NSH_VP_WAAGE_TEXT + 7] == 0, "7 s: Icon %d", M.vp[NSH_VP_WAAGE_TEXT + 4]);
+        PRUEFE(M.vp[NSH_VP_WAAGE + 1] == (fw == 0x0110 ? 4 : 2), "Kopien: %d", M.vp[NSH_VP_WAAGE + 1]);
+        c_druecke(218), c_druecke(218), c_druecke(217), c_druecke(216);
+        nwk_anzeige(K, &w);
+        PRUEFE(w.ziel_cg == (fw == 0x0110 ? 3100 : 3000) && w.von_hand == (fw == 0x0110), "Tasten: Ziel %d, von Hand %d", (int)w.ziel_cg, w.von_hand);
+        PRUEFE(nk_regel_zahl(K, "shot.ausbeute_g", 0) == 30 && !strcmp(nk_regel_text(K, "shot.ende_art", ""), "gewicht"), "nur für diesen Bezug");
+        // Rückspülen: Dieselbe Seite gehört der Anleitung
+        K->l.reinigung_an = true;
+        c_warte(1500);
+        PRUEFE(!M.vp[NSH_VP_WAAGE] && !M.vp[NSH_VP_WAAGE_TEXT], "Rückspülen: Waage bleibt weg");
+        K->l.reinigung_an = false;
+        g_st.zustand = RR_Z_BEREIT;
+        g_st.eingaenge &= ~(1u << RR_I_HEBEL);
+        c_warte(3000);
+        nwk_anzeige(K, &w);
+        PRUEFE(!w.von_hand && w.ziel_cg == 3000, "der nächste Bezug endet wieder wie eingestellt");
+        g_st.waage_cg = INT32_MIN;
+    }
+    kern_waage_spaet();
+    g_fw = 0x0109;
     c_start("Anzeigen am Kern", RR_G_ORIGINALPLATINE, NULL);
     c_menue();
-    c_druecke(NANZ_T_ANZEIGEN);
-    PRUEFE(M.seite == 31 && M.vp[0x3047] == 144 && M.vp[0x3048] == 112, "Seite %d, Nacht %d %d", M.seite, M.vp[0x3047], M.vp[0x3048]);
-    static const uint16_t AB_WERK[NANZ_R_ANZAHL] = {144, 112, 120, 108, 103, 1, 1, 1, 1, 1, 104, 120, 106, 0, 1, 1, 1};
+    seite_setzen(55);
+    c_warte(900);
+    PRUEFE(M.seite == 55 && M.vp[0x3047] == 144 && M.vp[0x3048] == 112, "Seite %d, Nacht %d %d", M.seite, M.vp[0x3047], M.vp[0x3048]);
+    static const uint16_t AB_WERK[NANZ_R_ANZAHL] = {144, 112, 120, 108, 103, 1, 1, 1, 1, 1, 104, 120, 106, 0, 1, 1, 1, 1, 1};
     for (int i = 0; i < NANZ_R_ANZAHL; i++) PRUEFE(M.vp[0x3047 + i] == AB_WERK[i], "ab Werk Wort %d: %d", i, M.vp[0x3047 + i]);
     c_druecke(NANZ_T_NACHT_VON_PLUS);
     c_druecke(NANZ_T_NACHT_BIS_MINUS);
     PRUEFE(!strcmp(nk_regel_text(K, "anzeige.nacht_von", ""), "22:30") && !strcmp(nk_regel_text(K, "anzeige.nacht_bis", ""), "05:30"), "%s %s",
            nk_regel_text(K, "anzeige.nacht_von", ""), nk_regel_text(K, "anzeige.nacht_bis", ""));
-    c_druecke(NANZ_T_GROSS);
+    seite_setzen(32);
+    c_warte(900);
     c_druecke(NANZ_T_HELL_TAG_MINUS);
     c_druecke(NANZ_T_HELL_NACHT_PLUS);
     c_druecke(NANZ_T_HELL_STANDBY_PLUS);
     PRUEFE(nk_regel_zahl(K, "anzeige.helligkeit_tag", 0) == 90 && nk_regel_zahl(K, "anzeige.helligkeit_nacht", 0) == 50 &&
            nk_regel_zahl(K, "anzeige.helligkeit_standby", 0) == 20, "Helligkeit %g %g %g", nk_regel_zahl(K, "anzeige.helligkeit_tag", 0),
            nk_regel_zahl(K, "anzeige.helligkeit_nacht", 0), nk_regel_zahl(K, "anzeige.helligkeit_standby", 0));
-    c_druecke(NANZ_T_MENUE);
-    c_druecke(NANZ_T_KLEIN);
+    seite_setzen(55);
+    c_warte(900);
+    seite_setzen(52);
+    c_warte(900);
     for (int t = NANZ_T_MINI_AN; t <= NANZ_T_MINI_BEREIT; t++) c_druecke(t);
     c_druecke(NANZ_T_MINI_HALTEN_PLUS);
     c_druecke(NANZ_T_MINI_TAG_MINUS);
@@ -2396,8 +3108,10 @@ static void kern_anzeigen(void)
     PRUEFE(nk_regel_zahl(K, "mini.halten_s", 0) == 25 && nk_regel_zahl(K, "mini.helligkeit_tag", 0) == 90 &&
            nk_regel_zahl(K, "mini.helligkeit_nacht", 0) == 40, "kleines Display %g %g %g", nk_regel_zahl(K, "mini.halten_s", 0),
            nk_regel_zahl(K, "mini.helligkeit_tag", 0), nk_regel_zahl(K, "mini.helligkeit_nacht", 0));
-    c_druecke(NANZ_T_MENUE);
-    c_druecke(NANZ_T_LED);
+    seite_setzen(55);
+    c_warte(900);
+    seite_setzen(NANZ_S_LED);                    // „Status-LED“: Das Display wechselt selbst
+    c_warte(900);
     c_druecke(NANZ_T_LED_AN);
     c_druecke(NANZ_T_LED_STANDBY + 2);
     c_druecke(NANZ_T_LED_AUFHEIZEN);
@@ -2411,6 +3125,21 @@ static void kern_anzeigen(void)
     PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"led.standby\":\"an\",\"anzeige.nacht_von\":\"23:10\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
     c_warte(1500);
     PRUEFE(M.vp[0x3055] == 2 && M.vp[0x3047] == 146, "App → Display: %d %d", M.vp[0x3055], M.vp[0x3047]);
+
+    seite_setzen(55);                            // Pfeil zurück auf der Status-LED, dann „Region“
+    c_warte(900);
+    seite_setzen(34);
+    c_warte(900);
+    PRUEFE(M.seite == 34 && M.vp[0x3058] == 1, "Region: Seite %d, %d", M.seite, M.vp[0x3058]);
+    c_druecke(NANZ_T_EINHEIT_F);
+    PRUEFE(!strcmp(nk_regel_text(K, "anzeige.temperatur", ""), "F") && M.vp[0x3058] == 2, "°F: %d", M.vp[0x3058]);
+    PRUEFE(c.licht_arg >> 24 == RR_EINHEIT_F, "°F zur Hauptplatine: %d", (int)(c.licht_arg >> 24));
+    PRUEFE(g_json && strstr(g_json, "\"anzeige.temperatur\":\"F\""), "°F nicht gespeichert");
+    c_druecke(NANZ_T_EINHEIT_C);
+    PRUEFE(!strcmp(nk_regel_text(K, "anzeige.temperatur", ""), "C") && M.vp[0x3058] == 1, "°C: %d", M.vp[0x3058]);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"anzeige.temperatur\":\"F\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_warte(1500);
+    PRUEFE(M.vp[0x3058] == 2, "App → Display: %d", M.vp[0x3058]);
 }
 
 // RR_B_ANZEIGE_LICHT: arg = Betrieb | Standby << 8 | LED << 16
@@ -2632,8 +3361,13 @@ static void kern_wartung(void)
            zahl_rechts(0x310A, 3), zahl_links(0x310D, 4));
     PRUEFE(zahl_links(0x3117, 4) == -1 && M.vp[0x311D] == 1, "Entkalken ohne Intervall: %d", zahl_links(0x3117, 4));
     c_druecke(NANZ_T_SPUELEN);
-    PRUEFE(M.seite == 36 && K->l.reinigung_an, "Seite %d", M.seite);
-    for (int i = 0; i < 9; i++) c_zug(10000);
+    PRUEFE(M.seite == 36 && !K->l.reinigung_an, "Seite %d", M.seite);
+    c_druecke(NANZ_T_SP_START);
+    PRUEFE(M.seite == 36 && K->l.reinigung_an, "Start: Seite %d", M.seite);
+    for (int i = 0; i < 9; i++) {
+        if (i == 5) c_druecke(NANZ_T_SP_START);                      // „Weiter“
+        c_zug(10000);
+    }
     PRUEFE(K->l.gesamt == gesamt, "Statistik unverändert: %d", (int)K->l.gesamt);
     PRUEFE(nl_bezug_nr(&K->l, 0)->klasse == NLK_REINIGUNG && nl_bezug_nr(&K->l, 8)->klasse == NLK_REINIGUNG, "Klasse %d",
            nl_bezug_nr(&K->l, 0)->klasse);
@@ -2654,6 +3388,7 @@ static void kern_wartung(void)
     PRUEFE(im_journal("Wartung erledigt: Entkalken (von lokal)"), "Entkalken");
     // Anleitung offen, aber der Benutzer zieht einen Shot
     c_druecke(NANZ_T_SPUELEN);
+    c_druecke(NANZ_T_SP_START);
     PRUEFE(M.seite == 36 && K->l.reinigung_an, "Seite %d", M.seite);
     const int32_t vorher = K->l.gesamt;
     c_zug(27000);
@@ -2673,6 +3408,67 @@ static void vorbr_auf(void)
     M.taste_ms = T;
     seite_setzen(50);
     c_warte(500);
+}
+
+// Seite 57: die Ziffern Stunde, Minute, Tag, Monat, Jahr hintereinander, grau = nur Anzeige
+static const char *uhr_text(bool *grau)
+{
+    static char t[16];
+    int n = 0;
+    *grau = true;
+    for (int i = 0; i < M.vp[NANZ_VP_UHR + 1] && n < 15; i++) {
+        const uint16_t icon = M.vp[NANZ_VP_UHR + 4 + 3 * i];
+        if (!icon) continue;
+        if ((icon - 1) / 224 != NSH_GRAU) *grau = false;
+        t[n++] = (char)((icon - 1) % 224 + 32);
+    }
+    t[n] = 0;
+    return t;
+}
+static bool g_uhr_manuell;
+static int64_t g_uhr_gestellt;
+static void c_uhr_quelle(void *ctx, bool m) { (void)ctx, g_uhr_manuell = m; }
+static void c_uhr_stellen(void *ctx, int64_t ms) { (void)ctx, g_uhr_gestellt = ms; }
+
+// „Region“ → „Uhrzeit“: Internet zeigt nur, Manuell stellt
+static void kern_uhr(void)
+{
+    bool grau;
+    c_start("Uhrzeit: Internet oder manuell", RR_G_ORIGINALPLATINE, NULL);
+    K->pf.uhr_quelle = c_uhr_quelle;
+    K->pf.uhr_stellen = c_uhr_stellen;
+    g_uhr_manuell = false, g_uhr_gestellt = 0;
+    c_warte(3000);
+    M.taste_ms = T;
+    seite_setzen(34);
+    c_warte(1000);
+    struct tm tm;
+    char soll[16];
+    nz_lokal(K->ms, &tm);
+    strftime(soll, sizeof soll, "%H%M%d%m%Y", &tm);
+    PRUEFE(!strcmp(uhr_text(&grau), soll) && grau, "schon auf „Region“ bereit: %s statt %s", uhr_text(&grau), soll);
+    seite_setzen(57);
+    c_warte(500);
+    PRUEFE(M.vp[NANZ_VP_UHR_WAHL] == 1 && !M.vp[NANZ_VP_UHR_WAHL + 1], "Internet, kein − und +: %d %d", M.vp[NANZ_VP_UHR_WAHL], M.vp[NANZ_VP_UHR_WAHL + 1]);
+    c_druecke(NANZ_T_UHR_STELLEN + 1);                               // im Internet-Betrieb wirkungslos
+    PRUEFE(!strncmp(uhr_text(&grau), soll, 2) && grau, "unverändert: %s", uhr_text(&grau));
+    c_druecke(NANZ_T_UHR_QUELLE + 1);
+    PRUEFE(g_uhr_manuell && M.vp[NANZ_VP_UHR_WAHL] == 2 && M.vp[NANZ_VP_UHR_WAHL + 1] == 1, "Manuell: %d %d", M.vp[NANZ_VP_UHR_WAHL], M.vp[NANZ_VP_UHR_WAHL + 1]);
+    uhr_text(&grau);
+    PRUEFE(!grau, "von Hand steht die Zeit weiß");
+    const int stunde = tm.tm_hour, jahr = tm.tm_year + 1900;
+    c_druecke(NANZ_T_UHR_STELLEN + 1);                               // Stunde +
+    c_druecke(NANZ_T_UHR_STELLEN + 9);                               // Jahr +
+    c_druecke(NANZ_T_UHR_STELLEN + 9);
+    c_druecke(NANZ_T_UHR_STELLEN + 8);                               // Jahr −
+    int h = 0, j = 0;
+    sscanf(uhr_text(&grau), "%2d%*6c%4d", &h, &j);
+    PRUEFE(h == (stunde + 1) % 24 && j == jahr + 1, "gestellt: %s", uhr_text(&grau));
+    PRUEFE(!g_uhr_gestellt, "erst nach dem letzten Tipp");
+    c_warte(3500);
+    PRUEFE(g_uhr_gestellt > K->ms, "Systemuhr gestellt");
+    c_druecke(NANZ_T_UHR_QUELLE);
+    PRUEFE(!g_uhr_manuell && M.vp[NANZ_VP_UHR_WAHL] == 1 && !M.vp[NANZ_VP_UHR_WAHL + 1] && M.seite == 57, "zurück auf Internet, Seite %d", M.seite);
 }
 
 static void kern_vorbruehen(void)
@@ -2758,6 +3554,340 @@ static void kern_vorbruehen(void)
     g_vorbr_ungelesen = false;
 }
 
+// ------------------------------------------------------------------ Rückspülen ohne Vorbrühen
+#define VB g_einst[RR_E_VORBRUEHEN_AN]
+#define MERKER (g_json && strstr(g_json, "\"vorbruehen_zurueck\""))
+static void vb_wunsch(int an)
+{
+    char b[32];
+    snprintf(b, sizeof b, "{\"wert\":%d}", an);
+    g_wunsch = -1;
+    PRUEFE(c_rest("PUT", "/api/v1/regel/einstellungen/vorbruehen_an", b, g_t, sizeof g_t) == 202, "PUT: %s", g_t);
+}
+static void vb_start(const char *fall, int an)          // bis auf Seite 36, vor „Start“
+{
+    g_wunsch = -1;
+    g_mitschnitt = false;
+    c_start(fall, RR_G_ORIGINALPLATINE, NULL);
+    c_warte(3000);
+    if (an) vb_wunsch(1), c_warte(1500);
+    PRUEFE(VB == an, "Vorbereitung: %d", (int)VB);
+    c_menue();
+    c_druecke(NANZ_T_WARTUNG);
+    c_druecke(NANZ_T_SPUELEN);
+    c_warte(1000);
+    PRUEFE(M.seite == 36 && VB == an, "Seite %d, Vorbrühen %d", M.seite, (int)VB);
+    g_wunsch = an;
+}
+static void vb_ende(const char *wo)                     // zurückgestellt, Merker weg
+{
+    PRUEFE(!K->l.reinigung_an, "%s: Anleitung läuft noch", wo);
+    PRUEFE(VB == g_wunsch && !MERKER, "%s: Vorbrühen %d statt %d, Merker %d", wo, (int)VB, g_wunsch, MERKER);
+    const nrg_einst_t *e = n_regel_einst(&R, RR_E_VORBRUEHEN_AN);
+    PRUEFE(e && e->wert == g_wunsch, "%s: nach außen", wo);
+}
+static bool vb_anweisung(void) { return M.vp[NANZ_VP_SP_BILD] == NSH_G_KOPIE && M.vp[NANZ_VP_SP_BILD + 2] != NSH_SPUEL_KNOPF; }
+static void vb_wechsel(int an) { vb_wunsch(an), g_wunsch = an, g_wunsch_ms = T; }
+
+static void kern_spuelen_vorbr(void)
+{
+    // Ganze Anleitung. Unterwegs wird jeder Stand aufgehoben
+    vb_start("Vorbrühen beim Rückspülen: ganze Anleitung", 1);
+    g_mitschnitt = true;
+    const int zuvor = g_gespeichert;
+    taste(NANZ_T_SP_START);
+    for (int i = 0; i < 900; i++) {
+        c_warte(1);
+        PRUEFE(!vb_anweisung() || !VB, "„Hebel hoch“ mit Vorbrühen nach %d ms", i);
+        PRUEFE(VB || MERKER, "aus ohne Merker nach %d ms", i);
+    }
+    PRUEFE(vb_anweisung() && !VB && MERKER, "nach Start: Anweisung %d, Vorbrühen %d", vb_anweisung(), (int)VB);
+    for (int i = 0; i < 10; i++) {
+        if (i == 5) c_druecke(NANZ_T_SP_START);
+        PRUEFE(!VB, "vor Zug %d ist Vorbrühen an", i + 1);
+        c_zug(10000);
+    }
+    c_warte(1500);
+    vb_ende("fertig");
+    PRUEFE(g_gespeichert - zuvor <= 14, "%d-mal gespeichert", g_gespeichert - zuvor);
+    PRUEFE(!im_journal("orbrühen") && !im_journal("vorbruehen"), "steht im Journal");
+    c_druecke(NANZ_T_W_ZURUECK);
+
+    // Änderungen währenddessen: Es gilt der letzte Wunsch, an die Platine geht er erst am Ende
+    g_fall = "Vorbrühen beim Rückspülen: geändert";
+    c_menue(), c_druecke(NANZ_T_WARTUNG), c_druecke(NANZ_T_SPUELEN), c_druecke(NANZ_T_SP_START);
+    PRUEFE(!VB, "aus");
+    vb_wechsel(0);
+    c_warte(1500);
+    PRUEFE(!VB, "bleibt aus");
+    vb_wechsel(1);
+    c_warte(1500);
+    PRUEFE(!VB && MERKER, "Wunsch „an“ wartet: %d", (int)VB);
+    c_zug(10000);
+    vb_wechsel(0);
+    c_warte(1500);
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(1500);
+    vb_ende("Zurück nach „aus“");
+    g_mitschnitt = false;
+
+    // Vorher aus, währenddessen an
+    vb_start("Vorbrühen beim Rückspülen: war aus", 0);
+    g_mitschnitt = true;
+    const int gesp = g_gespeichert;
+    g_vorbr_auftraege = 0;
+    c_druecke(NANZ_T_SP_START);
+    PRUEFE(vb_anweisung() && !g_vorbr_auftraege && g_gespeichert == gesp, "nichts zu tun: %d Aufträge, %d-mal gespeichert", g_vorbr_auftraege,
+           g_gespeichert - gesp);
+    vb_wechsel(1);
+    c_warte(1000);
+    PRUEFE(!VB && MERKER, "Wunsch wartet");
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(1500);
+    vb_ende("jetzt an");
+    g_mitschnitt = false;
+
+    // Stromausfall in jedem der Stände: Die Platine behält, was sie hat, der ESP liest den Flash
+    PRUEFE(g_flash_n >= 8 && g_flash_n < 64, "%d Stände", g_flash_n);
+    int mit_merker = 0;
+    for (int i = 0; i < g_flash_n; i++) {
+        char fall[80];
+        snprintf(fall, sizeof fall, "Vorbrühen beim Rückspülen: Stromausfall, Stand %d", i);
+        const bool merker = strstr(g_flash[i].json, "\"vorbruehen_zurueck\"") != NULL;
+        mit_merker += merker;
+        VB = g_flash[i].an;
+        free(g_json);
+        g_json = strdup(g_flash[i].json);
+        g_platine_bleibt = true;
+        g_wunsch = merker && !g_flash[i].eben ? g_flash[i].wunsch : -1;
+        c_start(fall, RR_G_ORIGINALPLATINE, g_flash[i].json);
+        c_warte(3000);
+        g_platine_bleibt = false;
+        if (g_flash[i].eben) PRUEFE(!MERKER, "Merker steht noch");
+        else g_wunsch = g_flash[i].wunsch, vb_ende("nach dem Neustart");
+        free(g_flash[i].json);
+    }
+    PRUEFE(mit_merker >= 4 && mit_merker < g_flash_n, "%d von %d mit Merker", mit_merker, g_flash_n);
+    printf("  Vorbrühen beim Rückspülen: %d Stände neu gestartet, %d mit Merker\n", g_flash_n, mit_merker);
+    g_flash_n = 0;
+
+    // Neustart, und die Hauptplatine antwortet erst nicht: Der Merker bleibt, bis es gelungen ist
+    vb_start("Vorbrühen beim Rückspülen: Neustart, Platine stumm", 1);
+    c_druecke(NANZ_T_SP_START);
+    PRUEFE(!VB && MERKER, "aus");
+    char *flash = strdup(g_json);
+    g_platine_bleibt = g_vorbr_stumm = true;
+    c_start(g_fall, RR_G_ORIGINALPLATINE, flash);
+    free(flash);
+    c_warte(8000);
+    PRUEFE(!VB && MERKER, "Merker zu früh gelöscht");
+    g_platine_bleibt = g_vorbr_stumm = false;
+    c_warte(4000);
+    vb_ende("Platine wieder da");
+
+    // Ausgänge
+    vb_start("Vorbrühen beim Rückspülen: Zurück", 1);
+    c_druecke(NANZ_T_SP_START);
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(1500);
+    vb_ende("Zurück");
+    vb_start("Vorbrühen beim Rückspülen: Zeit abgelaufen", 1);
+    c_druecke(NANZ_T_SP_START);
+    c_warte(170000);
+    PRUEFE(K->l.reinigung_an && !VB, "läuft noch");
+    c_warte(75000);
+    vb_ende("Zeit abgelaufen");
+    vb_start("Vorbrühen beim Rückspülen: langer Bezug", 1);
+    c_druecke(NANZ_T_SP_START);
+    g_vorbr_auftraege = 0;
+    g_st.zustand = RR_Z_BEZUG;
+    seite_setzen(3);
+    for (int i = 0; i < 270; i++) {
+        g_st.bezug_ds = (uint16_t)(i + 1);
+        c_warte(100);
+    }
+    PRUEFE(!K->l.reinigung_an && !g_vorbr_auftraege && !VB, "mitten im Bezug geschrieben: %d", g_vorbr_auftraege);
+    g_st.zustand = RR_Z_BEREIT;
+    c_warte(4000);
+    vb_ende("langer Bezug");
+    vb_start("Vorbrühen beim Rückspülen: Standby", 1);
+    c_druecke(NANZ_T_SP_START);
+    g_st.zustand = RR_Z_STANDBY;
+    seite_setzen(1);
+    c_warte(5000);
+    vb_ende("Standby");
+    static const uint8_t ANDERE[] = {1, 4, 61};
+    for (size_t i = 0; i < sizeof ANDERE; i++) {
+        vb_start("Vorbrühen beim Rückspülen: Seite verlassen", 1);
+        c_druecke(NANZ_T_SP_START);
+        PRUEFE(!VB && MERKER, "aus");
+        seite_setzen(ANDERE[i]);
+        c_warte(5000);
+        vb_ende("Seite verlassen");
+    }
+    // Der ESP startet neu, während der Hebel oben ist: zurück erst nach dem Zug, nie mitten im Bezug
+    vb_start("Vorbrühen beim Rückspülen: Neustart im Zug", 1);
+    c_druecke(NANZ_T_SP_START);
+    g_st.zustand = RR_Z_BEZUG;
+    seite_setzen(3);
+    c_warte(4000);
+    PRUEFE(!VB && MERKER, "im Zug aus");
+    char *im_zug = strdup(g_json);
+    g_platine_bleibt = true;
+    g_start_zustand = RR_Z_BEZUG;
+    c_start(g_fall, RR_G_ORIGINALPLATINE, im_zug);
+    free(im_zug);
+    g_platine_bleibt = false;
+    g_start_zustand = RR_Z_BEREIT;
+    PRUEFE(g_st.zustand == RR_Z_BEZUG, "der Hebel ist nicht mehr oben");
+    c_warte(5000);
+    PRUEFE(!VB && MERKER, "mitten im Zug zurückgestellt: %d", (int)VB);
+    g_st.zustand = RR_Z_BEREIT;
+    c_warte(5000);
+    vb_ende("Neustart im Zug");
+    vb_start("Vorbrühen beim Rückspülen: Display weg", 1);
+    c_druecke(NANZ_T_SP_START);
+    M.da = M.lebt = false;
+    melden(RR_ANZ_WEG, 0);
+    c_warte(5000);
+    vb_ende("Display weg");
+
+    // Es geht nicht: Die Anleitung läuft trotzdem
+    vb_start("Vorbrühen beim Rückspülen: abgelehnt", 1);
+    g_vorbr_nein = true;
+    c_druecke(NANZ_T_SP_START);
+    c_warte(4000);
+    PRUEFE(vb_anweisung() && VB && K->l.reinigung_an, "Anleitung ohne Ausschalten");
+    g_vorbr_nein = false;
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(4000);
+    vb_ende("abgelehnt");
+    vb_start("Vorbrühen beim Rückspülen: Flash kaputt", 1);
+    g_flash_kaputt = true;
+    c_druecke(NANZ_T_SP_START);
+    c_warte(1000);
+    PRUEFE(vb_anweisung() && VB && K->l.reinigung_an, "ohne Merker darf es nicht ausgehen: %d", (int)VB);
+    c_warte(5000);
+    PRUEFE(VB == 1, "später doch aus");
+    g_flash_kaputt = false;
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(65000);
+    vb_ende("Flash kaputt");
+    vb_start("Vorbrühen beim Rückspülen: alte Hauptplatine", 0);
+    g_vorbr_alt = true;
+    n_regel_neu_beginnen(&R);
+    c_warte(4000);
+    M.taste_ms = T;
+    g_vorbr_auftraege = 0;
+    c_menue(), c_druecke(NANZ_T_WARTUNG), c_druecke(NANZ_T_SPUELEN), c_druecke(NANZ_T_SP_START);
+    PRUEFE(vb_anweisung() && !g_vorbr_auftraege && !MERKER, "sofort bereit: %d, %d Aufträge", vb_anweisung(), g_vorbr_auftraege);
+    g_vorbr_alt = false;
+
+    // Alle Antworten gehen verloren, der Wert ist aber übernommen: nach dem Ende trotzdem zurück
+    vb_start("Vorbrühen beim Rückspülen: Quittung verloren", 1);
+    g_antwort_weg = 100;
+    c_druecke(NANZ_T_SP_START);
+    c_warte(1000);
+    PRUEFE(!VB && MERKER, "übernommen");
+    c_druecke(NANZ_T_W_ZURUECK);
+    g_antwort_weg = 0;
+    c_warte(5000);
+    vb_ende("Quittung verloren");
+    vb_start("Vorbrühen beim Rückspülen: träge Antwort", 1);
+    g_vorbr_spaet_ms = 60;
+    c_druecke(NANZ_T_SP_START);
+    c_warte(500);
+    PRUEFE(!VB && vb_anweisung(), "aus");
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_druecke(NANZ_T_WARTUNG), c_druecke(NANZ_T_SPUELEN);
+    c_warte(3000);
+    g_vorbr_spaet_ms = 0;
+    vb_ende("träge");
+
+    // Der Hebel kommt vor der Quittung: Der Zug zählt, ausgeschaltet wird nach ihm
+    vb_start("Vorbrühen beim Rückspülen: Hebel vor der Quittung", 1);
+    g_vorbr_stumm = true;
+    taste(NANZ_T_SP_START);
+    c_warte(300);
+    PRUEFE(!vb_anweisung(), "noch keine Anweisung");
+    g_st.zustand = RR_Z_BEZUG;
+    seite_setzen(3);
+    c_warte(200);
+    g_vorbr_stumm = false;
+    g_vorbr_auftraege = 0;
+    for (int i = 0; i < 100; i++) g_st.bezug_ds = (uint16_t)(i + 1), c_warte(100);
+    PRUEFE(!g_vorbr_auftraege && VB == 1, "mitten im Bezug geschrieben");
+    g_st.zustand = RR_Z_BEREIT;
+    c_warte(1000);
+    seite_setzen(2);
+    M.taste_ms = T;
+    c_warte(3000);
+    PRUEFE(!VB && K->l.reinigung_an && M.vp[0x3126] == 2, "nach dem Zug: Vorbrühen %d, Zähler %d", (int)VB, M.vp[0x3126]);
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(1500);
+    vb_ende("Hebel vor der Quittung");
+
+    // Schnell hintereinander zurück und wieder Start
+    vb_start("Vorbrühen beim Rückspülen: gleich noch einmal", 1);
+    c_druecke(NANZ_T_SP_START);
+    taste(NANZ_T_W_ZURUECK), c_warte(400), taste(NANZ_T_SPUELEN), c_warte(400), taste(NANZ_T_SP_START), c_warte(1500);
+    PRUEFE(K->l.reinigung_an && !VB && vb_anweisung(), "zweiter Anlauf: Vorbrühen %d", (int)VB);
+
+    // Die Hauptplatine startet mitten in der Anleitung neu und stellt sich wieder vor
+    g_fall = "Vorbrühen beim Rückspülen: Hauptplatine neu";
+    n_regel_neu_beginnen(&R);
+    c_warte(3000);
+    PRUEFE(!VB, "bleibt aus");
+    // Werkseinstellung: der Wunsch ist der Werkswert
+    g_wunsch = -1;
+    n_regel_befehl(&R, RR_B_WERKSEINSTELLUNG, RR_WERK_MAGIE, 0);
+    for (int i = 0; i < RR_E_ANZAHL; i++) g_einst[i] = rr_einst_info((uint16_t)i)->werk;
+    c_warte(5000);
+    g_wunsch = 0;
+    c_druecke(NANZ_T_W_ZURUECK);
+    c_warte(2500);
+    vb_ende("Werkseinstellung");
+    g_wunsch = -1;
+}
+
+// Der Stopp nach Gewicht oder Zeit greift bei laufender Anleitung nie ein, ohne sie schon
+static void spuelen_ohne_stopp(const char *fall, bool gefuehrt)
+{
+    c_start(fall, RR_G_ORIGINALPLATINE, NULL);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"shot.ende_art\":\"zuerst\",\"shot.ausbeute_g\":10,\"shot.ende_s\":10}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    n_waage_netz(K, &(nwk_netz_t){.eingerichtet = true, .verbunden = true});
+    g_st.waage_cg = INT32_MIN;
+    c_warte(3000);
+    if (gefuehrt) {
+        c_menue();
+        c_druecke(NANZ_T_WARTUNG), c_druecke(NANZ_T_SPUELEN), c_druecke(NANZ_T_SP_START);
+        PRUEFE(K->l.reinigung_an, "Anleitung läuft nicht");
+    }
+    c.stopp = 0;
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.eingaenge |= 1u << RR_I_HEBEL;
+    g_st.ausgaenge |= 1u << RR_A_PUMPE;
+    g_st.bezug_ds = 0;
+    seite_setzen(3);
+    for (int t = 0; t < 18000; t += 100) {
+        if (t % 200 == 0) n_waage_probe(K, T, &(nwg_probe_t){.start = 9, .nr = ++g_wn, .ms = (uint32_t)T, .cg = t < 3000 ? 0 : (t - 3000) / 5, .ok = true});
+        c_warte(100);
+        g_st.bezug_ds++;
+    }
+    PRUEFE((c.stopp > 0) == !gefuehrt, "%d-mal beendet", c.stopp);
+    g_st.zustand = RR_Z_BEREIT;
+    g_st.eingaenge &= ~(1u << RR_I_HEBEL);
+    g_st.ausgaenge = 0;
+    c_warte(3000);
+}
+static void kern_spuelen_waage(void)
+{
+    g_fw = 0x0110;
+    spuelen_ohne_stopp("Stopp nach Gewicht oder Zeit: Gegenprobe ohne Anleitung", false);
+    spuelen_ohne_stopp("Stopp nach Gewicht oder Zeit: beim Rückspülen nie", true);
+    g_fw = 0x0100;
+}
+
 static void teil_c(const char *pfad)
 {
     FILE *f = fopen(pfad, "rb");
@@ -2775,14 +3905,19 @@ static void teil_c(const char *pfad)
     kern_schluessel();
     kern_luecke();
     kern_muehle();
+    kern_waage_taste();
     kern_durchwaermen();
     kern_anzeigen();
+    kern_rezeptwerte();
     kern_monate();
     kern_wartung();
+    kern_spuelen_vorbr();
+    kern_spuelen_waage();
     kern_licht();
     kern_einheiten();
     kern_ersatz();
     kern_vorbruehen();
+    kern_uhr();
     nanz_kern_frei(A);
     n_kern_frei(K);
     free(g_json);
@@ -3011,8 +4146,10 @@ static void sperren(const char *fall)
 {
     start(fall);
     menue();
-    druecke(111);
-    druecke(112);
+    seite_setzen(55);
+    warte(700);
+    seite_setzen(32);
+    warte(700);
     druecke(174);
     PRUEFE(M.seite == 38, "gesperrt, Seite %d", M.seite);
 }
@@ -3122,11 +4259,17 @@ static void test_info(void)
     text_lesen(0x3830, 13, t);
     PRUEFE(M.seite == 37 && !strcmp(t, "http://192.168.178.45/"), "Seite %d, „%s“", M.seite, t);
     PRUEFE(ziffern(0x383D, "34970112332") && M.vp[0x3848] == 0, "Code, Stand %d", M.vp[0x3848]);
-    druecke(101);
-    PRUEFE(M.seite == 26, "Zustand, Seite %d", M.seite);
-    druecke(102);
+    seite_setzen(53);
+    warte(900);
+    PRUEFE(M.seite == 53, "Zustand, Seite %d", M.seite);
+    seite_setzen(37);
+    warte(900);
     PRUEFE(M.seite == 37, "zurück von Zustand, Seite %d", M.seite);
+    L.gekoppelt = true;
+    warte(900);
+    PRUEFE(M.vp[0x383D] == 0 && M.vp[0x3847] == 0 && M.vp[0x3848] == 2, "verbunden: Haken statt Code, Stand %d", M.vp[0x3848]);
     druecke(173);
+    PRUEFE(ziffern(0x383D, "34970112332"), "für eine weitere Steuerung kommt der Code wieder");
     PRUEFE(g_kopplung_n == 1 && M.vp[0x3848] == 1 && M.seite == 37, "%d × geöffnet, Stand %d", g_kopplung_n, M.vp[0x3848]);
     warte(150000);
     PRUEFE(M.seite == 37, "Code bleibt 3 Minuten stehen, Seite %d", M.seite);
@@ -3135,7 +4278,7 @@ static void test_info(void)
     warte(700000);
     menue();
     druecke(101);
-    PRUEFE(M.vp[0x3848] == 0, "nach 15 Minuten zu");
+    PRUEFE(M.vp[0x3848] == 2 && M.vp[0x383D] == 0, "nach 15 Minuten zu");
     druecke(102);
     PRUEFE(M.seite == 4, "zurück ins Menü, Seite %d", M.seite);
 
@@ -3291,6 +4434,7 @@ int main(int argc, char **argv)
     test_sperre();
     test_info();
     test_wlan_einrichten();
+    test_shots_anzeige();
     test_zustand();
     test_leitung();
     test_mainboard();

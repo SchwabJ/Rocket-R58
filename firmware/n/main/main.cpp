@@ -23,6 +23,7 @@
 #include "abbild_original.h"
 #include "board.h"
 #include "n_geraete.h"
+#include "n_sprache.h"
 #include "cnp.h"
 #include "plattform.h"
 #include "mqtt_n.h"
@@ -121,7 +122,8 @@ static void takt(void *)
     bool erreichbar = false;
     for (;;) {
         vTaskDelayUntil(&t, pdMS_TO_TICKS(200));
-        bool sse = web_sse_anzahl() > 0;
+        const bool flashmodus = n_kern_flashmodus(g_kern);   // kleines Display: alles Entbehrliche ruht (n_kern.h)
+        bool sse = web_sse_anzahl() > 0 && !flashmodus;
         char *zustand = nullptr;
         char art[16];
         char *daten = nullptr;
@@ -138,17 +140,20 @@ static void takt(void *)
         geraet_taste_schritt(ms);
         matter_n_werte_lesen();
         bool bootschutz = n_kern_bootschutz_aktiv(g_kern);
+        bool standby = false, oben = false;
+        const bool ruhe = n_kern_hebel(g_kern, &standby, &oben) && standby && !oben;
+        if (matter_n_funk(n_kern_bluetooth_aus(g_kern), ruhe)) (void)n_kern_neustart_leise(g_kern, "Bluetooth wieder bei Bedarf, der ESP startet neu");
         bool neustart = n_kern_neustart_angefordert(g_kern);
         bool dunkel = n_kern_ruhe_dunkel(g_kern);
         const int maschine = n_geraete_maschine(g_kern);
-        bool standby = false, oben = false;
         // Kennwort der App vergessen: dreimal am Brühhebel (n_zugang.h)
         if (n_kern_hebel(g_kern, &standby, &oben) && zugang_hebel(standby, oben)) n_kern_journal(g_kern, "system", "Kennwort der App am Brühhebel gelöscht");
         np_freigeben();
 
         if (zustand) web_ereignis("zustand", zustand);
-        matter_n_werte_melden();
+        if (!flashmodus) matter_n_werte_melden();
         wache_takt();
+        if (!flashmodus) nspr_arbeiten(leitung_sprache());   // Seitenbild einer anderen Sprache rechnen oder merken, was im Display steht
 
         uint32_t bytes = leitung_bytes(N_RICHTUNG_M_D) + leitung_bytes(N_RICHTUNG_D_M);
         int64_t jetzt = esp_timer_get_time() / 1000;
@@ -158,10 +163,10 @@ static void takt(void *)
             fenster_t = jetzt;
             matter_n_kopplungsfenster();
         }
-        // Neue Firmware per WLAN gilt erst, wenn sie eine Minute läuft und erreichbar ist. Stürzt sie vorher ab oder geht der
+        // Neue Firmware per WLAN gilt erst, wenn sie eine Minute läuft, der Webserver steht und sie erreichbar ist. Stürzt sie vorher ab oder geht der
         // Strom weg, startet der Bootloader wieder die alte (CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE).
         static bool bestaetigt;
-        if (!bestaetigt && jetzt >= 60000 && (erreichbar || matter_n_hotspot())) {
+        if (!bestaetigt && jetzt >= 60000 && web_laeuft() && (erreichbar || matter_n_hotspot())) {
             esp_ota_mark_app_valid_cancel_rollback();
             bestaetigt = true;
         }
@@ -198,7 +203,7 @@ static void takt(void *)
             ESP_LOGI(TAG, "Neustart angefordert");
             vTaskDelay(pdMS_TO_TICKS(800));   // Antwort und Journal hinaus
             if (!web_platine_belegt()) esp_restart();
-            ESP_LOGW(TAG, "Neustart verworfen: Update der Hauptplatine läuft");
+            ESP_LOGW(TAG, "Neustart verworfen: %s", web_belegt_grund() ? web_belegt_grund() : "Update lief noch");
         }
     }
 }
@@ -207,7 +212,8 @@ extern "C" void app_main(void)
 {
     wache_start();
     esp_err_t e = nvs_flash_init();
-    if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    const esp_err_t nvs_geloescht = e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND ? e : ESP_OK;
+    if (nvs_geloescht != ESP_OK) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         e = nvs_flash_init();
     }
@@ -240,6 +246,9 @@ extern "C" void app_main(void)
     s_pf.wlan_schluessel = matter_n_wlan_schluessel;
     s_pf.wlan_netze = matter_n_wlan_netze;
     s_pf.system_info = system_info;
+    s_pf.uhr_quelle = geraet_uhr_quelle;
+    s_pf.uhr_zone = geraet_uhr_zone;
+    s_pf.uhr_stellen = geraet_uhr_stellen;
     // Sendeweg: Brücke mit eigenem DWIN nur mit Sendefreigabe (Tastenfolgen, leitung.c), sonst keiner
     s_pf.sendeweg = leitung_sendeweg();
     daten_flash_einrichten(&s_pf, N_DATEN_ADRESSE, N_DATEN_GROESSE);   // hinter der letzten Partition (board.h)
@@ -275,6 +284,17 @@ extern "C" void app_main(void)
         if (n_kern_bootschutz_start(g_kern, np_ms(), unerwartet, start))
             ESP_LOGW(TAG, "Sicherer Modus: nur Anzeige und Tasten am Display, Web und Matter nur lesend");
     }
+    char absturz[200], kette[160];
+    if (absturz_text(absturz, sizeof absturz, kette, sizeof kette) && g_kern) {
+        n_kern_journal(g_kern, "system", absturz);
+        n_kern_journal(g_kern, "system", kette);
+    }
+    if (g_kern && nvs_geloescht != ESP_OK) {   // erst jetzt gibt es das Journal
+        char t[160];
+        snprintf(t, sizeof t, "Speicher des ESP beim Start gelöscht (%s): Einstellungen, Kennwort und Kopplungen sind weg",
+                 esp_err_to_name(nvs_geloescht));
+        n_kern_journal(g_kern, "system", t);
+    }
     np_freigeben();
     if (!g_kern) {
         ESP_LOGE(TAG, "Kern startet nicht, neuer Versuch: %s", fehler);
@@ -300,9 +320,23 @@ extern "C" void app_main(void)
     matter_n_start();
     wache_schritt(WACHE_WEB);
     muehle_start();        // vor dem Web: dort hängt sich /api/v1/muehle ein
+    matter_n_muehle();     // vor dem WLAN: Fehlte „Mühle“ beim Verbinden, vergäße Apple Home Raum und Automationen
+    waage_start();         // ebenso /api/v1/waage
     mqtt_start();
     zugang_start();
     web_start();
+    if (!web_laeuft()) {
+        // Ohne Webserver ließe sich eine neue Firmware nie mehr per WLAN ersetzen. Noch unbestätigt: neu starten, der
+        // Bootloader nimmt wieder die alte. Schon bestätigt: weiterlaufen, sonst startete sie endlos neu
+        esp_ota_img_states_t zustand;
+        if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &zustand) == ESP_OK && zustand == ESP_OTA_IMG_PENDING_VERIFY) {
+            ESP_LOGE(TAG, "Webserver startet nicht: zurück zur alten Firmware");
+            esp_restart();
+        }
+        np_sperren();
+        n_kern_journal(g_kern, "system", "Webserver startet nicht: keine Weboberfläche");
+        np_freigeben();
+    }
     geraet_sntp_start();
     wache_schritt(WACHE_BETRIEB);
     // Ohne Taktaufgabe liefe nur Web und Matter, der Kern stünde still (so am Zero gesehen, als der interne RAM fehlte).

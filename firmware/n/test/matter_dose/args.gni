@@ -1,0 +1,17 @@
+import("//build_overrides/chip.gni")
+import("${chip_root}/config/standalone/args.gni")
+
+chip_device_project_config_include = "<CHIPProjectAppConfig.h>"
+chip_project_config_include = "<CHIPProjectAppConfig.h>"
+chip_system_project_config_include = "<SystemProjectConfig.h>"
+chip_project_config_include_dirs = [
+  "${chip_root}/examples/lighting-app/linux/include",
+  "${chip_root}/config/standalone",
+]
+chip_enable_read_client = true
+chip_config_enable_groupcast = false
+chip_enable_ble = true   # auf dem Mac baut es nur so, benutzt wird es nicht
+chip_enable_wifi = false
+chip_crypto = "mbedtls"
+treat_warnings_as_errors = false
+is_debug = false

@@ -3,6 +3,7 @@
 // API: docs/plans/2026-12-22-api-platine.json, alles unter /api/v1/platine/.
 import { S, esc, toast, mitKennwort } from "./app.js";
 import { halter, halteAktiv } from "./halten.js";
+import { t as tr } from "./sprache.js";
 export { halteAktiv };
 
 // ------------------------------------------------------------------ Abfragen
@@ -21,10 +22,10 @@ async function anfragen(methode, pfad, koerper, opt) {
     const r = await fetch("/api/v1/platine/" + pfad, init);
     let daten = null;
     try { daten = await r.json(); } catch (e) { if (ab.signal.aborted) throw e; }   // mitten in der Antwort abgerissen
-    if (!r.ok) { const e = new Error(daten?.fehler || `Fehler vom Gerät (${r.status})`); e.status = r.status; e.daten = daten; throw e; }
+    if (!r.ok) { const e = new Error(daten?.fehler || tr("Fehler vom Gerät ({status})", { status: r.status })); e.status = r.status; e.daten = daten; throw e; }
     return daten;
   } catch (e) {
-    if (e.status === undefined) { const f = new Error("Keine Verbindung zum Gerät."); f.status = 0; throw f; }
+    if (e.status === undefined) { const f = new Error(tr("Keine Verbindung zum Gerät.")); f.status = 0; throw f; }
     throw e;
   } finally { clearTimeout(uhr); opt.signal?.removeEventListener("abort", halt); }
 }
@@ -71,8 +72,8 @@ export const platineEigen = () => eigene() || ["programm", "lader"].includes(P.s
 export const cnpDa = () => P.software?.cnp?.eingebaut === true;
 
 // ------------------------------------------------------------------ Halten-zum-Schalten
-export const AUSGANG = { pumpe: "Pumpe", ventil_kessel: "Kesselventil", ventil_netz: "Festwasserventil", ssr_kaffee: "Heizung Kaffee", ssr_dampf: "Heizung Dampf" };
-const HALTE_TEXT = { aus: "Halten", wartet: "Schaltet …", an: "An", endet: "Schaltet ab …", abgelehnt: "Halten", unbestaetigt: "Aus nicht bestätigt" };
+export const AUSGANG = { pumpe: tr("Pumpe"), ventil_kessel: tr("Kesselventil"), ventil_netz: tr("Festwasserventil"), ssr_kaffee: tr("Heizung Kaffee"), ssr_dampf: tr("Heizung Dampf") };
+const HALTE_TEXT = { aus: tr("Halten"), wartet: tr("Schaltet …"), an: tr("An"), endet: tr("Schaltet ab …"), abgelehnt: tr("Halten"), unbestaetigt: tr("Aus nicht bestätigt") };
 const sek = ms => `${Math.ceil(ms / 1000)}\u00a0s`;
 
 /** Taste zum Halten. Sie gehört in einen eigenen Bereich, den Livewerte nicht neu zeichnen: Den Zustand schreibt halteBinden
@@ -101,7 +102,7 @@ export function halteBinden(el, { beiStand = () => {}, senden } = {}) {
     const b = taste(ausgang), s = staende.get(ausgang);
     if (!b || !s) return;
     b.dataset.phase = s.phase;
-    const t = s.phase === "an" && s.rest_ms != null ? `An · ${sek(s.rest_ms)}` : HALTE_TEXT[s.phase];
+    const t = s.phase === "an" && s.rest_ms != null ? `${tr("An")} · ${sek(s.rest_ms)}` : HALTE_TEXT[s.phase];
     const st = b.querySelector(".halten-stand");
     if (st.textContent !== t) st.textContent = t;
     b.style.setProperty("--rest", s.phase === "an" && spanne ? (s.rest_ms / spanne).toFixed(3) : "0");
@@ -113,7 +114,7 @@ export function halteBinden(el, { beiStand = () => {}, senden } = {}) {
     malen(ausgang);
     if (s.phase !== vor) {
       if (s.phase === "abgelehnt" && s.text) toast(s.text, true);
-      if (s.phase === "unbestaetigt") toast(s.rest_ms ? `Aus ist nicht bestätigt. Die Hauptplatine schaltet in ${sek(s.rest_ms)} selbst ab.` : "Aus ist nicht bestätigt. Im Zweifel die Maschine am Netzschalter ausschalten.", true);
+      if (s.phase === "unbestaetigt") toast(s.rest_ms ? tr("Aus ist nicht bestätigt. Die Hauptplatine schaltet in {a} selbst ab.", { a: sek(s.rest_ms) }) : tr("Aus ist nicht bestätigt. Im Zweifel die Maschine am Netzschalter ausschalten."), true);
       if (!halteAktiv()) gehalten = null;
     }
     beiStand(ausgang, s);

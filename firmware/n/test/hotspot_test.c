@@ -300,6 +300,17 @@ static bool schluessel_holen(void *ctx, char *p, size_t n)
 static int g_setzen;
 static int setzen(void *ctx, const char *ssid, const char *pw) { (void)ctx; (void)ssid; (void)pw; return g_setzen; }
 
+// WLAN-Suche: GET liest nur das letzte Ergebnis, erst POST stößt eine neue Suche an
+static int g_gesucht, g_gelesen;
+static int netze(void *ctx, bool suchen, n_json_t *aus)
+{
+    (void)ctx;
+    suchen ? g_gesucht++ : g_gelesen++;
+    nj_obj(aus);
+    nj_obj_ende(aus);
+    return 200;
+}
+
 static void kern(const char *pfad)
 {
     static char vertrag[1 << 20];
@@ -308,7 +319,7 @@ static void kern(const char *pfad)
     const size_t n = fread(vertrag, 1, sizeof vertrag - 1, f);
     fclose(f);
     char fehler[200] = "";
-    n_plattform_t pf = {.ctx = &g_geoeffnet, .wlan_oeffnen = oeffnen, .wlan_schluessel = schluessel_holen, .wlan_setzen = setzen};
+    n_plattform_t pf = {.ctx = &g_geoeffnet, .wlan_oeffnen = oeffnen, .wlan_schluessel = schluessel_holen, .wlan_setzen = setzen, .wlan_netze = netze};
     n_kern_t *k = n_kern_neu(vertrag, n, "1a", &pf, 1000, fehler, sizeof fehler);
     PRUEFE(k);
     if (!k) return;
@@ -331,6 +342,11 @@ static void kern(const char *pfad)
         if (ERGEBNIS[i][1] == 403) PRUEFE(aus.p && strstr(aus.p, "WLAN ändern") && !strstr(aus.p, "Kennwort"));
         nj_frei(&aus);
     }
+    n_json_t j;
+    nj_init(&j, 256);
+    PRUEFE(n_kern_api(k, "GET", "/api/v1/wlan/netze", NULL, NULL, 0, "web", &j) == 200 && g_gelesen == 1 && !g_gesucht);
+    PRUEFE(n_kern_api(k, "POST", "/api/v1/wlan/netze", NULL, "{}", 2, "web", &j) == 200 && g_gesucht == 1 && g_gelesen == 1);
+    nj_frei(&j);
     n_kern_frei(k);
     pf.wlan_oeffnen = NULL;                   // Gerät ohne WLAN: nichts passiert
     pf.wlan_schluessel = NULL;

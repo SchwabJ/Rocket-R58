@@ -258,7 +258,7 @@ size_t rr_pack_status(const rr_status_t *st, uint8_t *nutz)
     w16(&s, st->v5_mv);
     w16(&s, st->frei_mv);
     w16(&s, st->pumpe_s);
-    w8(&s, st->pumpe_pwm);   // seit 18.12.2026 (STATUS 58 Byte)
+    w8(&s, st->pumpe_pwm);   // (STATUS 58 Byte)
     return s.n;
 }
 bool rr_unpack_status(const uint8_t *nutz, size_t n, rr_status_t *st)

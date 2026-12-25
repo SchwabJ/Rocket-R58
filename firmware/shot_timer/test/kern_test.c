@@ -121,6 +121,31 @@ static void protokoll(void)
     P(m == 0);
     for (int w = 0; w < 2; w++) for (unsigned i = 0; i < ST_LAENGE; i++) m += st_empfange(&e3, z[i], &r);
     P(m >= 1);
+    // Sprache: eigener Rahmen, r bleibt unberührt. Version 4 und älter verwerfen ihn an der Lage und nehmen den nächsten Rahmen
+    uint8_t s[ST_LAENGE];
+    P(!st_kodieren_sprache(ST_SPRACHEN, s));
+    for (uint8_t w = 0; w < ST_SPRACHEN; w++) {
+        P(st_kodieren_sprache(w, s) && s[2] >= ST_LAGEN && s[1] == ST_VERSION);
+        st_empfaenger_t e6 = {0};
+        st_rahmen_t vor = r;
+        uint8_t was = 0;
+        for (unsigned i = 0; i < ST_LAENGE; i++) was |= st_empfange(&e6, s[i], &r);
+        P(was == ST_KAM_SPRACHE && st_sprache(&e6) == w && !memcmp(&vor, &r, sizeof r));
+        for (unsigned i = was = 0; i < ST_LAENGE; i++) was |= st_empfange(&e6, z[i], &r);
+        P(was == ST_KAM_RAHMEN);
+        for (unsigned b = 0; b < ST_LAENGE * 8; b++) {
+            uint8_t k[ST_LAENGE];
+            memcpy(k, s, sizeof k);
+            k[b / 8] ^= (uint8_t)(1u << b % 8);
+            st_empfaenger_t e7 = {0};
+            for (unsigned i = was = 0; i < ST_LAENGE; i++) was |= st_empfange(&e7, k[i], &r);
+            P(!was);
+        }
+    }
+    s[3] = ST_SPRACHEN;
+    s[10] = (uint8_t)(st_crc(s, 10) >> 8), s[11] = (uint8_t)st_crc(s, 10);
+    st_empfaenger_t e8 = {0};
+    for (unsigned i = 0; i < ST_LAENGE; i++) P(st_empfange(&e8, s[i], &r) == ST_NICHTS);
     // Werte außerhalb: weder gesendet noch angenommen, auch nicht mit richtiger CRC
     st_rahmen_t f = muster;
     f.lage = ST_LAGEN; P(!st_kodieren(&f, z)); f = muster;
@@ -248,6 +273,82 @@ static void ablauf(void)
     // Wie ein Bezug wartet es nicht auf das Logo
     sende(ST_DUNKEL, 0, 0); sende(ST_VORBRUEHEN, 0, PU); P(ist(ST_ART_ZUSTAND, ST_W_VORBRUEHEN, PU));
 }
+static uint16_t rest(unsigned s) { return (uint16_t)(ST_REST | s); }
+static bool vorwaermen(unsigned s) { return ist(ST_ART_VORWAERMEN, ST_W_VORWAERMEN, 0) && b.sekunden == s; }
+static void vorwaermzeit(void)
+{
+    // Der Rahmen gilt auch für Displays bis Version 5: bekannte Lage, alle Werte in ihrem Bereich. Nur die Dauer sagt mehr
+    uint8_t z[ST_LAENGE];
+    st_rahmen_t r = lage(ST_HEIZT, rest(338), KA | DA), aus = {0};
+    P(st_kodieren(&r, z) && z[1] == 2 && z[2] == 1 && z[2] < 9 && z[5] <= 15 && z[6] <= 100 && !(z[7] & 0xF8) && z[3] == 0x81 && z[4] == 0x52);
+    st_empfaenger_t e = {0};
+    int n = 0;
+    for (unsigned i = 0; i < ST_LAENGE; i++) n += st_empfange(&e, z[i], &aus) == ST_KAM_RAHMEN;
+    P(n == 1 && gleich(&r, &aus));
+
+    st_logik_start(&l);
+    sende(ST_HEIZT, rest(338), 0); P(b.art == ST_ART_LOGO);
+    for (int i = 0; i < 25; i++) sende(ST_HEIZT, 0, KA | DA);
+    P(ist(ST_ART_ZUSTAND, ST_W_HEIZT, KA | DA));
+    sende(ST_HEIZT, rest(600), KA); P(vorwaermen(600));
+    // Ein Kessel heizt kurz nach: kein Wechsel, kein Symbol
+    for (unsigned i = 0; i < 300; i++) { sende(ST_HEIZT, rest(599 - i / 10), i % 40 < 12 ? DA : i % 70 < 9 ? KA : 0); P(vorwaermen(599 - i / 10)); }
+    sende(ST_HEIZT, rest(0), 0); P(vorwaermen(0));
+    // Ohne Restzeit: keine Zahl, aber das Wort
+    sende(ST_HEIZT, rest(ST_REST_UNBEKANNT), 0); P(b.art == ST_ART_VORWAERMEN && b.sekunden > ST_REST_MAX);
+    // Rückfall: wieder „Heizt“, sofort und mit dem Symbol
+    sende(ST_HEIZT, 0, KA); P(b.art == ST_ART_ZUSTAND && b.wort == ST_W_HEIZT && b.laeuft & KA);
+    for (int i = 0; i < 60; i++) sende(ST_HEIZT, rest(100), 0);
+    sende(ST_BEREIT, 0, 0); P(ist(ST_ART_BEREIT, 0, 0));
+    // Alles andere geht vor
+    sende(ST_HEIZT, rest(100), PU); P(ist(ST_ART_ZUSTAND, ST_W_PUMPE, PU));
+    sende(ST_HEIZT, rest(100), PU | FU); P(ist(ST_ART_ZUSTAND, ST_W_FUELLT, FU));
+    sende(ST_SPUELT, 0, PU); P(ist(ST_ART_ZUSTAND, ST_W_SPUELT, PU));
+    sende(ST_FEHLER, 0, 0); P(b.art == ST_ART_FEHLER);
+    sende(ST_VORBRUEHEN, 0, PU); P(ist(ST_ART_ZUSTAND, ST_W_VORBRUEHEN, PU));
+    sende(ST_BEZUG, 270, PU); P(b.art == ST_ART_BEZUG && b.sekunden == 27);
+    // Direkt danach bleibt die letzte Zeit stehen, eine Restzeit ist nie eine Bezugsdauer
+    sende(ST_HEIZT, rest(90), 0); P(b.art == ST_ART_ENDE && b.sekunden == 27);
+    for (int i = 0; i < 199; i++) sende(ST_HEIZT, rest(90), 0);
+    P(vorwaermen(90));
+    // Nur bei ST_HEIZT ist das Bit eine Restzeit
+    sende(ST_SPUELT, rest(5), 0); P(ist(ST_ART_ZUSTAND, ST_W_SPUELT, 0));
+    sende(ST_BEREIT, rest(5), 0); P(ist(ST_ART_BEREIT, 0, 0));
+    // Ein älterer ESP nennt bei ST_HEIZT immer die Dauer des letzten Bezugs: „Heizt“ wie bisher
+    sende(ST_HEIZT, 274, 0); P(ist(ST_ART_ZUSTAND, ST_W_HEIZT, 0));
+    sende(ST_HEIZT, ST_REST - 1, 0); P(ist(ST_ART_ZUSTAND, ST_W_HEIZT, 0));
+    // Leitung weg: Die Restzeit bleibt nicht stehen
+    sende(ST_HEIZT, rest(90), 0); warte(ST_STILLE_DS); P(b.art == ST_ART_KEINE_DATEN);
+}
+static void gewicht(void)
+{
+    // Das Gewicht reist im Bezug statt der Haltezeit, die dort niemand braucht. Alles andere im Rahmen bleibt gleich: Version 6 nimmt ihn an
+    uint8_t mit[ST_LAENGE], ohne[ST_LAENGE];
+    st_rahmen_t r = lage(ST_BEZUG, 240, PU | KA);
+    P(st_kodieren(&r, ohne));
+    r.halten_s = ST_GEWICHT + 26;
+    P(st_kodieren(&r, mit) && !memcmp(mit, ohne, 9) && mit[9] == 87);
+    st_logik_start(&l);
+    for (int i = 0; i < 25; i++) sende(ST_BEREIT, 0, 0);
+    // Älterer ESP: Haltezeit 0..60 s, auch im Bezug. Nie als Gewicht zeigen
+    for (unsigned s = 0; s <= 60; s++) {
+        r.halten_s = (uint8_t)s;
+        st_logik_rahmen(&l, &r); st_logik_bild(&l, &b);
+        P(b.art == ST_ART_BEZUG && b.gewicht < ST_GEWICHT && b.laeuft == (PU | KA));
+    }
+    for (unsigned w = 0; w <= ST_GEWICHT_MAX; w++) {
+        r.halten_s = (uint8_t)(ST_GEWICHT + w);
+        st_logik_rahmen(&l, &r); st_logik_bild(&l, &b);
+        P(b.art == ST_ART_BEZUG && b.sekunden == 24 && b.gewicht == ST_GEWICHT + w);
+    }
+    // Danach die Zeit wie heute, mit der richtigen Haltezeit
+    for (int i = 0; i < 199; i++) { sende(ST_BEREIT, 274, 0); P(b.art == ST_ART_ENDE && b.sekunden == 27); }
+    sende(ST_BEREIT, 274, 0); sende(ST_BEREIT, 274, 0);
+    P(b.art == ST_ART_BEREIT);
+    // Die Waage fällt mitten im Bezug aus: wieder die Symbole, die Zeit läuft weiter
+    st_logik_rahmen(&l, &r); st_logik_bild(&l, &b); P(b.gewicht == ST_GEWICHT + ST_GEWICHT_MAX);
+    sende(ST_BEZUG, 250, PU); P(b.art == ST_ART_BEZUG && b.sekunden == 25 && b.gewicht < ST_GEWICHT && b.laeuft & PU);
+}
 static void ausfall(void)
 {
     // Leitung reißt mitten im Bezug: Die Uhr zählt nicht weiter und bleibt auch nicht mit einer alten Zeit stehen
@@ -314,19 +415,71 @@ static void zeichnen(void)
     // Alles, was je gezeigt wird, liegt im runden Ausschnitt: Halbmesser 41 Pixel (gemessen aus dem Foto)
     double groesster = 0;
     static uint8_t vor[ST_FENSTER];
-    for (int art = ST_ART_LOGO; art <= ST_ART_KEINE_DATEN; art++) for (int sek = 0; sek <= 999; sek++) for (int laeuft = 0; laeuft < 16; laeuft++) for (int wort = 0; wort < ST_WORTE; wort++) {
+    for (int art = ST_ART_LOGO; art <= ST_ART_KEINE_DATEN; art++) for (int sek = 0; sek <= 999; sek++) for (int laeuft = 0; laeuft < 16; laeuft++) for (int wort = 0; wort < ST_WORTE; wort++) for (int sp = 0; sp < (int)ST_SPRACHEN; sp++) {
         const bool zeit = art == ST_ART_BEZUG || art == ST_ART_ENDE, zustand = art == ST_ART_ZUSTAND;
         if (laeuft == 15 || (!zeit && sek) || (!zustand && wort) || (sek > 9 && sek != 88 && sek != 888 && laeuft > 1)) continue;
-        z = (st_bild_t){.art = (uint8_t)art, .wort = (uint8_t)wort, .laeuft = (uint8_t)laeuft, .sekunden = (uint16_t)sek};
+        if (zeit && sp) continue;
+        // Update, Keine und Daten stehen nie unter einem Symbol. Auf Deutsch passen sie auch dort
+        if (zustand && sp != ST_DEUTSCH && laeuft && (wort == ST_W_UPDATE || wort == ST_W_KEINE || wort == ST_W_DATEN)) continue;
+        z = (st_bild_t){.art = (uint8_t)art, .wort = (uint8_t)wort, .sprache = (uint8_t)sp, .laeuft = (uint8_t)laeuft, .sekunden = (uint16_t)sek};
         if (zeit) z.laeuft &= (uint8_t)~ST_L_FUELLT;
         st_zeichne(&z, f);
         const double w = weite(f);
         P(w <= 40.0);
-        if (w > 40.0 && fehler < 20) printf("  art %d sek %d laeuft %d wort %d: %.1f\n", art, sek, laeuft, wort, w);
+        if (w > 40.0 && fehler < 20) printf("  art %d sek %d laeuft %d wort %d Sprache %d: %.1f\n", art, sek, laeuft, wort, sp, w);
         groesster = fmax(groesster, w);
         P(punkte(f) > 40);
         if (zeit && !laeuft) { P(memcmp(vor, f, sizeof f) != 0); memcpy(vor, f, sizeof f); }   // jede Zahl sieht anders aus
     }
+    // Vorwärmen: jede Restzeit in jeder Sprache, dazu ohne Zahl. Wandern verschiebt um einen Punkt, dabei geht am Rand des Glases nichts verloren
+    int ohne_zahl = 0;
+    for (unsigned s = 0; s <= ST_REST_MAX + 1; s++) for (int sp = 0; sp < (int)ST_SPRACHEN; sp++) {
+        if (sp && s % 599) continue;
+        z = (st_bild_t){.art = ST_ART_VORWAERMEN, .wort = ST_W_VORWAERMEN, .sprache = (uint8_t)sp, .sekunden = (uint16_t)(s > ST_REST_MAX ? ST_REST_UNBEKANNT : s)};
+        st_zeichne(&z, f);
+        const double w = weite(f);
+        P(w <= 40.0);
+        if (w > 40.0 && fehler < 20) printf("  Vorwärmen %u s Sprache %d: %.1f\n", s, sp, w);
+        groesster = fmax(groesster, w);
+        if (!sp) { P(memcmp(vor, f, sizeof f) != 0); memcpy(vor, f, sizeof f); }
+        const int alle = punkte(f);
+        if (s > ST_REST_MAX) ohne_zahl = alle;
+        else P(alle > 300);
+        if (s > 3600) continue;
+        for (int dreh = 0; dreh < 4; dreh++) for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+            z.drehung = (uint8_t)dreh, z.dx = (int8_t)x, z.dy = (int8_t)y;
+            if (s % 37 && s != 3600) continue;
+            st_zeichne(&z, f);
+            P(punkte(f) == alle);
+        }
+    }
+    // Gewicht: jede Zahl bis zum Rand der Öffnung, mit jeder Stellenzahl der Zeit, auch gewandert und gedreht vollständig
+    static const uint16_t zeiten[] = {0, 24, 88, 134};
+    for (unsigned t = 0; t < 4; t++) for (unsigned w = 0; w <= ST_GEWICHT_MAX; w++) {
+        z = (st_bild_t){.art = ST_ART_BEZUG, .laeuft = PU | KA, .sekunden = zeiten[t], .gewicht = (uint8_t)(ST_GEWICHT + w)};
+        st_zeichne(&z, f);
+        P(weite(f) <= 40.0);
+        if (weite(f) > 40.0 && fehler < 20) printf("  Gewicht %u: %.1f\n", w, weite(f));
+        P(memcmp(vor, f, sizeof f) != 0); memcpy(vor, f, sizeof f);
+        const int alle = punkte(f);
+        // Zeit wie ohne Waage, Zeile dazwischen frei, darunter nur das Gewicht
+        z.gewicht = 20; z.laeuft = 0;
+        static uint8_t nur_zeit[ST_FENSTER];
+        st_zeichne(&z, nur_zeit);
+        int unten = 0;
+        for (int y = 0; y < 64; y++) for (int x = 0; x < (int)ST_BREITE; x++) {
+            if (y < 46) P(punkt(f, x, y) == punkt(nur_zeit, x, y));
+            else unten += punkt(f, x, y);
+        }
+        P(unten > 60 && unten + punkte(nur_zeit) == alle);
+        z.gewicht = (uint8_t)(ST_GEWICHT + w);
+        for (int dreh = 0; dreh < 4; dreh++) for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+            z.drehung = (uint8_t)dreh, z.dx = (int8_t)x, z.dy = (int8_t)y;
+            st_zeichne(&z, f);
+            P(punkte(f) == alle);
+        }
+    }
+    P(ohne_zahl > 200 && ohne_zahl < 500);   // Stoppuhr und Wort
     printf("  weitester Punkt %.1f px von der Mitte\n", groesster);
     // Drehen ist genau eine Drehung, Verschieben genau eine Verschiebung
     static uint8_t d[ST_FENSTER];
@@ -347,7 +500,7 @@ static void zeichnen(void)
     for (int y = 0; y < 62; y++) for (int x = 3; x < 80; x++) P(punkt(d, x, y) == punkt(f, x - 3, y + 2));
     // Mit größter Verschiebung nichts außerhalb des Speichers (ASan sieht zu)
     for (int dreh = 0; dreh < 4; dreh++) for (int x = -9; x <= 8; x++) for (int y = -9; y <= 8; y++) {
-        z = (st_bild_t){ST_ART_BEZUG, 0, PU | KA | DA, 888, (uint8_t)dreh, (int8_t)x, (int8_t)y};
+        z = (st_bild_t){ST_ART_BEZUG, 0, ST_DEUTSCH, PU | KA | DA, 888, (uint8_t)dreh, (int8_t)x, (int8_t)y, 0};
         st_zeichne(&z, d);
         P(punkte(d) > 300);
     }
@@ -409,7 +562,7 @@ static void oled(void)
 int main(void)
 {
     static const struct { const char *name; void (*f)(void); } alle[] = {
-        {"Protokoll", protokoll}, {"Ablauf", ablauf}, {"Ausfall der Daten", ausfall}, {"Wandern", wandern}, {"Zeichnen", zeichnen}, {"OLED", oled}};
+        {"Protokoll", protokoll}, {"Ablauf", ablauf}, {"Vorwärmen", vorwaermzeit}, {"Gewicht", gewicht}, {"Ausfall der Daten", ausfall}, {"Wandern", wandern}, {"Zeichnen", zeichnen}, {"OLED", oled}};
     int schlecht = 0;
     for (unsigned i = 0; i < sizeof alle / sizeof *alle; i++) {
         const int v = fehler;

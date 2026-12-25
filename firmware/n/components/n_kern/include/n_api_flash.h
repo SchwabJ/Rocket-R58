@@ -83,6 +83,11 @@ bool n_flash_cnp_am_zug(const n_kern_t *k);
 bool n_flash_neuer(const n_kern_t *k);
 // Solange darf der ESP nicht neu starten: Die Hauptplatine bliebe ohne Programm im Lader stehen
 #define N_FLASH_BELEGT_GRUND "Der ESP beschreibt gerade die Hauptplatine. Bitte warten, bis das fertig ist"
+#define N_ROH_BELEGT_GRUND "Gerade läuft das Update des großen Displays. Bitte warten, bis das fertig ist"
+#define N_MINI_BELEGT_GRUND "Gerade läuft das Update des kleinen Displays. Bitte warten, bis das fertig ist"
+// Eine Prüfung für alles, was weder Neustart noch ein zweites Update verträgt: Hauptplatine (CN4, CNP), großes Display
+// (Roh-Modus), kleines Display. NULL = frei, sonst welcher Vorgang läuft
+const char *n_kern_belegt(const struct n_kern *k);
 
 // Hochladen, zwei Schritte, dazwischen schreibt die Plattform OHNE Kern-Sperre in die Ablage (nfa_ablegen).
 // vor: Zugriff (sicherer Modus, Sperre), Zustand und Datei prüfen. 0 = ablegen und dann nach rufen, sonst HTTP-Status mit Antwort

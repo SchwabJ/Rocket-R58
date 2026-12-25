@@ -32,10 +32,10 @@ static const nz_krypto_t K = {zufall, hash};
 
 static void wege(void)
 {
-    static const char *const BEDIENEN[] = {"/api/v1/absicht", "/api/v1/rezepte", "/api/v1/rezepte/3/loeschen", "/api/v1/logbuch/7", "/api/v1/marke", "/api/v1/platine/fehler/quittieren"};
+    static const char *const BEDIENEN[] = {"/api/v1/absicht", "/api/v1/rezepte", "/api/v1/rezepte/3/loeschen", "/api/v1/logbuch/7", "/api/v1/marke", "/api/v1/platine/fehler/quittieren", "/api/v1/wlan/netze"};
     static const char *const EINRICHTEN[] = {"/api/v1/regeln", "/api/v1/plaene", "/api/v1/wlan", "/api/v1/matter", "/api/v1/admin/ota", "/api/v1/admin/neustart", "/api/v1/admin/sicherung",
                                              "/api/v1/platine/software/datei", "/api/v1/platine/software/aufspielen", "/api/v1/platine/anzeige/roh", "/api/v1/platine/mini", "/api/v1/platine/service/ausgang",
-                                             "/api/v1/mqtt", "/api/v1/muehle", "/api/v1/regel/befehl", "/api/v1/rezepteX", "/api/v1/absichten", "/api/v1/neu", "/api/v1/absicht/../regeln"};
+                                             "/api/v1/mqtt", "/api/v1/muehle", "/api/v1/waage", "/api/v1/regel/befehl", "/api/v1/rezepteX", "/api/v1/absichten", "/api/v1/neu", "/api/v1/absicht/../regeln"};
     for (size_t i = 0; i < sizeof BEDIENEN / sizeof *BEDIENEN; i++) PRUEFE(nz_frei("POST", BEDIENEN[i]));
     for (size_t i = 0; i < sizeof EINRICHTEN / sizeof *EINRICHTEN; i++) {
         PRUEFE(!nz_frei("POST", EINRICHTEN[i]) && !nz_frei("PUT", EINRICHTEN[i]) && !nz_frei("DELETE", EINRICHTEN[i]));
@@ -43,6 +43,19 @@ static void wege(void)
     }
     // n_kern_api() lässt Schrägstriche am Ende weg
     PRUEFE(!nz_frei("GET", "/api/v1/matter/") && !nz_frei("GET", "/api/v1/matter//") && nz_frei("GET", "/api/v1/muehle/"));
+}
+
+// Über POST absicht ist Bedienen frei, die Automatiken (Zeitplan, Abwesend, Sperre, sicherer Modus) sind geschützt
+static void absichten(void)
+{
+    static const char *const FREI[] = {"ein", "standby", "soll_kaffee", "soll_dampf", "eco", "wartung_erledigt", "", "sperren"};
+    static const char *const ZU[] = {"zeitplan_aktiv", "abwesend_bis", "sperre", "bootschutz_zuruecksetzen"};
+    for (size_t i = 0; i < sizeof FREI / sizeof *FREI; i++) PRUEFE(nz_absicht_frei(FREI[i]));
+    for (size_t i = 0; i < sizeof ZU / sizeof *ZU; i++) PRUEFE(!nz_absicht_frei(ZU[i]));
+    PRUEFE(nz_absicht_frei(NULL));                                          // kein „art“: Der Kern antwortet mit 400
+    // Der Kern streicht Schrägstriche am Ende: Die Prüfung muss dieselben Pfade treffen
+    PRUEFE(nz_ist_absicht("/api/v1/absicht") && nz_ist_absicht("/api/v1/absicht/") && nz_ist_absicht("/api/v1/absicht//"));
+    PRUEFE(!nz_ist_absicht("/api/v1/absichten") && !nz_ist_absicht("/api/v1/absicht/x") && !nz_ist_absicht("/api/v1"));
 }
 
 static void anmelden(void)
@@ -162,6 +175,7 @@ int main(void)
 {
     frist();
     wege();
+    absichten();
     anmelden();
     raten();
     hebel();

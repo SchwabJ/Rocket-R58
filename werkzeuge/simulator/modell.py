@@ -4,7 +4,7 @@
 - Zweipunktregelung mit Hysterese → Heizpulse, Abkühlen nach Newton
 - Bezug: kaltes Wasser senkt die Kaffeetemperatur um etwa 3–4 K
 - Standby: Heizungen aus. ECO (fiktiv): Dampfkessel aus. Fehler: Heizungen aus
-- Uhr der Maschine geht 55 min vor (wie die echte Maschine am 07.12.2026)
+- Uhr der Maschine geht 55 min vor (wie die echte Maschine)
 - Leistung und Energie für den fiktiven Shelly, Box-Felder für die fiktive Box
 
 Die Rohwerte entstehen NICHT hier, sondern im Kodierer (kodec.Kodierer) aus

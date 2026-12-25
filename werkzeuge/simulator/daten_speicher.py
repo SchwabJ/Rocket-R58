@@ -64,7 +64,7 @@ class DatenSpeicher:
                 bezuege = [dict(b) for b in inhalt.get("bezuege", [])]
                 for b in bezuege:
                     if "unter_soll" not in b:
-                        # vor dem 10.12.2026 gesichert: ob die Temperatur beim Bezug sichtbar war, ist nicht bekannt
+                        # gesichert: ob die Temperatur beim Bezug sichtbar war, ist nicht bekannt
                         b["unter_soll"] = False
                         b["erholung_s"] = None
                 aufheizungen = [dict(a) for a in inhalt.get("aufheizungen", [])]

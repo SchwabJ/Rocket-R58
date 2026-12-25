@@ -1,6 +1,7 @@
 // Seiten des ESP am Display der Originalplatine: Anbindung an Kern und Leitung. Beschreibung in n_anzeige.h.
 #include "n_anzeige_intern.h"
 #include "n_muehle.h"
+#include "n_waage.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +9,9 @@
 #include <time.h>
 
 #include "n_regel.h"
+#include "n_sprache.h"
+#include "n_uhr.h"
+#include <math.h>
 
 // ================================================================== Zeitplan ↔ Kalender (Regeln in n_anzeige_intern.h)
 static const char *const ZEIT_VORGABE[2][2] = {{"08:00", "10:00"}, {"14:00", "16:00"}};   // Vorgabe ab Werk
@@ -214,12 +218,13 @@ bool nanz_plaene_aus_woche(np_plan_t *plan, uint8_t *n, const nanz_woche_t *w)
 // ================================================================== Anbindung
 #define INFO_MS 1000                   // Systemdaten (WLAN, Hotspot, Uhrzeit) so oft holen
 
+#define WAAGE_WEG_MS 8000   // eine kurze Lücke im WLAN ändert die Taste nicht
 struct nanz_kern {
     nanz_t n;
     n_kern_t *k;
     n_regel_t *r;
     int64_t info_ms, licht_ms, jetzt_ms;
-    bool wlan, ntp_ok, hotspot;
+    bool wlan, hotspot;
     uint8_t ip[4], balken;
     uint16_t kennung;
     char fw[16];
@@ -230,6 +235,7 @@ struct nanz_kern {
     void *muehle_ctx;
     uint8_t (*muehle_stand)(void *ctx);
     void (*muehle_schalten)(void *ctx);
+    int64_t waage_ms;                  // zuletzt verbunden
     // Vorbrühen: Gewünschtes steht sofort in der Lage, geschrieben wird je Wert ein Auftrag nach dem anderen
     struct {
         bool offen;                    // die Hauptplatine hat ziel noch nicht bestätigt
@@ -237,6 +243,15 @@ struct nanz_kern {
         uint32_t job;                  // 0 = keiner unterwegs
         uint8_t falsch;                // Antworten in Folge mit einem anderen Wert als dem gesendeten
     } vorbr[NANZ_V_ANZAHL];
+    // Seite „Rezept“: Tipps stehen sofort in der Lage, geschrieben wird gesammelt, wenn eine Weile keiner mehr kommt
+    struct {
+        uint8_t geaendert;             // je nsh_wert_t ein Bit, darüber „zu lang ab“
+        uint32_t id;                   // Rezept, dem die Änderung gehört, 0 = allgemein
+        int64_t ms;                    // letzter Tipp
+        double warn;                   // shot.warn_ab_s, rückt mit „bis“ nach
+        nsh_stellen_t x;
+    } st;
+    struct { bool da; uint32_t id, stand; nsh_rezept_t r; } rz;   // Name und Vorbrühen liegen im Flash
 };
 
 static bool eigene_software(const nanz_kern_t *a)
@@ -260,7 +275,6 @@ static void info_holen(nanz_kern_t *a)
     a->balken = si.wlan_rssi >= -60 ? 4 : si.wlan_rssi >= -72 ? 3 : si.wlan_rssi >= -84 ? 2 : 1;
     a->hotspot = si.hotspot;
     a->kennung = si.hotspot_kennung;
-    a->ntp_ok = si.ntp_ok;
     const char *fw = si.fw ? si.fw : FW_N;
     n_kopieren(a->fw, sizeof a->fw, strncmp(fw, "n-", 2) == 0 ? fw + 2 : fw);
 }
@@ -278,18 +292,19 @@ static bool cb_kopplung_starten(void *ctx)
     return status == 200;
 }
 
-// Regeln der Seiten 31–34, in der Reihenfolge von nanz_regel_t. Schalter [an, aus], led.standby [aus, an, blinkt]
+// Regeln der Seiten 31–34 und 51, in der Reihenfolge von nanz_regel_t. Schalter [an, aus], led.standby [aus, an, blinkt]
 static const char *const REGEL_ID[NANZ_R_ANZAHL] = {
     "anzeige.nacht_von", "anzeige.nacht_bis", "anzeige.helligkeit_tag", "anzeige.helligkeit_nacht", "anzeige.helligkeit_standby",
     "mini.an", "mini.timer", "mini.heizen", "mini.pumpe", "mini.bereit", "mini.halten_s", "mini.helligkeit_tag", "mini.helligkeit_nacht",
-    "led.an", "led.standby", "led.aufheizen", "led.fehler"};
+    "led.an", "led.standby", "led.aufheizen", "led.fehler", "anzeige.temperatur", "anzeige.shots_taste"};
 static const char *const LED_STANDBY[] = {"aus", "an", "blinkt"};
 
-typedef enum { RA_UHR, RA_ZAHL, RA_SCHALTER, RA_WAHL } regel_art_t;
+typedef enum { RA_UHR, RA_ZAHL, RA_SCHALTER, RA_WAHL, RA_EINHEIT } regel_art_t;
 static regel_art_t regel_art(nanz_regel_t r)
 {
     if (r <= NANZ_R_NACHT_BIS) return RA_UHR;
     if (r == NANZ_R_LED_STANDBY) return RA_WAHL;
+    if (r == NANZ_R_TEMPERATUR) return RA_EINHEIT;
     return (r >= NANZ_R_MINI_AN && r <= NANZ_R_MINI_BEREIT) || r >= NANZ_R_LED_AN ? RA_SCHALTER : RA_ZAHL;
 }
 
@@ -304,6 +319,7 @@ static uint16_t regel_lesen(const n_kern_t *k, nanz_regel_t r)
     }
     case RA_SCHALTER: return strcmp(t, "an") == 0;
     case RA_WAHL: return strcmp(t, "blinkt") == 0 ? 3 : strcmp(t, "an") == 0 ? 2 : 1;
+    case RA_EINHEIT: return strcmp(t, "F") == 0 ? 2 : 1;
     default: {
         const double v = nk_regel_zahl(k, REGEL_ID[r], 0);
         return v > 0 && v <= 100 ? (uint16_t)(v + 0.5) : 0;
@@ -319,7 +335,7 @@ static uint8_t licht_stufe(const n_kern_t *k, nanz_regel_t r)   // Prozent → 1
 
 static bool regel_an(const n_kern_t *k, nanz_regel_t r) { return regel_lesen(k, r) == 1; }
 
-// 0 sperrt die Status-LED, die Regeln led.* werden trotzdem gespeichert. Frei seit 24.12.2026: Mit Rockets Software leuchtete sie
+// 0 sperrt die Status-LED, die Regeln led.* werden trotzdem gespeichert. Frei: Mit Rockets Software leuchtete sie
 // dauernd, die Pumpe kann also nicht an diesem Ausgang hängen (docs/originalplatine/pins.md)
 #ifndef N_LED_FREI
 #define N_LED_FREI 1
@@ -389,6 +405,9 @@ static void vorbr_lage(const nanz_kern_t *a, nanz_lage_t *l)
     l->vorbr.kann = kann;
 }
 
+static void shots_lage(const n_kern_t *k, nsh_lage_t *l);
+static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *l);
+static void stellen_lage(nanz_kern_t *a, nsh_stellen_t *x);
 static void cb_lage(void *ctx, nanz_lage_t *l)
 {
     nanz_kern_t *a = ctx;
@@ -405,6 +424,9 @@ static void cb_lage(void *ctx, nanz_lage_t *l)
     n_kopieren(l->fw_esp, sizeof l->fw_esp, a->fw);
     l->update = a->update;
     l->muehle = a->muehle_stand ? a->muehle_stand(a->muehle_ctx) : 0;
+    const uint8_t waage = nwk_da(a->k);
+    if (waage == 2) a->waage_ms = a->jetzt_ms;
+    l->waage = !waage ? 0 : !nwk_beim_bezug(a->k) ? 1 : waage == 1 && a->jetzt_ms - a->waage_ms >= WAAGE_WEG_MS ? 3 : 2;
     nmu_regeln_t mr;
     nmu_kern_regeln(a->k, &mr);
     l->muehle_einschalten = (uint8_t)(mr.einschalten + 1);
@@ -426,20 +448,31 @@ static void cb_lage(void *ctx, nanz_lage_t *l)
     }
     l->muehle_standby = mr.aus_mit_standby;
     l->matter = a->k->v.matter && a->k->kopplungsdaten;
+    l->gekoppelt = a->k->n_controller > 0;
     if (l->matter && !nm_manueller_code(a->k->diskriminator, a->k->passcode, l->code)) l->code[0] = 0;
     if (l->hotspot && !n_kern_wlan_schluessel(a->k, l->schluessel, sizeof l->schluessel)) l->schluessel[0] = 0;
     for (int i = 0; i < NANZ_R_ANZAHL; i++) l->regel[i] = regel_lesen(a->k, (nanz_regel_t)i);
     l->bezug = l->verbunden && s->zustand == RR_Z_BEZUG;
+    l->spuel_bereit = a->k->l.spuel_bereit;
     l->vorbr_ms = 0;
     if (l->verbunden && n_regel_vorbrueht(a->r)) {
         const nrg_einst_t *vm = n_regel_einst(a->r, RR_E_VORBRUEHEN_MS), *vp = n_regel_einst(a->r, RR_E_VORBRUEHEN_PAUSE);
         if (vm && vp) l->vorbr_ms = (uint16_t)(vm->wert + vp->wert);
     }
     wartung_lage(a->k, l);
+    shots_lage(a->k, &l->shots);
+    waage_lage(a, l, &l->shots.waage);
+    stellen_lage(a, &l->shots.stellen);
+    n_uhr_lage_t uhr;
+    n_uhr_lage(a->k, a->k->ms, &uhr);
+    l->uhr.manuell = uhr.manuell;
+    l->uhr.gueltig = uhr.gueltig;
+    const uint16_t feld[5] = {uhr.stunde, uhr.minute, uhr.tag, uhr.monat, uhr.jahr};    // Reihenfolge wie n_uhr_feld_t
+    memcpy(l->uhr.feld, feld, sizeof feld);
     vorbr_lage(a, l);
     if (a->fehler) {
         l->fehler = a->fehler;
-        if (a->ntp_ok) {
+        if (a->k->ms >= NSP_UHR_AB_MS) {        // Uhr gestellt, woher auch immer
             struct tm tm;
             nz_lokal(a->k->ms - (a->jetzt_ms - a->fehler_ms), &tm);
             l->fehler_zeit = true;
@@ -505,7 +538,7 @@ static void cb_wartung_erledigt(void *ctx, int zeile)
     (void)nk_absicht(k, "wartung_erledigt", &wert, "lokal", grund, sizeof grund, &code, &e);   // Ablehnung steht im Journal
 }
 
-static void cb_reinigung(void *ctx, bool an) { ((nanz_kern_t *)ctx)->k->l.reinigung_an = an; }
+static void cb_reinigung(void *ctx, bool an) { nsv_reinigung(((nanz_kern_t *)ctx)->k, an); }
 
 // Derselbe Weg wie die Regeln der App (Prüfung, Speichern, Journal). Im sicheren Modus wie dort abgelehnt
 static void regeln_setzen(nanz_kern_t *a, const char *koerper)
@@ -514,6 +547,11 @@ static void regeln_setzen(nanz_kern_t *a, const char *koerper)
     nj_init(&j, 4096);
     n_kern_api(a->k, "PUT", "/api/v1/regeln", NULL, koerper, strlen(koerper), "display", &j);
     nj_frei(&j);
+}
+
+static void cb_waage(void *ctx)
+{
+    regeln_setzen(ctx, nwk_beim_bezug(((nanz_kern_t *)ctx)->k) ? "{\"waage.beim_bezug\":\"aus\"}" : "{\"waage.beim_bezug\":\"an\"}");
 }
 
 // Tasten 160–164
@@ -569,6 +607,7 @@ static void cb_regel(void *ctx, nanz_regel_t regel, int wert)
         if (wert < 1 || wert > 3) return;
         snprintf(k, sizeof k, "{\"%s\":\"%s\"}", REGEL_ID[regel], LED_STANDBY[wert - 1]);
         break;
+    case RA_EINHEIT: snprintf(k, sizeof k, "{\"%s\":\"%s\"}", REGEL_ID[regel], wert == 2 ? "F" : "C"); break;
     default: snprintf(k, sizeof k, "{\"%s\":%d}", REGEL_ID[regel], wert); break;
     }
     regeln_setzen(ctx, k);
@@ -597,11 +636,365 @@ static void zusatz(void *ctx, uint8_t typ, const uint8_t *nutz, size_t n, int64_
     nanz_empfang(&((nanz_kern_t *)ctx)->n, typ, nutz, n, ms);
 }
 
+// ------------------------------------------------------------------ „Shots“ und Shot-Ziel
+static int cb_sh_liste(void *ctx, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN])
+{
+    return nrz_shots_liste(((nanz_kern_t *)ctx)->k, verlauf, ab, out);
+}
+static bool cb_sh_rezept(void *ctx, uint32_t id, nsh_rezept_t *r) { return nrz_shots_rezept(((nanz_kern_t *)ctx)->k, id, r); }
+static bool cb_sh_shot(void *ctx, uint32_t nr, nsh_shot_t *x) { return nrz_shots_shot(((nanz_kern_t *)ctx)->k, nr, x); }
+static bool cb_sh_verwenden(void *ctx, uint32_t id) { return nrz_anwenden(((nanz_kern_t *)ctx)->k, id, "lokal") == 200; }
+static bool cb_sh_standard(void *ctx, uint32_t id) { return nrz_shots_standard(((nanz_kern_t *)ctx)->k, id); }
+static bool cb_sh_uebernehmen(void *ctx, uint32_t id) { return nrz_shots_uebernehmen(((nanz_kern_t *)ctx)->k, id); }
+static bool cb_sh_bewerten(void *ctx, uint32_t nr, int n) { return nrz_shots_bewerten(((nanz_kern_t *)ctx)->k, nr, n); }
+static int cb_sh_speichern(void *ctx, uint32_t nr)
+{
+    uint32_t id;
+    return nrz_aus_eintrag(((nanz_kern_t *)ctx)->k, nr, &id);
+}
+
+// Das Ziel, das gerade gilt: beim Bezug das des laufenden Rezepts, sonst das des aktiven bzw. die Regeln
+static bool shot_ziel(const n_kern_t *k, nl_ziel_t *z)
+{
+    return nl_ziel(k, nl_rezept_jetzt(k, k->l.bezug_aktiv ? k->l.lauf_rezept : k->rz.aktiv), z);
+}
+
+static bool rezept_setzen(nanz_kern_t *a, uint32_t id, const char *koerper)
+{
+    char pfad[40];
+    n_json_t j;
+    snprintf(pfad, sizeof pfad, "/api/v1/rezepte/%u", (unsigned)id);
+    nj_init(&j, 4096);
+    const int st = n_kern_api(a->k, "PUT", pfad, NULL, koerper, strlen(koerper), "display", &j);
+    nj_frei(&j);
+    return st == 200;
+}
+
+// ------------------------------------------------------------------ Seite „Rezept“ (99)
+// Jede Zeile stellt das aktive Rezept, ohne Rezept die allgemeinen Werte. Was ein Rezept offen lässt, zeigt sie, wie es gerade gilt
+#define ENDE_G 30                       // Zielgewicht, wenn noch keines gesetzt ist
+#define ST_RUHE_MS 1500                 // so lange nach dem letzten Tipp wird geschrieben
+#define ST_WARN (1u << NSH_W_ANZAHL)
+#define ST_BIT(w) (1u << (w))
+#define ST_MASCHINE (ST_BIT(NSH_W_KAFFEE) | ST_BIT(NSH_W_VORBR) | ST_BIT(NSH_W_PAUSE))
+#define DOSIS_DG 180                    // erster Tipp, wenn noch nichts gesetzt ist
+
+static uint16_t dg(double g) { return (uint16_t)(!(g > 0) ? 0 : g > 6000 ? 60000 : lround(g * 10.0)); }     // auch NAN wird 0
+
+static uint16_t einst_ms(const nanz_kern_t *a, uint16_t was)
+{
+    const nrg_einst_t *e = n_regel_einst(a->r, was);
+    return (uint16_t)(e && e->wert > 0 ? e->wert : rr_einst_info(was)->werk);
+}
+
+// Aus dem Menü geöffnet, meldet die Hauptplatine für 99 weiter 4 (n_anzeige.c › bloecke_vorab)
+static bool st_seite(const nanz_kern_t *a) { return a->n.seite == NSH_S_ZIEL || a->n.seite == NANZ_S_MENUE; }
+
+static void stellen_holen(nanz_kern_t *a, nsh_stellen_t *x)
+{
+    n_kern_t *k = a->k;
+    memset(x, 0, sizeof *x);
+    const nrz_rezept_t *rz = nrz_aktiv(k);
+    if (rz) {
+        const uint32_t stand = nrz_shots_stand(k);
+        if (!a->rz.da || a->rz.id != rz->id || a->rz.stand != stand) {
+            memset(&a->rz.r, 0, sizeof a->rz.r);
+            a->rz.da = nrz_shots_rezept(k, rz->id, &a->rz.r);
+            a->rz.id = rz->id;
+            a->rz.stand = stand;
+        }
+        n_kopieren(x->name, sizeof x->name, a->rz.r.name);
+    }
+    nl_ziel_t z;
+    const bool ziel = shot_ziel(k, &z);
+    const n_wert_t *soll = &k->wert[RP_W_KESSEL_KAFFEE_SOLL];
+    const nrz_vorbr_t v = nrz_vorbr_jetzt(k);
+    const uint8_t vb = rz ? a->rz.r.vorbr : 0;
+    x->w[NSH_W_DOSIS] = rz && rz->dosis ? rz->dosis : dg(nk_regel_zahl(k, "shot.dosis_doppelt_g", NAN));
+    x->w[NSH_W_AUSBEUTE] = rz && rz->ausbeute ? rz->ausbeute : dg(nk_regel_zahl(k, "shot.ausbeute_g", NAN));
+    x->w[NSH_W_VON] = (uint16_t)(ziel ? lround(z.von) : 25);
+    x->w[NSH_W_BIS] = (uint16_t)(ziel ? lround(z.bis) : 30);
+    x->w[NSH_W_KAFFEE] = rz && rz->kaffee ? rz->kaffee : (uint16_t)(soll->art == NW_ZAHL && soll->z > 0 && soll->z < 200 ? lround(soll->z) : 0);
+    x->w[NSH_W_VORBR] = vb == 2 ? a->rz.r.vorbr_ms : vb == 1 || !v.da || !v.an ? 0 : v.ms;
+    x->w[NSH_W_PAUSE] = vb == 2 ? a->rz.r.pause_ms : einst_ms(a, RR_E_VORBRUEHEN_PAUSE);
+}
+
+static void stellen_lage(nanz_kern_t *a, nsh_stellen_t *x)
+{
+    stellen_holen(a, x);
+    const nrz_rezept_t *rz = nrz_aktiv(a->k);
+    if (a->st.geaendert && a->st.id == (rz ? rz->id : 0)) memcpy(x->w, a->st.x.w, sizeof x->w);
+}
+
+static void stellen_schreiben(nanz_kern_t *a)
+{
+    const unsigned b = a->st.geaendert;
+    const uint16_t *w = a->st.x.w;
+    a->st.geaendert = 0;
+    if (!b || (a->st.id && !nrz_rezept(a->k, a->st.id))) return;
+    char t[256];
+    int n = 0;
+#define DAZU(...) (n += snprintf(t + n, sizeof t - (size_t)n, __VA_ARGS__))
+    const bool ziel = b & (ST_BIT(NSH_W_VON) | ST_BIT(NSH_W_BIS));
+    if (a->st.id) {
+        if (b & ST_BIT(NSH_W_DOSIS)) DAZU(",\"dosis_g\":%u.%u", w[NSH_W_DOSIS] / 10u, w[NSH_W_DOSIS] % 10u);
+        if (b & ST_BIT(NSH_W_AUSBEUTE)) DAZU(",\"ausbeute_g\":%u.%u", w[NSH_W_AUSBEUTE] / 10u, w[NSH_W_AUSBEUTE] % 10u);
+        if (ziel) DAZU(",\"ziel_von_s\":%u,\"ziel_bis_s\":%u", w[NSH_W_VON], w[NSH_W_BIS]);
+        if (b & ST_BIT(NSH_W_BIS)) DAZU(",\"ende_s\":null");              // Die Zeitgrenze des Bezugs ist „bis“, wie auf Seite 58
+        if (b & ST_BIT(NSH_W_KAFFEE)) DAZU(",\"kaffee_soll\":%u", w[NSH_W_KAFFEE]);
+        if (b & (ST_BIT(NSH_W_VORBR) | ST_BIT(NSH_W_PAUSE))) {
+            if (w[NSH_W_VORBR]) DAZU(",\"vorbruehen_an\":true,\"vorbruehen_ms\":%u,\"vorbruehen_pause_ms\":%u", w[NSH_W_VORBR], w[NSH_W_PAUSE]);
+            else DAZU(",\"vorbruehen_an\":false");
+        }
+        if (n) {
+            t[0] = '{';
+            DAZU("}");
+            // Wie in der App: Das aktive Rezept gilt sofort mit seinen neuen Werten
+            if (rezept_setzen(a, a->st.id, t) && b & ST_MASCHINE && a->k->rz.aktiv == a->st.id) nrz_anwenden(a->k, a->st.id, "lokal");
+        }
+        n = 0;
+    } else {
+        if (b & ST_BIT(NSH_W_DOSIS)) DAZU(",\"shot.dosis_doppelt_g\":%u.%u", w[NSH_W_DOSIS] / 10u, w[NSH_W_DOSIS] % 10u);
+        if (b & ST_BIT(NSH_W_AUSBEUTE)) DAZU(",\"shot.ausbeute_g\":%u.%u", w[NSH_W_AUSBEUTE] / 10u, w[NSH_W_AUSBEUTE] % 10u);
+        if (ziel) DAZU(",\"%s\":%u,\"%s\":%u", NL_ZIEL_ID[0], w[NSH_W_VON], NL_ZIEL_ID[1], w[NSH_W_BIS]);
+        if (b & ST_BIT(NSH_W_KAFFEE)) {
+            char grund[240];
+            const char *code = NULL;
+            const na_eintrag_t *e = NULL;
+            const n_wert_t wert = nw_zahl(w[NSH_W_KAFFEE]);
+            (void)nk_absicht(a->k, "soll_kaffee", &wert, "lokal", grund, sizeof grund, &code, &e);   // Ablehnung steht im Journal
+        }
+        if (b & ST_BIT(NSH_W_VORBR)) cb_vorbruehen(a, NANZ_V_AN, w[NSH_W_VORBR] > 0);
+        if (b & ST_BIT(NSH_W_VORBR) && w[NSH_W_VORBR]) cb_vorbruehen(a, NANZ_V_MS, w[NSH_W_VORBR]);
+        if (b & ST_BIT(NSH_W_PAUSE)) cb_vorbruehen(a, NANZ_V_PAUSE, w[NSH_W_PAUSE]);
+    }
+    if (b & ST_WARN) DAZU(",\"%s\":%d", NL_ZIEL_ID[2], (int)a->st.warn);
+#undef DAZU
+    if (!n) return;
+    t[0] = '{';
+    snprintf(t + n, sizeof t - (size_t)n, "}");
+    regeln_setzen(a, t);
+}
+
+static void stellen_takt(nanz_kern_t *a)
+{
+    if (a->st.geaendert && (a->jetzt_ms - a->st.ms >= ST_RUHE_MS || !st_seite(a))) stellen_schreiben(a);
+}
+
+// Ein Schritt aufs Raster: 18,2 g wird 18,5 bzw. 18,0. Außerhalb der Grenzen geht es nur zurück
+static int schritt(int ist, int raster, int richtung, int lo, int hi)
+{
+    int neu = richtung > 0 ? (ist / raster + 1) * raster : (ist - 1) / raster * raster;
+    if (richtung > 0 && neu > hi) neu = ist > hi ? ist : hi;
+    if (richtung < 0 && neu < lo) neu = ist < lo ? ist : lo;
+    return neu;
+}
+
+static bool ziel_tipp(nanz_kern_t *a, bool bis, int richtung)
+{
+    uint16_t *x = a->st.x.w;
+    double w[NL_ZIEL_WERTE] = {x[NSH_W_VON], x[NSH_W_BIS], a->st.warn}, bereich[NL_ZIEL_WERTE][2];
+    for (int i = 0; i < NL_ZIEL_WERTE; i++) {
+        int idx;
+        const nv_regel_t *r = nv_regel(&a->k->v, NL_ZIEL_ID[i], &idx);
+        bereich[i][0] = r ? r->lo : 0;
+        bereich[i][1] = r ? r->hi : 0;
+    }
+    uint8_t mit;
+    int grenze;
+    if (!nl_ziel_schritt(w, bis, richtung, bereich, &mit, &grenze)) return false;
+    if (x[NSH_W_BIS] != (uint16_t)w[1]) a->st.geaendert |= ST_BIT(NSH_W_BIS);
+    if (x[NSH_W_VON] != (uint16_t)w[0]) a->st.geaendert |= ST_BIT(NSH_W_VON);
+    x[NSH_W_VON] = (uint16_t)w[0];
+    x[NSH_W_BIS] = (uint16_t)w[1];
+    if (mit & 4u) a->st.warn = w[2], a->st.geaendert |= ST_WARN;
+    return true;
+}
+
+// Tasten 228–241
+static void cb_sh_wert(void *ctx, nsh_wert_t was, int richtung)
+{
+    nanz_kern_t *a = ctx;
+    n_kern_t *k = a->k;
+    const nrz_rezept_t *rz = nrz_aktiv(k);
+    const uint32_t id = rz ? rz->id : 0;
+    if (a->st.geaendert && a->st.id != id) stellen_schreiben(a);
+    if (!a->st.geaendert) {
+        stellen_holen(a, &a->st.x);
+        a->st.id = id;
+        a->st.warn = nk_regel_zahl(k, NL_ZIEL_ID[2], NAN);
+    }
+    uint16_t *w = &a->st.x.w[was];
+    const int ist = *w;
+    int neu = ist;
+    switch (was) {
+    case NSH_W_DOSIS:
+    case NSH_W_AUSBEUTE: {
+        const bool dosis = was == NSH_W_DOSIS;
+        int idx;
+        const nv_regel_t *r = nv_regel(&k->v, dosis ? "shot.dosis_doppelt_g" : "shot.ausbeute_g", &idx);
+        if (!r) return;
+        const bool frei = dosis && id;                    // im Rezept auch das Einersieb
+        const int lo = frei ? 50 : (int)lround(r->lo * 10.0), hi = frei ? 300 : (int)lround(r->hi * 10.0);
+        neu = !ist ? (dosis ? DOSIS_DG : 10 * ENDE_G) : schritt(ist, dosis ? 5 : 10, richtung, lo, hi);
+        break;
+    }
+    case NSH_W_VON:
+    case NSH_W_BIS:
+        if (ziel_tipp(a, was == NSH_W_BIS, richtung)) a->st.ms = a->jetzt_ms;
+        return;
+    case NSH_W_KAFFEE: {
+        const rp_absicht_def_t *d = &rp_absichten[RP_A_SOLL_KAFFEE];
+        if (!ist) return;
+        neu = schritt(ist, 1, richtung, (int)d->min, (int)d->max);
+        break;
+    }
+    case NSH_W_VORBR:
+    case NSH_W_PAUSE: {
+        const bool pause = was == NSH_W_PAUSE;
+        const rr_einst_info_t *i = rr_einst_info(pause ? RR_E_VORBRUEHEN_PAUSE : RR_E_VORBRUEHEN_MS);
+        if (pause && !a->st.x.w[NSH_W_VORBR]) return;
+        // Unter der kleinsten Zeit ist das Vorbrühen aus, von dort geht es mit ihr wieder an
+        if (!pause && richtung < 0 && ist <= i->min) neu = 0;
+        else neu = !ist ? (richtung > 0 ? (int)i->min : 0) : schritt(ist, NANZ_VORBR_SCHRITT_MS, richtung, (int)i->min, (int)i->max);
+        break;
+    }
+    default: return;
+    }
+    if (neu == ist) return;
+    *w = (uint16_t)neu;
+    a->st.geaendert |= ST_BIT(was);
+    a->st.ms = a->jetzt_ms;
+}
+
+static void cb_uhr_quelle(void *ctx, bool manuell) { n_uhr_quelle(((nanz_kern_t *)ctx)->k, manuell); }
+static void cb_uhr_aendern(void *ctx, int feld, int delta)
+{
+    n_kern_t *k = ((nanz_kern_t *)ctx)->k;
+    n_uhr_aendern(k, k->ms, (n_uhr_feld_t)feld, delta);
+}
+
+static void shots_lage(const n_kern_t *k, nsh_lage_t *l)
+{
+    const nrz_t *z = &k->rz;
+    l->echt = true;
+    l->da = z->geladen && !z->aus;
+    if (l->da) l->stand = nrz_shots_stand(k);
+    l->shot_nr = z->neu_nr;
+    l->shot_alter_s = z->neu_nr ? (int32_t)((k->ms - z->neu_ms) / 1000) : -1;
+    l->anw_id = z->anw.id;
+    if (z->anw.id) {
+        // abwarten: Standardrezept nach dem Einschalten, es wartet auf die Hauptplatine und nicht auf einen Bezug
+        if (z->anw.stand == NRZ_A_WARTET) l->anw = z->anw.abwarten ? NSH_A_LAEUFT : NSH_A_WARTET;
+        else if (z->anw.stand == NRZ_A_LAEUFT) l->anw = NSH_A_LAEUFT;
+        else if (z->anw.stand == NRZ_A_FERTIG) {
+            l->anw = NSH_A_OK;
+            for (int i = 0; i < NRZ_T_ANZAHL; i++)
+                if (z->anw.lage[i] == NRZ_L_FEHLER) l->anw = NSH_A_FEHLER;
+        }
+    }
+    nl_ziel_t ziel;
+    if (shot_ziel(k, &ziel) && ziel.von >= 10 && ziel.bis <= 60) {
+        l->ziel_von = (uint8_t)lround(ziel.von);
+        l->ziel_bis = (uint8_t)lround(ziel.bis);
+    }
+    const int sprache = k->rg ? nspr_sprache(k->rg) : -1;
+    l->sprache = (uint8_t)(sprache < 0 ? 2 : sprache);
+    l->fahrenheit = fahrenheit(k);
+    l->taste = !strcmp(nk_regel_text(k, "anzeige.shots_taste", "an"), "an");
+}
+
+// Bezug mit Waage und „Ende des Bezugs“. Beim geführten Rückspülen gehört Seite 3 der Anleitung
+static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *l)
+{
+    n_kern_t *k = a->k;
+    nwk_anzeige_t w;
+    nwk_anzeige(k, &w);
+    const bool spuelen = k->l.reinigung_an;
+    l->bezug = n->bezug;
+    l->da = w.da && !spuelen;
+    l->bereit = w.bereit && !spuelen;
+    l->weg = w.null_weg || spuelen;
+    l->misst = w.misst && !spuelen;
+    l->hand = w.von_hand;
+    l->tasten = n->fw_platine >= NSH_FW_BEZUG_TASTEN;
+    l->art = w.art;
+    l->zeit_s = (uint16_t)(a->r->status.bezug_ds / 10);
+    l->netto_dg = dg(w.netto_cg / 100.0);
+    l->ziel_dg = dg(w.ziel_cg / 100.0);
+    l->dosis_dg = dg(w.dosis_g);
+    const int art = nwk_art(nk_regel_text(k, "shot.ende_art", "aus"));
+    const nrz_rezept_t *rz = nrz_aktiv(k);
+    l->ende_art = (uint8_t)(rz && rz->ende_art ? rz->ende_art - 1 : art < 0 ? 0 : art);
+    l->ende_dg = rz && rz->ausbeute ? (uint16_t)rz->ausbeute : dg(nk_regel_zahl(k, "shot.ausbeute_g", NAN));
+    l->ende_s = (uint16_t)nwk_ende_s(k, rz);
+}
+
+// „Automatik“ und − + im Bezug gelten nur für diesen
+static void cb_sh_von_hand(void *ctx) { nwk_von_hand(((nanz_kern_t *)ctx)->k); }
+static void cb_sh_gramm(void *ctx, int richtung) { nwk_ziel_schritt(((nanz_kern_t *)ctx)->k, richtung); }
+
+// Seite 58 ändert das aktive Rezept, ohne Rezept die allgemeinen Regeln. Wer nach Gewicht enden will, bekommt ein Zielgewicht, falls
+// noch keins gesetzt ist
+static void cb_sh_ende_art(void *ctx, int art)
+{
+    nanz_kern_t *a = ctx;
+    stellen_schreiben(a);
+    char t[128];
+    const bool gewicht = art == NWG_ART_GEWICHT || art == NWG_ART_ZUERST;
+    const nrz_rezept_t *rz = nrz_aktiv(a->k);
+    if (rz) {
+        if (gewicht && !nwk_beim_bezug(a->k)) regeln_setzen(a, "{\"waage.beim_bezug\":\"an\"}");
+        int n = snprintf(t, sizeof t, "{\"ende_art\":\"%s\"", nwk_art_text(art));
+        if (gewicht && !rz->ausbeute) n += snprintf(t + n, sizeof t - (size_t)n, ",\"ausbeute_g\":%d", ENDE_G);
+        snprintf(t + n, sizeof t - (size_t)n, "}");
+        rezept_setzen(a, rz->id, t);
+        return;
+    }
+    const bool fehlt = gewicht && isnan(nk_regel_zahl(a->k, "shot.ausbeute_g", NAN));
+    int n = snprintf(t, sizeof t, "{\"shot.ende_art\":\"%s\"", nwk_art_text(art));
+    if (fehlt) n += snprintf(t + n, sizeof t - (size_t)n, ",\"shot.ausbeute_g\":%d", ENDE_G);
+    if (gewicht) n += snprintf(t + n, sizeof t - (size_t)n, ",\"waage.beim_bezug\":\"an\"");
+    snprintf(t + n, sizeof t - (size_t)n, "}");
+    regeln_setzen(a, t);
+}
+
+static void cb_sh_ende_ziel(void *ctx, bool zeit, int richtung)
+{
+    nanz_kern_t *a = ctx;
+    stellen_schreiben(a);
+    const char *id = zeit ? "shot.ende_s" : "shot.ausbeute_g";
+    int idx;
+    const nv_regel_t *r = nv_regel(&a->k->v, id, &idx);
+    if (!r) return;
+    const nrz_rezept_t *rz = nrz_aktiv(a->k);
+    // Die Zeitgrenze eines Rezepts ist sein „bis“ (10–60 s, über „von“). Ohne Shot-Ziel im Rezept steht sie für sich
+    const bool bis = rz && zeit && rz->bis;
+    const double alt = !rz ? nk_regel_zahl(a->k, id, NAN) : zeit ? nwk_ende_s(a->k, rz) : rz->ausbeute ? rz->ausbeute / 10.0 : NAN;
+    double neu = isnan(alt) ? (zeit ? 35 : ENDE_G) : richtung > 0 ? floor(alt + 1e-6) + 1 : ceil(alt - 1e-6) - 1;    // auf ganze
+    if (neu < r->lo) neu = r->lo;
+    if (neu > r->hi) neu = r->hi;
+    if (bis && neu <= rz->von) neu = rz->von + 1;
+    if (bis && neu > 60) neu = 60;
+    if (neu == alt) return;
+    char t[64];
+    if (rz) {
+        snprintf(t, sizeof t, bis ? "{\"ziel_bis_s\":%d,\"ende_s\":null}" : zeit ? "{\"ende_s\":%d}" : "{\"ausbeute_g\":%d}", (int)neu);
+        rezept_setzen(a, rz->id, t);
+        return;
+    }
+    snprintf(t, sizeof t, "{\"%s\":%d}", id, (int)neu);
+    regeln_setzen(a, t);
+}
+
 nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
 {
     static const nanz_anbindung_t anb = {NULL, cb_senden, cb_lage, cb_woche_lesen, cb_woche_schreiben, cb_kalender, cb_muehle, cb_muehle_regel,
                                         cb_regel, cb_wlan_oeffnen, cb_kopplung_starten, cb_wartung_erledigt, cb_reinigung, cb_einheit,
-                                        cb_vorbruehen};
+                                        cb_vorbruehen,
+                                        {NULL, cb_sh_liste, cb_sh_rezept, cb_sh_shot, cb_sh_verwenden, cb_sh_standard, cb_sh_uebernehmen,
+                                         cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel},
+                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage};
     nanz_kern_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
     a->k = k;
@@ -610,6 +1003,7 @@ nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
     a->ereignisse = r->ereignis_n;
     nanz_init(&a->n, &anb);
     a->n.a.ctx = a;
+    a->n.a.shots.ctx = a;
     if (!n_regel_zusatz(r, zusatz, a)) {
         free(a);
         return NULL;
@@ -637,6 +1031,7 @@ void nanz_kern_takt(nanz_kern_t *a, int64_t ms)
         a->licht_ms = ms;
         n_regel_licht(a->r, licht_arg(a));
     }
+    stellen_takt(a);
     vorbr_takt(a);
     nanz_takt(&a->n, ms);
 }

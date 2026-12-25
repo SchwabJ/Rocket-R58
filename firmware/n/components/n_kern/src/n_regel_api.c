@@ -77,6 +77,19 @@ int n_kern_regel_job_antwort(n_kern_t *k, uint32_t id, n_json_t *aus)
     if (p >= 0) return p;
     const nrg_job_t *j = k->rg ? n_regel_job(k->rg, id) : NULL;
     if (!j) return fehler(aus, 404, "Auftrag unbekannt oder schon verdrängt", "nicht_gefunden");
+    // Bis zum Bezugsende zurückgehalten: gleich „angenommen“ antworten, die App gäbe sonst nach 10 s mit Fehler auf
+    if (n_regel_job_nach_bezug(k->rg, j)) {
+        const rr_einst_info_t *i = rr_einst_info(j->schluessel);
+        nj_obj(aus);
+        nj_ki(aus, "job", j->id);
+        nj_kb(aus, "ok", true);
+        nj_kb(aus, "nach_bezug", true);
+        nj_ks(aus, "name", i ? i->name : NULL);
+        nj_ki(aus, "gewuenscht", j->arg);
+        nj_ki(aus, "wert", j->arg);
+        nj_obj_ende(aus);
+        return 202;
+    }
     if (j->stand != NRG_J_FERTIG) return 0;
     const bool ok = j->ergebnis == RR_OK;
     nj_obj(aus);

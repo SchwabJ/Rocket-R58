@@ -20,7 +20,7 @@
 
 _Static_assert(NANZ_QRWLAN_WORTE <= RR_ANZ_WORTE && NANZ_INFO_WORTE <= RR_ANZ_WORTE, "ein Block passt in einen Rahmen");
 
-uint16_t nanz_info_bloecke(uint8_t seite)
+uint64_t nanz_info_bloecke(uint8_t seite)
 {
     if (seite == NANZ_S_EINRICHTEN) return NANZ_BIT(NANZ_BL_QRWLAN) | NANZ_BIT(NANZ_BL_SCHLUESSEL);
     if (seite == NANZ_S_INFO) return NANZ_BIT(NANZ_BL_INFO);
@@ -29,9 +29,9 @@ uint16_t nanz_info_bloecke(uint8_t seite)
 
 // Passwort und WLAN-Code bleiben nicht im Speicher des Displays: Ohne Seite 27 ist ihr Sollwert 0. Was der ESP selbst geschickt
 // hat, löscht er sofort; nach seinem Neustart, sobald das Menü, eine eigene Seite oder Standby steht (dort liest der Tunnel)
-uint16_t nanz_info_loeschen(nanz_t *n)
+uint64_t nanz_info_loeschen(nanz_t *n)
 {
-    const uint16_t beide = NANZ_BIT(NANZ_BL_QRWLAN) | NANZ_BIT(NANZ_BL_SCHLUESSEL);
+    const uint64_t beide = NANZ_BIT(NANZ_BL_QRWLAN) | NANZ_BIT(NANZ_BL_SCHLUESSEL);
     bool leer = n->bekannt[NANZ_BL_QRWLAN] && n->bekannt[NANZ_BL_SCHLUESSEL];
     for (int i = 0; leer && i < NANZ_QRWLAN_WORTE; i++) leer = !n->ist[NANZ_BL_QRWLAN][i];
     for (int i = 0; leer && i < NANZ_SCHLUESSEL_WORTE; i++) leer = !n->ist[NANZ_BL_SCHLUESSEL][i];
@@ -74,9 +74,9 @@ bool nanz_info_soll(const nanz_t *n, uint8_t b, uint16_t *w)
         if (l->wlan) snprintf(t, sizeof t, "http://%d.%d.%d.%d/", l->ip[0], l->ip[1], l->ip[2], l->ip[3]);
         else if (l->hotspot) snprintf(t, sizeof t, "http://192.168.4.1/");
         ascii(t, &w[NANZ_F_QR_APP - NANZ_VP_INFO], NANZ_F_CODE - NANZ_F_QR_APP);
-        for (int i = 0; l->matter && i < 11 && l->code[i] >= '0' && l->code[i] <= '9'; i++)
+        for (int i = 0; l->matter && (!l->gekoppelt || n->koppelt) && i < 11 && l->code[i] >= '0' && l->code[i] <= '9'; i++)
             w[NANZ_F_CODE - NANZ_VP_INFO + i] = (uint16_t)(1 + l->code[i] - '0');
-        w[NANZ_F_KOPPLUNG - NANZ_VP_INFO] = n->koppelt;
+        w[NANZ_F_KOPPLUNG - NANZ_VP_INFO] = n->koppelt ? 1 : l->matter && l->gekoppelt ? 2 : 0;
     } else {
         return false;
     }
@@ -128,8 +128,6 @@ bool nanz_info_taste(nanz_t *n, uint8_t seite, uint16_t code)
         }
     } else if (seite == NANZ_S_INFO && code == NANZ_T_MENUE) {
         nanz_wuenschen(n, NANZ_S_MENUE);
-    } else if (seite == NANZ_S_ZUSTAND && code == NANZ_T_MENUE) {
-        nanz_wuenschen(n, NANZ_S_INFO);
     } else {
         if (seite == NANZ_S_EINRICHTEN && code == NANZ_T_MENUE) n->wechsel = false;
         return false;

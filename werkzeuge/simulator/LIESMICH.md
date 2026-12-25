@@ -83,6 +83,7 @@ curl -X POST 127.0.0.1:8058/api/v1/sim -H 'Content-Type: application/json' -d '{
 | `stufe` | `stufe` |
 | `szenario` | `name`: `kalt`, `aufheizen`, `bereit`, `bezug`, `fehler`, `standby`, `aus` |
 | `taste` | `code` (Standard 1): Taste am Original-Display, Code 1,5 s in VP 1000. Zählt als lokale Bedienung (Standby in Stufen) |
+| `waage` | nur `--platine eigen`: `lage` (`verbindet`, `nicht_gefunden`, `nicht_erreichbar`, `antwortet_nicht`, `keine_waage`, `unverstaendlich`, `getrennt`, `ruht`, `kein_wlan`, `still`, `aus`, `null` = normal), `grund` (`waage_weg`, `tasse_weg`, `stoss`, `waage_neu`, `waage_aus`, `tariert`, `lief_schon`, `abgelehnt`): Störung im laufenden Bezug. Sie geht wie am Gerät mit dem Hebel an (erstes Gewicht nach 2 s) und `waage.aus_nach_min` nach dem Bezug aus |
 | `absturz` | `anzahl` 1…10: unerwartete Neustarts von N, die Maschine läuft weiter. Ab 3 in Folge greift der sichere Modus |
 
 Standby in Stufen ansehen (Demo, Stufe 3): Regel `leerlauf.absenken_nach_min` auf 1, Szenario `bereit`, Zeitraffer 60. Nach wenigen Sekunden zeigt Live 90/117 °C, `taste` stellt 96/124 °C wieder her. Sicherer Modus: `absturz` mit `anzahl: 3`, dann „Admin → Sicheren Modus beenden“. Solange er gilt, antworten schreibende API-Aufrufe aus Web und Matter mit 423.

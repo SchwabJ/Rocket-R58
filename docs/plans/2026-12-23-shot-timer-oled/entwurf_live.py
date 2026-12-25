@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zustandsanzeige: Startlogo (Tasse aus dem Standby-Bild des Hauptdisplays), was gerade läuft, und die Zeit beim Bezug. Keine Messwerte.
+"""Zustandsanzeige: Startlogo (Tasse vom Startbild des Hauptdisplays), was gerade läuft, und die Zeit beim Bezug. Keine Messwerte.
 Aufruf: entwurf_live.py <ausgabe.png>"""
 import math
 import os
@@ -11,6 +11,8 @@ import entwurf as e
 
 sys.path.insert(0, os.path.join(e.HIER, '../../../firmware/dwin'))
 import symbole  # noqa: E402
+
+TASSE = 'cup'   # Tasse mit zwei kurzen Strichen: Startlogo, „Heizt“ und das Startbild des Hauptdisplays (protokoll/dwin_rocket.yaml)
 
 KLEIN = {
     'kaffee': ['..##..##......', '...##..##.....', '..##..##......', '..............', '###########...', '#############.', '###########.##',
@@ -41,9 +43,13 @@ def welle(d, x, oben, unten, ausschlag, dick=2):
 
 
 def logo(d):
-    symbole.zeichnen(d, 'tasse', 38, 7, 60, 1, 1.4)
-    for x, o in ((50, 7), (60, 2), (70, 9)):
-        welle(d, x, o, 24, 2.4)
+    """Die Tasse groß: ein Raster-Schritt des Symbols ist 3,5 Punkte, der Strich 6 Punkte (1,7 Schritte, so kräftig wie auf dem großen
+    Display). Achtfach gezeichnet und auf die Punkte des Glases gerechnet, sonst franst der Rand aus. Die Lage legt die geraden Kanten
+    auf ganze Punkte"""
+    f, m, strich = 8, 3.5, 6
+    b = Image.new('L', (e.B * f, e.H * f), 0)
+    symbole.zeichnen(ImageDraw.Draw(b), TASSE, 22 * f, -5.5 * f, 24 * m * f, 255, strich / m)
+    d.bitmap((0, 0), b.resize((e.B, e.H), Image.LANCZOS).point(lambda w: 255 if w > 127 else 0).convert('1'), fill=1)
 
 
 def bohne(d, mitte_y=32):
@@ -68,14 +74,14 @@ def gross(d, name, x, g):
         d.ellipse((x - r, 23 - r, x + r, 23 + r), outline=1, width=s)
         d.polygon(((x - r * .36, 23 - r * .52), (x - r * .36, 23 + r * .52), (x + r * .6, 23)), fill=1)
     else:
-        pfad, my = {'kaffee': ('cup', 10.8), 'fuellt': ('tropfen', 11.8), 'fehler': ('warn', 11.8)}[name]
+        pfad, my = {'kaffee': (TASSE, 10.8), 'fuellt': ('tropfen', 11.8), 'fehler': ('warn', 11.8)}[name]
         mx = 12 if name != 'kaffee' else 12.0
         m = g * 1.12 / 24
         symbole.zeichnen(d, pfad, x - mx * m, 23 - my * m, g * 1.12, 1, 24 * s / (g * 1.12))
 
 
 # Schriftgrad und Höhe der Wörter, die in Grad 16 auf Höhe 54 nicht in die runde Öffnung passen
-WORT_LAGE = {'Vorbrühen': (15, 53)}
+WORT_LAGE = {'Vorbrühen': (15, 53), 'Vorwärmen': (14, 52)}
 
 
 def zustand(wort, *namen):
@@ -85,6 +91,69 @@ def zustand(wort, *namen):
         for i, n in enumerate(namen):
             gross(d, n, 64 + (i - (len(namen) - 1) / 2) * ab, g)
         e.text(d, wort, *WORT_LAGE.get(wort, (16, 54)))
+    return m
+
+
+def stoppuhr(d, tiefer=0):
+    """Vorwärmen: dieselbe Stoppuhr wie am großen Display neben der Durchwärmzeit"""
+    m = 23 / 24
+    symbole.zeichnen(d, 'stoppuhr', 64 - 12 * m, 11 + tiefer - 12 * m, 23, 1, 2 / m)
+
+
+def doppelpunkt(d, x, mal=1):
+    """mal = 2: in der Größe, in der er im Chip liegt (wie die Ziffern doppelt so groß und um 20 Punkte höher)"""
+    for y in (27, 35) if mal == 1 else (14, 30):
+        d.rectangle((x + mal, y, x + 4 * mal - 1, y + 3 * mal - 1), fill=1)
+
+
+def restzeit(d, z):
+    """M:SS aus den Ziffern der laufenden Zeit, halb so groß: Je vier Punkte werden einer"""
+    f = ImageFont.truetype(e.TTF, 56)
+    x0, y0, x1, y1 = d.textbbox((0, 0), '27', font=f)
+    oben = round(24 - (y0 + y1) / 2)
+    x = 64 - (14 * (len(z) - 1) + 6) // 2
+    for c in z:
+        if c == ':':
+            doppelpunkt(d, x)
+            x += 6
+            continue
+        b = e.glas(lambda q: q.text((64, oben), c, font=f, fill=1))
+        for v in range(e.H):
+            for u in range(e.B):
+                if b.getpixel((u, v)):
+                    d.point((x + (u - 64) // 2, v // 2 + 20), fill=1)
+        x += 14
+
+
+# „Vorwärmen“ wäre so breit wie das Glas hoch ist (es sitzt gedreht) und verlöre beim Wandern eine Spalte: zwei Zeichen einen Punkt enger
+ENGER = {(14, 'ä'): 1, (14, 'm'): 1}
+
+
+def breite(c, grad):
+    """Vorschub eines Zeichens"""
+    return round(ImageFont.truetype(e.TTF, grad).getlength(c)) - ENGER.get((grad, c), 0)
+
+
+def enger(wort, grad):
+    return sum(ENGER.get((grad, c), 0) for c in wort)
+
+
+def eng(d, wort, grad, mitte_y):
+    """Wie e.text, Zeichen für Zeichen mit dem Vorschub oben"""
+    f = ImageFont.truetype(e.TTF, grad)
+    x0, y0, x1, y1 = d.textbbox((0, 0), wort, font=f)
+    x, y = round(64 - (x0 + x1) / 2) + enger(wort, grad) // 2, round(mitte_y - (y0 + y1) / 2)
+    for c in wort:
+        d.text((x, y), c, font=f, fill=1)
+        x += breite(c, grad)
+
+
+def vorwaermen(wort, z=None):
+    def m(d):
+        stoppuhr(d, 0 if z else 12)
+        if z:
+            restzeit(d, z)
+        eng(d, wort, *WORT_LAGE.get(wort, (16, 54)))
     return m
 
 

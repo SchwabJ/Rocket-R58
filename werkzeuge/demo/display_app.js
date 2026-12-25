@@ -7,9 +7,9 @@
 
 // ------------------------------------------------------------------ Seiten
 const S = {STANDBY: 1, HAUPT: 2, BEZUG: 3, MENUE: 4, KAFFEE: 5, OHNE_DAMPF: 6, DAMPF: 7, KOPIERT: 8, KOPIEREN: 9, KAL_EIN1: 10,
-  SPRACHE: 11, DATUM: 12, WASSER: 13, KAL_AUS1: 18, KAL_EIN2: 19, KAL_AUS2: 20, KAL_LEER: 21, HINWEIS: 24, WLAN: 25, ZUSTAND: 26,
-  EINRICHTEN: 27, MUEHLE: 29, ANZEIGEN: 31, GROSS: 32, KLEIN: 33, LED: 34, WARTUNG: 35, SPUELEN: 36, INFO: 37, SPERRE: 38,
-  VORBRUEHEN: 50, FUELLZEIT: 54, EINRICHTUNG: 60, ZIEL: 99};
+  SPRACHE: 11, WASSER: 13, KAL_AUS1: 18, KAL_EIN2: 19, KAL_AUS2: 20, KAL_LEER: 21, HINWEIS: 24, WLAN: 25, ZUSTAND: 53, SHOTS: 26, REZEPT: 31, SHOT: 33, REGION: 34,
+  EINRICHTEN: 27, MUEHLE: 29, ANZEIGEN: 55, GROSS: 32, KLEIN: 52, LED: 51, WARTUNG: 35, SPUELEN: 36, INFO: 37, SPERRE: 38,
+  VORBRUEHEN: 50, FUELLZEIT: 54, UHR: 57, ENDE: 58, EINRICHTUNG: 60, ZIEL: 99};
 
 // Störungen, die „Störung zeigen“ reihum meldet. art: fehler (verriegelt), hinweis (meldet sich nur), einrichtung
 const STOERUNGEN = [
@@ -24,7 +24,100 @@ const SOLL_MIN = 40, KAFFEE_MAX = 100, DAMPF_MAX = 126, RUHE_S = 60, NACH_BEZUG_
 const AUFHEIZ_S = 18, DURCH_ZEITRAFFER = 60;     // Aufheizen in gut 18 s, das Durchwärmen läuft 60-mal so schnell
 const kalSeite = s => (s >= 8 && s <= 10) || (s >= 18 && s <= 21);
 const espTaste = c => (c >= 26 && c <= 46) || c >= 100;
-const espSeite = s => (s >= 8 && s <= 10) || (s >= 18 && s <= 21) || (s >= 24 && s <= 38) || s === 4;
+const espSeite = s => (s >= 8 && s <= 10) || (s >= 18 && s <= 21) || (s >= 24 && s <= 38) || [50, 51, 52, 53, 55, 57].includes(s) || s === 4;
+
+// ------------------------------------------------------------------ „Shots“ (firmware/n/components/n_kern/src/n_shots.c)
+const ZEILEN = 5, FRAGE_S = 6, OK_S = 5, NEU_S = 600, REZEPTE_MAX = 20, VERLAUF_MAX = 10;
+const KNOPF = {aktiv: 0, wartet: 1, standard: 2, frage: 3, uebernommen: 4};     // n_glyphen.h › nsh_knopf_t
+const WORT = {               // Reihenfolge der Sprachen wie im Display: it en de fr sv
+  keine_rezepte: ['Nessuna ricetta', 'No recipes yet', 'Noch keine Rezepte', 'Aucune recette', 'Inga recept än'],
+  keine_shots: ['Nessuno shot', 'No shots yet', 'Noch keine Shots', 'Aucun shot', 'Inga shots än'],
+  aktiv: ['Attiva', 'Active', 'Aktiv', 'Active', 'Aktiv'],
+  gespeichert: ['Salvata come', 'Saved as', 'Gespeichert als', 'Enregistrée :', 'Sparat som'],
+  voll: ['Memoria piena', 'Memory full', 'Speicher voll', 'Mémoire pleine', 'Minnet är fullt'],
+  aus: ['Spenta', 'Off', 'Aus', 'Arrêt', 'Av'],
+  ziel: ['Obiettivo', 'Target', 'Ziel', 'Cible', 'Mål'],
+  ohne_rezept: ['Senza ricetta', 'No recipe', 'Ohne Rezept', 'Sans recette', 'Utan recept']};
+const REZEPTE = [            // erfunden, dieselben wie in der Demo der App
+  {id: 1, name: 'Haus-Espresso', k: 93, vorbr: [1, 3000, 5000], ziel: [25, 30], dosis: 180, ausbeute: 360, bestes: 0},
+  {id: 2, name: 'Äthiopien hell', k: 95, vorbr: [1, 4000, 6000], ziel: [28, 34], dosis: 180, ausbeute: 450, bestes: 0},
+  {id: 3, name: 'Koffeinfrei', k: 92, vorbr: [0, 2000, 3000], ziel: [24, 29], dosis: 170, ausbeute: 340, bestes: 0}];
+const SHOTS = [[1, 25, 28, 4, 361], [2, 25, 41, 5, 358], [23, 26, 5, 0, 366], [26, 27, 30, 4, 360], [48, 29, 12, 3, 0], [50, 28, 44, 0, 0], [73, 24, 9, 2, 341]];
+// Nachgemachte Waage: geht mit dem Hebel an, erster Wert nach 2 s; 5 s bis zum ersten Tropfen, dann 1,7 g/s; nach dem Bezug tropfen noch 1,5 g nach
+const WAAGE_AN_S = 2, TROPFEN_S = 5, FLUSS_DG = 17, NACHLAUF_DG = 15, GRAMM_MAX = 194, ENDE_G = [10, 200], ENDE_S = [5, 60];
+const WERTE_AB = [0, 6, 12, 15, 18, 23, 29, 33], NAME_AB = 33;   // Seite „Rezept“: erstes Zeichen je Zeile, danach der Name
+const ziffer = z => 1 + z % 10;                               // 0 = leer
+const SPUEL = {AUS: 0, AN: 1, SIEB: 2, FERTIG: 3};             // geführtes Rückspülen, n_anzeige.h › nanz_spuelen_t
+const ART = {AUS: 0, GEWICHT: 1, ZEIT: 2, ZUERST: 3};       // n_waage.h › nwg_art_t
+const p2 = n => String(n).padStart(2, '0');
+
+// ------------------------------------------------------------------ Text als „Basisgrafik“, Regeln wie n_shots.c › setzen
+// Je Zeichen ein Paket (x, y, Icon) für ein Bildchen aus 23_glyphen.BIN. Die Maße (n_glyphen.h) stehen in daten.json und
+// werden vor dem ersten werte() an Maschine.glyphen gehängt.
+const NSH_G_BEFEHL = 0x1707, NSH_G_KOPIE = 6, ZEICHEN_MAX = 48, VOLL = 0x81, STERNE_AB = 0x83;
+const TEXT = 0, GOLD = 1, GRAU = 2, LINKS = 0, MITTE = 1, RECHTS = 2;
+const RAND_L = 20, RAND_R = 300, MARKE_R = 278, WERT_X = 156, DAUER_X = 126, GRAMM_X = 170;
+const zeile_y = i => 148 + 52 * i, wert_y = i => 136 + 36 * i;
+const glyphe = c => Maschine.glyphen.tafel[c - 32];        // [Breite, dx, dy, Vorschub in 1/8 px]
+function kodiert(text) {                                    // je Zeichen die Codes der Schrift
+  return [...text].map(z => {
+    const c = z.codePointAt(0);
+    if (c === 0x2026) return [46, 46, 46];
+    if (c === 0x2013 || c === 0x2014) return [0x80];
+    if (c === 0x2605) return [VOLL];
+    if (c === 0x2019) return [39];
+    return [c < 0x20 || (c >= 0x7F && c < 0xA0) || c > 0xFF || c === 0xAD ? 63 : c];
+  });
+}
+const breite8 = text => kodiert(text).flat().reduce((n, c) => n + glyphe(c)[3], 0);
+function blatt(pakete) {                                    // immer alle Pakete: Übrige sind Null und damit unsichtbar
+  const w = new Array(2 + 3 * pakete).fill(0);
+  w[0] = NSH_G_BEFEHL; w[1] = pakete;
+  return {w, n: 0, max: pakete};
+}
+function paket(b, x, y, stil, c) {
+  if (b.n >= b.max) return;
+  const i = 2 + 3 * b.n++;
+  b.w[i] = x & 0xFFFF; b.w[i + 1] = y & 0xFFFF; b.w[i + 2] = 1 + 224 * stil + c - 32;
+}
+// Text auf Schriftlinie y; ist er breiter als breite Pixel, endet er mit „...“
+function setzen(b, stil, anker, x, y, breite, text) {
+  const t = [];
+  let weit = 0, zu_lang = false;
+  for (const codes of kodiert(text)) {
+    for (const c of codes) {
+      if (t.length === ZEICHEN_MAX || weit + glyphe(c)[3] > 8 * breite) zu_lang = true;
+      else { t.push(c); weit += glyphe(c)[3]; }
+    }
+    if (zu_lang) break;
+  }
+  if (zu_lang) {
+    const punkt = glyphe(46)[3];
+    while (t.length && (t.length + 3 > ZEICHEN_MAX || weit + 3 * punkt > 8 * breite || t[t.length - 1] === 32)) weit -= glyphe(t.pop())[3];
+    for (let i = 0; i < 3; i++) { t.push(46); weit += punkt; }
+  }
+  let x8 = 8 * x - (anker === RECHTS ? weit : anker === MITTE ? Math.trunc(weit / 2) : 0), frei = 0;
+  for (const c of t) {
+    const [w, dx, dy, vor] = glyphe(c);
+    if (w && b.n < b.max) {
+      const links = Math.max(Math.trunc((x8 + 4) / 8) + dx, frei);    // nie auf den Vorgänger
+      paket(b, links, y + dy, stil, c);
+      frei = links + w;
+    }
+    x8 += vor;
+  }
+}
+// Zeichen einer eigenen Größe ab x8 (1/8 px), n_shots.c › satz_setzen
+const satzBreite8 = (z, t) => [...t].reduce((n, c) => n + z.tafel[z.zeichen.indexOf(c)][3], 0);
+function satzSetzen(b, z, x8, y, t) {
+  for (const c of t) {
+    if (b.n >= b.max) return;
+    const n = z.zeichen.indexOf(c), [, dx, dy, vor] = z.tafel[n], i = 2 + 3 * b.n++;
+    b.w[i] = Math.trunc((x8 + 4) / 8) + dx & 0xFFFF; b.w[i + 1] = y + dy & 0xFFFF; b.w[i + 2] = z.ab + n;
+    x8 += vor;
+  }
+}
+const stern = (b, rechts, y, c) => paket(b, rechts - glyphe(c)[0], y + glyphe(c)[2], GOLD, c);
 
 class Maschine {
   constructor(jetzt = () => new Date()) {
@@ -52,17 +145,24 @@ class Maschine {
     this.ruhe = 0;
     this.tipp = 0; this.tipp_n = 0;
     this.nach_bezug = 0;
+    this.wg = {dg: 0, ziel: 0, art: 0, hand: false, dosis: 0, gilt: false, seit: 0};      // Waage und Ende des laufenden oder letzten Bezugs
     this.bezug = false; this.bezug_ds = 0; this.shot_ds = 0; this.vorbr_phase = ''; 
     this.bohne = false; this.heiz_s = -99; this.esp_im_bezug = false; this.esp_bezug_ende = -99; this.dauer_ds = 0;
     // Gedächtnis des kleinen Displays (firmware/shot_timer/kern/st_logik.c), Zeiten in s
     this.st = {lage: 'bereit', laeuft: 0, halten_s: 20, im_bezug: false, haelt: false, seit: 0, letzte: 0, logo: 0, kaffee: 0, dampf: 0};
     this.vps = {0x1100: 2, 0x1106: 1, 0x6000: 0, 0x6001: 0};
     this.uhr_versatz = 0;                // ms gegen die Uhr des Browsers
-    this.stell = [1, 1, 26, 0, 0];
+    this.uhr_manuell = false;            // Seite 57: Internet oder von Hand
     this.kalender = false;
     this.esp = {muehle: 1, muehle_ein: 3, muehle_min: 10, muehle_standby: 1, muehle_heiss: false, koppelt: false, gesperrt: false,
+      shots_taste: true, ziel: [25, 30], waage: true, ende: {art: ART.GEWICHT, g: 36, s: 35},
       tipps: 0, tipp_s: 0, frage: 0, frage_s: 0, sp: 0, sp_n: 0, sp_zug: false, sp_seit: 0, sp_ende: -99, wechsel: false,
       wartung: [{seit: 23, iv: 50}, {seit: 7, iv: 6}, {seit: 14, iv: 36}]};
+    // Rezepte und Verlauf. Die Shots liegen Stunden zurück, neueste zuerst: [vor h, Dauer, Minute, Sterne]
+    const t0 = jetzt().getTime();
+    this.sh = {rezepte: REZEPTE.map(r => ({...r, vorbr: r.vorbr.slice(), ziel: r.ziel.slice()})), aktiv: 1, standard: 1,
+      shots: SHOTS.map(([h, s, min, sterne, dg], i) => ({nr: SHOTS.length - i, ms: Math.floor(t0 / 36e5 - h) * 36e5 + min * 6e4, s, k: 93, sterne, dg, dosis: dg ? 180 : 0})),
+      verlauf: false, blatt: 0, rezept: 0, shot: 0, frage_s: 0, meldung: '', meldung_s: 0, gesehen: 0, neu_s: -NEU_S};
     const tag = an => [{an, t: [6, 30, 9, 0]}, {an: false, t: [16, 0, 18, 0]}];
     this.woche = [1, 1, 1, 1, 1, 0, 0].map(a => tag(!!a));
     this.kal = null;                     // {entwurf, tag, feld, ansicht, kopiert_s}
@@ -126,11 +226,15 @@ class Maschine {
     if (oben && !this.bezug && this.betrieb() && !this.verriegelt) {
       this.bezug = true;
       this.bezug_ds = this.shot_ds = 0;
-      this.vorbr_phase = this.einst.vorbr_an ? 'pumpe' : '';
+      this.vorbr_phase = this.einst.vorbr_an && !this.gefuehrt ? 'pumpe' : '';
+      const e = this.esp, r = this.sh.rezepte.find(x => x.id === this.sh.aktiv);
+      this.wg = {dg: 0, ziel: e.ende.g * 10, art: e.ende.art, hand: false, dosis: r ? r.dosis : 0, gilt: e.waage && !this.gefuehrt, seit: 0};
       this.folgen();
     } else if (!oben && this.bezug) {
       this.bezug = false;
       this.dauer_ds = this.shot_ds;
+      this.wg.rest = this.wg.dg ? NACHLAUF_DG : 0;
+      this.shotMerken();
       this.vorbr_phase = '';
       this.nach_bezug = NACH_BEZUG_S;
       this.spuelZug();
@@ -176,6 +280,7 @@ class Maschine {
   // -------------------------------------------------------------- Hauptplatine
   taste(c) {
     this.ruhe = 0;
+    if (c >= 216 && c <= 218) { if (this.seite === S.BEZUG && this.bezug) this.bezugTaste(c); return; }
     if (espTaste(c)) {
       if (this.betrieb() ? this.seiteZumZustand() === S.HAUPT : this.einrichtung && !this.verriegelt) this.espTaste(this.seite, c);
       return;
@@ -198,13 +303,6 @@ class Maschine {
       }
       return;
     }
-    if (c >= 14 && c <= 23) {             // Datum und Uhrzeit: je Feld + und −, mit Überlauf
-      const i = (c - 14) >> 1, min = [1, 1, 0, 0, 0][i], max = [31, 12, 99, 23, 59][i];
-      let v = this.stell[i];
-      v = c & 1 ? (v > min ? v - 1 : max) : (v < max ? v + 1 : min);
-      this.stell[i] = v;
-      return;
-    }
     const soll = () => this.gehe(this.einst.dampf_an ? this.ziel : S.OHNE_DAMPF);
     switch (c) {
       case 8: this.einst.dampf_an = this.einst.dampf_an ? 0 : 1; soll(); break;
@@ -216,18 +314,6 @@ class Maschine {
       case 7: this.fahrenheit = !this.fahrenheit; break;
       case 9: this.einst.eco = this.einst.eco ? 0 : 1; break;
       case 12: this.gehe(S.MENUE); break;
-      case 13: {
-        const u = this.uhr();
-        this.stell = [u.getDate(), u.getMonth() + 1, u.getFullYear() % 100, u.getHours(), u.getMinutes()];
-        this.gehe(S.DATUM); break;
-      }
-      case 25: {
-        if (this.seite < S.DATUM || this.seite > 17) break;
-        const [t, m, j, h, min] = this.stell;
-        const neu = new Date(2000 + j, m - 1, Math.min(t, new Date(2000 + j, m, 0).getDate()), h, min);
-        this.uhr_versatz = neu - this.jetzt();
-        this.gehe(S.MENUE); break;
-      }
       case 47: this.gehe(this.herkunft); break;
       default: this.unbekannt.push([this.seite, c]);
     }
@@ -247,13 +333,13 @@ class Maschine {
   gemeldet(s, vorher) {
     if (!this.esp) return;
     const e = this.esp;
-    const sprache = this.von_gross && vorher === S.SPRACHE && s === S.MENUE;
-    this.von_gross = vorher === S.GROSS && s === S.SPRACHE;
+    const sprache = this.von_region && vorher === S.SPRACHE && s === S.MENUE;
+    this.von_region = vorher === S.REGION && s === S.SPRACHE;
     if (!kalSeite(s)) this.kal = null;
     if (s !== S.WARTUNG) e.frage = 0;
-    if (sprache) { this.wunsch(S.GROSS); return; }
+    if (sprache) { this.wunsch(S.REGION); return; }
     if (e.sp) {
-      if (s === S.HAUPT) { if (e.sp === 1 || this.zeit - e.sp_ende < 10) this.wunsch(S.SPUELEN); }
+      if (s === S.HAUPT) { if (this.gefuehrt || this.zeit - e.sp_ende < 10) this.wunsch(S.SPUELEN); }
       else if (s !== S.BEZUG && s !== S.SPUELEN) e.sp = 0;
     }
   }
@@ -273,18 +359,21 @@ class Maschine {
     if (seite === S.ZUSTAND && c === 102) { this.wunsch(S.INFO); return; }
     if (seite === S.EINRICHTEN && c === 102) e.wechsel = false;
 
-    if (c >= 150 && c <= 158) { this.wartungTaste(seite, c); return; }
+    if ((c >= 150 && c <= 158) || c === 227) { this.wartungTaste(seite, c); return; }
     if (c === 100) { const z = e.wechsel || this.einrichtung ? S.EINRICHTEN : S.WLAN; if (z !== seite) this.wunsch(z); return; }
     if (c === 101) { this.wunsch(seite === S.MENUE ? S.INFO : S.ZUSTAND); return; }
     if (c === 103) { if (seite === S.HAUPT || seite === S.MUEHLE) e.muehle = e.muehle === 2 ? 1 : 2; return; }
-    if (c === 102) {
-      if (seite >= S.WLAN && seite <= S.ANZEIGEN) this.wunsch(S.MENUE);
-      else if (seite >= S.GROSS && seite <= S.LED) this.wunsch(S.ANZEIGEN);
-      return;
-    }
-    if (seite === S.MENUE && c === 111) { this.wunsch(S.ANZEIGEN); return; }
-    if (seite === S.ANZEIGEN && c >= 112 && c <= 114) { this.wunsch(S.GROSS + c - 112); return; }
-    if (seite >= S.ANZEIGEN && seite <= S.LED && c > 114) { this.anzeigenTaste(seite, c); return; }
+    if (seite === S.HAUPT && c === 144) { e.waage = !e.waage; return; }     // beim Bezug mit Waage oder ohne
+    if (c === 102) { this.wunsch(S.MENUE); return; }
+    // „Anzeigen“ und seine Unterseiten wechselt das Display selbst, hier kommen nur ihre Werte und Schalter an
+    if ([S.ANZEIGEN, S.GROSS, S.KLEIN, S.LED].includes(seite) && c >= 115 && c <= 141) { this.anzeigenTaste(seite, c); return; }
+    if (seite === S.REGION && (c === 142 || c === 143)) { this.fahrenheit = c === 143; return; }
+    if (seite === S.GROSS && c === 197) { e.shots_taste = !e.shots_taste; return; }
+    if (c >= 176 && c <= 199 && this.shotsTaste(seite, c)) return;
+    // − und + auf der Seite „Rezept“. Aus dem Menü öffnet sie das Display selbst, der Kern weiß dann nur vom Menü
+    if (c >= 228 && c <= 241 && (seite === S.ZIEL || seite === S.MENUE)) { this.wertTaste((c - 228) >> 1, c % 2 ? 1 : -1); return; }
+    if (seite === S.ENDE && c >= 219 && c <= 226) { this.endeTaste(c); return; }
+    if (seite === S.UHR && c >= 204 && c <= 215) { this.uhrTaste(c); return; }
     if (seite === S.MENUE && c === 104) { this.wunsch(S.MUEHLE); return; }
     if (seite === S.MUEHLE && c >= 105 && c <= 110) { this.muehleTaste(c); return; }
     if (seite === S.VORBRUEHEN && c >= 160 && c <= 164) { this.vorbrTaste(c); return; }
@@ -296,6 +385,240 @@ class Maschine {
     if (seite === S.HINWEIS && c === 27) { this.kalender = true; this.wunsch(S.MENUE); return; }
     if (kalSeite(seite) && this.kal) { this.kalTaste(seite, c); return; }
     this.unbekannt.push([seite, c]);
+  }
+
+  // -------------------------------------------------------------- „Shots“
+  shotMerken() {
+    const s = Math.floor(this.shot_ds / 10), h = this.sh;
+    if (s < 3 || this.esp.sp) return;             // zu kurz für einen Shot, oder Rückspülen
+    h.shots.unshift({nr: 1 + (h.shots[0] ? h.shots[0].nr : 0), ms: this.uhr().getTime(), s, k: this.einst.soll_k, sterne: 0,
+      dg: this.wg.gilt ? Math.round(this.wg.dg) + (this.wg.dg ? NACHLAUF_DG : 0) : 0, dosis: this.wg.gilt ? this.wg.dosis : 0});
+    h.shots.length = Math.min(h.shots.length, 40);
+    h.neu_s = this.zeit;
+  }
+  neuerShot() { const h = this.sh; return !!h.shots[0] && h.shots[0].nr !== h.gesehen && this.zeit - h.neu_s < NEU_S; }
+  shotsListe() { return this.sh.verlauf ? this.sh.shots.slice(0, VERLAUF_MAX) : this.sh.rezepte; }
+  shotsTaste(seite, c) {
+    const h = this.sh, E = this.einst, r = h.rezepte.find(x => x.id === h.rezept), x = h.shots.find(y => y.nr === h.shot);
+    if (c !== 195) h.frage_s = 0;
+    h.meldung = '';
+    if ((seite === S.HAUPT && c === 180 && this.esp.shots_taste) || (seite === S.MENUE && c === 181)) {
+      h.verlauf = this.neuerShot(); h.blatt = 0;  // nach einem neuen Shot gleich der Verlauf
+      this.wunsch(S.SHOTS);
+    } else if (seite === S.SHOTS && (c === 176 || c === 177)) { h.verlauf = c === 177; h.blatt = 0; }
+    else if (seite === S.SHOTS && c === 187) h.blatt = Math.max(0, h.blatt - 1);
+    else if (seite === S.SHOTS && c === 188) { if ((h.blatt + 1) * ZEILEN < this.shotsListe().length) h.blatt++; }
+    else if (seite === S.SHOTS && c >= 182 && c <= 186) {
+      const z = this.shotsListe()[h.blatt * ZEILEN + c - 182];
+      if (!z) return true;                         // leere Zeile: nichts öffnen
+      if (h.verlauf) { h.shot = z.nr; this.wunsch(S.SHOT); } else { h.rezept = z.id; this.wunsch(S.REZEPT); }
+    } else if (seite === S.REZEPT && r && c === 198) {
+      h.aktiv = r.id;
+      E.soll_k = r.k;
+      if (r.vorbr) [E.vorbr_an, E.vorbr_ms, E.vorbr_pause] = r.vorbr;
+      this.esp.ziel = r.ziel.slice();
+      if (r.ausbeute) this.esp.ende.g = Math.round(r.ausbeute / 10);
+    } else if (seite === S.REZEPT && r && c === 199) h.standard = r.id;
+    else if (seite === S.REZEPT && r && c === 195) {
+      if (!h.frage_s) h.frage_s = FRAGE_S;
+      else {
+        h.frage_s = 0;
+        Object.assign(r, {k: E.soll_k, vorbr: [E.vorbr_an, E.vorbr_ms, E.vorbr_pause], ziel: this.esp.ziel.slice()});
+        h.meldung = 'uebernommen'; h.meldung_s = OK_S;
+      }
+    } else if (seite === S.SHOT && x && c >= 190 && c <= 194) x.sterne = c - 189;
+    else if (seite === S.SHOT && x && c === 196) {
+      if (h.rezepte.some(y => y.bestes === x.nr)) return true;     // schon gespeichert
+      if (h.rezepte.length >= REZEPTE_MAX) { h.meldung = 'voll'; return true; }
+      const d = new Date(x.ms);
+      h.rezepte.push({id: 1 + Math.max(...h.rezepte.map(y => y.id)), bestes: x.nr, k: x.k, vorbr: null, dosis: 0, ausbeute: 0,
+        name: `Shot ${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`,
+        ziel: [Math.max(10, x.s - 2), Math.min(60, Math.max(10, x.s - 2) + 4)]});
+    } else return false;
+    return true;
+  }
+  // Die Worte wie vom Modul (n_shots.c: bau_liste, bau_rezept, bau_shot, nsh_werte)
+  shotsWerte(v) {
+    const h = this.sh, spr = this.einst.sprache, w = k => WORT[k][spr];
+    const komma = z => (z / 10).toString().replace('.', spr === 1 ? '.' : ',');
+    const grad = c => c ? `${this.grad(c)} °${this.fahrenheit ? 'F' : 'C'}` : '–';
+    const wann = x => { const d = new Date(x.ms); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}. ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+    const lege = (vp, b) => b.w.forEach((wort, i) => { v[vp + i] = wort; });
+
+    const liste = this.shotsListe(), blaetter = Math.max(1, Math.ceil(liste.length / ZEILEN)), nr = Math.min(h.blatt, blaetter - 1);
+    const l = blatt(100);
+    if (!liste.length) setzen(l, TEXT, LINKS, RAND_L, zeile_y(0), RAND_R - RAND_L, w(h.verlauf ? 'keine_shots' : 'keine_rezepte'));
+    liste.slice(nr * ZEILEN, (nr + 1) * ZEILEN).forEach((z, i) => {
+      const y = zeile_y(i);
+      if (h.verlauf) {
+        const s = `${z.s} s`;
+        setzen(l, TEXT, LINKS, RAND_L, y, DAUER_X - RAND_L, wann(z));
+        setzen(l, TEXT, LINKS, DAUER_X, y, 60, s);
+        if (z.dg) setzen(l, TEXT, LINKS, Math.max(GRAMM_X, DAUER_X + Math.trunc((breite8(s) + 7) / 8) + 6), y, 60, `${Math.floor((z.dg + 5) / 10)} g`);
+        if (z.sterne >= 1 && z.sterne <= 5) stern(l, RAND_R, y, STERNE_AB + z.sterne - 1);
+        return;
+      }
+      // Der Name hat Platz bis zur Marke; sie bleibt immer ganz
+      const marke = z.id === h.aktiv ? w('aktiv') : '', standard = z.id === h.standard;
+      const bis = marke ? MARKE_R - Math.trunc((breite8(marke) + 7) / 8) - 10 : standard ? MARKE_R : RAND_R;
+      setzen(l, TEXT, LINKS, RAND_L, y, bis - RAND_L, z.name);
+      setzen(l, GOLD, RECHTS, MARKE_R, y, MARKE_R - RAND_L, marke);
+      if (standard) stern(l, RAND_R, y, VOLL);
+    });
+    if (blaetter > 1) setzen(l, GRAU, MITTE, 160, 415, 80, `${nr + 1} / ${blaetter}`);
+    lege(0x3A00, l);
+    v[0x3954] = h.verlauf ? 2 : 1;
+    v[0x3955] = (nr > 0 ? 1 : 0) | (nr + 1 < blaetter ? 2 : 0);
+
+    const rz = blatt(80), r = h.rezepte.find(x => x.id === h.rezept);
+    if (r) {
+      setzen(rz, TEXT, LINKS, RAND_L, 96, RAND_R - RAND_L, r.name);
+      const werte = [grad(r.k), !r.vorbr ? '–' : r.vorbr[0] ? `${komma(Math.floor(r.vorbr[1] / 100))} s + ${komma(Math.floor(r.vorbr[2] / 100))} s` : w('aus'),
+        r.ziel[0] ? `${r.ziel[0]}–${r.ziel[1]} s` : '–',
+        r.dosis || r.ausbeute ? `${r.dosis ? komma(r.dosis) : '–'} / ${r.ausbeute ? komma(r.ausbeute) : '–'} g` : '–'];
+      werte.forEach((s, i) => setzen(rz, TEXT, LINKS, WERT_X, wert_y(i), RAND_R - WERT_X, s));
+    }
+    lege(0x3B40, rz);
+    // Was gilt, steht auf der Taste, die man drückt: je Zustand eine Kopie; ohne Zustand alles Null
+    const kn = Maschine.glyphen.knopf, zeigt = !r ? [] : [r.id === h.aktiv && KNOPF.aktiv, r.id === h.standard && KNOPF.standard,
+      h.frage_s ? KNOPF.frage : h.meldung === 'uebernommen' && KNOPF.uebernommen].filter(z => z !== false);
+    const kw = zeigt.flatMap(z => [kn.seite + z, 0, kn.h * spr, 319, kn.h * spr + kn.h - 1, 0, kn.y[z]]);
+    lege(0x3D60, {w: Array.from({length: 24}, (_, i) => !zeigt.length ? 0 : [NSH_G_KOPIE, zeigt.length, ...kw, 0xFF00][i] || 0)});
+
+    const sh = blatt(60), x = h.shots.find(y => y.nr === h.shot);
+    for (let i = 0; i < 5; i++) v[0x39B0 + i] = x ? (i < x.sterne ? 1 : 2) : 0;
+    if (x) {
+      const g = h.rezepte.find(y => y.bestes === x.nr);
+      setzen(sh, GRAU, LINKS, 36, 110, 248, wann(x));
+      setzen(sh, TEXT, LINKS, 36, 144, 248, x.k ? `${x.s} s · ${grad(x.k)}` : `${x.s} s`);
+      if (x.dg) setzen(sh, TEXT, RECHTS, 284, 144, 100, `${this.gramm(x.dg, true)} g`);
+      const fehler = h.meldung === 'voll' ? w('voll') : '';
+      if (!fehler && g) setzen(sh, GRAU, LINKS, RAND_L, 402, RAND_R - RAND_L, w('gespeichert'));
+      setzen(sh, TEXT, LINKS, RAND_L, 434, RAND_R - RAND_L, fehler || (g ? g.name : ''));
+      const v = this.verhaeltnis(x.dg, x.dosis);
+      if (x.dg && v && sh.n + 6 <= sh.max) setzen(sh, GRAU, RECHTS, 284, 110, 100, v);
+    }
+    lege(0x3C40, sh);
+
+    // Leiste der Hauptseite mit „Shots“: der Streifen der Sprache, kopiert von einer anderen Seite; alles Null = eingebaute Leiste
+    const {seite, y, h: hoch} = Maschine.glyphen.leiste;
+    const le = this.esp.shots_taste ? [NSH_G_KOPIE, 1, seite, 0, hoch * spr, 319, hoch * spr + hoch - 1, 0, y, 0xFF00] : new Array(10).fill(0);
+    lege(0x3D00, {w: le});
+  }
+
+  // Bezug mit Waage auf Seite 3 und Seite 58 „Ende des Bezugs“ (n_shots.c › bau_waage, bau_ende)
+  gramm(dg, fest) {
+    if (dg >= 1000) return String(Math.floor((dg + 5) / 10));
+    return (fest ? (dg / 10).toFixed(1) : String(dg / 10)).replace('.', this.einst.sprache === 1 ? '.' : ',');
+  }
+  verhaeltnis(dg, dosis) {
+    const v = dosis ? Math.floor((dg * 10 + Math.floor(dosis / 2)) / dosis) : 1000;
+    return v < 1000 ? `1 : ${(v / 10).toFixed(1).replace('.', this.einst.sprache === 1 ? '.' : ',')}` : '';
+  }
+  waageWerte(v) {
+    const spr = this.einst.sprache, e = this.esp, x = this.wg, G = Maschine.glyphen, W = G.waage;
+    const lege = (vp, w) => w.forEach((wort, i) => { v[vp + i] = wort; });
+    const kopien = [], b = blatt(40), lief = this.zeigt === S.BEZUG && x.gilt, wert = lief && x.seit >= WAAGE_AN_S;
+    if (e.waage && !this.gefuehrt && (this.zeigt !== S.BEZUG || x.gilt)) {
+      const netto = lief ? Math.round(x.dg) : 0, zeit = lief ? Math.floor(this.shot_ds / 10) : 0;
+      const ziel = lief ? x.ziel : e.ende.g * 10, art = lief ? x.art : e.ende.art, r = this.sh.rezepte.find(y => y.id === this.sh.aktiv);
+      const dosis = lief ? x.dosis : r ? r.dosis : 0;
+      const kopie = (seite, x0, y0, x1, y1, nach) => kopien.push(seite, x0, y0, x1, y1, x0, nach);
+      const unten = W.glas_y + W.glas_h - 2;
+      const hoch = Math.min(unten - W.glas_y - 2, Math.floor((netto * (unten - W.glas_linie) + Math.floor(ziel / 2)) / ziel));
+      kopie(W.seite, 0, W.ab, 319, 479, W.ab);
+      if (hoch) kopie(W.seite + 1, W.glas_x, unten - hoch, W.glas_x + W.glas_b - 1, W.glas_y + W.glas_h - 1, unten - hoch);
+      const oben = W.reihe_h * (2 * spr + (lief && x.hand ? 1 : 0)), bis = oben + W.reihe_h - 1;
+      if (art) kopie(W.seite + 2, 0, oben, W.reihe_teilung - 1, bis, W.reihe_y);
+      kopie(W.seite + 2, W.reihe_teilung, oben, 319, bis, W.reihe_y);
+      const zt = String(zeit), nt = wert ? this.gramm(netto, true) : '–', vt = wert && this.verhaeltnis(netto, dosis), gt = this.gramm(ziel, false);
+      satzSetzen(b, G.gross, 8 * RAND_L, 143, zt);
+      b.n = 3; satzSetzen(b, G.einheit, 8 * RAND_L + satzBreite8(G.gross, zt) + 24, 143, 's');
+      const g8 = 8 * RAND_R - satzBreite8(G.einheit, 'g');
+      b.n = 4; satzSetzen(b, G.gross, g8 - (wert ? 24 : 88) - satzBreite8(G.gross, nt), 143, nt);
+      b.n = 8; satzSetzen(b, G.einheit, g8, 143, 'g');
+      b.n = 9; if (vt) setzen(b, GRAU, RECHTS, RAND_R, 173, 100, vt);
+      b.n = 15; satzSetzen(b, G.marke, 8 * (W.glas_x + W.glas_b + 3), W.glas_linie + 6, gt);
+      b.n = 19; setzen(b, TEXT, MITTE, 228, W.reihe_y + 30, 70, `${gt} g`);
+      b.n = 24; setzen(b, GRAU, LINKS, RAND_L, 173, 180, `${WORT.ziel[spr]} ${e.ziel[0]}–${e.ziel[1]} s`);
+    } else b.w.fill(0);
+    const k = kopien.length ? [NSH_G_KOPIE, kopien.length / 7, ...kopien, 0xFF00] : [];
+    lege(0x3E00, Array.from({length: 31}, (_, i) => k[i] || 0));
+    lege(0x3E40, b.w);
+    const en = blatt(9);
+    setzen(en, TEXT, MITTE, 228, 340, 70, `${e.ende.g} g`);
+    setzen(en, TEXT, MITTE, 228, 392, 70, `${e.ende.s} s`);
+    lege(0x3F00, [...en.w, e.ende.art + 1]);
+  }
+  // Seite „Rezept“ (n_shots.c › bau_werte, n_anzeige_kern.c › cb_sh_wert)
+  stellen() {
+    const r = this.sh.rezepte.find(x => x.id === this.sh.aktiv), E = this.einst, e = this.esp;
+    const [an, ms, pause] = r && r.vorbr ? r.vorbr : [E.vorbr_an, E.vorbr_ms, E.vorbr_pause];
+    return {name: r ? r.name : '', w: [(r && r.dosis) || 180, (r && r.ausbeute) || e.ende.g * 10, ...(r && r.ziel[0] ? r.ziel : e.ziel), (r && r.k) || E.soll_k, an ? ms : 0, pause]};
+  }
+  rezeptWerte(v) {
+    const {w, name} = this.stellen(), spr = this.einst.sprache, b = blatt(50);
+    const sek = ms => `${String(Math.floor(ms / 100) / 10).replace('.', spr === 1 ? '.' : ',')} s`;
+    const texte = [`${this.gramm(w[0], false)} g`, `${this.gramm(w[1], false)} g`, `${w[2]} s`, `${w[3]} s`, `${this.grad(w[4])} °${this.fahrenheit ? 'F' : 'C'}`,
+      w[5] ? sek(w[5]) : WORT.aus[spr], w[5] ? sek(w[6]) : '–'];
+    texte.forEach((t, i) => { b.n = WERTE_AB[i]; b.max = WERTE_AB[i + 1]; setzen(b, TEXT, MITTE, 228, 126 + 48 * i, 70, t); });
+    b.n = NAME_AB; b.max = 50;
+    setzen(b, name ? GOLD : GRAU, MITTE, 160, 86, RAND_R - RAND_L, name || WORT.ohne_rezept[spr]);
+    b.w.forEach((wort, i) => { v[0x3F20 + i] = wort; });
+  }
+  wertTaste(was, richtung) {
+    const {w} = this.stellen(), E = this.einst, e = this.esp, r = this.sh.rezepte.find(x => x.id === this.sh.aktiv);
+    const raster = (x, s, lo, hi) => Math.max(lo, Math.min(hi, richtung > 0 ? (Math.floor(x / s) + 1) * s : (Math.ceil(x / s) - 1) * s));
+    if (was === 0) w[0] = raster(w[0], 5, 50, 300);
+    else if (was === 1) w[1] = raster(w[1], 10, 100, 2000);
+    else if (was === 2) w[2] = Math.max(10, Math.min(w[3] - 1, w[2] + richtung));
+    else if (was === 3) w[3] = Math.max(w[2] + 1, Math.min(60, w[3] + richtung));
+    else if (was === 4) w[4] = raster(w[4], 1, SOLL_MIN, KAFFEE_MAX);
+    else if (was === 5) w[5] = richtung < 0 && w[5] <= 500 ? 0 : raster(w[5], 500, 500, 8000);
+    else if (w[5]) w[6] = raster(w[6], 500, 500, 10000);
+    const vorbr = [w[5] ? 1 : 0, w[5] || E.vorbr_ms, w[6]];
+    e.ziel = [w[2], w[3]]; e.ende.g = Math.round(w[1] / 10);
+    if (was >= 4) { E.soll_k = w[4]; [E.vorbr_an, E.vorbr_ms, E.vorbr_pause] = vorbr; }     // gilt sofort auch an der Maschine
+    if (r) Object.assign(r, {dosis: w[0], ausbeute: w[1], ziel: [w[2], w[3]], k: w[4], vorbr});
+  }
+  // „Automatik“ und − + gelten nur für den laufenden Bezug und nur, wenn sie zu sehen sind
+  bezugTaste(c) {
+    const x = this.wg;
+    if (!x.gilt) return;
+    if (c === 216) { if (x.art) x.hand = !x.hand; } else x.ziel = Math.max(50, x.ziel + (c === 218 ? 10 : -10));
+  }
+  endeTaste(c) {
+    const z = this.esp.ende;
+    if (c <= 222) { z.art = c - 219; return; }
+    const [k, [min, max]] = c <= 224 ? ['g', ENDE_G] : ['s', ENDE_S];
+    z[k] = Math.max(min, Math.min(max, z[k] + (c % 2 ? -1 : 1)));
+  }
+
+  // Seite 57 „Uhrzeit“ (n_shots.c › nsh_uhr): Ziffern von Hand weiß und mittig zwischen − und +, sonst grau und rechtsbündig
+  uhrWerte(v) {
+    const u = this.uhr(), hand = this.uhr_manuell, b = blatt(12);
+    [u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()].forEach((f, i) => {
+      setzen(b, hand ? TEXT : GRAU, hand ? MITTE : RECHTS, hand ? 228 : 299, 206 + 48 * i, 80, i === 4 ? String(f).padStart(4, '0') : p2(f));
+    });
+    b.w.forEach((wort, i) => { v[0x3D20 + i] = wort; });
+    v[0x3D46] = hand ? 2 : 1;
+    v[0x3D47] = hand ? 1 : 0;
+  }
+  // 204 Internet, 205 manuell, 206–215 − und + für Stunde, Minute, Tag, Monat, Jahr mit Umlauf (n_uhr.c › n_uhr_aendern)
+  uhrTaste(c) {
+    if (c < 206) {
+      this.uhr_manuell = c === 205;
+      if (!this.uhr_manuell) this.uhr_versatz = 0;
+      return;
+    }
+    if (!this.uhr_manuell) return;
+    const u = this.uhr(), feld = (c - 206) >> 1, um = (w, von, bis) => w < von ? bis : w > bis ? von : w;
+    const f = [u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()];
+    const tage = () => new Date(f[4], f[3], 0).getDate();
+    const [von, bis] = [[0, 23], [0, 59], [1, tage()], [1, 12], [2026, 2037]][feld];
+    f[feld] = um(f[feld] + (c % 2 ? 1 : -1), von, bis);
+    f[2] = Math.min(f[2], tage());
+    this.uhr_versatz = new Date(f[4], f[3] - 1, f[2], f[0], f[1]) - this.jetzt();
   }
 
   muehleTaste(c) {
@@ -315,12 +638,12 @@ class Maschine {
   }
   anzeigenTaste(seite, c) {
     const R = this.regel;
-    const stufen = {115: ['nacht_von', 31, -1], 116: ['nacht_von', 31, 1], 117: ['nacht_bis', 31, -1], 118: ['nacht_bis', 31, 1],
+    const stufen = {115: ['nacht_von', 55, -1], 116: ['nacht_von', 55, 1], 117: ['nacht_bis', 55, -1], 118: ['nacht_bis', 55, 1],
       119: ['hell_tag', 32, -1, 5], 120: ['hell_tag', 32, 1, 5], 121: ['hell_nacht', 32, -1, 5], 122: ['hell_nacht', 32, 1, 5],
-      123: ['hell_standby', 32, -1, 5], 124: ['hell_standby', 32, 1, 5], 130: ['mini_halten', 33, -1, 0], 131: ['mini_halten', 33, 1, 0],
-      132: ['mini_tag', 33, -1, 0], 133: ['mini_tag', 33, 1, 0], 134: ['mini_nacht', 33, -1, 0], 135: ['mini_nacht', 33, 1, 0]};
-    const schalter = {125: ['mini_an', 33], 126: ['mini_timer', 33], 127: ['mini_heizen', 33], 128: ['mini_pumpe', 33],
-      129: ['mini_bereit', 33], 136: ['led_an', 34], 140: ['led_aufheizen', 34], 141: ['led_fehler', 34]};
+      123: ['hell_standby', 32, -1, 5], 124: ['hell_standby', 32, 1, 5], 130: ['mini_halten', 52, -1, 0], 131: ['mini_halten', 52, 1, 0],
+      132: ['mini_tag', 52, -1, 0], 133: ['mini_tag', 52, 1, 0], 134: ['mini_nacht', 52, -1, 0], 135: ['mini_nacht', 52, 1, 0]};
+    const schalter = {125: ['mini_an', 52], 126: ['mini_timer', 52], 127: ['mini_heizen', 52], 128: ['mini_pumpe', 52],
+      129: ['mini_bereit', 52], 136: ['led_an', 51], 140: ['led_aufheizen', 51], 141: ['led_fehler', 51]};
     if (stufen[c] && stufen[c][1] === seite) {
       const [k, , r, min] = stufen[c], v = R[k];
       if (k.startsWith('nacht')) R[k] = (r > 0 ? (Math.floor(v / 30) + 1) * 30 : Math.floor((v + 1439) / 30) * 30) % 1440;
@@ -379,18 +702,66 @@ class Maschine {
       if (c >= 151 && c <= 153) { e.frage = c - 150; e.frage_s = 0; }
       else if (c >= 154 && c <= 156) { if (e.frage === c - 153) e.wartung[c - 154].seit = 0; e.frage = 0; }
       else if (c === 157) {
-        Object.assign(e, {frage: 0, sp: 1, sp_n: 0, sp_zug: false, sp_seit: this.zeit, sp_ende: -99, sp_bewegt: this.zeit});
+        Object.assign(e, {frage: 0, sp: SPUEL.AUS, sp_n: 0});
         this.wunsch(S.SPUELEN);
       } else if (c === 158) { e.frage = 0; this.wunsch(S.MENUE); }
-    } else if (seite === S.SPUELEN && c === 158) { e.sp = 0; this.wunsch(S.WARTUNG); }
+    } else if (seite === S.SPUELEN && c === 158) { e.sp = SPUEL.AUS; this.wunsch(S.WARTUNG); }
+    else if (seite === S.SPUELEN && c === 227 && e.sp === SPUEL.SIEB) Object.assign(e, {sp: SPUEL.AN, sp_ende: -99, sp_bewegt: this.zeit});
+    else if (seite === S.SPUELEN && c === 227 && e.sp === SPUEL.AUS && !this.bezug) {
+      Object.assign(e, {sp: SPUEL.AN, sp_n: 0, sp_zug: false, sp_seit: this.zeit, sp_ende: -99, sp_bewegt: this.zeit});
+    }
+  }
+  // Solange gilt: kein Vorbrühen, kein Stopp nach Gewicht oder Zeit, kein Shot
+  get gefuehrt() { return this.esp.sp === SPUEL.AN || this.esp.sp === SPUEL.SIEB; }
+  // Rückspülen (Seiten 3 und 36, n_anzeige_wartung.c)
+  spuelWerte(v) {
+    const e = this.esp, G = Maschine.glyphen, P = G.spuel, spr = this.einst.sprache;
+    const lege = (vp, w, n) => { for (let i = 0; i < n; i++) v[vp + i] = w[i] || 0; };
+    lege(0x3120, [], 10); lege(0x3130, [], 24); lege(0x3150, [], 12);
+    if (!e.sp && this.zeigt !== S.SPUELEN) return;
+    const seit = this.zeit - (e.sp_zug ? e.sp_seit : e.sp_ende), rest = seit < 10 ? Math.ceil(10 - seit) : 0;
+    const was = e.sp === SPUEL.FERTIG ? P.fertig : !this.gefuehrt ? -1 : e.sp_zug ? (rest ? P.hoch : P.runter)
+      : e.sp === SPUEL.SIEB ? P.sieb : rest ? P.pause : P.hoch;
+    const kopien = [], kopie = (seite, oben, hoch, nach) => kopien.push(seite, 0, oben, 319, oben + hoch - 1, 0, nach);
+    const anweisung = y => {
+      if (was !== P.pause) kopie(P.seite + Math.floor(was / 3), was % 3 * P.b, P.b, y);
+      const i = P.n * spr + was;
+      kopie(P.text + Math.floor(i / 10), i % 10 * P.h, P.h, y + P.b);
+    };
+    const fertig = e.sp ? e.sp_n : 0, rein = Math.min(fertig, 5);
+    v[0x3126] = ziffer(rein);
+    v[0x3128] = ziffer(fertig - rein);
+    if (this.zeigt === S.BEZUG) {                 // Ziel und Glas zugedeckt: Countdown groß, bei 0 „Hebel runter“ (nanz_w_tafel)
+      if (!this.gefuehrt && !(e.sp === SPUEL.FERTIG && seit < 10)) return;
+      kopie(P.seite + 1, 232, 248, 188);
+      if (was === P.hoch || was === P.pause) {
+        const i = (e.sp_zug || was === P.pause ? rest : 10) - 1, x = i % 2 * P.zahl_b, y = Math.floor(i / 2) * P.zahl_h;
+        kopien.push(P.zahl, x, y, x + P.zahl_b - 1, y + P.zahl_h - 1, 160 - P.zahl_b / 2, 236);
+      }
+      if (was !== P.hoch) anweisung(188);
+      lege(0x3E00, [NSH_G_KOPIE, kopien.length / 7, ...kopien, 0xFF00], 31);
+      return;
+    }
+    if (was >= 0) anweisung(64);
+    if (e.sp === SPUEL.AUS || was === P.sieb) kopie(P.knopf, P.h * (2 * spr + (was === P.sieb)), P.h, 410);
+    lege(0x3130, [NSH_G_KOPIE, kopien.length / 7, ...kopien, 0xFF00], 24);
+    if (was !== P.pause) return;
+    const b = blatt(3), z = String(rest), breit = satzBreite8(G.gross, z) + 24, x8 = 8 * 160 - Math.floor((breit + satzBreite8(G.einheit, 's')) / 2);
+    satzSetzen(b, G.gross, x8, 166, z);
+    satzSetzen(b, G.einheit, x8 + breit, 166, 's');
+    b.w[1] = b.n;
+    lege(0x3150, b.w, 12);
   }
   spuelZug() {      // Hebel wieder unten
     const e = this.esp;
-    if (e.sp !== 1 || !e.sp_zug) return;
+    if (!this.gefuehrt || !e.sp_zug) return;
     const dauer = this.zeit - e.sp_seit;
     e.sp_zug = false; e.sp_ende = e.sp_bewegt = this.zeit;
-    if (dauer > 20) e.sp = 0;
-    else if (dauer >= 5 && ++e.sp_n >= 10) { e.sp = 2; e.wartung[0].seit = 0; }
+    if (dauer > 20) e.sp = SPUEL.AUS;
+    else if (dauer >= 5 && e.sp === SPUEL.AN) {
+      if (++e.sp_n === 5) e.sp = SPUEL.SIEB;
+      else if (e.sp_n >= 10) { e.sp = SPUEL.FERTIG; e.wartung[0].seit = 0; }
+    }
   }
 
   // -------------------------------------------------------------- Zeit
@@ -424,29 +795,40 @@ class Maschine {
       this.bezug_ds += dt * 10;
       this.shot_ds += dt * 10;
       this.vorbr_phase = '';
-      if (E.vorbr_an && this.bezug_ds < 200) {
+      if (E.vorbr_an && !this.gefuehrt && this.bezug_ds < 200) {
         const t = this.bezug_ds * 100 - E.vorbr_ms;       // ms seit Ende des Anpumpens
         if (t < 0) { this.vorbr_phase = 'pumpe'; this.shot_ds = 0; }
         else if (t < E.vorbr_pause) { this.vorbr_phase = 'pause'; this.shot_ds = 0; }
       }
+      const w = this.wg;
+      if (w.gilt && this.shot_ds > 10 * TROPFEN_S) w.dg += FLUSS_DG * dt;
+      const nachGewicht = w.gilt && (w.art === ART.GEWICHT || w.art === ART.ZUERST) && w.dg + NACHLAUF_DG >= w.ziel;
+      const nachZeit = (w.art === ART.ZEIT || w.art === ART.ZUERST) && this.shot_ds >= 10 * e.ende.s;
       if (this.shot_ds >= 990) { this.shot_ds = 990; this.hebel(false); }
-      if (e.sp === 1 && !e.sp_zug) { e.sp_zug = true; e.sp_seit = e.sp_bewegt = this.zeit; }
+      else if (!this.gefuehrt && !w.hand && (nachGewicht || nachZeit)) this.hebel(false);
+      if (this.gefuehrt && !e.sp_zug) { e.sp_zug = true; e.sp_seit = e.sp_bewegt = this.zeit; }
     }
+    if (this.bezug) this.wg.seit += dt;
+    if (!this.bezug && this.wg.rest > 0) { const n = Math.min(this.wg.rest, 10 * dt); this.wg.dg += n; this.wg.rest -= n; }
     if (this.nach_bezug > 0 && !this.bezug) { this.nach_bezug = Math.max(0, this.nach_bezug - dt); if (!this.nach_bezug) this.folgen(); }
     this.miniTakt(dt);
     this.ruhe += dt;
     this.tipp_alter = (this.tipp_alter || 0) + dt;
     if (this.tipp_alter > 1.5) this.tipp = 0;
     if (e.frage && (e.frage_s += dt) >= 6) e.frage = 0;
+    const h = this.sh;
+    h.frage_s = this.zeigt === S.REZEPT ? Math.max(0, h.frage_s - dt) : 0;
+    if (h.meldung === 'uebernommen' && (h.meldung_s -= dt) <= 0) h.meldung = '';
+    if (h.verlauf && this.zeigt === S.SHOTS && !h.blatt && h.shots[0]) h.gesehen = h.shots[0].nr;
     if (this.kal && this.kal.ansicht === 'kopiert' && (this.kal.kopiert_s += dt) >= 6) {
       this.kal.ansicht = 'tag'; this.feldWaehlen(false); this.kalZeigen();
     }
-    if (e.sp && !e.sp_zug && this.zeit - e.sp_bewegt > 180) e.sp = 0;
-    if (e.sp === 2 && this.bezug) e.sp = 0;
+    if (this.gefuehrt && !e.sp_zug && this.zeit - e.sp_bewegt > 180) e.sp = SPUEL.AUS;
+    if (e.sp === SPUEL.FERTIG && this.bezug) e.sp = SPUEL.AUS;
     // Tastensperre: zurückholen, sobald Haupt- oder Menüseite steht
     if (e.gesperrt && this.zeigt !== S.SPERRE && this.seiteZumZustand() === S.HAUPT) this.wunsch(S.SPERRE);
     // Zurück zur Seite des Zustands nach 60 s ohne Taste
-    const gehalten = e.gesperrt || e.sp || (this.zeigt === S.INFO && e.koppelt) || this.zeigt === S.EINRICHTEN;
+    const gehalten = e.gesperrt || this.gefuehrt || (this.zeigt === S.INFO && e.koppelt) || this.zeigt === S.EINRICHTEN;
     if (this.ruhe >= RUHE_S && this.zeigt !== this.soll_alt && !gehalten &&
         !(this.seite === S.STANDBY && this.soll_alt === S.FUELLZEIT)) this.gehe(this.soll_alt);
   }
@@ -473,8 +855,6 @@ class Maschine {
     v[0x1103] = this.grad(E.soll_k);
     v[0x1104] = E.dampf_an ? this.grad(E.soll_d) : 0;
     v[0x1105] = E.dampf_an;
-    [this.stell[0] + 100, this.stell[1] + 100, this.stell[2], this.stell[3] + 100, this.stell[4] + 100]
-      .forEach((w, i) => { v[0x1200 + i] = w; });
     // Kalender
     const k = this.kal;
     if (k) {
@@ -503,6 +883,7 @@ class Maschine {
     let durch = 1;
     if (this.betrieb() && !this.verriegelt) durch = this.aufheiz < 1 ? 4 : this.warm ? 3 : 2;
     v[0x3041] = durch;
+    v[0x305A] = e.waage ? 2 : 1;            // Taste der Waage: macht mit, aus
     for (let i = 0; i < 5; i++) v[0x3042 + i] = 0;
     if (durch === 4) {
       const min = Math.max(1, Math.ceil((1 - this.aufheiz) * 14));
@@ -518,8 +899,17 @@ class Maschine {
     [halbe(R.nacht_von), halbe(R.nacht_bis), fuenf(R.hell_tag), fuenf(R.hell_nacht), fuenf(R.hell_standby), R.mini_an, R.mini_timer,
       R.mini_heizen, R.mini_pumpe, R.mini_bereit, fuenf(R.mini_halten), fuenf(R.mini_tag), fuenf(R.mini_nacht), R.led_an,
       R.led_standby, R.led_aufheizen, R.led_fehler].forEach((w, i) => { v[0x3047 + i] = w; });
+    // „Shots“ und das Shot-Ziel: Texte, Leiste, Reiter, Ziffern und Linien wie vom Modul (n_shots.c)
+    const [von, bis] = e.ziel, linien = von >= 15 && von <= 27 && bis >= 28 && bis <= 45;
+    v[0x3059] = e.shots_taste ? 1 : 0;
+    this.shotsWerte(v);
+    this.waageWerte(v);
+    this.rezeptWerte(v);
+    this.uhrWerte(v);
+    v[0x3058] = this.fahrenheit ? 2 : 1;
+    [linien ? von - 25 : 100, linien ? bis - 30 : 100, Math.floor(von / 10) + 1, von % 10 + 1, Math.floor(bis / 10) + 1, bis % 10 + 1]
+      .forEach((w, i) => { v[0x39F0 + i] = w & 0xFFFF; });
     // Wartung
-    const ziffer = z => 1 + z % 10;
     e.wartung.forEach((w, z) => {
       const o = 0x3100 + 10 * z;
       for (let i = 0; i < 10; i++) v[o + i] = 0;
@@ -529,24 +919,7 @@ class Maschine {
       v[o + 8] = e.frage === z + 1 ? 2 : 1;
       v[o + 9] = 2;
     });
-    // Rückspülen (Seiten 3 und 36)
-    for (let i = 0; i < 10; i++) v[0x3120 + i] = 0;
-    if (e.sp) {
-      const seit = this.zeit - (e.sp_zug ? e.sp_seit : e.sp_ende);
-      const rest = seit < 10 ? Math.ceil(10 - seit) : 0;
-      const pause = !e.sp_zug && rest > 0;
-      const zwei = (vp, n) => { v[vp] = n >= 10 ? ziffer(Math.floor(n / 10)) : 0; v[vp + 1] = ziffer(n); };
-      if (e.sp === 1 && (e.sp_zug || pause)) { v[0x3120] = 2; zwei(0x3121, rest); }
-      const rein = Math.min(e.sp_n, 5);
-      v[0x3126] = ziffer(rein);
-      v[0x3128] = ziffer(e.sp_n - rein);
-      v[0x3127] = e.sp_n === 5 && !e.sp_zug ? 1 : 2;
-      if (e.sp === 2) v[0x3129] = 3;
-      else {
-        v[0x3123] = e.sp_zug ? (rest ? 1 : 2) : pause && e.sp_n ? 3 : 1;
-        if (pause && e.sp_n) zwei(0x3124, rest);
-      }
-    }
+    this.spuelWerte(v);
     // Vorbrühen
     v[0x312A] = E.vorbr_an;
     v[0x312B] = Math.round(E.vorbr_ms / 500);
@@ -615,6 +988,11 @@ class Maschine {
     for (const k of ['logo', 'kaffee', 'dampf']) l[k] = Math.max(0, l[k] - dt);
     if (l.haelt && (l.seit += dt) >= l.halten_s) l.haelt = false;
   }
+  // Mit Waage stehen unter der Zeit ganze Gramm statt der Symbole; -1 = keine (n_mini.c)
+  miniGramm() {
+    const g = Math.floor((this.wg.dg + 5) / 10);
+    return this.st.im_bezug && this.wg.gilt && this.wg.seit >= WAAGE_AN_S && g <= GRAMM_MAX ? g : -1;
+  }
   // 3. Name des Bildes, das der Chip zeichnet (st_logik_bild)
   mini() {
     this.rahmen();
@@ -622,7 +1000,7 @@ class Maschine {
     if (l.lage === 'dunkel') return 'aus';
     if (l.lage === 'fehler') return 'fehler';
     if (l.lage === 'vorbruehen') return l.laeuft & 1 ? 'vorbruehen_pumpe' : 'vorbruehen_pause';
-    if (l.im_bezug) return `bezug${(l.laeuft & 1) | heizt}_${sek}`;
+    if (l.im_bezug) return `bezug${this.miniGramm() < 0 ? (l.laeuft & 1) | heizt : 0}_${sek}`;
     if (l.haelt && l.halten_s) return `ende_${sek}`;
     if (l.logo) return 'logo';
     const symbole = (l.laeuft & 1) | heizt;
@@ -645,9 +1023,10 @@ const bildLaden = src => new Promise((gut, schlecht) => {
 });
 
 async function start() {
-  const [daten, seiten, icons, mini] = await Promise.all([
+  const [daten, seiten, icons, mini, glyphen] = await Promise.all([
     fetch('daten.json').then(r => { if (!r.ok) throw new Error('daten.json ' + r.status); return r.json(); }),
-    bildLaden('seiten.webp'), bildLaden('icons.webp'), bildLaden('mini.png')]);
+    bildLaden('seiten.webp'), bildLaden('icons.webp'), bildLaden('mini.png'), bildLaden('glyphen.webp')]);
+  Maschine.glyphen = daten.glyphen;
   let m = new Maschine();
   const lcd = $('lcd'), g = lcd.getContext('2d'), oled = $('oled'), og = oled.getContext('2d');
   lcd.width = daten.breite; lcd.height = daten.hoehe;
@@ -663,19 +1042,30 @@ async function start() {
   // Seite nr mit den Werten w: Seitenbild, darüber je Element das Bild zum Wert seiner VP, wie es das Display tut
   function male(nr, w) {
     const seite = daten.seiten[nr];
-    const teile = seite.el.map(([vp, min, max, x, y, liste]) => {
-      const wert = w[vp] !== undefined ? w[vp] : (daten.anfang[vp] || 0);
-      return wert >= min && wert <= max ? [daten.listen[liste][wert - min], x, y] : null;
-    }).filter(Boolean);
-    seite.qr.forEach(q => teile.push([q[3], q[0], q[1]]));
-    const stand = nr + ':' + teile.join(';');
+    const wort = vp => w[vp] !== undefined ? w[vp] : (daten.anfang[vp] || 0);
+    // [Bogen, Ausschnitte, Nummer, x, y] in der Reihenfolge der Elemente
+    const teile = [];
+    for (const [vp, min, max, x, y, liste] of seite.el) {
+      if (min === undefined && wort(vp) === NSH_G_KOPIE) {       // deckend: Seite, x0, y0, x1, y1 (einschließlich), x, y
+        for (let i = 0, p = vp + 2; i < wort(vp + 1) && wort(p) < 0xFF00; i++, p += 7) {
+          const b = daten.kopie[wort(p)];
+          teile.push([seiten, [(b % daten.spalten) * daten.breite + wort(p + 1), Math.floor(b / daten.spalten) * daten.hoehe + wort(p + 2),
+            wort(p + 3) - wort(p + 1) + 1, wort(p + 4) - wort(p + 2) + 1], 0, wort(p + 5), wort(p + 6), b, wort(p + 2)]);
+        }
+      } else if (min === undefined) {     // Basisgrafik ab vp: Befehl, Anzahl, dann x, y, Icon
+        if (wort(vp) !== NSH_G_BEFEHL) continue;
+        for (let i = 0; i < wort(vp + 1); i++) teile.push([glyphen, daten.glyphen.bilder, wort(vp + 4 + 3 * i), wort(vp + 2 + 3 * i), wort(vp + 3 + 3 * i)]);
+      } else if (wort(vp) >= min && wort(vp) <= max) teile.push([icons, daten.sprites, daten.listen[liste][wort(vp) - min], x, y]);
+    }
+    seite.qr.forEach(q => teile.push([icons, daten.sprites, q[3], q[0], q[1]]));
+    const stand = nr + ':' + teile.map(t => t.slice(2).join()).join(';');
     if (stand === bildAlt) return;
     bildAlt = stand;
     const b = seite.bild, W = daten.breite, H = daten.hoehe;
     g.drawImage(seiten, (b % daten.spalten) * W, Math.floor(b / daten.spalten) * H, W, H, 0, 0, W, H);
-    for (const [n, x, y] of teile) {
-      const [sx, sy, sw, sh] = daten.sprites.slice(4 * n, 4 * n + 4);
-      g.drawImage(icons, sx, sy, sw, sh, x, y, sw, sh);
+    for (const [bogen, ausschnitte, n, x, y] of teile) {
+      const [sx, sy, sw, sh] = ausschnitte.slice(4 * n, 4 * n + 4);
+      g.drawImage(bogen, sx, sy, sw, sh, x, y, sw, sh);
     }
     lcd.dataset.seite = nr;
   }
@@ -691,11 +1081,11 @@ async function start() {
   }
 
   function zeichneMini() {
-    const name = m.mini(), d = daten.mini;
-    if (name === miniAlt) return;
-    miniAlt = name;
+    const name = m.mini(), gramm = m.miniGramm(), d = daten.mini;
+    if (name + gramm === miniAlt) return;
+    miniAlt = name + gramm;
     oled.dataset.bild = name;
-    const n = d.bilder[name], B = oled.width, r = B / 2;
+    const B = oled.width, r = B / 2;
     og.clearRect(0, 0, B, B);
     og.save();
     og.beginPath(); og.arc(r, r, r - 1, 0, 2 * Math.PI); og.clip();
@@ -704,10 +1094,12 @@ async function start() {
     const s = r / 42.4, x0 = r - 64 * s, y0 = r - 32 * s;
     og.fillStyle = '#090a0d'; og.fillRect(x0, y0, 128 * s, 64 * s);
     og.fillStyle = '#ecf4ff';
-    const ox = (n % d.spalten) * d.breite, oy = Math.floor(n / d.spalten) * d.hoehe;
-    for (let y = 0; y < d.hoehe; y++)
-      for (let x = 0; x < d.breite; x++)
-        if (punkte[4 * ((oy + y) * roh.width + ox + x)] > 127) og.fillRect(x0 + (d.links + x) * s, y0 + y * s, s * 0.88, s * 0.88);
+    for (const n of [d.bilder[name], ...(gramm < 0 ? [] : [d.bilder['gramm_' + gramm]])]) {
+      const ox = (n % d.spalten) * d.breite, oy = Math.floor(n / d.spalten) * d.hoehe;
+      for (let y = 0; y < d.hoehe; y++)
+        for (let x = 0; x < d.breite; x++)
+          if (punkte[4 * ((oy + y) * roh.width + ox + x)] > 127) og.fillRect(x0 + (d.links + x) * s, y0 + y * s, s * 0.88, s * 0.88);
+    }
     og.restore();
   }
 

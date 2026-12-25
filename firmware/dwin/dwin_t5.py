@@ -19,9 +19,10 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 import dwin_bau as db
+import glyphen
 
 BREITE, HOEHE = 320, 480
-T5_DATEIEN = re.compile(r"^(13TouchFile\.bin|14ShowFile\.bin|22_Config\.bin|\d+_[A-Za-z0-9_]+\.bmp|\d+_[A-Za-z0-9_]+\.ICO)$")
+T5_DATEIEN = re.compile(r"^(13TouchFile\.bin|14ShowFile\.bin|22_Config\.bin|23_glyphen\.BIN|\d+_[A-Za-z0-9_]+\.bmp|\d+_[A-Za-z0-9_]+\.ICO)$")
 ICO_KOPF = 0x40000          # Index: 32768 Einträge à 8 Byte, die Bilddaten beginnen bei Wortadresse 0x20000
 ICON_MAX = 255              # Breite und Höhe je ein Byte (kein Beispiel-Icon breiter, Byte 2 der Adresse stets 0)
 T5_GESCHUETZT_BIS = 22      # 0–11 Schriften, 12 Eingabe, 13 Touch, 14–17 Anzeige, 22 Anfangswerte
@@ -400,8 +401,9 @@ def t5_satz_lesen(dset: Path, drehung: int = 0) -> dict:
         eintraege = dp.ico_lesen(f, p)
         icons[int(f.name.split("_")[0])] = [zurueck(dp.ico_bild(daten, eintraege[i])) for i in range(len(eintraege))]
     seiten = dp.show_lesen(dset / "14ShowFile.bin", p, laenge=8)
+    zeichen = dset / "23_glyphen.BIN"
     tasten = dp.touch_lesen(dset / "13TouchFile.bin", p, direkt=True, schritt=True)
-    return {"cfg": None, "seitenbilder": seitenbilder, "icons": icons, "elemente": seiten, "tasten": tasten,
+    return {"cfg": None, "seitenbilder": seitenbilder, "icons": icons, "elemente": seiten, "tasten": tasten, "glyphen": glyphen.lesen(zeichen.read_bytes()) if zeichen.exists() else [],
             "c22": (dset / "22_Config.bin").read_bytes(), "fehler": p.fehler}
 
 
@@ -417,10 +419,36 @@ def rendern(satz: dict, seite: int, vps: dict[int, int]) -> Image.Image:
         if el["typ"] == 0x25:
             _qr_zeichnen(im, el, satz, vps)
             continue
+        if el["typ"] == 0x21:
+            _grafik_zeichnen(im, el, satz, vps)
+            continue
         wert = vps.get(el["vp"], anfangswert(satz, el["vp"]))
         if el["v_min"] <= wert <= el["v_max"]:
             im.paste(satz["icons"][el["lib"]][el["icon_min"] + wert - el["v_min"]], (el["x"], el["y"]))
     return im
+
+
+def transparent(icon: Image.Image) -> Image.Image:
+    """Maske zu einem Icon der Basisgrafik: Seine Hintergrundfarbe (das Farbwort im Index, gleich dem ersten Punkt) zeichnet das
+    Display dort nie. Ein solches Icon deckt also nichts zu (am Gerät gesehen: zwei Leisten übereinander)"""
+    r, g, b = ImageChops.difference(icon, Image.new("RGB", icon.size, icon.getpixel((0, 0)))).split()
+    return ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 * (v > 0))
+
+
+def _grafik_zeichnen(im: Image.Image, el: dict, satz: dict, vps: dict[int, int]):
+    """Basisgrafik ab el.vp: Befehl, Anzahl, Pakete. 0x1707 setzt Icons aus Datei 23 (x, y, Icon), transparent. 0x0006 kopiert
+    deckend einen Ausschnitt eines Seitenbilds (Seite, links oben, rechts unten einschließlich, Ziel). FF im oberen Byte endet"""
+    wort = lambda i: vps.get(el["vp"] + i, anfangswert(satz, el["vp"] + i))   # noqa: E731
+    laenge = {0x1707: 3, 0x0006: 7}.get(wort(0))
+    for i in range(wort(1) if laenge else 0):
+        p = [wort(2 + laenge * i + k) for k in range(laenge)]
+        if p[0] >> 8 == 0xFF:
+            break
+        if laenge == 3:
+            icon = satz["glyphen"][p[2]]
+            im.paste(icon, (p[0], p[1]), transparent(icon))
+        else:
+            im.paste(satz["seitenbilder"][p[0]].crop((p[1], p[2], p[3] + 1, p[4] + 1)), (p[5], p[6]))
 
 
 def _qr_zeichnen(im: Image.Image, el: dict, satz: dict, vps: dict[int, int]):

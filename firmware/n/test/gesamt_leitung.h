@@ -274,12 +274,12 @@ static void leitung_display(void)
         G.taste_ms = g_mono;
         takt();
     }
-    G.anz_heil_ms = g_mono;
     laufen(1500);
-    DA.luegt = false;
     if (L.zustand == RR_Z_STANDBY) da_taste(11);
     // Der Unsinn kann zuletzt ein Menü oder den Kalender geöffnet haben: Dort steht das Display wie nach jeder Taste bis zu 60 s
     PRUEFE(BIS(DA.seite == 2 && L.betrieb, 65), "danach nicht auf der Hauptseite: Seite %d, Zustand %d", DA.seite, L.zustand);
+    DA.luegt = false;                                // ab hier gelten wieder alle Regeln der Anzeige
+    laufen(10000);
 }
 
 static void leitung_beide(void)

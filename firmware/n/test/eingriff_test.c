@@ -1,6 +1,6 @@
 // Host-Test: Was die Hauptplatine von sich aus tut, steht im Journal und im Zustand (n_eingriff.c): Kontrollpause, Kontrollpuls,
 // Startprobe, Höchstdauer eines Bezugs, Pumpenpause, abgelehnte Aufträge. Aufruf: eingriff_test <protokoll.json>
-// Gefüttert wird der STATUS einer nachgebauten Hauptplatine, unter anderem mit dem echten Verlauf vom 24.12.2026.
+// Gefüttert wird der STATUS einer nachgebauten Hauptplatine, unter anderem mit dem echten Verlauf.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

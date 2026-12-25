@@ -329,7 +329,7 @@ static void test_steigt(void)
     }
 }
 
-// Kaltstart wie am 24.12.2026 gemessen: Die Brühgruppe zieht noch Wärme, der Kaffeekessel braucht 24 bis 33 % zum Halten. Eine Pause von 24 s
+// Kaltstart wie gemessen: Die Brühgruppe zieht noch Wärme, der Kaffeekessel braucht 24 bis 33 % zum Halten. Eine Pause von 24 s
 // kostete dort 2,9 K, ein Kontrollpuls darf das nicht. Andere Fühler (ntc_test.py) lösen anders auf, sie bekommen 0,1 K mehr
 #ifdef OR_FREMDE_FUEHLER
 #define SCHWANKT_K 1.0
@@ -412,7 +412,7 @@ static void test_puls_dauer(void)
     }
 }
 
-// Kaffee mit 100 °C: Nach einem Bezug heizt der Regler über das Soll hinaus, gemessen am 24.12.2026 mit offenem Dampfhahn bei 96 °C auf 98,4 °C.
+// Kaffee mit 100 °C: Nach einem Bezug heizt der Regler über das Soll hinaus, gemessen an der Maschine mit offenem Dampfhahn bei 96 °C auf 98,4 °C.
 // Bis zur Abschaltgrenze (105 °C) muss genug Abstand bleiben, auch mit mehr Netzspannung
 static void test_hundert(void)
 {
@@ -457,7 +457,7 @@ static void test_hundert(void)
     sim_leistung = merk;
 }
 
-// Große Entnahme am Dampfkessel. Gemessen am 24.12.2026: Der leere Kessel war nach 19 s wieder voll, davor liefen bei offenem Hahn schon 10 s hinein.
+// Große Entnahme am Dampfkessel. Gemessen an der Maschine: Der leere Kessel war nach 19 s wieder voll, davor liefen bei offenem Hahn schon 10 s hinein.
 // Mit 1,0 l bis zur Sonde (Modell) sind das 34 bis 53 ml/s statt der angenommenen 25
 static bool entnahme_bereit(double rate, int zeit)
 {
@@ -497,7 +497,7 @@ static void test_flattert_heiss(void)
 }
 
 // Alles Füllen im Betrieb zusammen: höchstens 60 s in jeder beliebigen Stunde. Eine leere Entnahme nach der anderen, begonnen zu verschiedenen
-// Zeiten. Bis zur Durchsicht vom 24.12.2026 sprang der Zähler alle 3600 s auf 0, um diese Grenze herum gingen 90 s in 8 min
+// Zeiten. Bis zur Durchsicht sprang der Zähler alle 3600 s auf 0, um diese Grenze herum gingen 90 s in 8 min
 static void test_stunde(void)
 {
     static uint32_t bis[9001];
@@ -645,7 +645,7 @@ static void test_entnahme(void)
     printf("  Leerer Kessel und fünfmal normales Nachfüllen in 35 min: %.1f s\n", gefuellt(e1));
 }
 
-// Dampfhahn wie am 24.12.2026 über 60 s ganz offen. Die Pause bleibt, denn auch ein gelöster Fühler sähe so aus. Sie endet aber mit dem ersten
+// Dampfhahn wie über 60 s ganz offen. Die Pause bleibt, denn auch ein gelöster Fühler sähe so aus. Sie endet aber mit dem ersten
 // Beweis: gemessen fiel er 6 s nach dem Abschalten um 0,3 K. Mit 1.9 heizte der Kessel dort 41 s lang nicht
 static void test_hahn_offen(void)
 {
@@ -948,7 +948,7 @@ static void test_quittieren_lose(void)
             sim_neu(92, 121, 1.4);
             ee_einst(RR_E_KENNLINIE_BELEGT, 1);
             ee_einst(RR_E_AUTO_STANDBY_MIN, 0);
-            S.m.verlust[0] *= .55;                         // gemessen am 09.12.2026
+            S.m.verlust[0] *= .55;                         // gemessen an der Maschine
             sim_start(1);
             sim(300);
             S.lose_t[i] = 25;
@@ -989,7 +989,7 @@ static void test_runde3(void)
     sim(60);
     printf("  Pumpe pausiert: höchstens %.1f °C\n", S.m.tmax[0]);
     PRUEF(S.m.tmax[0] < grenze_l(0, 107));
-    // Friert er Hundertstel unter dem Soll ein, heizt der Regler nur ganz allmählich mehr. Verlust wie am 09.12.2026 gemessen
+    // Friert er Hundertstel unter dem Soll ein, heizt der Regler nur ganz allmählich mehr. Verlust wie gemessen
     static const double knapp[] = {92.95, 92.98, 92.99};
     for (int l = 0; l < 3; l++)
         for (int n = 0; n < 3; n++) {
@@ -1389,7 +1389,7 @@ static void tief_waechter(void)
         for (int k = 0; k < 4; k++) {
             tief(96, 122, 96, 122);
             S.kopplung = k & 1 ? 6e-4 : 0;
-            if (k & 2) S.m.verlust[0] *= .55, S.m.verlust[1] = 1.58e-4;   // Dampfkessel neben 96 °C Kaffee gemessen am 23.12.2026: 82 auf 78 °C in 460 s
+            if (k & 2) S.m.verlust[0] *= .55, S.m.verlust[1] = 1.58e-4;   // Dampfkessel neben 96 °C Kaffee gemessen an der Maschine: 82 auf 78 °C in 460 s
             sim_start(1);
             sim(600);
             PRUEF_GL(einst(RR_E_SOLL_KAFFEE, nach[s][0] * 100), RR_OK);
@@ -1568,7 +1568,7 @@ static void test_sicher(void)
     PRUEF_GL(einst(RR_E_RATE_K, 495), RR_OK);
     PRUEF_GL(einst(RR_E_RATE_D, 241), RR_GRENZE);
     PRUEF_GL(einst(RR_E_RATE_D, 240), RR_OK);
-    // und mit den höchsten Raten greifen F08 bis F11 noch. Gemessen am 23.12.2026: 0,55 K/s allein, also mindestens Leistung 1,5
+    // und mit den höchsten Raten greifen F08 bis F11 noch. Gemessen an der Maschine: 0,55 K/s allein, also mindestens Leistung 1,5
     const double merk = sim_leistung;
     sim_leistung = fmax(merk, 1.5);
     for (int k = 0; k < 4; k++) {

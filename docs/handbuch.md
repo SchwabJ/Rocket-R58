@@ -70,7 +70,7 @@ Fühler, Wasser, Ausgänge und Zuordnung lassen sich nicht überspringen.
 - **Temperaturen:** im Menü unter Heizkessel. Kaffee 40 bis 100 °C (vor Hauptplatine 1.12 bis 98 °C), Dampf 40 bis 126 °C. Dort lässt sich auch der Dampfkessel abschalten.
 - **ECO:** im Menü, ab Werk aus. 90 Minuten nach dem letzten Bezug geht die Maschine in Standby. Hebel hoch und wieder runter schaltet sie ein. Das geht nur aus diesem Standby, nicht nach dem Ausschalten von Hand.
 - **Auto-Standby:** ab Werk nach 120 Minuten.
-- **Uhr:** läuft mit der Knopfzelle weiter. Mit WLAN stellt sie sich selbst, sonst im Menü unter Datum und Uhrzeit.
+- **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, von Hand geht es unter Menü › Anzeigen › Region › Uhrzeit.
 - **Kalender:** nur mit ESP. Ohne ihn erscheint „nur mit WLAN-Modul“.
 - **Bohne:** Sie erscheint, wenn die ganze Maschine durchgewärmt ist.
 - **Fehler:** erscheinen mit Namen und Hinweis. OK quittiert, sobald die Ursache weg ist.
@@ -122,7 +122,7 @@ Diese Züge zählen nicht als Bezüge. Die Anleitung bricht ab, wenn du die Seit
 Am großen Display im Menü unter Anzeigen, in der App unter Einstellungen › An der Maschine:
 
 - **Nachtzeit:** von und bis.
-- **Großes Display:** Helligkeit am Tag, nachts und im Standby, Sprache, Tastensperre.
+- **Großes Display:** Helligkeit am Tag, nachts und im Standby, Tastensperre.
 - **Kleines Display:** ein oder aus und was es zeigt.
 - **Status-LED:** aus, leuchtet oder blinkt, dazu Blinken beim Aufheizen und bei Fehlern. Ab Werk ist sie aus.
 
@@ -130,7 +130,7 @@ Am großen Display im Menü unter Anzeigen, in der App unter Einstellungen › A
 
 ## Kleines Display
 
-Es zeigt beim Vorbrühen „Vorbrühen“ (ab Version 4), große Sekunden während des Bezugs, danach die letzte Zeit und sonst den Zustand mit Symbol und Wort. Im Standby bleibt es dunkel. „Keine Daten“ heißt: Seit 2 Sekunden kommt nichts vom ESP an, zum Beispiel während eines Updates.
+Es zeigt beim Vorbrühen „Vorbrühen“ (ab Version 4), große Sekunden während des Bezugs, danach die letzte Zeit und sonst den Zustand mit Symbol und Wort. Haben die Kessel ihr Soll und läuft noch die Durchwärmzeit, steht dort „Vorwärmen“ mit Stoppuhr und Restzeit (ab Version 6). Im Standby bleibt es dunkel. „Keine Daten“ heißt: Seit 2 Sekunden kommt nichts vom ESP an, zum Beispiel während eines Updates.
 
 ## Bedienung in der App
 
@@ -139,10 +139,11 @@ Im selben WLAN unter rocket.local. Vier Reiter:
 | Reiter | Was du dort findest |
 |---|---|
 | Maschine | Zustand, Temperaturen, Ein und Standby, Restzeit, letzter Shot, Zeitplan, Mühle |
-| Kaffee | Rezepte, Logbuch, Zielfenster und Vorbrühen. Rezepte und Logbuch lassen sich durch Ziehen umordnen |
-| Verlauf | Temperaturen über die Zeit, Bezüge, Strom |
+| Kaffee | Rezepte und Zielmarken: Shot-Ziel, Vorbrühen, Ende des Bezugs, Waage beim Bezug nutzen. Mit aktivem Rezept gelten dessen Werte |
+| Verlauf | „Bezüge“ mit Zeit, Gewicht und Bewertung, „Heizung“ mit beiden Kesseln, Aufheizen und Strom. Welche Hälfte zuerst kommt, änderst du durch Ziehen |
 | Einstellungen | alles Übrige. Manche Werte lassen sich nur im Standby ändern |
 
+- **Sprache:** unter Einstellungen › Region oder am großen Display unter Anzeigen › Region. Sie gilt überall zugleich: großes Display, kleines Display (ab Version 5) und App. Einige Seiten des großen Displays, zum Beispiel Menü und Wartung, wechseln erst im nächsten Standby. Das dauert rund eine Minute, das Display zeigt solange „Software wird aktualisiert“. Schaltest du dabei ein, geht das vor, und der Rest folgt im nächsten Standby.
 - **Einheiten:** unter Einstellungen › Region °C oder °F (App und großes Display) und bar oder psi (App), unabhängig von der Sprache.
 - **Zeitplan:** Pläne nach Wochentagen und „Abwesend“. Ab Werk gibt es keine. Der Kalender am großen Display gehört dazu.
 - **Strom:** Verbrauch heute und der letzten Tage, mit Strompreis auch in Euro. Die Werte sind aus der Heizleistung geschätzt, die Platine misst keinen Strom.
@@ -150,10 +151,19 @@ Im selben WLAN unter rocket.local. Vier Reiter:
 
 ## Mühle
 
-Der ESP schaltet die Kaffeemühle über eine smarte Steckdose im eigenen WLAN (Shelly, Meross, Tasmota), ohne Apple Home und ohne Cloud. Ohne eingerichtete Steckdose ist davon nichts zu sehen.
+Der ESP schaltet die Kaffeemühle über eine smarte Steckdose im eigenen WLAN (Shelly, Meross, Tasmota oder Matter), ohne Automation in Apple Home und ohne Cloud. Ohne eingerichtete Steckdose ist davon nichts zu sehen.
 
 - **Einrichten:** Einstellungen › An der Maschine › Mühle. „Steckdose suchen“ oder die Adresse selbst eintragen. Vor dem Speichern auf den Namen in der Trefferliste achten, damit nicht ein anderes Gerät geschaltet wird. Am besten der Steckdose im Router eine feste Adresse geben.
-- **Zugang:** Meross braucht den Geräteschlüssel des eigenen Meross-Kontos, Shelly und Tasmota nur Benutzer und Passwort, falls in der Steckdose gesetzt. Nach einer neuen Adresse beides neu eintragen.
+- **Meross anlernen (ohne Konto):** Taste an der Steckdose halten, bis die LED gelb und grün blinkt (etwa 5 bis 10 Sekunden). In der App „Steckdose anlernen“ antippen, den Rest macht der ESP: Er wechselt etwa eine Minute in das WLAN der Steckdose, gibt ihr einen eigenen Schlüssel und dein WLAN, kommt zurück und sucht sie. So lange ist die App nicht erreichbar, die Maschine regelt weiter, geschaltet wird nichts. Das geht nur ohne Bezug und ohne laufendes Update. Stehen mehrere Steckdosen zur Wahl, die der Mühle antippen.
+- **Gut zu wissen:** Das WLAN der Steckdose ist offen. Wer in diesem Moment in der Nähe mithört, könnte dein WLAN-Passwort lesen. Eine so angelernte Steckdose ist nicht mehr in der Meross-App und nicht mehr über das Meross-Plugin der Homebridge zu sehen. In Apple Home erscheint sie als „Mühle“ über die Rocket. Zurück geht es jederzeit: mit derselben Taste zurücksetzen und in der Meross-App einrichten. Die LED kann dauernd grün blinken, weil die Steckdose den Server von Meross sucht.
+- **Anlernen klappt nicht:** „Keine Steckdose gefunden“: Sie muss gelb und grün blinken. Manche Modelle zeigen ihr WLAN nicht, dann „Name des WLANs eingeben“ (Meross_SW_…). „Sieht dein WLAN nicht“: Sie braucht 2,4 GHz und guten Empfang. „Im WLAN nicht zu finden“: „Noch einmal suchen“, der Schlüssel ist gespeichert. Hilft das nicht, die Steckdose zurücksetzen und neu anlernen.
+- **Schlüssel von Hand statt Anlernen:** Soll die Steckdose in der Meross-App bleiben, braucht die Rocket ihren Geräteschlüssel. Wer ihn kennt, trägt ihn über „Schlüssel von Hand eingeben“ ein. Eine Anmeldung am Meross-Konto gibt es ab ESP 0.3.9 nicht mehr, früher so eingerichtete Steckdosen laufen weiter.
+- **Nicht die Steckdose der Maschine wählen:** Hängt auch die Maschine an einer smarten Steckdose, würde „Mit dem Standby“ sie samt ESP stromlos schalten.
+- **Meross antwortet nicht:** Die Steckdose muss im selben WLAN sein wie der ESP. „Zugangsdaten passen nicht“: neu anlernen oder den Schlüssel neu eintragen. Der ESP versucht es dann nicht von selbst weiter, weil die Steckdose sonst eine Weile gar nicht antwortet.
+- **Matter (ab ESP 0.3.8, auch Steckdosen aus Apple Home):** In Apple Home die Steckdose öffnen, unten auf das Zahnrad tippen und „Kopplungsmodus aktivieren“ wählen. Den Code, der dort erscheint, in der App unter Mühle › „Matter“ eintragen und „Koppeln“ antippen. Die Steckdose bleibt in Apple Home, die Rocket kommt als weitere Steuerung dazu und schaltet sie direkt im WLAN. Der Code wird nicht gespeichert. Gekoppelt wird nur ohne Bezug und ohne laufendes Update. „Steckdose entfernen“ meldet die Rocket bei der Steckdose wieder ab, dafür muss sie erreichbar sein.
+- **Matter koppelt nicht:** „Keine passende Steckdose gefunden“: Der Kopplungsmodus ist abgelaufen oder die Steckdose hängt an einem anderen Netz. „Nimmt den Code nicht an“: Kopplungsmodus neu aktivieren, es gilt immer nur der neue Code. „Nimmt keine weitere Steuerung an“: in Apple Home bei der Steckdose eine nicht mehr gebrauchte Steuerung entfernen. Geprüft ist der Weg für Steckdosen im WLAN, für solche über Thread nicht.
+- **Shelly und Tasmota** brauchen Benutzer und Passwort nur, falls in der Steckdose gesetzt. Nach einer neuen Adresse neu eintragen.
+- **In Apple Home (ab ESP 0.4.0):** Ist die Rocket dort gekoppelt, kommt eine eingerichtete Steckdose von Meross, Shelly oder Tasmota von selbst als „Mühle“ dazu, ohne neue Kopplung. Sie zeigt, was die Steckdose bestätigt hat. Antwortet die Steckdose nicht, steht dort „Keine Antwort“. Mit „Steckdose entfernen“ verschwindet auch „Mühle“. Eine über Matter gekoppelte Steckdose schaltest du in Apple Home weiter dort, wo sie schon steht, sie kommt nicht doppelt.
 - **Schalten:** auf der Startseite, auf der Seite Mühle und am großen Display. Ein Schalten von Hand gilt, bis die Automatik das nächste Mal schaltet.
 - **Einschalten:** „Von Hand“, „Mit der Maschine“ (auch beim Zurückkommen aus dem Standby) oder „Wenn durchgewärmt“.
 - **Ausschalten:** „Mit dem Standby“, egal wie die Mühle eingeschaltet wurde.
@@ -171,7 +181,7 @@ Der ESP schaltet die Kaffeemühle über eine smarte Steckdose im eigenen WLAN (S
 
 1. In der App Einstellungen › Verbindungen › Apple Home öffnen und „Kopplung starten“ wählen, sie bleibt 15 Minuten offen. Den Code zeigt auch das große Display über ⓘ › „Apple Home“.
 2. In der Home-App das Gerät hinzufügen und die Warnung „Nicht zertifiziertes Gerät“ bestätigen.
-3. Fragt Home nach dem Namen der Bridge, „Rocket R58“ eintippen. Alle anderen Namen kommen von selbst: Rocket, Kaffeekessel, Dampfkessel, Bereit, Wartung fällig, Gefahr Heizung.
+3. Fragt Home nach dem Namen der Bridge, „Rocket R58“ eintippen. Alle anderen Namen kommen von selbst: Rocket, Kaffeekessel, Dampfkessel, Bereit.
 
 **Neu koppeln**, einmalig nach dem Update auf ESP 0.3.2:
 
@@ -263,6 +273,7 @@ Die Diagnose zeigt, was die Platine gerade misst und schaltet:
 - **Verbindung:** ob Platine und Display antworten.
 - **Neustarts:** Anzahl und Grund.
 - **Takt:** wie genau die Uhr im Chip geht, mit Vorschlag zur Korrektur.
+- **Speicher des ESP:** freier Speicher, kleinster Wert seit dem Start und nach dem Koppeln einer Matter-Steckdose die Werte davon.
 
 ## Service
 

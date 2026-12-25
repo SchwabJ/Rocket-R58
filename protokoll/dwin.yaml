@@ -13,7 +13,7 @@
 # Schriftdatei (HZK/DZK). Tasten sind „Tastencode zurückgeben“ (Touch-Typ 0x05)
 # und schreiben ihren Code in VP `taste`. Seitenwechsel macht immer der ESP.
 #
-# Struktur seit 19.12.2026:
+# Struktur:
 # drei Seiten Maschine · Soll · Info mit Leiste unten, dazu Verbinden, Shot (Vollbild), 6 s Ergebnis, Fehler,
 # Standby, Aus und Keine Daten.
 #

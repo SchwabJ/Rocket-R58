@@ -1,5 +1,5 @@
 // Wasser im Dampfkessel (gesamt_platine.c): Hinweise des ESP, wenn das Füllventil offen hängt oder die Sonde immer nass meldet
-//. Der echte Regelkern merkt beides nicht. Kessel mit den Werten vom 23.12.2026.
+//. Der echte Regelkern merkt beides nicht. Kessel mit den Werten.
 #pragma once
 
 static bool hinweis(const char *id)

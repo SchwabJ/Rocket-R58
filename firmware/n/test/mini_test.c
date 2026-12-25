@@ -5,13 +5,17 @@
 #include <string.h>
 
 #include "n_intern.h"
+#include "n_waage_kern.h"
 #include "n_kern.h"
+#include "n_api_flash.h"
+#include "n_display_roh.h"
 #include "n_mini.h"
 #include "n_mqtt.h"
 #include "n_regel.h"
 #include "st_crc.h"
 #include "st_logik.h"
 #include "st_protokoll.h"
+#include "st_sender.h"
 #include "st_update.h"
 #include "bereit_messung.h"
 
@@ -41,12 +45,17 @@ static uint16_t g_fw;
 static uint8_t g_geraet;
 static bool g_stumm;
 static st_logik_t g_l;           // was die Software des kleinen Displays daraus macht
+static struct { bool im_bezug; uint16_t letzte; } g_v5;   // Displays bis Version 5: So merken sie sich die letzte Zeit
+static int g_v5_falsch;          // Rahmen, die sie verwerfen oder aus denen sie eine falsche Zeit lesen
 static int g_bohne_symbol;       // Zehntelsekunden, in denen die Bohne mit Heizsymbol darunter stand
 static bool g_ohne_kern;         // der Kern rechnet nicht weiter: Die Phase bleibt, wie der Test sie setzt
 static uint16_t g_dampf_an = 1;
 static uint16_t g_vorbr_an;      // Einstellung vorbruehen_an der Hauptplatine
 static int g_vorbr_ds;           // so viele Zehntel bleibt bezug_ds noch 0 (Vorbrühen und Pause, Hauptplatine ab 1.12)
 static int g_soll_k = 9600, g_soll_d = 12300;   // wie an der Maschine eingestellt
+static int g_sprache = 2;        // Einstellung sprache der Hauptplatine, -1 = sie kennt sie nicht
+static int g_sprachen;           // Rahmen mit der Sprache
+static int64_t g_luecke_ms;      // längste Pause zwischen zwei Rahmen mit dem Stand
 static int16_t g_start_td = 12300;
 static struct { int64_t ms; uint8_t folge; } g_offen[64];
 static int g_offen_n;
@@ -103,6 +112,20 @@ static void platine_takt(void)                   // alle 10 ms
     if (g_roh_n < (int)sizeof g_roh) g_roh[g_roh_n++] = b;
 }
 
+// Version 5 kennt die Restzeit nicht. Sie muss jeden Rahmen annehmen und darf sie nie für eine Bezugszeit halten
+static void fuer_v5(const st_rahmen_t *r)
+{
+    if (T - g_rahmen_ms >= ST_STILLE_DS * 100) g_v5.im_bezug = false;
+    if (r->lage > ST_VORBRUEHEN) g_v5_falsch++;
+    if (r->lage == ST_BEZUG) g_v5.im_bezug = true, g_v5.letzte = r->dauer_ds;
+    else {
+        if (g_v5.im_bezug && r->lage != ST_VORBRUEHEN && r->dauer_ds > g_v5.letzte) g_v5.letzte = r->dauer_ds;
+        g_v5.im_bezug = false;
+    }
+    // Ohne Haltezeit steht nie eine letzte Zeit da
+    if (g_v5.letzte >= ST_REST && r->halten_s) g_v5_falsch++, g_v5.letzte = 0;
+}
+
 static void vom_stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t n)
 {
     uint8_t b[RR_LEITUNG_MAX];
@@ -130,7 +153,8 @@ static void stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t n)
         uint16_t k = 0;
         rr_unpack_einst_lesen(nutz, n, &k);
         const rr_einst_info_t *i = rr_einst_info(k);
-        const int w = k == RR_E_VORBRUEHEN_AN ? g_vorbr_an : k == RR_E_DAMPF_AN ? g_dampf_an : k == RR_E_SOLL_KAFFEE ? g_soll_k : k == RR_E_SOLL_DAMPF ? g_soll_d : i->werk;
+        const int w = k == RR_E_VORBRUEHEN_AN ? g_vorbr_an : k == RR_E_DAMPF_AN ? g_dampf_an : k == RR_E_SOLL_KAFFEE ? g_soll_k : k == RR_E_SOLL_DAMPF ? g_soll_d : k == RR_E_SPRACHE ? g_sprache : i->werk;
+        if (k == RR_E_SPRACHE && g_sprache < 0) return;
         const rr_einst_wert_t a = {k, w, i->min, i->max, RR_OK};
         vom_stm(RR_EINST, folge, b, rr_pack_einst_wert(&a, b));
     } else if (typ == RR_MINI) {
@@ -143,7 +167,13 @@ static void stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t n)
         if (T - g_byte_ms > 40) memset(&g_st_emp, 0, sizeof g_st_emp);
         g_byte_ms = T;
         g_byte++;
-        if (st_empfange(&g_st_emp, nutz[0], &g_r) == ST_KAM_RAHMEN) g_rahmen++, g_rahmen_ms = T, st_logik_rahmen(&g_l, &g_r);
+        const uint8_t was = st_empfange(&g_st_emp, nutz[0], &g_r);
+        if (was == ST_KAM_SPRACHE) g_sprachen++, g_l.sprache = st_sprache(&g_st_emp);
+        if (was == ST_KAM_RAHMEN) {
+            fuer_v5(&g_r);
+            if (g_rahmen && T - g_rahmen_ms > g_luecke_ms) g_luecke_ms = T - g_rahmen_ms;
+            g_rahmen++, g_rahmen_ms = T, st_logik_rahmen(&g_l, &g_r);
+        }
         if (g_antwort_ms >= 0 && g_offen_n < 64) {
             g_offen[g_offen_n].ms = T + g_antwort_ms;
             g_offen[g_offen_n++].folge = folge;
@@ -241,6 +271,14 @@ static void regeln(const char *json)
     nj_frei(&j);
 }
 
+// Flash des ESP: Schreiben und Löschen halten alles an. Im Flashmodus darf nichts davon kommen
+static int g_gespeichert, g_geschrieben;
+static uint8_t g_daten[872 * 1024];
+static void einst_speichern(void *ctx, const char *json) { (void)ctx, (void)json, g_gespeichert++; }
+static bool daten_lesen(void *ctx, uint32_t v, void *d, uint32_t n) { (void)ctx; memcpy(d, &g_daten[v], n); return true; }
+static bool daten_schreiben(void *ctx, uint32_t v, const void *d, uint32_t n) { (void)ctx; memcpy(&g_daten[v], d, n); g_geschrieben++; return true; }
+static bool daten_loeschen(void *ctx, uint32_t v) { (void)ctx; memset(&g_daten[v], 0xff, 4096); g_geschrieben++; return true; }
+
 static void start(const char *fall, uint16_t fw, uint8_t geraet)
 {
     g_fall = fall;
@@ -249,15 +287,18 @@ static void start(const char *fall, uint16_t fw, uint8_t geraet)
     memset(&g_st, 0, sizeof g_st);
     memset(&g_st_emp, 0, sizeof g_st_emp);
     memset(&g_r, 0, sizeof g_r);
+    memset(&g_v5, 0, sizeof g_v5);
     g_st.zustand = RR_Z_BEREIT;
     g_st.soll_kaffee = g_st.t_kaffee = 9600;
     g_st.soll_dampf = 12300;
     g_st.t_dampf = g_start_td;
+    g_st.waage_cg = INT32_MIN;           // keine Waage an der Platine
     st_logik_start(&g_l);
     g_bohne_symbol = 0;
     g_ohne_kern = false;
     g_soll_k = 9600, g_soll_d = 12300;
-    g_rahmen = g_byte = g_zu_frueh = g_offen_n = 0;
+    g_rahmen = g_byte = g_zu_frueh = g_offen_n = g_sprachen = 0;
+    g_luecke_ms = 0;
     g_antwort_ms = 10;
     g_stumm = false;
     g_fw = fw;
@@ -269,6 +310,12 @@ static void start(const char *fall, uint16_t fw, uint8_t geraet)
     n_plattform_t pf;
     memset(&pf, 0, sizeof pf);
     pf.sendeweg = n_kern_regel_sendeweg(&R);
+    memset(g_daten, 0xff, sizeof g_daten);
+    pf.einstellungen_speichern = einst_speichern;
+    pf.speicher_groesse = sizeof g_daten;
+    pf.speicher_lesen = daten_lesen;
+    pf.speicher_schreiben = daten_schreiben;
+    pf.speicher_loeschen = daten_loeschen;
     char f[200] = "";
     K = n_kern_neu(g_vertrag, strlen(g_vertrag), "3", &pf, g_wand, f, sizeof f);
     if (!K) {
@@ -289,6 +336,17 @@ static int api(const char *methode, const char *koerper, char *aus, size_t n)
     nj_frei(&j);
     return s;
 }
+
+static int anfrage(const char *methode, const char *pfad, const char *koerper, char *aus, size_t n)
+{
+    n_json_t j;
+    nj_init(&j, 1024);
+    const int s = n_kern_api(K, methode, pfad, NULL, koerper, koerper ? strlen(koerper) : 0, "web", &j);
+    snprintf(aus, n, "%s", j.p ? j.p : "");
+    nj_frei(&j);
+    return s;
+}
+static bool immer(void *ctx) { (void)ctx; return true; }
 
 static void lage(uint8_t zustand, uint8_t ausgaenge)
 {
@@ -334,7 +392,7 @@ static void kalt_ein(void)
 
 static const char *bild_text(const st_bild_t *b, char *t, size_t n)
 {
-    static const char *const ART[] = {"aus", "Logo", "Wort", "BOHNE", "Bezug", "Bezugszeit", "Fehler", "Keine Daten"};
+    static const char *const ART[] = {"aus", "Logo", "Wort", "BOHNE", "Bezug", "Bezugszeit", "Fehler", "Keine Daten", "Vorwärmen"};
     static const char *const WORT[] = {"Heizt", "Füllt", "Pumpe", "Spült", "Entkalkt", "Service", "Fehler", "Update", "Keine", "Daten", "Vorbrühen"};
     snprintf(t, n, "%s%s%s%s%s%s", ART[b->art], b->art == ST_ART_ZUSTAND ? " " : "", b->art == ST_ART_ZUSTAND && b->wort < 6 ? WORT[b->wort] : "",
              b->laeuft & ST_L_KAFFEE ? " +Kaffee" : "", b->laeuft & ST_L_DAMPF ? " +Dampf" : "", b->laeuft & (ST_L_PUMPE | ST_L_FUELLT) ? " +Wasser" : "");
@@ -352,7 +410,7 @@ static void aufzeichnung(void)
     warte(3000);
     g_bohne_symbol = 0;
     char alt[80] = "", t[80];
-    int bohne_ds = -1, ueber_z_ds = -1, neben = 0;
+    int bohne_ds = -1, ueber_z_ds = -1, neben = 0, vor_ds = -1, vor_n = 0, heizt_danach = 0;
     printf("  Zeitleiste des kleinen Displays (Sekunden ab Beginn der Aufzeichnung):\n");
     for (int i = 0, ds = 0; i + 1 < n; ds++) {
         while (i + 2 < n && (uint32_t)ds >= d[i + 1].ds) i++;
@@ -368,6 +426,10 @@ static void aufzeichnung(void)
         warte(100);
         const st_bild_t bi = bild();
         if (ueber_z_ds < 0 && g_st.t_kaffee >= a->sk - 100 && g_st.t_dampf >= a->sd - 100) ueber_z_ds = ds;
+        if (bi.art == ST_ART_VORWAERMEN) {
+            if (vor_ds < 0) vor_ds = ds;
+            vor_n++;
+        } else if (vor_ds >= 0 && bohne_ds < 0 && bi.art == ST_ART_ZUSTAND && bi.wort == ST_W_HEIZT) heizt_danach++;
         if (bi.art == ST_ART_BEREIT) {
             if (bohne_ds < 0) bohne_ds = ds;
         } else if (bohne_ds >= 0) neben++;
@@ -380,6 +442,8 @@ static void aufzeichnung(void)
     }
     printf("    Ende bei %.1f s; beide Kessel am Soll − 1 K ab %.1f s, Bohne ab %.1f s\n", d[n - 1].ds / 10.0, ueber_z_ds / 10.0, bohne_ds / 10.0);
     PRUEFE(bohne_ds >= 0 && bohne_ds >= ueber_z_ds + 5990 && bohne_ds <= ueber_z_ds + 6100, "Bohne ab %d ds, Kessel da ab %d ds", bohne_ds, ueber_z_ds);
+    PRUEFE(vor_ds >= ueber_z_ds - 5 && vor_ds <= ueber_z_ds + 20 && vor_n >= 5900 && !heizt_danach, "Vorwärmen ab %d ds (Kessel da ab %d ds), %d Zehntel, danach %d mal Heizt",
+           vor_ds, ueber_z_ds, vor_n, heizt_danach);
     PRUEFE(!neben, "Bohne flackert: %d", neben);
     PRUEFE(!g_bohne_symbol, "%d Zehntel Bohne mit Heizsymbol", g_bohne_symbol);
 }
@@ -491,7 +555,7 @@ static void wann_die_bohne(void)
     PRUEFE(!da && bild().art == ST_ART_AUS, "ohne ESP: Bohne %d, am Ende Bild %d", da, bild().art);
 }
 
-// ------------------------------------------------------------------ Kühlt ab (Soll gesenkt, 24.12. an der Maschine: 96 → 55 Grad)
+// ------------------------------------------------------------------ Kühlt ab (Soll gesenkt: 96 → 55 Grad)
 static void soll(int tk, int td)
 {
     ((nrg_einst_t *)n_regel_einst(&R, RR_E_SOLL_KAFFEE))->wert = g_st.soll_kaffee = (int16_t)(g_soll_k = tk);
@@ -508,6 +572,13 @@ static const char *mqtt_zustand(int *bereit)
 
 static bool phase(const char *p) { return K->l.phase && !strcmp(K->l.phase, p); }
 static bool heizt_wort(void) { return bild().art == ST_ART_ZUSTAND && bild().wort == ST_W_HEIZT; }
+// Matter-Kontakt „Bereit“ (Endpunkt 3): geschlossen (wahr) erst nach dem Durchwärmen, wie am großen Display
+static bool matter_bereit(void)
+{
+    int32_t z;
+    bool b = false;
+    return n_kern_matter_wert(K, 3, &z, &b) && b;
+}
 
 static void kuehlt_jetzt(const char *wo)
 {
@@ -571,15 +642,18 @@ static void kuehlen(void)
     kessel(RR_Z_BEREIT, 9600, 12300, 20, 8);
     warte(30000);
     PRUEFE(phase("gruppe"), "Phase %s", K->l.phase);
+    PRUEFE(!matter_bereit(), "Matter „Bereit“ schon im Durchwärmen");
     soll(9000, 12300);
     warte(300000);
     kuehlt_jetzt("Durchwärmen unterbrochen");
+    PRUEFE(!matter_bereit(), "Matter „Bereit“ beim Abkühlen");
     PRUEFE(K->l.a_n == auf2, "Kühlen als Aufheizung gezählt: %d", K->l.a_n - auf2);
     kessel(RR_Z_BEREIT, 9050, 12300, 20, 8);
     warte(60000);
     PRUEFE(phase("gruppe"), "Durchwärmen läuft weiter: %s", K->l.phase);
     warte(40000);
     PRUEFE(phase("bereit") && K->l.a_n == auf2 + 1, "Phase %s, Aufheizungen %d", K->l.phase, K->l.a_n - auf2);
+    PRUEFE(matter_bereit(), "Matter „Bereit“ fehlt nach dem Durchwärmen");
     const nl_aufheizung_t *a = &K->l.aufheizungen[(K->l.a_kopf + K->l.a_n - 1) % NL_AUFHEIZUNGEN];
     PRUEFE(!a->abgebrochen && a->bis_bereit_s >= 110 && a->bis_bereit_s <= 150, "Aufheizung dauerte %d s (ohne die 5 min Kühlen)", (int)a->bis_bereit_s);
 
@@ -639,6 +713,203 @@ static void kuehlen(void)
     soll(9600, 12300);
 }
 
+// ------------------------------------------------------------------ Vorwärmen: Die Kessel haben ihr Soll, die Durchwärmzeit läuft (an der Maschine)
+static bool vorwaermen(void) { return bild().art == ST_ART_VORWAERMEN && bild().wort == ST_W_VORWAERMEN && !bild().laeuft; }
+
+static void vorwaermzeit(void)
+{
+    start("Vorwärmen", 0x0107, RR_G_ORIGINALPLATINE);
+    regeln("{\"bereitschaft.n_min\":3,\"mini.halten_s\":5}");
+    kalt_ein();
+    warte(8000);
+    PRUEFE(heizt_wort() && symbol(ST_L_KAFFEE) && symbol(ST_L_DAMPF) && !(g_r.dauer_ds & ST_REST), "echtes Aufheizen: Bild %d, Dauer %d", bild().art, g_r.dauer_ds);
+    kessel(RR_Z_BEREIT, 9600, 12300, 20, 8);
+    warte(1500);
+    PRUEFE(phase("gruppe") && vorwaermen() && g_r.lage == ST_HEIZT, "Phase %s, Bild %d", K->l.phase, bild().art);
+    // Die Zahl läuft mit dem Kern, in ganzen Sekunden und ohne Sprung
+    int alt = bild().sekunden, schritte = 0;
+    PRUEFE(alt > 170 && alt <= 180, "Restzeit %d s", alt);
+    for (int i = 0; i < 400; i++) {
+        // Beide Kessel heizen immer wieder kurz nach, der Dampf bis 1,5 K unter dem Soll
+        kessel(i / 50 % 2 ? RR_Z_AUFHEIZEN : RR_Z_BEREIT, i % 70 < 20 ? 9480 : 9600, i % 90 < 30 ? 12150 : 12300, i % 70 < 20 ? 90 : 0, i % 90 < 30 ? 90 : 0);
+        warte(100);
+        const int s = bild().sekunden;
+        PRUEFE(vorwaermen(), "nach %d Zehnteln Bild %d Wort %d", i, bild().art, bild().wort);
+        PRUEFE(s <= alt && s >= alt - 2 && abs(s - (int)K->l.rest_s) <= 2, "Restzeit %d nach %d, Kern %d", s, alt, (int)K->l.rest_s);
+        schritte += s != alt;
+        alt = s;
+    }
+    PRUEFE(schritte >= 32 && schritte <= 41, "%d Schritte in 40 s", schritte);
+    // Echter Rückfall laut Kern: wieder „Heizt“, danach geht das Vorwärmen mit der alten Restzeit weiter
+    kessel(RR_Z_BEREIT, 9100, 12300, 100, 8);
+    warte(3000);
+    PRUEFE(phase("aufheizen") && heizt_wort() && symbol(ST_L_KAFFEE), "Rückfall: %s, Bild %d", K->l.phase, bild().art);
+    kessel(RR_Z_BEREIT, 9600, 12300, 20, 8);
+    warte(1500);
+    PRUEFE(vorwaermen() && abs(bild().sekunden - alt) <= 5, "nach dem Rückfall: Bild %d, %d s statt %d", bild().art, bild().sekunden, alt);
+    // Füllen, Spülen, Fehler und Bezug gehen vor. Nach dem Bezug steht erst die Zeit, dann wieder das Vorwärmen, nie „Heizt“
+    lage(RR_Z_BEREIT, 1u << RR_A_PUMPE | 1u << RR_A_FUELLVENTIL);
+    PRUEFE(bild().art == ST_ART_ZUSTAND && bild().wort == ST_W_FUELLT, "Füllen: %d %d", bild().art, bild().wort);
+    lage(RR_Z_SPUELEN, 1u << RR_A_PUMPE);
+    PRUEFE(bild().art == ST_ART_ZUSTAND && bild().wort == ST_W_SPUELT, "Spülen: %d %d", bild().art, bild().wort);
+    lage(RR_Z_FEHLER, 0);
+    PRUEFE(bild().art == ST_ART_FEHLER, "Fehler: %d", bild().art);
+    lage(RR_Z_BEREIT, 0);
+    g_st.bezug_ds = 0;
+    lage(RR_Z_BEZUG, 1u << RR_A_PUMPE);
+    warte(6000);
+    PRUEFE(bild().art == ST_ART_BEZUG, "Bezug: %d", bild().art);
+    g_st.zustand = RR_Z_BEREIT, g_st.ausgaenge = 0;
+    int ende = 0;
+    for (int i = 0; i < 90; i++) {
+        warte(100);
+        ende += bild().art == ST_ART_ENDE && bild().sekunden == 7;
+        PRUEFE(vorwaermen() || (i < 60 && (bild().art == ST_ART_ENDE || bild().art == ST_ART_BEZUG)), "%d Zehntel nach dem Bezug: %d %d", i, bild().art, bild().wort);
+    }
+    PRUEFE(ende >= 45 && ende <= 56 && vorwaermen(), "letzte Zeit %d Zehntel", ende);
+    // Ende: ohne „Heizt“ dazwischen zur Bohne, auch wenn eben noch ein Kessel nachgeheizt hat
+    bool heizt = false;
+    int bis = 0;
+    for (; bis < 3000 && !bohne(); bis++) kessel(RR_Z_BEREIT, 9600, phase("gruppe") && bis % 60 < 30 ? 12150 : 12300, 0, 90), warte(100), heizt |= heizt_wort();
+    PRUEFE(bohne() && !heizt && !g_bohne_symbol, "Ende: Bohne %d nach %d Zehnteln, Heizt dazwischen %d", bohne(), bis, heizt);
+
+    // Kurze oder keine Haltezeit: gleich danach wieder Vorwärmen, nie „Heizt“ dazwischen
+    for (int halten = 0; halten <= 3; halten++) {
+        start("Vorwärmen, kurze Haltezeit", 0x0107, RR_G_ORIGINALPLATINE);
+        char regel[80];
+        snprintf(regel, sizeof regel, "{\"bereitschaft.n_min\":3,\"mini.halten_s\":%d}", halten);
+        regeln(regel);
+        kalt_ein();
+        warte(3000);
+        kessel(RR_Z_BEREIT, 9600, 12300, 0, 0);
+        warte(1500);
+        lage(RR_Z_BEZUG, 1u << RR_A_PUMPE);
+        g_st.zustand = RR_Z_BEREIT, g_st.ausgaenge = 0;
+        for (int i = 0; i < 40; i++) {
+            warte(100);
+            PRUEFE(!heizt_wort() && (i < 6 + 10 * halten || vorwaermen()), "%d s, %d: %d %d", halten, i, bild().art, bild().wort);
+        }
+    }
+
+    // Restzeit unbekannt: das Wort ohne Zahl
+    start("Vorwärmen ohne Restzeit", 0x0107, RR_G_ORIGINALPLATINE);
+    g_ohne_kern = true;
+    K->l.phase = "gruppe";
+    K->l.rest_s = INT32_MIN;
+    warte(3000);
+    PRUEFE(vorwaermen() && bild().sekunden > ST_REST_MAX, "Bild %d, %d s", bild().art, bild().sekunden);
+    K->l.rest_s = 3600;
+    warte(1500);
+    PRUEFE(vorwaermen() && bild().sekunden == 3600, "%d s", bild().sekunden);
+    K->l.rest_s = -3;
+    warte(1500);
+    PRUEFE(vorwaermen() && bild().sekunden == 0, "%d s", bild().sekunden);
+
+    // „Heizen“ nicht zeigen gilt auch hier
+    start("Vorwärmen abgeschaltet", 0x0107, RR_G_ORIGINALPLATINE);
+    regeln("{\"bereitschaft.n_min\":3,\"mini.heizen\":\"aus\"}");
+    kalt_ein();
+    warte(3000);
+    kessel(RR_Z_BEREIT, 9600, 12300, 20, 8);
+    warte(3000);
+    PRUEFE(phase("gruppe") && bild().art == ST_ART_AUS, "Phase %s, Bild %d", K->l.phase, bild().art);
+
+    // Eine Dauer der Hauptplatine wird nie zur Restzeit
+    start("Dauer ab 55 min", 0x0107, RR_G_ORIGINALPLATINE);
+    g_st.bezug_ds = 40000;
+    kalt_ein();
+    warte(8000);
+    PRUEFE(heizt_wort(), "Bild %d", bild().art);
+}
+
+// Das kleine Display zeigt seine Wörter in der Sprache der Hauptplatine
+static void sprache(void)
+{
+    start("Sprache", 0x0105, RR_G_ORIGINALPLATINE);
+    PRUEFE(g_sprachen > 0 && g_l.sprache == 2, "beim Start: %d Rahmen, Sprache %d", g_sprachen, g_l.sprache);
+    for (int i = 0; i < 6; i++) {
+        g_sprache = i % 5;
+        n_regel_nachlesen(&R, RR_E_SPRACHE);
+        warte(1000);
+        PRUEFE(g_l.sprache == g_sprache && bild().sprache == g_sprache, "Sprache %d statt %d", g_l.sprache, g_sprache);
+    }
+    // Das Display merkt sie sich nicht: Nach einem Neustart kommt sie von selbst wieder, aber nicht in jedem Rahmen
+    st_logik_start(&g_l);
+    PRUEFE(g_l.sprache == ST_DEUTSCH, "Start des Displays mit %d", g_l.sprache);
+    g_sprachen = g_rahmen = 0;
+    warte(30000);
+    PRUEFE(g_l.sprache == g_sprache, "nach dem Neustart des Displays %d statt %d", g_l.sprache, g_sprache);
+    PRUEFE(g_sprachen >= 5 && g_sprachen <= 7, "%d mal in 30 s", g_sprachen);
+    PRUEFE(g_luecke_ms < 1500, "Pause von %d ms, nach 2 s hieße es „Keine Daten“", (int)g_luecke_ms);
+    PRUEFE(!g_zu_frueh, "%d Byte zu früh", g_zu_frueh);
+    // Beim Bezug läuft die Zeit, da stört kein Rahmen dazwischen. Umgestellt wird danach
+    lage(RR_Z_BEZUG, 1u << RR_A_PUMPE);
+    g_sprachen = 0;
+    g_sprache = 3;
+    n_regel_nachlesen(&R, RR_E_SPRACHE);
+    warte(15000);
+    PRUEFE(!g_sprachen, "%d Rahmen mit der Sprache im Bezug", g_sprachen);
+    lage(RR_Z_BEREIT, 0);
+    PRUEFE(g_l.sprache == 3, "nach dem Bezug %d", g_l.sprache);
+    // Eine Hauptplatine, die nichts dazu sagt: nichts senden, das Display bleibt bei Deutsch
+    g_sprache = -1;
+    start("Sprache unbekannt", 0x0105, RR_G_ORIGINALPLATINE);
+    warte(10000);
+    PRUEFE(!g_sprachen && g_rahmen > 5 && g_l.sprache == ST_DEUTSCH, "%d Rahmen, Sprache %d", g_sprachen, g_l.sprache);
+    g_sprache = 2;
+}
+
+// Mit Waage steht im Bezug das Gewicht statt der kleinen Symbole, danach wie bisher die letzte Zeit
+static uint32_t g_w_nr;
+static void waage(int sek, double ab_g, double gs)
+{
+    for (int i = 0; i < sek * 5; i++) {
+        n_waage_probe(K, T, &(nwg_probe_t){.start = 7, .nr = ++g_w_nr, .ms = (uint32_t)T, .cg = (int32_t)(100 * (ab_g + gs * i / 5.0)), .ok = true});
+        warte(200);
+    }
+}
+static void gewicht(void)
+{
+    const uint8_t PU = 1u << RR_A_PUMPE;
+    start("Gewicht", 0x0105, RR_G_ORIGINALPLATINE);
+    lage(RR_Z_BEZUG, PU);
+    warte(5000);
+    PRUEFE(g_r.lage == ST_BEZUG && g_r.halten_s == 20 && bild().gewicht < ST_GEWICHT, "ohne Waage: %d", g_r.halten_s);
+    lage(RR_Z_BEREIT, 0);
+    warte(30000);
+    n_waage_netz(K, &(nwk_netz_t){.eingerichtet = true, .verbunden = true});
+    waage(5, 150, 0);
+    PRUEFE(g_r.lage != ST_BEZUG && g_r.halten_s == 20, "nur im Bezug: %d", g_r.halten_s);
+    g_st.zustand = RR_Z_BEZUG, g_st.ausgaenge = PU, g_st.eingaenge = 1u << RR_I_HEBEL;
+    waage(4, 150, 0);
+    PRUEFE(g_r.halten_s == ST_GEWICHT, "leere Tasse: %d", g_r.halten_s);
+    waage(12, 150, 2);
+    PRUEFE(g_r.lage == ST_BEZUG && g_r.halten_s >= ST_GEWICHT + 22 && g_r.halten_s <= ST_GEWICHT + 24, "nach 24 g: %d", g_r.halten_s - (int)ST_GEWICHT);
+    PRUEFE(bild().art == ST_ART_BEZUG && bild().gewicht == g_r.halten_s, "am Glas: %d", bild().gewicht);
+    for (int i = 0; i < 16; i++) {               // Funkpause bis 1,6 s: das letzte Gewicht bleibt stehen
+        warte(100);
+        PRUEFE(g_r.halten_s >= ST_GEWICHT + 22, "Funkpause, %d ms: %d", 100 * (i + 1), g_r.halten_s);
+    }
+    warte(1400);                                 // die Waage schweigt
+    PRUEFE(g_r.lage == ST_BEZUG && g_r.halten_s == 20, "Waage weg: %d", g_r.halten_s);
+    waage(2, 174, 0);
+    PRUEFE(g_r.halten_s == ST_GEWICHT + 24, "Waage wieder da: %d", g_r.halten_s);
+    g_st.zustand = RR_Z_BEREIT, g_st.ausgaenge = 0, g_st.eingaenge = 0;
+    waage(4, 174, 0);
+    PRUEFE(g_r.lage != ST_BEZUG && g_r.halten_s == 20 && bild().art == ST_ART_ENDE, "danach die letzte Zeit: %d, Bild %d", g_r.halten_s, bild().art);
+    // Die Waage geht erst mit dem Hebel an: bis zum ersten Wert die Symbole, dann das Gewicht
+    start("Gewicht kommt spät", 0x0105, RR_G_ORIGINALPLATINE);
+    n_waage_netz(K, &(nwk_netz_t){.eingerichtet = true, .verbunden = true});
+    warte(3000);
+    g_st.zustand = RR_Z_BEZUG, g_st.ausgaenge = PU, g_st.eingaenge = 1u << RR_I_HEBEL;
+    warte(3000);
+    PRUEFE(g_r.lage == ST_BEZUG && g_r.halten_s == 20, "noch kein Wert: %d", g_r.halten_s);
+    waage(3, 0, 0);
+    PRUEFE(g_r.halten_s == ST_GEWICHT, "erster Wert: %d", g_r.halten_s);
+    g_st.zustand = RR_Z_BEREIT, g_st.ausgaenge = 0, g_st.eingaenge = 0;
+    warte(2000);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return 2;
@@ -662,6 +933,9 @@ int main(int argc, char **argv)
     lage(RR_Z_FUELLEN, 0);
     PRUEFE(g_r.laeuft == ST_L_FUELLT, "Füllen ohne offenes Ventil: %d", g_r.laeuft);
 
+    sprache();
+    vorwaermzeit();
+    gewicht();
     // Die Bohne kommt wie am großen Display erst nach dem Durchwärmen, eine Bezugszeit steht trotzdem
     start("Durchwärmen", 0x0105, RR_G_ORIGINALPLATINE);
     regeln("{\"bereitschaft.n_min\":2}");
@@ -835,9 +1109,63 @@ int main(int argc, char **argv)
     PRUEFE(api("POST", "{\"aktion\":\"los\"}", t, sizeof t) == 400, "falsche Aktion: %s", t);
     PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 200 && nmi_update(M), "startet nicht: %s", t);
     PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 409, "zweimal gestartet: %s", t);
+    // Eine offene App bekam zweimal je Sekunde den Zustand, daran brach das Update an der Maschine dreimal ab
+    PRUEFE(!n_kern_push_faellig(K, K->ms + 60000), "schickt der App während des Updates den Zustand");
+    PRUEFE(n_kern_flashmodus(K), "kein Flashmodus");
+    // Einstellungen und Daten warten, auch wenn jemand etwas verstellt und die Stunde voll ist
+    warte(400);
+    g_gespeichert = g_geschrieben = 0;
+    regeln("{\"mini.halten_s\":33}");
+    g_wand += 2 * 3600000LL;
+    warte(6000);
+    PRUEFE(nmi_update(M) && !g_gespeichert && !g_geschrieben, "schreibt im Flashmodus: %d Mal Einstellungen, %d Mal Daten", g_gespeichert, g_geschrieben);
+    // Solange das kleine Display bespielt wird: kein Neustart, kein Matter-Zurücksetzen, kein Update der Hauptplatine
+    {
+        static nla_t la;
+        static const nla_rueckrufe_t ru;
+        static n_flash_t fl;
+        nla_init(&la, &ru);
+        fl.lader = &la;
+        K->fl = &fl;
+        PRUEFE(anfrage("POST", "/api/v1/admin/neustart", "{}", t, sizeof t) == 409 && strstr(t, "kleine"), "Neustart: %s", t);
+        PRUEFE(anfrage("POST", "/api/v1/matter", "{\"aktion\":\"zuruecksetzen\"}", t, sizeof t) == 409 && strstr(t, "kleine"), "Matter: %s", t);
+        static char lang[8000];
+        PRUEFE(anfrage("GET", "/api/v1/platine/software", NULL, lang, sizeof lang) == 200 && strstr(lang, "Update des kleinen Displays"), "Hauptplatine: %s", lang);
+        K->fl = NULL;
+    }
     PRUEFE(api("POST", "{\"aktion\":\"abbrechen\"}", t, sizeof t) == 200 && strstr(t, "\"laeuft\":false") && strstr(t, "\"abgebrochen\""), "Abbruch: %s", t);
     warte(20);
     PRUEFE(!nmi_update(M), "nach dem Abbruch gehen weiter Bytes hinaus");
+    PRUEFE(!n_kern_flashmodus(K) && !n_kern_flashmodus(NULL), "Flashmodus bleibt nach dem Abbruch an");
+    PRUEFE(n_kern_push_faellig(K, K->ms + 60000), "nach dem Update kommt kein Zustand mehr");
+    warte(4000);
+    PRUEFE(g_gespeichert && g_geschrieben, "holt das Speichern nicht nach: %d, %d", g_gespeichert, g_geschrieben);
+    // Hängt es, endet der Flashmodus von selbst: Ohne ihn wäre die App nicht mehr da
+    PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 200, "startet nicht: %s", t);
+    for (int i = 0; i < 21 * 60 && n_kern_flashmodus(K); i++) {
+        g_haenger = 50;            // immer wieder zu lange Pausen
+        warte(1000);
+        if (i == 60) PRUEFE(n_kern_flashmodus(K), "gibt nach einer Minute auf");
+    }
+    PRUEFE(!n_kern_flashmodus(K) && api("GET", NULL, t, sizeof t) == 200 && strstr(t, "\"abgebrochen\""), "Flashmodus ohne Ende: %s", t);
+    warte(1000);
+    PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 200, "startet nicht: %s", t);
+    warte(1000);
+    T += 21 * 60000, g_wand += 21 * 60000;
+    warte(300);
+    PRUEFE(!n_kern_flashmodus(K), "Flashmodus nach 21 Minuten noch an");
+    // Viele Lücken hintereinander kosten nur Zeit, erst eine Dauerstörung beendet das Update
+    for (int luecken = 60; luecken <= 300; luecken += 240) {
+        st_blind_t b;
+        uint32_t ms = 0;
+        PRUEFE(st_blind_start(&b, datei, sizeof datei, 1, ms), "Sender startet nicht");
+        for (int i = 0; i < luecken && b.laeuft; i++) {
+            while (b.laeuft && st_blind_byte(&b, ms) < 0) ms++;
+            ms += 40;
+            st_blind_byte(&b, ms);
+        }
+        PRUEFE(b.laeuft == (luecken == 60), "nach %d Lücken: läuft %d", luecken, b.laeuft);
+    }
 
     for (int fall = 0; fall < 5; fall++) {
         static const char *const N[] = {"Update", "Update, Quittungen spät", "Update, ESP hängt manchmal", "Update, Versatz zum Takt",
@@ -858,6 +1186,10 @@ int main(int argc, char **argv)
         for (int i = 0; i < 8000 && nmi_update(M); i++) warte(50);
         warte(50);                               // der letzte Befehl braucht seine Pause, bevor wieder der Stand kommt
         PRUEFE(!nmi_update(M) && api("GET", NULL, t, sizeof t) == 200 && strstr(t, "\"ergebnis\":\"gesendet\"") && strstr(t, "\"prozent\":100") && (fall != 2) == !!strstr(t, "\"wiederholt\":0"), "Ende: %s", t);
+        PRUEFE(!n_kern_flashmodus(K), "Flashmodus bleibt nach dem Update an");
+        const char *pause = strstr(t, "\"pause_ms\":");
+        const int pause_ms = pause ? atoi(pause + 11) : -1;
+        PRUEFE(fall == 2 ? pause_ms > (int)ST_BLIND_LUECKE_MS && pause_ms < 100 : pause_ms >= 9 && pause_ms <= (int)ST_BLIND_LUECKE_MS, "längste Pause: %s", t);
         int fehlt = 0;
         for (size_t i = 0; i < (sizeof datei + 511) / 512; i++) fehlt += !g_sektor_da[i];
         PRUEFE(!fehlt && !memcmp(g_flash, datei, sizeof datei), "%d Sektoren fehlen", fehlt);
@@ -884,6 +1216,25 @@ int main(int argc, char **argv)
     PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 200, "startet danach nicht mehr: %s", t);
     api("POST", "{\"aktion\":\"abbrechen\"}", t, sizeof t);
 
+    // Umgekehrt: kein Update des kleinen Displays, solange ein anderes läuft oder das große Display bespielt wird
+    start("Update: anderes läuft", 0x0108, RR_G_ORIGINALPLATINE);
+    nmi_datei(M, datei, sizeof datei);
+    lage(RR_Z_STANDBY, 0);
+    {
+        static n_flash_t fl;
+        fl.cnp.laeuft = immer;
+        K->fl = &fl;
+        PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 409 && strstr(t, "Hauptplatine") && !nmi_update(M), "trotz CNP: %s", t);
+        K->fl = NULL;
+        ndp_t *d = ndp_neu(K, &R);
+        static uint8_t rein[16];
+        PRUEFE(d && ndp_portion(d, rein, sizeof rein, 1) == NDP_OK && ndp_senden(d, rein, sizeof rein) && ndp_laeuft(d), "Roh-Modus an");
+        ndp_portion_ende(d);
+        PRUEFE(api("POST", "{\"aktion\":\"starten\"}", t, sizeof t) == 409 && strstr(t, "große") && !nmi_update(M), "trotz Roh-Modus: %s", t);
+        ndp_frei(d);
+        K->display_roh = NULL;
+    }
+
     start("Update: Leitung weg", 0x0105, RR_G_ORIGINALPLATINE);
     nmi_datei(M, datei, sizeof datei);
     lage(RR_Z_STANDBY, 0);
@@ -896,6 +1247,8 @@ int main(int argc, char **argv)
 
     wann_die_bohne();
     kuehlen();
+    g_fall = "Displays bis Version 5";
+    PRUEFE(!g_v5_falsch, "%d Rahmen, die sie nicht oder falsch verstehen", g_v5_falsch);
 
     nmi_frei(M);
     n_kern_frei(K);

@@ -18,7 +18,7 @@ CONFIG_SPIRAM_MODE_QUAD=y
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_MALLOC=y
 # Interner RAM (rund 512 KB im S3) reicht für WLAN, Bluetooth, Matter und Kern nur, wenn der Heap der großen
-# Bibliotheken im PSRAM liegt. Gemessen am ESP32-S3-Zero mit der Ersatzplatinen-Firmware am 18.12.2026: vor dem
+# Bibliotheken im PSRAM liegt. Gemessen am ESP32-S3-Zero mit der Ersatzplatinen-Firmware: vor dem
 # Matter-Start 161 KB intern frei, danach scheiterte erst NimBLE (ble_hs_conn_init rc=6, Kopplung abgeschaltet) und
 # mit NimBLE im PSRAM die AES-Hardware beim Matter-Serverstart („esp-aes: Failed to allocate memory“, Neustart).
 # Die Werte folgen Espressifs Vorlage esp-matter/examples/controller/sdkconfig.defaults.ram_optimization (S3 + PSRAM).
@@ -38,6 +38,11 @@ CONFIG_ESP_WIFI_EXTRA_IRAM_OPT=n
 CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+# Matter-Aufgabe: Seit der ESP eine Steckdose selbst koppelt, reichen 8 KB nicht (Absturz am, vorher blieben beim Beginn des
+# Koppelns 3,1 KB). Der Wert ist der aus esp-matter/examples/controller/sdkconfig.defaults
+CONFIG_CHIP_TASK_STACK_SIZE=15360
+# Meldungen von Matter nur bei Fehlern: Die ausführlichen kosten 47 KB Flash, die App-Partition an CN4 ist fast voll
+CONFIG_CHIP_LOG_DEFAULT_LEVEL_ERROR=y
 # Konsole über USB-C (USB-Serial-JTAG): UART0 ist auf der Brückenplatine nicht herausgeführt,
 # Waveshare-Zero und AtomS3R haben ebenfalls nur natives USB. UART1/UART2 gehören den beiden Leitungen.
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
@@ -74,8 +79,10 @@ CONFIG_EXAMPLE_DAC_PROVIDER=y
 CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
 CONFIG_SUPPORT_GROUPCAST_CLUSTER=n
 CONFIG_ENABLE_OTA_REQUESTOR=n
-# Wurzel, Endpunkte 1…10 mit festen IDs (Platzhalter für Lücken) und der Sammelpunkt 11 (N_MATTER_SAMMELPUNKT)
-CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=12
+# Wurzel, Endpunkte 1…10 mit festen IDs (Platzhalter für Lücken) und der Sammelpunkt 11, dazu „Mühle“ 12 (N_MATTER_MUEHLE)
+CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=13
+# N steuert auch selbst eine Matter-Steckdose (main/matter_dose.cpp)
+CONFIG_ENABLE_CHIP_CONTROLLER_BUILD=y
 
 # Schutz (Secure Boot v2, Flash- und NVS-Verschlüsselung, signierte OTA) ist vorbereitet, aber AUS:
 # Entwicklungs-Builds bleiben offen und flashbar.

@@ -31,7 +31,7 @@ class Vorbruehen(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             shutil.copy(SIM / "daten/einstellungen.json", t)
             port = frei()
-            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--platine", "eigen", "--stufe", "3", "--port", str(port),
+            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--platine", "eigen", "--stufe", "3", "--an", "--port", str(port),
                                     "--link-port", "0", "--einstellungen", t + "/einstellungen.json"],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
@@ -62,8 +62,8 @@ class Vorbruehen(unittest.TestCase):
         self.assertNotIn("Vorbrühen", s["text"])
 
     def test_zeile_im_reiter_kaffee(self):
-        for name in ("kaffee", "logbuch"):
-            self.assertIn("Vorbrühen", self.a[name]["zeile"] or "", name)
+        self.assertIn("Vorbrühen", self.a["kaffee"]["zeile"] or "")
+        self.assertIsNone(self.a["logbuch"]["zeile"], "die Bezüge zeigen keine Einstellungen")
         self.assertIn("Aus", self.a["kaffee"]["zeile"])
         self.assertIn("2,2 s", self.a["kaffeeAn"]["zeile"])
 

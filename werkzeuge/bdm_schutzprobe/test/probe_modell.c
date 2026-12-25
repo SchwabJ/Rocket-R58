@@ -39,7 +39,7 @@ void sim_grundwerte(void)
 {
     memset(&E, 0, sizeof E);
     memset(&B, 0, sizeof B);
-    E.takt_hz = 8.456e6;  // so lief der echte Chip am 22.12.2026
+    E.takt_hz = 8.456e6;  // so lief der echte Chip
     E.stoer_dauer = 12;
     E.anstieg = 530;
     E.verzug_aus = 14;

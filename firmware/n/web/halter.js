@@ -1,6 +1,8 @@
 // Seite eines Reiters am Leben halten: Beim Verlassen stoppt sie ihre Uhren und Anfragen (abbauen), ihr Stand bleibt. Beim
 // Wiederkommen baut dieselbe Seite in einen neuen Behälter auf: Sie zeichnet sofort den letzten Stand und holt frisch nach.
 // Ohne DOM, damit sich die Reihenfolge mit node prüfen lässt.
+// Als eines der ersten Module von app.js geladen: Die Sprache steht, bevor etwas gezeichnet wird.
+import "./sprache.js";
 
 /** seite: { aufbauen(huelle), abbauen?() }. */
 export function halten(seite) {

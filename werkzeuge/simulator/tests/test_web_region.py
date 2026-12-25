@@ -81,6 +81,7 @@ class Eingabe(unittest.TestCase):
           const M = {{ tmax_kaffee: ["", 100, "°C", 0, 1], offset_kaffee: ["", 100, "°C", 2, .05, {{ diff: true }}], p: ["", 1, "mbar", 0, 1] }};
           const EINST = {{ map: {{ tmax_kaffee: {{ wert: 11200, min: 9000, max: 11200 }}, offset_kaffee: {{ wert: 0, min: -300, max: 300 }}, p: {{ wert: 1000, min: 500, max: 2000 }} }} }};
           const num = (v, nk) => v.toFixed(nk); let gesetzt = [];
+          const tr = (s, w = {{}}) => s.replace(/\\{{(\\w+)\\}}/g, (_, k) => w[k]);   // Deutsch: der Schlüssel ist der Text
           const einstSetzen = async (n, raw) => {{ const e = EINST.map[n], ok = raw >= e.min && raw <= e.max; if (ok) e.wert = raw; gesetzt.push(ok ? raw : "nein"); return ok; }};
           {teil}{feld}{binden}{skript}""")
 

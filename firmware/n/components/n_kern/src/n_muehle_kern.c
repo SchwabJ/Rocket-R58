@@ -1,6 +1,7 @@
 // Mühlensteuerung: was sie aus dem Kern liest. Beschreibung in n_muehle.h.
 #include <string.h>
 
+#include "n_api_flash.h"
 #include "n_intern.h"
 #include "n_muehle.h"
 
@@ -26,4 +27,10 @@ void nmu_kern_lage(const n_kern_t *k, nmu_lage_t *l, nmu_regeln_t *r)
         r->einschalten = NMU_EIN_HAND;
         r->aus_mit_standby = false;
     }
+}
+
+bool nmu_kern_ruhig(const n_kern_t *k)
+{
+    const char *z = k->l.zustand;
+    return nmu_betrieb(z) != NMU_B_UNBEKANNT && strcmp(z, "bezug") != 0 && !n_kern_belegt(k);
 }

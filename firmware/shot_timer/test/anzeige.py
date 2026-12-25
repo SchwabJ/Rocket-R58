@@ -6,15 +6,18 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 BAU = os.environ.get('ST_BAU', os.path.join(HIER, '..', 'bau'))
 BREITE, SEITEN, ERSTE_SPALTE = 80, 8, 24
 DUNKEL, HEIZT, BEREIT, BEZUG, SPUELT, ENTKALKT, SERVICE, FEHLER, VORBRUEHEN = range(9)
-A_AUS, A_LOGO, A_ZUSTAND, A_BEREIT, A_BEZUG, A_ENDE, A_FEHLER, A_KEINE = range(8)
-W_HEIZT, W_FUELLT, W_PUMPE, W_SPUELT, W_ENTKALKT, W_SERVICE, W_FEHLER, W_UPDATE, W_KEINE, W_DATEN, W_VORBRUEHEN = range(11)
+A_AUS, A_LOGO, A_ZUSTAND, A_BEREIT, A_BEZUG, A_ENDE, A_FEHLER, A_KEINE, A_VORWAERMEN = range(9)
+W_HEIZT, W_FUELLT, W_PUMPE, W_SPUELT, W_ENTKALKT, W_SERVICE, W_FEHLER, W_UPDATE, W_KEINE, W_DATEN, W_VORBRUEHEN, W_VORWAERMEN = range(12)
 PUMPE, FUELLT, KAFFEE, DAMPF = 1, 2, 4, 8
+ITALIANO, ENGLISH, DEUTSCH, FRANCAIS, SVENSKA = SPRACHEN = range(5)
+REST, OHNE_REST = 0x8000, 0x7FFF   # in der Dauer bei HEIZT: Vorwärmen mit Restzeit in s, und ohne
+GEWICHT = 61                   # ST_GEWICHT: im Bezug in der Haltezeit, ab hier ganze Gramm
 EINBAU = 1                     # ST_EINBAU: Drehung, solange noch kein Rahmen da war
 
 
 class Bild(ctypes.Structure):
-    _fields_ = [('art', ctypes.c_uint8), ('wort', ctypes.c_uint8), ('laeuft', ctypes.c_uint8), ('sekunden', ctypes.c_uint16), ('drehung', ctypes.c_uint8),
-                ('dx', ctypes.c_int8), ('dy', ctypes.c_int8)]
+    _fields_ = [('art', ctypes.c_uint8), ('wort', ctypes.c_uint8), ('sprache', ctypes.c_uint8), ('laeuft', ctypes.c_uint8), ('sekunden', ctypes.c_uint16), ('drehung', ctypes.c_uint8),
+                ('dx', ctypes.c_int8), ('dy', ctypes.c_int8), ('gewicht', ctypes.c_uint8)]
 
 
 class Rahmen(ctypes.Structure):
@@ -39,7 +42,7 @@ class Blind(ctypes.Structure):
 
 S_LAEUFT, S_FERTIG, S_SCHON_DA, S_DATEI, S_STUMM, S_FLASH, S_STARTET_NICHT = range(7)
 KERN = _lib = ctypes.CDLL(os.path.join(BAU, 'kern.dylib'))
-_lib.st_kodieren.restype = _lib.st_datei_gut.restype = _lib.st_sender_start.restype = ctypes.c_bool
+_lib.st_kodieren_sprache.restype = _lib.st_kodieren.restype = _lib.st_datei_gut.restype = _lib.st_sender_start.restype = ctypes.c_bool
 _lib.st_sender_takt.restype = _lib.st_crc.restype = ctypes.c_uint16
 _lib.st_datei_gut.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
 _lib.st_crc.argtypes = [ctypes.c_char_p, ctypes.c_uint16]
@@ -52,10 +55,10 @@ _lib.st_blind_byte.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
 _lib.st_sender_byte.argtypes = [ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint32]
 
 
-def zeichne(art, wort=0, laeuft=0, sekunden=0, drehung=0, dx=0, dy=0):
+def zeichne(art, wort=0, laeuft=0, sekunden=0, drehung=0, dx=0, dy=0, sprache=DEUTSCH, gramm=None):
     """640 Byte, wie sie der Chip ins Fenster malt"""
     f = (ctypes.c_uint8 * (BREITE * SEITEN))()
-    _lib.st_zeichne(ctypes.byref(Bild(art, wort, laeuft, sekunden, drehung, dx, dy)), f)
+    _lib.st_zeichne(ctypes.byref(Bild(art, wort, sprache, laeuft, sekunden, drehung, dx, dy, 0 if gramm is None else GEWICHT + gramm)), f)
     return bytes(f)
 
 
@@ -63,6 +66,14 @@ def rahmen(lage, dauer_ds=0, laeuft=0, helligkeit=80, drehung=0, sh1106=0, mitte
     z = (ctypes.c_uint8 * 12)()
     if not _lib.st_kodieren(ctypes.byref(Rahmen(lage, dauer_ds, laeuft, helligkeit, drehung, sh1106, mitte_x, mitte_y, halten_s)), z):
         raise ValueError('Wert außerhalb des Bereichs')
+    return bytes(z)
+
+
+def sprache(nr):
+    """Rahmen mit der Sprache der Wörter"""
+    z = (ctypes.c_uint8 * 12)()
+    if not _lib.st_kodieren_sprache(ctypes.c_uint8(nr), z):
+        raise ValueError('Sprache')
     return bytes(z)
 
 

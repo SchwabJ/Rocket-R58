@@ -1,4 +1,4 @@
-// Aufzeichnung an der Maschine vom 24.12.2026 (ESP 0.1.1, Hauptplatine 1.7): Kaltstart bis „bereit“ nach dem Durchwärmen.
+// Aufzeichnung an der Maschine (ESP 0.1.1, Hauptplatine 1.7): Kaltstart bis „bereit“ nach dem Durchwärmen.
 // Ausgedünnt (jede vierte Probe, rund 12 s; um den Wechsel auf „Bereit“ alle 3 s); der Test rechnet dazwischen linear.
 // Zeit in 0,1 s ab der ersten Probe, Zustand wie RR_Z_*, Temperaturen und Soll in 0,01 °C, Stellgrößen in %
 #pragma once

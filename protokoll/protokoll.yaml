@@ -35,7 +35,7 @@
 #   {shelly: <feld>} / {box: <feld>}  spätere Hardware
 #   null                              Quelle noch unbekannt; `kandidaten` nennt, was T0 prüfen soll
 #
-# Matter (Abschnitt 6, ab 08.12.2026): Endpunkte für Apple Home, Google Home, Home Assistant …
+# Matter (Abschnitt 6, ab): Endpunkte für Apple Home, Google Home, Home Assistant …
 #   Ein Endpunkt ist „aktiv“, wenn alle Bedingungen gelten, sonst „wartet“ mit dem ersten
 #   zutreffenden Grund (Prüfung in dieser Reihenfolge):
 #     1. Er ist nicht `geplant`                      sonst „geplant: <text>“
@@ -66,7 +66,7 @@ leitung:
 # Ausbaustufen. Eine Absicht ist erst ab ihrer Stufe verfügbar.
 stufen:
   - {id: "1a", label: "nur lesen, Matter-Anzeige"}   # Matter Pflicht ab Stufe 1
-  - {id: "1b", label: "Box: Ein, Aus, Standby, auch über Matter"}   # 08.12.2026: Grundsatz in Stufe 1
+  - {id: "1b", label: "Box: Ein, Aus, Standby, auch über Matter"}   # Grundsatz in Stufe 1
   - {id: "2",  label: "Einspeisen: Uhr, ECO"}
   - {id: "3",  label: "Komfort: Sollwerte, Homebridge"}
   - {id: "4",  label: "eigenes Display"}
@@ -131,20 +131,20 @@ werte:
   - {id: maschine.uhr, typ: datetime, quelle: {abgeleitet: uhr_aus_1019_101d}, status: belegt, label: "Uhr der Maschine"}
   - {id: maschine.uhr_abweichung_s, typ: int, einheit: s, quelle: {abgeleitet: uhr_minus_ntp}, status: belegt, label: "Uhrabweichung", text: "Auflösung 1 min, die Maschine sendet keine Sekunden"}
   - {id: maschine.wochentag, typ: int, quelle: {vp: 0x1018}, status: wahrscheinlich, label: "Wochentag (Maschine)"}
-  - {id: maschine.einheit, typ: enum, werte: [C, F], quelle: {vp: 0x1010, abbildung: {0: C, 1: F}}, status: belegt, label: "Temperatureinheit", text: "gemessen"}
+  - {id: maschine.einheit, typ: enum, werte: [C, F], quelle: {vp: 0x1010, abbildung: {0: C, 1: F}}, status: belegt, label: "Temperatureinheit", text: "Am Gerät belegt"}
   - {id: maschine.wasser_niedrig, typ: bool, quelle: null, status: offen, label: "Wasser niedrig", text: "nur bei Tankbetrieb"}
   - {id: maschine.leck, typ: bool, quelle: null, status: offen, label: "Wasser im Gerät", text: "Lecksensor der Ersatzplatine meldet Wasser (Fehler F14), nur mit eingeschaltetem und angelerntem Lecksensor"}
 
   - {id: maschine.gefahr, typ: bool, quelle: {abgeleitet: fehlerbits}, status: wahrscheinlich, label: "Gefahr: Netzstecker ziehen", text: "F04, F05, F10 oder F11: ein Kessel ist zu heiß oder eine Heizung schaltet nicht ab. Nur mit eigener Software auf der Platine"}
 
   # Kessel
-  - {id: kessel.kaffee.ist, typ: float, einheit: "°C", quelle: {vp: 0x1011}, status: wahrscheinlich, label: "Kaffee", text: "Kleiner Kessel für die Brühgruppe (Soll 96 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.kaffee.am_soll"}
+  - {id: kessel.kaffee.ist, typ: float, einheit: "°C", quelle: {vp: 0x1011}, status: wahrscheinlich, label: "Kaffee", text: "Kleiner Kessel für die Brühgruppe (Soll 96 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert (springt in derselben Sekunde wie VP 1103, zittert bei „bereit“ nie). Siehe kessel.kaffee.am_soll"}
   - {id: kessel.kaffee.soll, typ: int, einheit: "°C", quelle: {vp: 0x1103}, status: belegt, label: "Kaffee-Soll", bereich: [40, 100]}  # 40 für heißes Wasser (Tee); was wirklich geht, meldet die Hauptplatine
   - {id: kessel.kaffee.heizt, typ: bool, quelle: {vp: 0x1016, gleich: 1}, status: wahrscheinlich, label: "Kaffeekessel heizt"}
-  - {id: kessel.dampf.ist, typ: float, einheit: "°C", quelle: {vp: 0x1012}, status: wahrscheinlich, label: "Dampf", text: "Großer Kessel für die Milch (bis 126 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.dampf.am_soll"}
+  - {id: kessel.dampf.ist, typ: float, einheit: "°C", quelle: {vp: 0x1012}, status: wahrscheinlich, label: "Dampf", text: "Großer Kessel für die Milch (bis 126 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert (springt mit VP 1104). Siehe kessel.dampf.am_soll"}
   - {id: kessel.dampf.soll, typ: int, einheit: "°C", quelle: {vp: 0x1104}, status: wahrscheinlich, label: "Dampf-Soll", bereich: [40, 126]}  # ab 40 für heißes Wasser (Tee)
   - {id: kessel.dampf.heizt, typ: bool, quelle: null, kandidaten: [0x1017], status: offen, label: "Dampfkessel heizt"}
-  - {id: kessel.dampf.an, typ: bool, quelle: {vp: 0x1105, gleich: 1}, status: belegt, label: "Dampfkessel an", text: "gemessen"}
+  - {id: kessel.dampf.an, typ: bool, quelle: {vp: 0x1105, gleich: 1}, status: belegt, label: "Dampfkessel an", text: "Am Gerät belegt"}
   - {id: kessel.kaffee.am_soll, typ: bool, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Kaffee am Soll", text: "true: Ist = bekanntes Soll, die Maschine meldet dann den Sollwert statt einer Messung; false: Ist < Soll (Messung); null: Soll oder Ist unbekannt. Ist > Soll: false und einmal ins Journal. Nach einem Sollwechsel kommt der neue Ist-Wert erst mit dem nächsten Takt; steht er bis dahin auf dem alten Soll, ist am_soll null"}
   - {id: kessel.kaffee.am_soll_seit, typ: datetime, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Kaffee am Soll seit", text: "Moment, ab dem kessel.kaffee.am_soll true ist; sonst null"}
   - {id: kessel.dampf.am_soll, typ: bool, quelle: {abgeleitet: am_soll}, status: wahrscheinlich, label: "Dampf am Soll", text: "wie kessel.kaffee.am_soll für den Dampfkessel"}
@@ -306,8 +306,8 @@ regeln:
   bereitschaft.warm_ab_c: {standard: 50, bereich: [30, 90], einheit: °C, label: "Vorgewärmt ab", text: "Liegt der Kaffeekessel beim Einschalten darüber, entfällt das Durchwärmen"}
   bereitschaft.n_min: {standard: 10, bereich: [0, 60], einheit: min, label: "Durchwärmen", text: "Timer ab dem Erreichen aller Temperaturen, danach gilt die Maschine als durchgewärmt"}
   bereitschaft.rueckfall_k: {standard: 3, bereich: [1, 10], einheit: K, label: "Rückfall unter Z", text: "zurück auf „aufheizen“, wenn T < Z − x außerhalb eines Bezugs"}
-  shot.ziel_von_s: {standard: null, bereich: [10, 60], einheit: s, label: "Zielfenster ab", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Zielfenster keine Bewertung der Shots"}
-  shot.ziel_bis_s: {standard: null, bereich: [10, 60], einheit: s, label: "Zielfenster bis", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
+  shot.ziel_von_s: {standard: null, bereich: [10, 60], einheit: s, label: "Shot-Ziel ab", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Shot-Ziel keine Bewertung der Shots"}
+  shot.ziel_bis_s: {standard: null, bereich: [10, 60], einheit: s, label: "Shot-Ziel bis", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
   shot.warn_ab_s: {standard: null, bereich: [15, 90], einheit: s, label: "Warnung ab", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen"}
   shot.dosis_doppelt_g: {standard: null, bereich: [12, 25], einheit: g, nachkomma: 1, label: "Dosis je Bezug", text: "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Dosis keine Gramm-Angaben"}
   bezugsklassen.geste_bis_s: {standard: 1, bereich: [0, 3], einheit: s, label: "Geste bis"}
@@ -332,11 +332,15 @@ regeln:
   # und über die API übertragen wird immer °C und bar, umgerechnet wird erst in der Anzeige
   anzeige.temperatur: {standard: C, werte: [C, F], label: "Temperatur in", text: "C = °C, F = °F. Gilt für App und großes Display"}
   anzeige.druck: {standard: bar, werte: [bar, psi], label: "Druck in", text: "Gilt für die App"}
+  # Uhr (firmware/n/components/n_kern/include/n_uhr.h). Die Zone meldet die App beim Öffnen (IANA-Name, ESP-Tabelle n_uhr.c)
+  uhr.quelle: {standard: internet, werte: [internet, manuell], label: "Uhrzeit", text: "internet = aus dem Netz (NTP), manuell = von Hand gestellt"}
+  uhr.zone: {standard: "Europe/Berlin", label: "Zeitzone", text: "IANA-Name, gilt für Zeitpläne, Logbuch und beide Displays"}
   anzeige.helligkeit_tag: {standard: 100, bereich: [5, 100], einheit: "%", label: "Helligkeit Tag"}
   anzeige.helligkeit_nacht: {standard: 40, bereich: [5, 100], einheit: "%", label: "Helligkeit Nacht"}
   anzeige.helligkeit_standby: {standard: 15, bereich: [5, 100], einheit: "%", label: "Helligkeit im Standby", text: "Originalplatine ab Software 1.9: großes Display im Standby"}
   anzeige.nacht_von: {standard: "22:00", label: "Nacht ab"}
   anzeige.nacht_bis: {standard: "06:00", label: "Nacht bis"}
+  anzeige.shots_taste: {standard: an, werte: [an, aus], label: "Taste „Shots“", text: "Vierte Taste auf der Hauptseite des großen Displays: Rezepte und Verlauf"}
   anzeige.schoner_min: {standard: 10, bereich: [1, 60], einheit: min, label: "Bildschirmschoner nach"}
   anzeige.bezug_rueckkehr_s: {standard: 30, bereich: [5, 120], einheit: s, label: "Bezugsseite schließen nach", text: "Shot-Vollbild: Knopf „Fertig“ oder nach dieser Zeit zurück"}
   # Status-LED an der Klemme LAMP der Originalplatine (ab deren Software 1.9, RR_B_ANZEIGE_LICHT). Ab Werk aus, bis die Verdrahtung
@@ -355,10 +359,21 @@ regeln:
   # großen Display (Seite 29). Ohne eingerichtete Steckdose wirken sie nicht.
   muehle.einschalten: {standard: aufgeheizt, werte: [hand, maschine, aufgeheizt], label: "Mühle einschalten", text: "hand = nur von Hand; maschine = mit der Maschine; aufgeheizt = wenn die Maschine durchgewärmt ist"}
   muehle.aus_mit_standby: {standard: an, werte: [an, aus], label: "Mühle: mit Standby aus", text: "Geht die Maschine in den Standby, geht die Mühle aus, egal wie sie eingeschaltet wurde"}
-  # Ersatzplatine, Bezug mit Waage und Pflege nach Litern. Ohne belegten Wert ab Werk nicht gesetzt.
-  shot.ausbeute_g: {standard: null, bereich: [10, 200], einheit: g, nachkomma: 1, label: "Zielgewicht im Becher", text: "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Nur Ersatzplatine mit Waage. Gewogen wird, was seit Bezugsbeginn dazukommt"}
-  shot.bei_ziel_beenden: {standard: 0, bereich: [0, 1], label: "Bei Zielgewicht beenden", text: "0 = aus (Werk), 1 = die Pumpe geht aus, sobald das Zielgewicht abzüglich Vorlauf erreicht ist. Nur Ersatzplatine mit Waage und Zielgewicht"}
-  shot.vorlauf_g: {standard: 0, bereich: [0, 10], einheit: g, nachkomma: 1, label: "Vorlauf vor dem Ziel", text: "so viele Gramm vor dem Zielgewicht geht die Pumpe aus, damit das Nachtropfen das Ziel trifft. 0 = kein Vorlauf. Das Nachtropfen der Maschine ist nicht gemessen: am Gerät ermitteln"}
+  # Bezug nach Gewicht oder Zeit beenden (firmware/n/components/n_kern/include/n_waage.h). Ab Werk aus. Ein Rezept kann Art, Gewicht und
+  # Zeit selbst festlegen. Beendet wird über die Hauptplatine, der Hebel wirkt immer. Rückspülen beendet nichts davon.
+  shot.ausbeute_g: {standard: null, bereich: [10, 200], einheit: g, nachkomma: 1, label: "Zielgewicht im Becher", text: "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Braucht eine Waage. Gewogen wird, was seit Bezugsbeginn dazukommt"}
+  shot.ende_art: {standard: aus, werte: [aus, gewicht, zeit, zuerst], label: "Bezug beenden", text: "aus = von Hand; gewicht = beim Zielgewicht; zeit = nach der Bezugszeit, auch ohne Waage; zuerst = Gewicht oder Zeit, was eher eintritt. Fällt die Waage aus, zählt nur noch die Zeit"}
+  shot.ende_s: {standard: 35, bereich: [3, 180], einheit: s, label: "Bezugszeit bis zum Ende", text: "gilt bei zeit und zuerst"}
+  shot.ende_ab: {standard: hebel, werte: [hebel, tropfen], label: "Bezugszeit zählt ab", text: "hebel = wie auf den Displays, mit Vorbrühen nach dessen Pause; tropfen = ab dem ersten Tropfen auf der Waage, wirkt nur mit Notgrenze"}
+  shot.ende_notgrenze_s: {standard: 0, bereich: [0, 180], einheit: s, label: "Notgrenze ab Hebel", text: "spätestens dann endet der Bezug, wenn er überhaupt von selbst endet. 0 = keine"}
+  shot.ende_lernen: {standard: an, werte: [an, aus], label: "Nachtropfen lernen", text: "Der Stopp kommt so viel früher, wie erfahrungsgemäß noch nachläuft. an = jeder saubere Bezug verbessert das"}
+  waage.beim_bezug: {standard: an, werte: [an, aus], label: "Waage beim Bezug nutzen", text: "aus = Der Bezug endet nicht nach Gewicht, auch wenn Rezept oder shot.ende_art das sagen, und der Hebel schaltet die Waage nicht ein. Ziel und Rezept bleiben gespeichert. Die Taste oben links am großen Display stellt dasselbe"}
+  # Eingeschaltet wird sie vom Hebel (firmware/n/components/n_kern/src/n_waage_ws.c), mit dem Standby geht sie immer aus.
+  waage.aus_nach_min: {standard: 2, bereich: [0, 60], einheit: min, label: "Waage: Ausschalten nach dem Bezug", text: "Der Hebel schaltet die Waage ein, so lange nach dem Bezug schaltet die Maschine sie wieder aus. 0 = nur mit dem Standby. Wer sie sonst von Hand einschaltet, behält sie an"}
+  # Funk des ESP (firmware/n/components/n_kern/include/n_funk.h). Beendetes Bluetooth kommt erst mit einem Neustart zurück, den macht der ESP
+  # selbst und nie während eines Bezugs
+  funk.bluetooth: {standard: bedarf, werte: [bedarf, aus], label: "Bluetooth", text: "bedarf = läuft nur, solange noch keine Steuerung (Apple Home) gekoppelt ist; aus = nie, gekoppelt wird dann über das WLAN. Ohne Bluetooth läuft das WLAN außer im Standby ohne Stromsparen, die Werte der Waage kommen schneller an"}
+  # Ersatzplatine, Pflege nach Litern. Ohne belegten Wert ab Werk nicht gesetzt.
   wartung.entkalken_liter: {standard: null, bereich: [0, 20000], einheit: Liter, label: "Entkalken nach", text: "gemessene Bezugsmenge seit dem letzten Entkalken, 0 = aus. Braucht einen Durchflussmesser (fluss_impulse_pro_l). Kein belegter Wert, ab Werk nicht gesetzt. Nur Ersatzplatine"}
   wartung.filter_liter: {standard: null, bereich: [0, 20000], einheit: Liter, label: "Wasserfilter nach", text: "gemessene Bezugsmenge seit dem letzten Filterwechsel, 0 = aus. Braucht einen Durchflussmesser. Kein belegter Wert, ab Werk nicht gesetzt. Nur Ersatzplatine"}
 
@@ -392,7 +407,7 @@ regeln:
   licht.helligkeit_tag: {standard: 60, bereich: [1, 100], einheit: "%", label: "Licht Helligkeit Tag"}
   licht.helligkeit_nacht: {standard: 10, bereich: [0, 100], einheit: "%", label: "Licht Helligkeit Nacht", text: "0 = Licht nachts aus"}
   licht.bezug_plus: {standard: 30, bereich: [0, 100], einheit: "%", label: "Licht im Bezug heller um", text: "Prozentpunkte auf die Helligkeit, nur im Modus „zustand“"}
-  licht.anzahl: {standard: 25, bereich: [1, 25], label: "Anzahl LEDs Unterboden", text: "höchstens 25 (Vorgabe). Die Stromgrenze rechnet mit dieser Zahl: mit weniger LEDs als eingetragen leuchtet der Streifen schwächer als möglich, mit mehr als eingetragen wäre die Grenze zu hoch"}
+  licht.anzahl: {standard: 25, bereich: [1, 25], label: "Anzahl LEDs Unterboden", text: "höchstens 25. Die Stromgrenze rechnet mit dieser Zahl: mit weniger LEDs als eingetragen leuchtet der Streifen schwächer als möglich, mit mehr als eingetragen wäre die Grenze zu hoch"}
   summer.modus: {standard: an, werte: [an, aus], label: "Summer", text: "aus = nie ein Ton"}
   summer.lautstaerke: {standard: 30, bereich: [0, 100], einheit: "%", label: "Summer Lautstärke Tag", text: "über den Tastgrad, 100 % = Tastgrad 1/2 (Höchstpegel, Datenblatt XHXDZ-8530-5V: 2700 Hz bei Vo-p = 1/2 duty); 0 = stumm"}
   summer.lautstaerke_nacht: {standard: 0, bereich: [0, 100], einheit: "%", label: "Summer Lautstärke Nacht", text: "0 = nachts stumm (Nachtruhe), auch der Fehlerton"}
@@ -452,6 +467,8 @@ matter:
     entdeckung: [ble]        # Kopplung über Bluetooth LE, danach WLAN (ESP32-S3)
   # name: so heißt der Endpunkt in Apple Home (höchstens 32 Byte), gelesen nur beim Koppeln. IDs 1…10, die 11 gehört dem
   # Sammelpunkt (Aggregator), unter dem alle als überbrückte Geräte liegen (n_matter.c)
+  # 7 („Wartung fällig“) und 10 („Gefahr Heizung“) sind keine Matter-Geräte mehr (Wunsch des Besitzers, beides steht
+  # in App und Displays). Die Nummern nie neu vergeben: Gekoppelte Controller kennen sie, N legt dafür Platzhalter an (matter_n.cpp)
   endpunkte:
     - {id: 1, name: "Kaffeekessel", typ: temperatursensor, wert: kessel.kaffee.ist, stufe: "1a"}
     - {id: 2, name: "Dampfkessel", typ: temperatursensor, wert: kessel.dampf.ist, stufe: "1a"}
@@ -459,10 +476,8 @@ matter:
     - {id: 4, name: "Rocket", typ: ein_aus, wert: maschine.standby, gleich: false, ein: {absicht: ein}, aus: {absicht: standby}, stufe: "1b", text: "Ein = Absicht ein, Aus = Standby, der Netzschalter bleibt an. An = nicht im Standby, ECO zählt als an"}
     - {id: 5, name: "ECO", typ: ein_aus, wert: eco.an, ein: {absicht: eco, wert: true}, aus: {absicht: eco, wert: false}, stufe: "2", geplant: true, text: "braucht matter in den Quellen der Absicht eco"}
     - {id: 6, name: "Kaffeekessel heizt", typ: kontaktsensor, wert: kessel.kaffee.heizt, stufe: "1a", geplant: true, text: "sobald heizt belegt ist; geschlossen = heizt"}
-    - {id: 7, name: "Wartung fällig", typ: kontaktsensor, wert: wartung.faellig, gleich: false, stufe: "1a", text: "OFFEN = eine Wartung ist fällig, geschlossen = nichts fällig. Offen, weil Apple Home offene Kontakte hervorhebt und beim Öffnen benachrichtigen kann"}
     - {id: 8, name: "Wasser im Gerät", typ: wassermelder, wert: maschine.leck, stufe: "1a", text: "Water Leak Detector, Boolean State: wahr = Wasser erkannt. Nur auf der Ersatzplatine mit Lecksensor; sonst bleibt der Zustand auf „trocken“"}
     - {id: 9, name: "Energie", typ: energiesensor, wert: netz.leistung_w, stufe: "1a", text: "Electrical Sensor: Leistung (ActivePower, mW) und seit Einbau aufsummierte Energie (CumulativeEnergyImported, mWh). Nur auf der Ersatzplatine (Gesamtstrom von U14); Leistung = Strom × 230 V Nennspannung, die Netzspannung wird nicht gemessen, darum abgeleitet. Ohne Regelrechner gibt es den Endpunkt nicht"}
-    - {id: 10, name: "Gefahr Heizung", typ: kontaktsensor, wert: maschine.gefahr, gleich: false, stufe: "1a", text: "OFFEN = Netzstecker ziehen (F04, F05, F10, F11), Apple Home kann beim Öffnen benachrichtigen. Solange die Platine noch nichts gemeldet hat, geschlossen, sonst gäbe jeder Start des ESP einen Fehlalarm"}
 
 # ---------------------------------------------------------------------------
 # 7. Wartung (Erinnerungen ab Stufe 1a, greifen nicht in die Maschine ein; docs/schnittstellen.md §11)

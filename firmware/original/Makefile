@@ -32,7 +32,7 @@ $(BAU)/or_test: $(KERN_C) $(KERN_H) $(R)/test/or_test.c $(R)/test/anz_test.c $(R
 $(BAU)/zufall_test: $(BAU)/or_test $(R)/test/zufall_test.c
 	$(CC) $(filter-out -fsanitize% -fno-sanitize%,$(CFLAGS)) -DOR_PRUEFSTAND $(HOST_INC) -Wno-sign-compare -Wno-unused-function -o $@ $(KERN_C) $(R)/test/zufall_test.c $(R)/test/sim.c $(FREMD) -lm
 
-# Bezug und Milch zugleich, am Modell der echten Maschine (Messung vom 24.12.2026)
+# Bezug und Milch zugleich, am Modell der echten Maschine (Messung vom)
 $(BAU)/bezug_test: $(BAU)/or_test $(R)/test/bezug_test.c $(R)/test/bezug_messung.h
 	$(CC) $(CFLAGS) -DOR_PRUEFSTAND $(HOST_INC) -Wno-sign-compare -o $@ $(KERN_C) $(R)/test/bezug_test.c $(R)/test/sim.c $(FREMD) -lm
 

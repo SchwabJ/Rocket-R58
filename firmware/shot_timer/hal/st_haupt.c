@@ -17,8 +17,10 @@ static uint8_t fenster[ST_FENSTER];
 
 static bool anders(void)
 {
-    return bild.art != gezeigt.art || bild.wort != gezeigt.wort || bild.laeuft != gezeigt.laeuft || bild.sekunden != gezeigt.sekunden || bild.drehung != gezeigt.drehung ||
-           bild.dx != gezeigt.dx || bild.dy != gezeigt.dy;
+    const uint8_t *a = (const uint8_t *)&bild, *b = (const uint8_t *)&gezeigt;
+    for (uint8_t i = 0; i < sizeof bild; i++)   // SDCC legt die Felder lückenlos ab
+        if (a[i] != b[i]) return true;
+    return false;
 }
 
 static uint8_t kontrast(void) { return (uint8_t)((uint16_t)logik.r.helligkeit * 51u / 20u); }  // 0..100 % -> 0..255
@@ -67,6 +69,7 @@ void st_haupt(void)
         while (st_zeichen(&b)) {
             const uint8_t was = st_empfange(&empfaenger, b, &rahmen);
             if (was == ST_KAM_RAHMEN) st_logik_rahmen(&logik, &rahmen);
+            if (was == ST_KAM_SPRACHE) logik.sprache = st_sprache(&empfaenger);
             if (was == ST_KAM_BEFEHL) befehl();
             st_atem();
         }

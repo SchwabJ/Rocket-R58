@@ -70,7 +70,7 @@ class GradStattKelvin(unittest.TestCase):
     def test_einheit_aus_der_api_wird_umgesetzt(self):
         app = (WEB / "app.js").read_text(encoding="utf-8")
         ab = app.index("const KELVIN")
-        quelle = app[ab:app.index("\n}\n", ab) + 3].replace("export ", "") + """
+        quelle = "const tr = s => s;\n" + app[ab:app.index("\n}\n", ab) + 3].replace("export ", "") + """
 const v = { werte: [{ einheit: "K", text: "bis Soll − 1 K, K1 bleibt" }], absichten: [], regeln: [{ einheit: "K/min", label: "x" }] };
 gradVertrag(v); console.log(JSON.stringify(v));"""
         r = subprocess.run(["node", "--input-type=module", "-e", quelle], capture_output=True, text=True, timeout=30)

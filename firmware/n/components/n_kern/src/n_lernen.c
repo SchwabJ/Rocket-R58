@@ -10,7 +10,7 @@
 static const double TAU[] = {0.5, 1, 1.5, 2, 3, 4, 5, 6, 8};
 #define TAUS ((int)(sizeof TAU / sizeof TAU[0]))
 #define TOTE 25                        // Totzeit 0 bis 12 s
-#define FEHLER_MAX 0.5f                // K, gemessen am 23.12.2026: Kaffee 0,39 und 0,36, Dampf 0,15
+#define FEHLER_MAX 0.5f                // K, gemessen an der Maschine: Kaffee 0,39 und 0,36, Dampf 0,15
 #define SPANNE_MIN 150                 // 0,01 °C: weniger Bewegung sagt nichts
 
 // Regel: Kp = A / (tempo × Verzug), Vorhalt = V × Verzug, Nachstellzeit = N × Verzug. Am gemessenen Modell der Maschine gesucht (Raster über

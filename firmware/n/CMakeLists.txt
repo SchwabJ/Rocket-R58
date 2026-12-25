@@ -7,8 +7,8 @@ if(NOT DEFINED ENV{ESP_MATTER_PATH})
     message(FATAL_ERROR "ESP_MATTER_PATH fehlt. Zuerst: . ~/esp/esp-idf/export.sh && . ~/esp/esp-matter/export.sh")
 endif()
 
-set(PROJECT_VER "0.3.2")
-set(PROJECT_VER_NUMBER 3)
+set(PROJECT_VER "0.4.4")
+set(PROJECT_VER_NUMBER 4)
 
 set(ESP_MATTER_PATH $ENV{ESP_MATTER_PATH})
 set(MATTER_SDK_PATH ${ESP_MATTER_PATH}/connectedhomeip/connectedhomeip)
@@ -31,4 +31,5 @@ idf_build_set_property(COMPILE_OPTIONS "-Wno-format-nonliteral;-Wno-format-secur
 # drei -Wmaybe-uninitialized an chip::Optional. Nur dort abgeschaltet: create_args_gn.py übernimmt die Flags
 # der Komponente chip aus compile_commands.json. Der eigene Code (main, n_kern) bleibt mit -Wall -Werror geprüft.
 idf_component_get_property(chip_lib chip COMPONENT_LIB)
-target_compile_options(${chip_lib} PRIVATE "-Wno-maybe-uninitialized")
+# Dazu eine -Wformat in CHIPDeviceController.cpp (uint32_t mit %u), seit der Controller für die Matter-Steckdose mitgebaut wird.
+target_compile_options(${chip_lib} PRIVATE "-Wno-maybe-uninitialized" "-Wno-error=format")

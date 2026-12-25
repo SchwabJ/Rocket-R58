@@ -18,7 +18,7 @@ class Komma(unittest.TestCase):
 
     def test_vertrag_nennt_die_stellen(self):
         stellen = {r: d["nachkomma"] for r, d in hilfe.echt().regel.items() if d.get("nachkomma")}
-        self.assertEqual({"shot.dosis_doppelt_g": 1, "shot.ausbeute_g": 1, "shot.vorlauf_g": 1, "energie.preis_ct_kwh": 2}, stellen)
+        self.assertEqual({"shot.dosis_doppelt_g": 1, "shot.ausbeute_g": 1, "energie.preis_ct_kwh": 2}, stellen)
 
     def test_kommawert_bleibt_mehr_stellen_nicht(self):
         st, r = put(self.n, shot__dosis_doppelt_g=18.3, energie__preis_ct_kwh=29.95)

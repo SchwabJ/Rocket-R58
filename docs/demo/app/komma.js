@@ -2,8 +2,9 @@
 // Punkt werden angenommen. Alle anderen Regeln gehen unverändert an ui.js.
 import { S, esc, zahl, api, toast } from "./app.js";
 import { blatt, stepper, regelZeile as ganzeZeile, regelKlick as ganzerKlick, regelFehler } from "./ui.js";
+import { t as tr } from "./sprache.js";
 
-const SCHRITT = { "shot.dosis_doppelt_g": 0.1, "shot.vorlauf_g": 0.5 };   // − und +, sonst 1; genauer: Wert antippen
+const SCHRITT = { "shot.dosis_doppelt_g": 0.1 };   // − und +, sonst 1; genauer: Wert antippen
 const rund = (v, nk) => Math.round(v * 10 ** nk) / 10 ** nk;
 
 /** Getippte Zahl mit Komma oder Punkt; NaN, wenn es keine ist (auch „1e3“ oder „0x10“). */
@@ -18,9 +19,9 @@ export function kommaText(id, v) {
 /** Warum der getippte Wert nicht geht, sonst null. */
 export function kommaFehler(d, n) {
   const [lo, hi] = d.bereich || [];
-  if (!Number.isFinite(n)) return "Bitte eine Zahl eintragen.";
-  if (Math.abs(n - rund(n, d.nachkomma)) > 1e-9) return d.nachkomma === 1 ? "Höchstens eine Nachkommastelle." : `Höchstens ${d.nachkomma} Nachkommastellen.`;
-  if (lo != null && (n < lo || n > hi)) return `Möglich: ${zahl(lo)} bis ${zahl(hi)} ${d.einheit || ""}`.trim();
+  if (!Number.isFinite(n)) return tr("Bitte eine Zahl eintragen.");
+  if (Math.abs(n - rund(n, d.nachkomma)) > 1e-9) return d.nachkomma === 1 ? tr("Höchstens eine Nachkommastelle.") : tr("Höchstens {nachkomma} Nachkommastellen.", { nachkomma: d.nachkomma });
+  if (lo != null && (n < lo || n > hi)) return `${tr("Möglich: {a} bis {b}", { a: zahl(lo), b: zahl(hi) })} ${d.einheit || ""}`.trim();
   return null;
 }
 
@@ -29,7 +30,7 @@ export function regelZeile(regeln, id, titel, sub, markiert = false) {
   // Ohne Wert zeigt ui.js „Festlegen“; der Klick darauf landet unten in regelKlick
   if (!d?.nachkomma || regeln?.[id] == null) return ganzeZeile(regeln, id, titel, sub, markiert);
   const name = titel || d.label, text = esc(kommaText(id, regeln[id]));
-  const wert = `<button type="button" class="wert-tipp" data-regel="${esc(id)}" data-r="0" data-titel="${esc(name)}" aria-label="${esc(name)} ${text}, ändern">${text}</button>`;
+  const wert = `<button type="button" class="wert-tipp" data-regel="${esc(id)}" data-r="0" data-titel="${esc(name)}" aria-label="${esc(name)} ${tr("{text}, ändern", { text })}">${text}</button>`;
   return `<div class="zeile${markiert ? " markiert" : ""}"><span class="links"><span class="titel">${esc(name)}</span>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</span>
     <span class="r">${d.nachkomma > 1 ? wert : stepper(id, name, wert, false, "data-regel")}</span></div>`;   // ein Preis wird getippt, nicht gestuft
 }
@@ -43,7 +44,7 @@ export async function regelKlick(regeln, knopf) {
   if (!richtung || alt == null) return eingeben(id, knopf.dataset.titel, alt, senden);
   const n = rund(alt + richtung * (SCHRITT[id] || 1), d.nachkomma);
   const [lo, hi] = d.bereich || [-Infinity, Infinity];
-  if (n < lo || n > hi) { toast(`Möglich: ${zahl(lo)} bis ${zahl(hi)} ${d.einheit || ""}`.trim()); return null; }
+  if (n < lo || n > hi) { toast(`${tr("Möglich: {a} bis {b}", { a: zahl(lo), b: zahl(hi) })} ${d.einheit || ""}`.trim()); return null; }
   try { return await senden(n); }
   catch (e) { toast(regelFehler(e), true); return null; }
 }
@@ -52,11 +53,11 @@ export async function regelKlick(regeln, knopf) {
 function eingeben(id, titel, alt, senden) {
   const d = S.rdef[id], [lo, hi] = d.bereich || [], einheit = esc(d.einheit || ""), name = esc(titel || d.label);
   return new Promise(fertig => {
-    const b = blatt(`<div class="blatt-kopf"><button data-b="zu">Abbrechen</button><span>${name}</span><button data-b="ok" style="font-weight:600">Sichern</button></div>
-      <div class="liste"><label class="zeile"><span class="titel">Wert</span><span class="r"><input type="text" class="zahlfeld" inputmode="decimal" autocomplete="off" enterkeyhint="done"
+    const b = blatt(`<div class="blatt-kopf"><button data-b="zu">${tr("Abbrechen")}</button><span>${name}</span><button data-b="ok" style="font-weight:600">${tr("Sichern")}</button></div>
+      <div class="liste"><label class="zeile"><span class="titel">${tr("Wert")}</span><span class="r"><input type="text" class="zahlfeld" inputmode="decimal" autocomplete="off" enterkeyhint="done"
         value="${kommaFeld(alt)}" data-wert-feld aria-label="${name}"><span class="einheit-text">${einheit}</span></span></label></div>
       <p class="f-fehler unter-liste" role="alert"></p>
-      ${lo != null ? `<p class="liste-wert">Möglich: ${zahl(lo)} bis ${zahl(hi)} ${einheit}</p>` : ""}`, async (aktion, el) => {
+      ${lo != null ? `<p class="liste-wert">${tr("Möglich: {a} bis {b}", { a: zahl(lo), b: zahl(hi) })} ${einheit}</p>` : ""}`, async (aktion, el) => {
       if (aktion === "zu") { fertig(null); return false; }
       if (aktion !== "ok") return true;
       const feld = el.querySelector("[data-wert-feld]"), n = kommaZahl(feld.value);

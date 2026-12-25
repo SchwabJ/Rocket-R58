@@ -11,6 +11,11 @@ import re
 from PIL import ImageDraw
 
 SYMBOLE = {
+    # Siebträger mit Sieb und Griff: die Taste „Shots“
+    "siebtraeger": '<path d="M3.5 8.5h11v2.5a5.5 5.5 0 0 1-11 0V8.5z"/><path d="M14.5 10h7M7 19.5h4"/>',
+    "weiter_links": '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+    "stern": '<path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9L12 3.5z"/>',
+    "stern_voll": '<path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9L12 3.5z"/>',
     "flame": '<path d="M12 2.5c.8 3.3 5.6 5.4 5.6 10.6a5.6 5.6 0 0 1-11.2 0c0-2.2 1-3.6 2.2-4.8.1 2 .9 3 2 3.2'
              'C10 8.6 10.3 5.2 12 2.5z"/>',
     "cup": '<path d="M4.5 9h11v4.6a4.2 4.2 0 0 1-4.2 4.2H8.7a4.2 4.2 0 0 1-4.2-4.2V9z"/>'
@@ -22,6 +27,8 @@ SYMBOLE = {
     "power": '<path d="M12 3.5v8M7 6.6a7.5 7.5 0 1 0 10 0"/>',
     # Handkaffeemühle mit Kurbel (eigene Zeichnung)
     "muehle": '<path d="M11.5 7.5V3h6M7.5 11.5a4.5 4.5 0 0 1 9 0M4 11.5h16M5.5 11.5v10h13v-10M10 16.5h4"/>',
+    # Küchenwaage: Teller, Gehäuse und Zeiger (eigene Zeichnung)
+    "waage": '<path d="M4 5h16M12 5v4M6.2 9h11.6l2 11.5H4.2zM12 16.2l1.8-2.4"/><path d="M8.3 16.2a3.7 3.7 0 0 1 7.4 0"/>',
     "warn": '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
     "thermo": '<path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 8v8"/>',
     "werkzeug": '<path d="M14.6 6.4a4.6 4.6 0 0 0-5.9 5.8l-4.9 4.9a2 2 0 0 0 2.9 2.9l4.9-4.9a4.6 4.6 0 0 0 5.8-5.9l-2.9 2.9-2.6-.7-.7-2.6z"/>',
@@ -59,6 +66,9 @@ SYMBOLE = {
     "wlan_aus": '<path d="M2.8 9.2a13 13 0 0 1 2.6 -2.1M9.6 5.7a13 13 0 0 1 11.6 3.5M6.2 12.9a8.2 8.2 0 0 1 3 -1.9'
                 'M15 11.1a8.2 8.2 0 0 1 2.8 1.8M9.4 16.4a3.7 3.7 0 0 1 5.2 0M12 19.6v.1M4.5 3.5l15 15"/>',
     "regler": '<path d="M4 7h7.5M16.5 7H20M4 17h3.5M12.5 17H20"/><circle cx="14" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/>',
+    # Rückspülen: Hebel hoch, Hebel runter
+    "hoch": '<path d="M12 20V4.5M5 11.5l7-7 7 7"/>',
+    "runter": '<path d="M12 4v15.5M5 12.5l7 7 7-7"/>',
     "erneuern": '<path d="M4.4 10.5a7.8 7.8 0 0 1 14.2 -2.6M19.6 13.5a7.8 7.8 0 0 1 -14.2 2.6M18.9 3.6v4.6h-4.6M5.1 20.4v-4.6h4.6"/>',
 }
 
@@ -234,6 +244,8 @@ def zeichnen(d: ImageDraw.ImageDraw, name: str, x: float, y: float, groesse: flo
             p = p + [p[0]]
         if len(p) == 1:
             p = p * 2
+        if name.endswith("_voll"):
+            d.polygon(p, fill=farbe)
         d.line(p, fill=farbe, width=breite, joint="curve")
         for px, py in (p[0], p[-1]):   # runde Enden
             d.ellipse((px - r, py - r, px + r, py + r), fill=farbe)

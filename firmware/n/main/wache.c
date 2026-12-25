@@ -5,7 +5,7 @@
 // startet er den ganzen Chip neu. Das Zeichen gibt nur wache_takt(), und nur, wenn auch die anderen Aufgaben leben (n_wache.c).
 // Nicht abgedeckt ist ein Stillstand vor dem Bootloader (ROM, Versorgung): Dort läuft noch nichts von uns.
 //
-// Am 23.12.2026 blieb der ESP beim Einschalten der Maschine stehen, LED dunkel, kein WLAN, bis zum nächsten Reset. Am 24.12.2026 wieder,
+// Einmal blieb der ESP beim Einschalten der Maschine stehen, LED dunkel, kein WLAN, bis zum nächsten Reset. Danach wieder,
 // nach 1 bis 2 s Aus, und diesmal half der Watchdog nicht. Verdacht: ESP-IDF startet bei Unterspannung per Software neu, also während die
 // Spannung noch fällt, und das ROM bleibt dabei hängen. unterspannung() nimmt dafür den Reset der Hardware.
 #include <esp_attr.h>

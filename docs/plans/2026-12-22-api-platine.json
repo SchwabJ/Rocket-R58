@@ -357,10 +357,10 @@
   "antwort": {"auto": true, "laeuft": {"kessel": "kaffee", "schritt": "messen", "prozent": 42}, "kessel": [{"id": "kaffee", "stand": "fertig", "grund": null, "modell": {"tempo": 0.59, "verzug_s": 8.5, "halten_prozent": 10.5}, "alt": [30000, 1500, 150000], "wartet": [13500, 270, 60000], "aufheizen_gelernt": 2}, {"id": "dampf", "stand": "keine", "grund": null, "modell": {"tempo": 0.42, "verzug_s": 4.5, "halten_prozent": 6.5}, "alt": [12000, 200, 40000], "wartet": [33000, 800, 87000], "aufheizen_gelernt": 0}]}
  },
  "GET platine/mini": {
-  "antwort": {"version": 2, "laeuft": false, "prozent": 0, "wiederholt": 0, "ergebnis": "gesendet", "_version": "mitgelieferte Software des kleinen Displays, null = keine. Welche dort läuft, erfährt der ESP nicht", "_wiederholt": "Rahmen, die der ESP wegen einer Lücke noch einmal schickte", "_ergebnis": "gesendet | abgebrochen | null (seit dem Start des ESP kein Update oder es läuft gerade)"}
+  "antwort": {"version": 2, "laeuft": false, "prozent": 0, "wiederholt": 0, "pause_ms": 12, "kern_ms": 4, "ergebnis": "gesendet", "_version": "mitgelieferte Software des kleinen Displays, null = keine. Welche dort läuft, erfährt der ESP nicht", "_wiederholt": "Rahmen, die der ESP wegen einer Lücke noch einmal schickte", "_pause_ms": "längste Pause zwischen zwei Byte eines Rahmens, erlaubt sind 15", "_kern_ms": "längste Zeit, die der Kern dazwischen brauchte", "_ergebnis": "gesendet | abgebrochen | null (seit dem Start des ESP kein Update oder es läuft gerade)"}
  },
  "POST platine/mini": {
-  "anfrage": {"aktion": "starten", "_aktion": "starten (nur im Standby, dauert rund 5,5 Minuten) | abbrechen"},
-  "antwort": {"version": 2, "laeuft": true, "prozent": 0, "wiederholt": 0, "ergebnis": "gesendet"}
+  "anfrage": {"aktion": "starten", "_aktion": "starten (nur im Standby, dauert rund 5,5 Minuten. So lange antwortet der ESP auf alles andere mit 503) | abbrechen"},
+  "antwort": {"version": 2, "laeuft": true, "prozent": 0, "wiederholt": 0, "pause_ms": 12, "kern_ms": 4, "ergebnis": "gesendet"}
  }
 }

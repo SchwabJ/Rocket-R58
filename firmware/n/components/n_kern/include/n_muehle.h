@@ -1,4 +1,4 @@
-// Kaffeemühle über eine smarte Steckdose (Meross, Shelly, Tasmota) im eigenen Netz. Plattformneutral.
+// Kaffeemühle über eine smarte Steckdose (Meross, Shelly, Tasmota, Matter) im eigenen Netz. Plattformneutral.
 // Zwei Teile: n_muehle.c ist der Automat samt Nachrichten (kennt weder n_kern noch Netz), n_muehle_kern.c liest Zustand,
 // Bereitschaftsphase und Regel aus dem Kern. Netz, Ablage und REST: main/muehle.c.
 //
@@ -34,6 +34,7 @@ extern "C" {
 #define NMU_HAND_MS 120000            // Handbefehl verfällt
 #define NMU_ANZEIGE_MS 10000          // so lange zeigt das Display den Wunsch, dann „antwortet nicht“
 #define NMU_PAUSE_MAX_MS 30000
+#define NMU_FRAGEPAUSE_MS 1200000     // Suche: so lange keine zweite Abfrage ohne Unterschrift an dieselbe Adresse
 #define NMU_FRIST_MS 4000             // je Anfrage
 
 typedef enum { NMU_EIN_HAND = 0, NMU_EIN_MASCHINE, NMU_EIN_AUFGEHEIZT } nmu_einschalten_t;
@@ -50,7 +51,7 @@ typedef struct {
     bool heizt;                        // die Hauptplatine meldet noch „aufheizen“ (z. B. Dampfkessel kalt)
     bool eco;
 } nmu_lage_t;
-typedef enum { NMU_Q_KEINE = 0, NMU_Q_WEB, NMU_Q_DISPLAY, NMU_Q_MQTT, NMU_Q_EIN, NMU_Q_BEREIT, NMU_Q_STANDBY } nmu_quelle_t;
+typedef enum { NMU_Q_KEINE = 0, NMU_Q_WEB, NMU_Q_DISPLAY, NMU_Q_MQTT, NMU_Q_MATTER, NMU_Q_EIN, NMU_Q_BEREIT, NMU_Q_STANDBY } nmu_quelle_t;
 typedef enum { NMU_TUN_NICHTS = 0, NMU_TUN_LESEN, NMU_TUN_SCHALTEN } nmu_tun_t;
 typedef enum { NMU_E_OK = 0, NMU_E_NETZ, NMU_E_SCHLUESSEL, NMU_E_FREMD, NMU_E_UNVERSTAENDLICH } nmu_ergebnis_t;
 
@@ -83,6 +84,7 @@ typedef struct {
     // Steckdose
     int ist;                          // -1 unbekannt, 0 aus, 1 an
     bool erreichbar, schluessel_falsch;
+    bool abgelehnt;                   // Meross hat den Schlüssel abgelehnt: nur noch ein Versuch je Handbefehl (nmu_anhalten)
     int fehler, stufe;                // Fehlschläge in Folge, Stufe des Abstands
     int64_t gelesen_ms, bestaetigt_ms;
     // erledigter Schaltvorgang, für das Journal (nmu_geschaltet)
@@ -103,14 +105,24 @@ void nmu_hand(nmu_t *m, int64_t ms, bool an, nmu_quelle_t q);
 nmu_auftrag_t nmu_schritt(nmu_t *m, int64_t ms);            // höchstens ein Auftrag unterwegs
 // nr aus dem Auftrag; an = Zustand der Steckdose (nur bei NMU_E_OK, nach SETACK der gesendete)
 void nmu_ergebnis(nmu_t *m, int64_t ms, const nmu_auftrag_t *a, nmu_ergebnis_t e, bool an);
+// Nach nmu_ergebnis, wenn Meross die Unterschrift ablehnt: nicht mehr von selbst fragen, bis die Einrichtung neu ist oder ein
+// Handbefehl kommt. Nach mehreren falschen Unterschriften antwortet die Steckdose eine Weile gar nicht (beobachtet)
+void nmu_anhalten(nmu_t *m);
 void nmu_neu_verbinden(nmu_t *m);                           // andere Adresse oder anderer Schlüssel: nichts mehr gilt als bestätigt
 bool nmu_geschaltet(nmu_t *m, bool *an, nmu_quelle_t *q);   // einmal je Schaltvorgang
 const char *nmu_quelle_text(nmu_quelle_t q);
 // Anzeige am Display: 0 nicht eingerichtet, 1 aus, 2 an, 3 antwortet nicht
 uint8_t nmu_anzeige(const nmu_t *m, int64_t ms, bool eingerichtet);
+// Für den Matter-Endpunkt „Mühle“: 0 nicht eingerichtet, 1 aus, 2 an, 3 antwortet nicht, 4 noch nichts Neues (nie gelesen oder ein
+// Schalten läuft noch). Meldet nie den Wunsch, nur was die Steckdose bestätigt hat
+uint8_t nmu_matter(const nmu_t *m, int64_t ms, bool eingerichtet);
 
 // ------------------------------------------------------------------ Nachrichten
 void nmu_md5_hex(const void *d, size_t n, char aus[33]);
+// Umschlag von Meross um eine Nutzlast (JSON). schluessel NULL = ohne Unterschrift. Rückgabe Länge, 0 = passt nicht
+size_t nmu_umschlag(char *aus, size_t max, const char *schluessel, const char *ip, bool setzen, const char *was, const char *nutz,
+                    const char *id, int64_t zeit_s);
+#define NMU_UHR 2                     // statt an/aus: nur Meross, Uhr auf zeit_s stellen (Appliance.System.Time), schaltet nichts
 // HTTP-Körper. schluessel NULL = Probe ohne Schlüssel (Suche: die Fehlerantwort nennt die uuid). an < 0 = lesen (System.All),
 // sonst schalten (ToggleX). id = 32 Hex-Zeichen. Rückgabe Länge, 0 = passt nicht
 size_t nmu_nachricht(char *aus, size_t max, const char *schluessel, const char *ip, int an, const char *id, int64_t zeit_s);
@@ -119,8 +131,17 @@ typedef struct {
     nmu_art_t art;
     bool an;                          // bei NMU_A_ZUSTAND
     char uuid[40];                    // "" = keine
+    bool echt;                        // Meross: mit unserem Schlüssel unterschrieben (nmu_dose_ausfuehren), nur dann uuid merken
+    bool krypt;                       // Meross: ging verschlüsselt (n_muehle_krypt.h)
+    int64_t zeit_s;                   // Meross: Uhr der Steckdose, 0 = nicht genannt
 } nmu_antwort_t;
 void nmu_antwort(const char *text, size_t n, nmu_antwort_t *a);
+// Meross prüft die Zeit in der Unterschrift. Ohne Internet läuft ihre Uhr weg, und nach Tagen antwortet sie nicht mehr
+// (github.com/krahabb/meross_lan, Issue 508). true = um mehr als NMU_UHR_ABSTAND_S daneben
+#define NMU_UHR_ABSTAND_S 30
+bool nmu_uhr_daneben(const nmu_antwort_t *a, int64_t zeit_s);
+// Hat die Steckdose diese Antwort mit dem Schlüssel unterschrieben? sign = MD5(messageId + Schlüssel + timestamp), wie beim Senden
+bool nmu_antwort_echt(const char *text, size_t n, const char *schluessel, const char *id);
 // Antwortet eine andere Steckdose als die gemerkte? Beim Lesen muss die uuid da sein und passen. Die Bestätigung des Schaltens
 // darf ohne kommen: Vor jedem Schalten ging eine geprüfte Antwort derselben Adresse voraus
 bool nmu_fremd(const char *gemerkt, const char *uuid, nmu_art_t art);
@@ -131,7 +152,9 @@ bool nmu_adresse(const char *text, const uint8_t eigene[4], const uint8_t maske[
 // Drei Dinge kann jede: lesen, schalten, erkennen. Der Netzverkehr ist ein Rückruf, alles andere steht hier und ist auf dem
 // Rechner geprüft. Befehle und Antworten nur aus den Dokumentationen der Hersteller (Quellen an den Funktionen).
 // Eine weitere Sprache (etwa MQTT) ist ein Wert mehr hier und je ein Zweig in nmu_dose_ausfuehren und nmu_dose_erkennen
-typedef enum { NMU_T_MEROSS = 0, NMU_T_SHELLY, NMU_T_TASMOTA, NMU_TYPEN } nmu_typ_t;
+// Matter läuft nicht über HTTP: Netz, Kopplung und Zugang macht main/matter_dose.cpp. Hier ist es nur ein Typ ohne Adresse,
+// eingerichtet durch die Kopplung (kennung), nie über nmu_entwerfen
+typedef enum { NMU_T_MEROSS = 0, NMU_T_SHELLY, NMU_T_TASMOTA, NMU_T_MATTER, NMU_TYPEN } nmu_typ_t;
 #define NMU_NAME_MAX 40                            // Name eines gefundenen Geräts in Byte, mit Schluss-0
 typedef struct {
     nmu_typ_t typ;
@@ -139,18 +162,24 @@ typedef struct {
     char schluessel[65];                           // Meross
     char benutzer[33], passwort[65];               // Shelly, Tasmota
     char kennung[40];                              // uuid, MAC bzw. device_id des gemerkten Geräts, „“ = noch keine
+    char name[NMU_NAME_MAX];                       // wie das Gerät sich nennt, „“ = keiner
+    bool krypt;                                    // Meross: zuletzt ging es nur verschlüsselt. Nur im RAM
 } nmu_dose_t;
 typedef struct {
     char url[400];
     bool post;
-    char koerper[400];
+    char koerper[640];                             // Meross verschlüsselt: Base64
     size_t laenge;                                 // 0 = ohne Körper
     const char *benutzer, *passwort;               // für die HTTP-Anmeldung (Basic/Digest), NULL = keine
 } nmu_anfrage_t;
-// Führt eine Anfrage aus. Rückgabe HTTP-Status, < 0 = nicht erreicht. antwort endet nicht zwingend mit 0
+// Führt eine Anfrage aus. Rückgabe HTTP-Status, < 0 = nicht erreicht, NMU_STUMM = verbunden, aber ohne Antwort geschlossen.
+// antwort endet nicht zwingend mit 0
+#define NMU_STUMM (-2)
 typedef int (*nmu_hole_t)(void *ctx, const nmu_anfrage_t *q, char *antwort, size_t max, size_t *n);
 
-const char *nmu_typ_text(nmu_typ_t t);             // „meross“ | „shelly“ | „tasmota“
+// Übernimmt nur ganze, gültige UTF-8-Zeichen ohne Steuerzeichen, soweit sie passen. s darf NULL sein
+void nmu_name_nehmen(char ziel[NMU_NAME_MAX], const char *s);
+const char *nmu_typ_text(nmu_typ_t t);             // „meross“ | „shelly“ | „tasmota“ | „matter“
 bool nmu_typ_aus_text(const char *t, nmu_typ_t *aus);
 bool nmu_dose_eingerichtet(const nmu_dose_t *d);
 // an < 0 = lesen, sonst schalten. q ist der Arbeitsplatz für die Anfragen (vom Aufrufer, damit er nicht auf dem Stapel liegt).
@@ -159,8 +188,12 @@ bool nmu_dose_eingerichtet(const nmu_dose_t *d);
 nmu_ergebnis_t nmu_dose_ausfuehren(const nmu_dose_t *d, int an, nmu_hole_t hole, void *ctx, nmu_anfrage_t *q, char *puffer,
                                    size_t max, const char *id, int64_t zeit_s, nmu_antwort_t *aus);
 // Suche, immer ohne Schlüssel und Zugangsdaten. true = an ip antwortet eine bekannte Steckdose. name = wie das Gerät sich
-// selbst nennt (Shelly ab Gen2 und shelly-homekit), gültiges UTF-8 ohne Steuerzeichen, „“ = keiner
-bool nmu_dose_erkennen(const char *ip, nmu_hole_t hole, void *ctx, nmu_anfrage_t *q, char *puffer, size_t max, const char *id,
+// selbst nennt (Shelly ab Gen2 und shelly-homekit), gültiges UTF-8 ohne Steuerzeichen, „“ = keiner.
+// mac = Hardwareadresse aus der ARP-Tabelle, 12 Hex-Zeichen klein, „“ = unbekannt. Eine Adresse von Meross reicht als Beleg,
+// wenn das Gerät weder Shelly noch Tasmota ist: Es bekommt keine Abfrage ohne Unterschrift (sie könnte die Steckdose sperren),
+// kennung bleibt dann leer. Alle anderen bekommen höchstens eine, mit fragen = false keine
+bool nmu_meross_mac(const char *mac);
+bool nmu_dose_erkennen(const char *ip, const char *mac, bool fragen, nmu_hole_t hole, void *ctx, nmu_anfrage_t *q, char *puffer, size_t max, const char *id,
                        int64_t zeit_s, nmu_typ_t *typ, char kennung[40], char name[NMU_NAME_MAX]);
 
 // Trefferliste der Suche. Ist sie voll, kommt die eingerichtete Steckdose (gemerkt = ihre Kennung) trotzdem hinein, anstelle
@@ -169,8 +202,25 @@ bool nmu_dose_erkennen(const char *ip, nmu_hole_t hole, void *ctx, nmu_anfrage_t
 typedef struct {
     nmu_typ_t typ;
     char ip[16], kennung[40], name[NMU_NAME_MAX];
+    char mac[13];                                  // 12 Hex-Zeichen klein, „“ = unbekannt
+    bool alt;                                      // aus der Suche davor, in dieser noch nicht wieder gesehen
 } nmu_fund_t;
+// Ist der Fund das Gerät mit dieser Kennung? Ohne uuid zählt bei Meross die Hardwareadresse: Sie sind die letzten 12 Zeichen der uuid
+bool nmu_selbe_dose(nmu_typ_t typ, const char *kennung, const nmu_fund_t *f);
 int nmu_fund_melden(nmu_fund_t f[NMU_FUNDE_MAX], int n, const nmu_fund_t *neu, const char *gemerkt);
+// Neue Suche: Die bekannten Treffer bleiben stehen und werden ersetzt (gleiche Adresse), am Ende fällt weg, was fehlt.
+// Wer in den letzten NMU_FRAGEPAUSE_MS schon ohne Unterschrift gefragt wurde, wird es nicht noch einmal
+typedef struct {
+    int64_t ms[256];                               // je letzter Stelle der Adresse, 0 = nie
+} nmu_gefragt_t;
+bool nmu_fragen(nmu_gefragt_t *g, uint8_t wirt, int64_t ms);     // true = darf, und gilt damit als gefragt
+void nmu_funde_beginnen(nmu_fund_t *f, int n);
+// Antwortet das Gerät, wurde aber nicht gefragt: Gilt der alte Treffer noch? mac „“ = unbekannt
+bool nmu_fund_gilt_noch(nmu_fund_t *f, int n, const char *ip, const char *mac);
+// Nimmt gerade keine Verbindung an, ist aber im Netz (mac aus der ARP-Tabelle): Bekanntes bleibt, eine Hardwareadresse von Meross ist
+// auch so ein Treffer. Rückgabe: neue Anzahl
+int nmu_fund_stumm(nmu_fund_t f[NMU_FUNDE_MAX], int n, const char *ip, const char *mac, const char *gemerkt);
+int nmu_funde_ende(nmu_fund_t *f, int n);                         // Rückgabe: neue Anzahl
 
 // Meldet die Suche die eingerichtete Steckdose unter einer anderen Adresse? Mit gespeichertem Passwort zieht sie nicht von
 // selbst um: Kennung und Art lassen sich vortäuschen, und ältere Shelly und Tasmota bekommen das Passwort lesbar. Meross
@@ -190,6 +240,8 @@ const char *nmu_entwerfen(const struct cJSON *b, nmu_dose_t *k, const uint8_t ei
 struct n_kern;
 void nmu_kern_regeln(const struct n_kern *k, nmu_regeln_t *r);                  // wie eingestellt
 void nmu_kern_lage(const struct n_kern *k, nmu_lage_t *l, nmu_regeln_t *r);   // sicherer Modus: keine Automatik
+// Darf der ESP jetzt für das Anlernen das WLAN verlassen? Nur bei bekanntem Zustand ohne Bezug und ohne laufendes Update
+bool nmu_kern_ruhig(const struct n_kern *k);
 
 #ifdef __cplusplus
 }

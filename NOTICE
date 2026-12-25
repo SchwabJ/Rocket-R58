@@ -17,9 +17,10 @@ Dieses Projekt ist nicht mit Rocket Espresso Milano verbunden und wird von dort 
 unterstützt. Von Rockets Software ist nichts enthalten: Der Originalchip ist gegen Auslesen
 gesperrt, die Software hier ist neu geschrieben.
 
-Rocket, R58, Apple, Apple Home, HomeKit, Siri, Matter, Home Assistant, Homebridge, Shelly,
-Meross, DWIN, NXP, Espressif, Waveshare und andere Namen gehören ihren Inhabern und stehen hier
-nur zur Beschreibung. Fotos zeigen Teile des Originalgeräts samt Aufdrucken fremder Hersteller.
+Rocket, R58, Apple, Apple Home, HomeKit, Siri, Google Home, Matter, Home Assistant, Homebridge,
+Shelly, Tasmota, Meross, Tapo, Timemore, Half Decent Scale, DWIN, NXP, Espressif, Waveshare und
+andere Namen gehören ihren Inhabern und stehen hier nur zur Beschreibung. Keiner von ihnen ist an
+diesem Projekt beteiligt oder unterstützt es. Das Projekt ist nicht für Matter zertifiziert. Fotos zeigen Teile des Originalgeräts samt Aufdrucken fremder Hersteller.
 
 Mitgelieferte Schriften (firmware/dwin/schriften, Lizenztexte unter lizenzen/)
 - Montserrat (auch docs/readme/2026), Copyright 2011 The Montserrat Project Authors:
@@ -38,9 +39,27 @@ Fremdteile in der Hardware
   unter hardware/traegerplatine_zero/bilder zeigen das Modul.
 
 Beim Bauen geholte Fremdsoftware (nicht enthalten)
-- ESP-IDF, esp-matter und led_strip (Espressif): Apache License 2.0
+- ESP-IDF, esp-matter, led_strip, mdns, esp_delta_ota, esp_encrypted_img und
+  esp_secure_cert_mgr (Espressif): Apache License 2.0. ESP-IDF enthält weitere Teile mit
+  eigenen Lizenzen
+- Matter SDK, connectedhomeip (Project CHIP Authors): Apache License 2.0
 - cJSON (Dave Gamble und Mitwirkende): MIT License
 - Laufzeitbibliothek von SDCC: GPL mit Ausnahme für damit gebaute Programme
+
+Anbindung der Steckdosen und Waagen
+Der Code ist selbst geschrieben, aus den genannten Projekten ist keiner übernommen.
+- Shelly und Tasmota: über ihre eigenen HTTP-Schnittstellen im Heimnetz
+- Matter: mit dem Matter SDK (siehe oben)
+- Meross: Der Hersteller beschreibt seine Schnittstelle nicht öffentlich. Das Wissen über ihren
+  Ablauf stammt aus diesen freien Projekten, danke dafür:
+  meross_lan (github.com/krahabb/meross_lan, MIT)
+  MerossIot, Copyright (c) 2018 Alberto Geniola (github.com/albertogeniola/MerossIot, MIT)
+  homebridge-meross, Copyright (c) Ben Potter
+  (github.com/homebridge-plugins/homebridge-meross, MIT)
+  Meross, Copyright (c) 2025 Rob Griffiths (github.com/bytespider/Meross, ISC)
+  Protokollbeschreibung von arandall (github.com/arandall/meross)
+- Half Decent Scale: nach der öffentlichen Beschreibung der WebSocket-Schnittstelle
+  (github.com/decentespresso/openscale)
 
 Dateiformate der DWIN-Displays (firmware/dwin/dwin_bau.py) nach drei freien Werkzeugen
 - t5l-studio, Copyright (c) 2026 colaboradores de T5L Studio: MIT oder Apache License 2.0

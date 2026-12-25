@@ -1,5 +1,5 @@
 // Siehe n_wasser.h. Woher die Zahlen kommen:
-//   Kessel    0,42 K/s bei voller Leistung, 4 s Verzug, 6,2 % zum Halten: gemessen am 23.12.2026 (test/lernen_messung.h). Hat der ESP
+//   Kessel    0,42 K/s bei voller Leistung, 4 s Verzug, 6,2 % zum Halten: gemessen an der Maschine (test/lernen_messung.h). Hat der ESP
 //             die Werte dieser Maschine gelernt (n_lernen_ablauf.c), gelten die.
 //   Leistung  1400 W je Kessel: Datenblatt der R58 von Rocket. 1400 W / 0,42 K/s = 3333 J/K für Wasser und Metall.
 //   Dampf     Verdampfen bei 122 °C kostet 2196 J/g (Dampftafel), also 1,5 g je K.
@@ -223,7 +223,7 @@ void nwa_status(nwa_t *w, const rr_status_t *s, int64_t ms, const nln_modell_t *
     w->pumpe_s = w->fuellt_s = false;
 }
 
-// Wasserzufuhr. Quelle der Schwellen: der am 24.12.2026 gemessene Bezug (firmware/original/test/bezug_messung.h). Der Kaffee fiel
+// Wasserzufuhr. Quelle der Schwellen: der gemessene Bezug (firmware/original/test/bezug_messung.h). Der Kaffee fiel
 // von 96,1 auf 88,9 °C, nach 9 s Pumpe schon um 2,7 °C, trotz voller Heizung. Ohne Bezug schwankt er um weniger als 0,5 °C
 // (lernen_messung.h, dampftest_messung.h). Ein Lauf ohne Durchfluss ist noch nicht gemessen.
 #define ZL_STURZ 200                   // 0,01 °C: ab hier floss Wasser

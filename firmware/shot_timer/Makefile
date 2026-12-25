@@ -1,8 +1,8 @@
-# Software des Shot-Timers (OLED-Platine, MC9S08PA16A). Ziele: test (alles), host, s08, abbild, geraet, bilder, schrift, sauber
+# Software des Shot-Timers (OLED-Platine, MC9S08PA16A). Ziele: test (alles), host, s08, abbild, geraet, bilder, logo, schrift, sauber
 R := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 BAU ?= $(R)/bau
 # Steht im Kopf des Programms. Bei jeder Änderung, die auf den Chip soll, um eins erhöhen
-VERSION := 4
+VERSION := 7
 INC := -I$(R)/gemeinsam -I$(R)/kern
 KERN_C := $(R)/gemeinsam/st_protokoll.c $(R)/gemeinsam/st_crc.c $(sort $(wildcard $(R)/kern/*.c))
 HAL_C := $(sort $(wildcard $(R)/hal/*.c))
@@ -11,7 +11,7 @@ KOPF := $(wildcard $(R)/gemeinsam/*.h $(R)/kern/*.h $(R)/hal/*.h)
 CFLAGS := -std=gnu23 -O2 -g -Wall -Wextra -Werror
 PRUEFER := -fsanitize=address,undefined -fno-sanitize-recover=undefined
 
-test: host s08 geraet bilder
+test: host s08 geraet bilder logo
 
 # ---------------------------------------------------------------- Rechner: clang mit ASan und UBSan
 host: $(BAU)/kern_test $(BAU)/symbole_test
@@ -78,10 +78,14 @@ geraet: $(BAU)/shot_timer.bin $(BAU)/kern.dylib
 bilder: $(BAU)/kern.dylib
 	ST_BAU=$(BAU) python3 $(R)/test/bilder.py $(BAU)/anzeigen.png
 
+# Startlogo, „Heizt“ und das Startbild des großen Displays sind dieselbe Tasse
+logo:
+	python3 $(R)/test/logo_test.py
+
 schrift:
 	python3 $(R)/werkzeuge/schrift.py $(R)/kern/st_schrift.c
 
 sauber:
 	rm -rf $(BAU)
 
-.PHONY: test host s08 abbild geraet bilder schrift sauber
+.PHONY: test host s08 abbild geraet bilder logo schrift sauber

@@ -1103,7 +1103,7 @@ static void shot(n_kern_t *k, int seite, uint16_t *s)
     paar(s, DW_VP_SHOT_TEMP_A, DW_VP_SHOT_TEMP_B, PAAR(SHOT_TEMP_A, LEER, SHOT_TEMP_B), g, n);
     // Ziel wie die Bewertung im Kern, mit dem Rezept vom Start des Bezugs (gilt auch noch auf dem Ergebnis)
     nl_ziel_t zf;
-    bool ziel = nl_ziel(k, k->l.lauf_rezept, &zf);
+    bool ziel = nl_ziel(k, nl_rezept_jetzt(k, k->l.lauf_rezept), &zf);
     double von = zf.von, bis = zf.bis;
     s[F(DW_VP_ZIEL_INFO)] = ziel ? DW_ZIEL_INFO_LEER : DW_ZIEL_INFO_OHNE;
     const n_wert_t *t = &k->wert[RP_W_BEZUG_DAUER_S];
@@ -1193,7 +1193,7 @@ static uint16_t hinweis_jetzt(const nd_t *d, const n_kern_t *k, int seite, int64
     }
 #ifdef DW_SEITE_ZIEL
     nl_ziel_t zf;   // das aktive Rezept geht vor: die Seite sagt, dass ihre Werte gerade nicht gelten
-    if (seite == DW_SEITE_ZIEL && nl_ziel(k, k->rz.aktiv, &zf) && zf.rezept) return DW_HINWEIS_ZIEL_REZEPT;
+    if (seite == DW_SEITE_ZIEL && nl_ziel(k, nl_rezept_jetzt(k, k->rz.aktiv), &zf) && zf.rezept) return DW_HINWEIS_ZIEL_REZEPT;
 #endif
     return DW_HINWEIS_LEER;
 }

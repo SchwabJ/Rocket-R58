@@ -12,7 +12,7 @@ int main(int argc, char **argv)
 {
     sim_grundwerte();
     E.abgleich = true;
-    E.takt_hz = 8.456e6;  // so lief der echte Chip am 22.12.2026: 2422 Takte bei 160 MHz
+    E.takt_hz = 8.456e6;  // so lief der echte Chip: 2422 Takte bei 160 MHz
     E.zittern = 0.0002;
     memset(sim_flash, 0x5A, sizeof sim_flash);
     memset(&sim_flash[0x7F70], 0xFF, 15);

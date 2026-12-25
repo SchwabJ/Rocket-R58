@@ -227,6 +227,9 @@ static void bezug(void)
     static const uint8_t SOLL[5] = {NLB_KURZ, NLB_ZIEL, NLB_ZIEL, NLB_LANG, NLB_LANG};
     static const int D[5] = {24, 25, 30, 31, 80};
     for (int i = 0; i < 5; i++) PRUEFE(nl_bewertung(k, 0, D[i]) == SOLL[i], "ohne „zu lang ab“: %d s → %d", D[i], nl_bewertung(k, 0, D[i]));
+    // Beide Displays zeigen ganze, abgeschnittene Sekunden: Das Urteil gilt für die gezeigte Zahl
+    PRUEFE(nl_bewertung(k, 0, 30.6) == NLB_ZIEL && nl_bewertung(k, 0, 31) == NLB_LANG && nl_bewertung(k, 0, 24.9) == NLB_KURZ,
+           "30,6 s: %d, 24,9 s: %d", nl_bewertung(k, 0, 30.6), nl_bewertung(k, 0, 24.9));
     SETZEN(k, "{\"shot.warn_ab_s\":35}", 200);
     PRUEFE(nl_bewertung(k, 0, 34) == NLB_LANG && nl_bewertung(k, 0, 35) == NLB_WARNUNG, "ab 35 s Warnung");
     // im laufenden Bezug: neues Ziel sofort im Zustand, sofort fällig zum Verschicken, und der Bezug wird danach bewertet
@@ -256,8 +259,44 @@ static void bezug(void)
     shot(k, 20, false);
     ZIEL(k, "letzter", 18, 22, 35, 1);
     PRUEFE(nl_letzter_bezug(&k->l)->bewertung == NLB_ZIEL, "20 s im Rezeptziel");
-    SETZEN(k, "{\"shot.warn_ab_s\":21}", 200);   // Regel liegt im Fenster des Rezepts: gilt dort nicht
-    ZIEL(k, "jetzt", 18, 22, -1, 1);
+    // Aktivsetzen hat die Regeln auf das Rezept gestellt (Speicherplatz), deshalb liegt 21 s jetzt vor „bis“
+    SETZEN(k, "{\"shot.warn_ab_s\":21}", 400);
+    // Von Hand geändert gilt bis zum nächsten Anwenden; der letzte Shot bleibt nach seinem Ziel bewertet
+    SETZEN(k, "{\"shot.ziel_von_s\":12,\"shot.ziel_bis_s\":15,\"shot.warn_ab_s\":21}", 200);
+    ZIEL(k, "jetzt", 12, 15, 21, -1);
+    ZIEL(k, "letzter", 18, 22, -1, 1);   // „zu lang“ kommt immer aus der Regel, 21 s liegt im Fenster
+    PRUEFE(api(k, "PUT", "rezepte/aktiv", "{\"id\":1}", NULL) == 200, "erneut anwenden");
+    ZIEL(k, "jetzt", 18, 22, 28, 1);
+    PRUEFE(api(k, "PUT", "rezepte/1", "{\"ziel_von_s\":30,\"ziel_bis_s\":40}", NULL) == 200, "Rezeptziel ändern");
+    ZIEL(k, "jetzt", 30, 40, -1, 1);   // Regel „zu lang“ liegt im Fenster des Rezepts: gilt dort nicht
+    PRUEFE(api(k, "PUT", "rezepte/1", "{\"ziel_von_s\":18,\"ziel_bis_s\":22}", NULL) == 200, "zurück");
+    // Ein Shot unter von Hand gesetztem Fenster wird danach bewertet und behält es
+    SETZEN(k, "{\"shot.ziel_von_s\":24,\"shot.ziel_bis_s\":30,\"shot.warn_ab_s\":38}", 200);
+    jetzt_ms += 300000;
+    shot(k, 29, false);
+    for (int i = 0; i < 3; i++) {
+        PRUEFE(nl_letzter_bezug(&k->l)->bewertung == NLB_ZIEL, "29 s im Fenster von Hand (%d)", nl_letzter_bezug(&k->l)->bewertung);
+        ZIEL(k, "letzter", 24, 30, 38, -1);
+        jetzt_ms += 60000;
+        takt(k);
+    }
+    // Der Handgriff überlebt den Neustart, das Anwenden nimmt ihn zurück
+    PRUEFE(gespeichert && strstr(gespeichert, "\"ziel_hand\":true"), "Handgriff nicht gespeichert: %s", gespeichert);
+    {
+        char *e = strdup(gespeichert);
+        n_kern_t *k2 = starten(e);
+        PRUEFE(k2->rz.ziel_hand, "nach dem Neustart weg");
+        n_kern_frei(k2);
+        free(e);
+    }
+    PRUEFE(api(k, "PUT", "rezepte/aktiv", "{\"id\":1}", NULL) == 200, "wieder anwenden");
+    PRUEFE(gespeichert && !strstr(gespeichert, "ziel_hand"), "nach dem Anwenden noch gespeichert");
+    // „Aktuelle Werte übernehmen“ am Display nimmt den Handgriff ebenso zurück, auch nach einem Neustart
+    SETZEN(k, "{\"shot.ziel_von_s\":19}", 200);
+    PRUEFE(gespeichert && strstr(gespeichert, "\"ziel_hand\":true"), "zweiter Handgriff nicht gespeichert");
+    PRUEFE(nrz_shots_uebernehmen(k, 1), "übernehmen");
+    PRUEFE(!k->rz.ziel_hand && gespeichert && !strstr(gespeichert, "ziel_hand"), "nach dem Übernehmen noch gespeichert: %s", gespeichert);
+    PRUEFE(api(k, "PUT", "rezepte/aktiv", "{\"id\":1}", NULL) == 200, "noch einmal anwenden");
     // Zielzeit im Rezept in denselben Grenzen und derselben Reihenfolge wie die Regel
     PRUEFE(api(k, "PUT", "rezepte/1", "{\"ziel_von_s\":22}", NULL) == 400, "von = bis im Rezept");
     PRUEFE(api(k, "PUT", "rezepte/1", "{\"ziel_bis_s\":61}", NULL) == 400, "über 60 s im Rezept");

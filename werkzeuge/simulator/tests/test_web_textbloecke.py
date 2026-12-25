@@ -11,9 +11,11 @@ import pathlib
 import re
 import unittest
 
+from web_quelle import ohne_t
+
 WEB = pathlib.Path(__file__).resolve().parents[3] / "firmware/n/web"
 CSS = (WEB / "app.css").read_text(encoding="utf-8")
-UI = (WEB / "ui.js").read_text(encoding="utf-8")
+UI = ohne_t((WEB / "ui.js").read_text(encoding="utf-8"))
 # Lesetext mit Absicht: Handbuch und seine Daten; qr.js ist reine Rechnung
 LESETEXT = {"handbuch.js", "hb.js", "qr.js"}
 AUFRUFE = ("info(", "mitInfo(", "kopfInfo(", "h2i(", "toast(", "confirm(", "alert(", "console.")
@@ -84,7 +86,7 @@ def ohne_aufrufe(src: str) -> str:
 
 
 def sichtbar(p: pathlib.Path) -> str:
-    return ohne_aufrufe(ohne_kommentare(p.read_text(encoding="utf-8")))
+    return ohne_aufrufe(ohne_kommentare(ohne_t(p.read_text(encoding="utf-8"))))
 
 
 def vorlagen(src: str):
@@ -208,10 +210,10 @@ class Textbloecke(unittest.TestCase):
         self.assertIn("noch keine Daten von der Maschine", s)
         self.assertNotIn("nie-verbunden", s)
         self.assertNotIn("Der ESP hat von der Maschine", s, "Satz zum ESP gehört hinter das ⓘ")
-        self.assertIn("Der ESP hat von der Maschine", (WEB / "seiten/maschine.js").read_text(encoding="utf-8"))
+        self.assertIn("Der ESP hat von der Maschine", ohne_t((WEB / "seiten/maschine.js").read_text(encoding="utf-8")))
 
     def test_rezepte(self):
-        roh = (WEB / "seiten/rezepte.js").read_text(encoding="utf-8")
+        roh = ohne_t((WEB / "seiten/rezepte.js").read_text(encoding="utf-8"))
         self.assertIn('<p class="leer-satz">Noch kein Rezept.</p>', roh)
         self.assertIn('mitInfo("Rezepte"', roh)
         alles = " ".join(textlaeufe(sichtbar(WEB / "seiten/rezepte.js")))
@@ -228,7 +230,7 @@ class Textbloecke(unittest.TestCase):
     # Baustein
     def test_baustein_info(self):
         self.assertRegex(UI, r'export function info\(text, titel = ""\)')
-        self.assertIn('data-info="${esc(gradText(text))}"', UI, "Text im data-Attribut immer escapen")
+        self.assertIn('data-info="${esc(kernText(text))}"', UI, "Text im data-Attribut immer escapen")
         self.assertIn('aria-label="Erklärung', UI)
         self.assertRegex(UI, r'document\.addEventListener\("click", e => \{\s*const k = e\.target\.closest\?\.\("\[data-info\]"\)')
         self.assertIn("blatt(", UI[UI.index("function infoOeffnen"):UI.index("function infoOeffnen") + 1200])
@@ -244,10 +246,10 @@ class Textbloecke(unittest.TestCase):
 
     def test_seitentitel_info(self):
         """Seiten mit eigener Erklärung exportieren sie, app.js setzt sie als ⓘ an den Titel."""
-        app = (WEB / "app.js").read_text(encoding="utf-8")
+        app = ohne_t((WEB / "app.js").read_text(encoding="utf-8"))
         self.assertIn('typeof mod.info === "string"', app)
         for s in ("sicherheit", "anschluesse", "sichern", "inbetrieb"):
-            self.assertRegex((WEB / f"seiten/{s}.js").read_text(encoding="utf-8"), r"export const info = ", s)
+            self.assertRegex(ohne_t((WEB / f"seiten/{s}.js").read_text(encoding="utf-8")), r"export const info = ", s)
 
 
 if __name__ == "__main__":

@@ -106,7 +106,7 @@ try {
   const seiten = (await js("import('./app.js').then(m => m.SEITEN.map(x => x.id))")).filter(x => !NUR_ANDERE.includes(x));
   const verlinkt = new Set();
   for (const x of seiten) {
-    await geh(x, x === "verlauf" || x === "regler" ? 900 : 250);
+    await geh(x, x === "heizung" || x === "regler" ? 900 : 250);
     await seitePruefen(x);
     for (const h of await js("[...document.querySelectorAll('#inhalt a[href^=\"#/\"]')].map(a => a.getAttribute('href').slice(2).split('?')[0])")) verlinkt.add(h);
     await bild("h_" + x);
@@ -157,6 +157,36 @@ try {
   await bis("/Shot fertig/.test(document.querySelector('.held-titel').textContent)", "Shot fertig");
   await bild("h_shot_fertig");
   pruefe((await api("logbuch?anzahl=200")).eintraege.length === vorher + 1, "Bezug steht nicht im Logbuch");
+  // Waage: Der Bezug endet beim Zielgewicht von selbst, danach stehen Gewicht und Kurve im Logbuch
+  await geh("maschine");
+  await leiste("kaffee");
+  wo = "Bezug mit Waage";
+  await bis("!!document.querySelector('[data-waage-ziel]') && !!document.querySelector('.shot-kurve')", "Ziel und Kurve im Bezug", 12000);
+  pruefe((await api("regel/waage", "POST", { aktion: "ziel", ziel_g: 12 })).ziel_g === 12, "Ziel im Bezug");
+  await warte(3000);
+  await bild("h_bezug_waage");
+  await bis("/Shot fertig/.test(document.querySelector('.held-titel').textContent)", "Shot endet nach Gewicht", 20000);
+  await bis("fetch('/api/v1/logbuch?anzahl=1').then(r => r.json()).then(l => l.eintraege[0].waage?.beendet === 'gewicht' && Math.abs(l.eintraege[0].waage.gewicht_g - 12) < 1)", "Gewicht im Logbuch", 8000);
+  await geh("logbuch", 600);
+  await klick("#inhalt [data-nr]");
+  await bis("!!document.querySelector('.aufklapp .shot-kurve') && /von 12/.test(document.querySelector('#inhalt').innerText)", "Kurve im Logbuch");
+  await bild("h_logbuch_waage");
+  await geh("waage", 400);
+  await klick("[data-entfernen]");
+  await klick('.blatt [data-b="weg"]');
+  await klick("[data-suchen]");
+  await klick('[data-fund="0"]');
+  await bis("!!document.querySelector('[data-tara]')", "Waage wieder eingerichtet");
+  // Zwischen den Bezügen ist sie aus, der Hebel schaltet sie ein. Die Karte zeigt so lange „–“
+  pruefe(await js("!!document.querySelector('#inhalt [data-regel=\"waage.aus_nach_min\"]')"), "Ausschalten nach dem Bezug");
+  await api("waage", "POST", { aktion: "aus" });
+  await bis("!!document.querySelector('#inhalt [data-an]')", "Waage aus");
+  await geh("maschine");
+  await leiste("kaffee");
+  await bis("document.querySelectorAll('.shot-paar b')[1]?.innerText === '–'", "Karte mit Waage ohne Wert");
+  await bis("/^\\d/.test(document.querySelectorAll('.shot-paar b')[1]?.innerText || '')", "Gewicht kommt nach", 9000);
+  await leiste("kaffee");
+  await bis("/Shot fertig/.test(document.querySelector('.held-titel').textContent)", "Shot von Hand beendet");
   // Auto-PID
   await geh("regler", 900);
   await klick('[data-lern="starten"][data-kessel="kaffee"]');
@@ -171,11 +201,14 @@ try {
   // Regel und Rezept überleben das Neuladen
   await api("regeln", "PUT", { "shot.ziel_von_s": 22 });
   pruefe((await api("rezepte", "POST", { kurzname: "Testbohne" })).status === 201, "Rezept anlegen");
+  pruefe((await api("rezepte/standard", "PUT", { id: 2 })).status === 200 && (await api("rezepte")).standard === 2, "Als Standard");
   wo = "Neuladen";
   await s("Page.reload");
   await warte(900);
   pruefe((await api("regeln"))["shot.ziel_von_s"] === 22, "Regel nach dem Neuladen weg");
   pruefe((await api("rezepte")).rezepte.some(r => r.kurzname === "Testbohne"), "Rezept nach dem Neuladen weg");
+  pruefe((await api("rezepte")).standard === 2, "Standard nach dem Neuladen weg");
+  pruefe((await api("rezepte/standard", "PUT", { id: null })).status === 200 && (await api("rezepte")).standard === null, "Standard aufheben");
   // Störung zeigen, Seiten dazu, quittieren
   await geh("maschine", 700);
   await leiste("stoer");
@@ -200,6 +233,17 @@ try {
   await geh("zeitplan", 600);
   await klick("[data-plan-aktiv]");
   await bis("fetch('/api/v1/plaene').then(r => r.json()).then(p => p.plaene[0].aktiv === false)", "Plan ausgeschaltet");
+  // Uhrzeit: von Hand stellen, danach wieder aus dem Internet
+  await geh("region", 600);
+  await klick('[data-einheit="uhr.quelle"][data-wert="manuell"]');
+  await bis("!!document.querySelector('[data-uhr=\"zeit\"]')?.value", "Felder zum Stellen der Uhr");
+  await bild("h_uhr_manuell");
+  pruefe((await api("uhr", "POST", { zeit: "2027-03-04T05:06" })).zeit === "2027-03-04T05:06", "Uhr von Hand gestellt");
+  pruefe((await api("uhr", "POST", { zeit: "2027-02-31T05:06" })).status === 400, "ungültige Uhrzeit angenommen");
+  await klick('[data-einheit="uhr.quelle"][data-wert="internet"]');
+  await bis("fetch('/api/v1/uhr').then(r => r.json()).then(u => u.quelle === 'internet' && !u.zeit.startsWith('2027-03-04'))", "Uhr wieder aus dem Internet");
+  pruefe((await api("uhr", "POST", { zeit: "2027-03-04T05:06" })).status === 409, "Uhr trotz Internet gestellt");
+  pruefe((await api("regeln", "PUT", { "uhr.zone": "Mond/Krater" })).status === 400, "unbekannte Zeitzone angenommen");
   await geh("erinnerungen", 600);
   await klick('[data-erledigt="rueckspuelen"]');
   await klick('.blatt [data-b="ja"]');
@@ -255,7 +299,7 @@ try {
   await geh("maschine");
   await klick('[data-knopf="ein"]');
   await bis("/Heizt|Durchw|Bereit|Shot fertig/.test(document.querySelector('.held-titel').textContent)", "Einschalten (Desktop)");
-  for (const x of ["maschine", "verlauf", "regler", "platine-diagnose", "einstellungen", "rezepte"]) { await geh(x, 800); await seitePruefen(x + " (Desktop)"); await bild("d_" + x); }
+  for (const x of ["maschine", "heizung", "regler", "platine-diagnose", "einstellungen", "rezepte"]) { await geh(x, 800); await seitePruefen(x + " (Desktop)"); await bild("d_" + x); }
   await breite(390, 844);
   for (const a of ["A", "C"]) { await api("regeln", "PUT", { "web.aussehen": a }); await geh("einstellungen", 300); await geh("maschine", 900); await bild("h_aussehen_" + a); }
   // Eine fremde Sicherung bringt nur gültige Werte hinein, nie HTML

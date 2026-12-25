@@ -2,11 +2,12 @@
 // firmware/gemeinsam/werkzeuge/handbuch_bauen.py), Text mit Verweisen, kleines Markdown.
 import { esc } from "./app.js";
 import { originalDa } from "./regel.js";
+import { t } from "./sprache.js";
 
 let zwischen = null, namen = null;
 /** daten/handbuch.json laden und merken. */
 export function hbDaten() {
-  if (!zwischen) zwischen = fetch("daten/handbuch.json").then(r => { if (!r.ok) throw new Error("Handbuch nicht geladen"); return r.json(); })
+  if (!zwischen) zwischen = fetch("daten/handbuch.json").then(r => { if (!r.ok) throw new Error(t("Handbuch nicht geladen")); return r.json(); })
     .then(d => { namen = { einst: new Set(d.einstellungen.map(e => e.name)), stecker: new Set(d.stecker.map(s => s.ref)), fehler: new Set(d.fehler.map(f => f.nr)), original: new Set(d.original?.fehler || []) }; return d; })
     .catch(e => { zwischen = null; throw e; });
   return zwischen;

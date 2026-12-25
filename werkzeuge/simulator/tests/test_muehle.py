@@ -27,10 +27,21 @@ class NeueAdresse(unittest.TestCase):
         self.assertTrue(s["passwort_da"])
 
 
+class Meross(unittest.TestCase):
+    def test_ohne_schluessel_nicht_eingerichtet(self):
+        s, r = muehle.Muehle().post({"aktion": "einrichten", "typ": "meross", "adresse": "192.0.2.63"})
+        self.assertEqual((200, False), (s, r["eingerichtet"]))
+
+    def test_keine_anmeldung_mehr(self):
+        m = muehle.Muehle()
+        self.assertEqual(400, m.post({"aktion": "konto", "email": "a@b", "passwort": "x"})[0])
+        self.assertNotIn("konto", m.stand())
+
+
 class Haken(unittest.TestCase):
     def test_je_haken_eine_starke_fassung(self):
         web = (MAIN / "web.c").read_text(encoding="utf-8")
-        for name in ("web_zusatz", "muehle_web", "mqtt_web"):
+        for name in ("web_zusatz", "muehle_web", "waage_web", "mqtt_web"):
             stark = [p.name for p in MAIN.glob("*.c")
                      if re.search(rf"^void {name}\(httpd_handle_t", p.read_text(encoding="utf-8"), re.M)]
             self.assertEqual(len(stark), 1, (name, stark))

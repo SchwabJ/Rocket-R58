@@ -1205,7 +1205,7 @@ static void shot_ziel(const char *demo)
     druecken(DW_TASTE_ZURUECK);
     regeln("{\"shot.ziel_von_s\":25,\"shot.ziel_bis_s\":29,\"shot.warn_ab_s\":36}");
     druecken(DW_TASTE_ZIEL);
-    // Rezept mit eigenem Ziel: Die Seite sagt, dass ihre Werte gerade nicht gelten
+    // Rezept mit eigenem Ziel: Aktivsetzen stellt auch die Regeln dieser Seite (Speicherplatz), der Hinweis nennt das Rezept
     n_json_t j;
     nj_init(&j, 256);
     const char *r = "{\"kurzname\":\"Kurz\",\"ziel_von_s\":18,\"ziel_bis_s\":22}", *a = "{\"id\":1}";
@@ -1214,10 +1214,10 @@ static void shot_ziel(const char *demo)
     nj_frei(&j);
     takt(4100);
     GLEICH(HINWEIS, DW_HINWEIS_ZIEL_REZEPT);
-    ZIEL_IST(VON, 25);
+    ZIEL_IST(VON, 18);
     druecken(DW_TASTE_NAV_INFO);
     PRUEFE(V.seite == DW_SEITE_INFO, "zurück über die Leiste, ist %d", V.seite);
-    BAND(DW_SKALA_KURZ, 25, 29, 25, 29);   // auch mit Rezept: Info zeigt die Einstellung aus der Zeile darunter
+    BAND(DW_SKALA_KURZ, 18, 22, 18, 22);   // Info zeigt die Einstellung aus der Zeile darunter, also das Rezept
     PRUEFE(V.unzulaessig == 0, "DWIN-Modell: %d unzulässige Rahmen von N", V.unzulaessig);
 }
 #endif

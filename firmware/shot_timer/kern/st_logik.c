@@ -9,6 +9,7 @@ void st_logik_start(st_logik_t *l)
     l->kaffee = l->dampf = 0;
     l->still = l->halt = l->letzte = l->wandern = 0;
     l->ort = 0;
+    l->sprache = ST_DEUTSCH;
     l->r.lage = ST_DUNKEL;
     l->r.dauer_ds = 0;
     l->r.laeuft = 0;
@@ -32,7 +33,7 @@ void st_logik_rahmen(st_logik_t *l, const st_rahmen_t *r)
             l->haelt = true;
             l->halt = 0;
             // Der letzte Rahmen des Bezugs kann verloren gegangen sein, der Sender nennt die Dauer weiter
-            if (r->dauer_ds > l->letzte) l->letzte = r->dauer_ds;
+            if (r->dauer_ds > l->letzte && !st_vorwaermt(r)) l->letzte = r->dauer_ds;
         }
         l->im_bezug = false;
         if (r->lage == ST_DUNKEL || r->lage == ST_FEHLER) l->haelt = false;
@@ -70,8 +71,10 @@ void st_logik_bild(const st_logik_t *l, st_bild_t *b)
     const uint8_t heizt = (uint8_t)((l->kaffee ? ST_L_KAFFEE : 0u) | (l->dampf ? ST_L_DAMPF : 0u));
     b->art = ST_ART_AUS;
     b->wort = 0;
+    b->sprache = l->sprache;
     b->laeuft = 0;
     b->sekunden = 0;
+    b->gewicht = l->r.halten_s;
     b->drehung = l->r.drehung;
     b->dx = (int8_t)(l->r.mitte_x + orte[l->ort][0]);
     b->dy = (int8_t)(l->r.mitte_y + orte[l->ort][1]);
@@ -114,6 +117,11 @@ void st_logik_bild(const st_logik_t *l, st_bild_t *b)
     else if (lage == ST_SERVICE) b->wort = ST_W_SERVICE;
     else if (pumpe & ST_L_FUELLT) b->wort = ST_W_FUELLT;
     else if (pumpe) b->wort = ST_W_PUMPE;
-    else if (lage == ST_HEIZT) b->wort = ST_W_HEIZT;
+    else if (st_vorwaermt(&l->r)) {   // Dass ein Kessel dabei kurz nachheizt, zeigt es nicht
+        b->art = ST_ART_VORWAERMEN;
+        b->wort = ST_W_VORWAERMEN;
+        b->laeuft = 0;
+        b->sekunden = l->r.dauer_ds & (uint16_t)~ST_REST;
+    } else if (lage == ST_HEIZT) b->wort = ST_W_HEIZT;
     else b->art = ST_ART_BEREIT;
 }

@@ -6,8 +6,10 @@
 #include <string.h>
 
 #include "cJSON.h"
+#include "n_muehle_krypt.h"
 
 #define NIE (INT64_MIN / 2)
+#define NIE_MEHR (INT64_MAX / 2)
 
 // ------------------------------------------------------------------ Automat
 void nmu_init(nmu_t *m)
@@ -67,7 +69,8 @@ static void wuenschen(nmu_t *m, int64_t ms, bool an, nmu_quelle_t q)
     m->wunsch = an;
     m->quelle = q;
     m->nr++;
-    m->wunsch_ms = m->ab_ms = ms;
+    m->wunsch_ms = ms;
+    if (!m->abgelehnt || q < NMU_Q_EIN) m->ab_ms = ms;
     m->gesendet = false;
     m->stufe = 0;
 }
@@ -163,7 +166,7 @@ void nmu_ergebnis(nmu_t *m, int64_t ms, const nmu_auftrag_t *a, nmu_ergebnis_t e
     m->gelesen_ms = ms;
     if (e == NMU_E_OK) {
         m->erreichbar = true;
-        m->schluessel_falsch = false;
+        m->schluessel_falsch = m->abgelehnt = false;
         m->fehler = m->stufe = 0;
         m->ist = an;
         m->bestaetigt_ms = m->ab_ms = ms;
@@ -186,12 +189,22 @@ void nmu_ergebnis(nmu_t *m, int64_t ms, const nmu_auftrag_t *a, nmu_ergebnis_t e
     if (e == NMU_E_SCHLUESSEL) m->erreichbar = true;
     else if (e == NMU_E_FREMD || aktuell || m->fehler >= 2) m->erreichbar = false;
     m->ab_ms = m->offen && !aktuell ? ms : ms + pause;
+    if (m->abgelehnt) {
+        m->schluessel_falsch = true;
+        if (!m->offen || aktuell || m->quelle >= NMU_Q_EIN) m->ab_ms = NIE_MEHR;
+    }
+}
+
+void nmu_anhalten(nmu_t *m)
+{
+    m->abgelehnt = m->schluessel_falsch = true;
+    m->ab_ms = NIE_MEHR;
 }
 
 void nmu_neu_verbinden(nmu_t *m)
 {
     m->ist = -1;
-    m->erreichbar = m->schluessel_falsch = false;
+    m->erreichbar = m->schluessel_falsch = m->abgelehnt = false;
     m->fehler = m->stufe = 0;
     m->ab_ms = m->gelesen_ms = m->bestaetigt_ms = NIE;
 }
@@ -211,6 +224,7 @@ const char *nmu_quelle_text(nmu_quelle_t q)
     case NMU_Q_WEB: return "von Hand im Web";
     case NMU_Q_DISPLAY: return "von Hand am Display";
     case NMU_Q_MQTT: return "von Hand über MQTT";
+    case NMU_Q_MATTER: return "von Hand über Matter";
     case NMU_Q_EIN: return "Automatik: Maschine eingeschaltet";
     case NMU_Q_BEREIT: return "Automatik: aufgeheizt";
     case NMU_Q_STANDBY: return "Automatik: Standby";
@@ -225,6 +239,12 @@ uint8_t nmu_anzeige(const nmu_t *m, int64_t ms, bool eingerichtet)
     if (m->schluessel_falsch || (m->fehler && !m->erreichbar)) return 3;
     if (m->ist >= 0 && ms - m->gelesen_ms > NMU_ALT_MS) return 3;
     return m->ist == 1 ? 2 : 1;
+}
+
+uint8_t nmu_matter(const nmu_t *m, int64_t ms, bool eingerichtet)
+{
+    const uint8_t a = nmu_anzeige(m, ms, eingerichtet);
+    return a != 1 && a != 2 ? a : m->offen || m->ist < 0 ? 4 : a;
 }
 
 // ------------------------------------------------------------------ MD5 (RFC 1321)
@@ -280,22 +300,36 @@ void nmu_md5_hex(const void *d, size_t n, char aus[33])
 }
 
 // ------------------------------------------------------------------ Nachrichten
-size_t nmu_nachricht(char *aus, size_t max, const char *schluessel, const char *ip, int an, const char *id, int64_t zeit_s)
+size_t nmu_umschlag(char *aus, size_t max, const char *schluessel, const char *ip, bool setzen, const char *was, const char *nutz,
+                    const char *id, int64_t zeit_s)
 {
-    char sign[33] = "", t[200], nutz[64] = "{}";
+    char sign[33] = "", t[200];
     if (schluessel) {
         const int l = snprintf(t, sizeof t, "%s%s%lld", id, schluessel, (long long)zeit_s);
         if (l < 0 || (size_t)l >= sizeof t) return 0;
         nmu_md5_hex(t, (size_t)l, sign);
-        memset(t, 0, sizeof t);
+        nmu_wischen(t, sizeof t);
     }
-    if (an >= 0) snprintf(nutz, sizeof nutz, "{\"togglex\":{\"channel\":0,\"onoff\":%d}}", an ? 1 : 0);
     const int l = snprintf(aus, max,
                            "{\"header\":{\"from\":\"http://%s/config\",\"messageId\":\"%s\",\"method\":\"%s\","
                            "\"namespace\":\"%s\",\"payloadVersion\":1,\"sign\":\"%s\",\"timestamp\":%lld},\"payload\":%s}",
-                           ip, id, an >= 0 ? "SET" : "GET", an >= 0 ? "Appliance.Control.ToggleX" : "Appliance.System.All",
-                           sign, (long long)zeit_s, nutz);
+                           ip, id, setzen ? "SET" : "GET", was, sign, (long long)zeit_s, nutz);
     return l > 0 && (size_t)l < max ? (size_t)l : 0;
+}
+
+size_t nmu_nachricht(char *aus, size_t max, const char *schluessel, const char *ip, int an, const char *id, int64_t zeit_s)
+{
+    char nutz[64] = "{}";
+    if (an == NMU_UHR) snprintf(nutz, sizeof nutz, "{\"time\":{\"timezone\":\"Etc/UTC\",\"timestamp\":%lld}}", (long long)zeit_s);
+    else if (an >= 0) snprintf(nutz, sizeof nutz, "{\"togglex\":{\"channel\":0,\"onoff\":%d}}", an ? 1 : 0);
+    return nmu_umschlag(aus, max, schluessel, ip, an >= 0, an == NMU_UHR ? "Appliance.System.Time" : an >= 0 ? "Appliance.Control.ToggleX" : "Appliance.System.All",
+                        nutz, id, zeit_s);
+}
+
+bool nmu_uhr_daneben(const nmu_antwort_t *a, int64_t zeit_s)
+{
+    const int64_t d = a->zeit_s - zeit_s;
+    return a->echt && a->zeit_s > 0 && (d > NMU_UHR_ABSTAND_S || d < -NMU_UHR_ABSTAND_S);
 }
 
 static const cJSON *feld(const cJSON *o, const char *name) { return cJSON_GetObjectItemCaseSensitive(o, name); }
@@ -310,6 +344,8 @@ void nmu_antwort(const char *text, size_t n, nmu_antwort_t *a)
     const char *uuid = cJSON_GetStringValue(feld(kopf, "uuid"));
     if (!uuid) uuid = cJSON_GetStringValue(feld(feld(feld(all, "system"), "hardware"), "uuid"));
     if (uuid && strlen(uuid) < sizeof a->uuid) strcpy(a->uuid, uuid);
+    const double zeit = cJSON_GetNumberValue(feld(kopf, "timestamp"));
+    if (zeit > 0 && zeit < 1e11) a->zeit_s = (int64_t)zeit;
     if (m && !strcmp(m, "ERROR")) {
         const cJSON *code = feld(feld(nutz, "error"), "code");
         a->art = cJSON_IsNumber(code) && code->valueint == 5001 ? NMU_A_SIGNATUR : NMU_A_FEHLER;
@@ -323,6 +359,25 @@ void nmu_antwort(const char *text, size_t n, nmu_antwort_t *a)
         }
     }
     cJSON_Delete(w);
+}
+
+bool nmu_antwort_echt(const char *text, size_t n, const char *schluessel, const char *id)
+{
+    cJSON *w = cJSON_ParseWithLength(text, n);
+    const cJSON *kopf = feld(w, "header"), *zeit = feld(kopf, "timestamp");
+    const char *i = cJSON_GetStringValue(feld(kopf, "messageId")), *s = cJSON_GetStringValue(feld(kopf, "sign"));
+    char t[200], soll[33];
+    bool ok = false;
+    if (i && s && !strcmp(i, id) && cJSON_IsNumber(zeit)) {
+        const int l = snprintf(t, sizeof t, "%s%s%.0f", id, schluessel, zeit->valuedouble);
+        if (l > 0 && (size_t)l < sizeof t) {
+            nmu_md5_hex(t, (size_t)l, soll);
+            ok = !strcmp(s, soll);
+        }
+        nmu_wischen(t, sizeof t);
+    }
+    cJSON_Delete(w);
+    return ok;
 }
 
 bool nmu_fremd(const char *gemerkt, const char *uuid, nmu_art_t art)

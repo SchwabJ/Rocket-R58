@@ -56,10 +56,16 @@ static void test_namen(const char *vt)
         n_kern_matter_name(k, id, n);
         snprintf(alle + strlen(alle), sizeof alle - strlen(alle), "%d=%s;", id, n);
     }
-    PRUEFE(!strcmp(alle, "1=Kaffeekessel;2=Dampfkessel;3=Bereit;4=Rocket;7=Wartung fällig;10=Gefahr Heizung;"));
+    // Genau diese vier: „Wartung fällig“ (7) und „Gefahr Heizung“ (10) sind keine Matter-Geräte mehr
+    PRUEFE(!strcmp(alle, "1=Kaffeekessel;2=Dampfkessel;3=Bereit;4=Rocket;"));
+    PRUEFE(!n_kern_matter_anlegen(k, 7) && !n_kern_matter_anlegen(k, 10));
     char n[N_MATTER_NAME_ZEICHEN + 1] = "x";
     n_kern_matter_name(k, 99, n);
     PRUEFE(n[0] == 0);
+    // „Mühle“ liegt hinter dem Sammelpunkt und steht nicht im Vertrag: So bleibt jede ältere Nummer, wie sie ist
+    PRUEFE(N_MATTER_MUEHLE == 12 && !n_kern_matter_anlegen(k, N_MATTER_MUEHLE));
+    n_kern_matter_name(k, N_MATTER_MUEHLE, n);
+    PRUEFE(!strcmp(n, "Mühle"));
     // Der Sammelpunkt liegt hinter allen möglichen Endpunkten des Vertrags
     PRUEFE(N_MATTER_SAMMELPUNKT == 11 && N_MATTER_SAMMELPUNKT > NV_MAX_ENDPUNKTE);
     n_kern_frei(k);
@@ -219,6 +225,39 @@ static void test_steuerungen(const char *vt)
     n_kern_frei(k);
 }
 
+// GET /api/v1/matter: „Mühle“ nur, solange eine Steckdose eingerichtet ist
+static void test_muehle(const char *vt)
+{
+    n_kern_t *k = kern(vt);
+    static const struct {
+        uint8_t stand;
+        int da, wert;              // wert: -1 null
+        const char *zustand;
+    } faelle[] = {{0, 0, 0, ""}, {4, 1, -1, "aktiv"}, {2, 1, 1, "aktiv"}, {4, 1, 1, "aktiv"}, {1, 1, 0, "aktiv"}, {3, 1, -1, "wartet"}, {0, 0, 0, ""}};
+    int vorher = -1;
+    for (size_t i = 0; i < sizeof faelle / sizeof *faelle; i++) {
+        n_kern_matter_muehle(k, faelle[i].stand);
+        n_json_t j;
+        nj_init(&j, 1024);
+        PRUEFE(n_kern_api(k, "GET", "/api/v1/matter", NULL, NULL, 0, "web", &j) == 200);
+        cJSON *a = cJSON_Parse(j.p);
+        nj_frei(&j);
+        const cJSON *l = cJSON_GetObjectItemCaseSensitive(a, "endpunkte"), *e = cJSON_GetArrayItem(l, cJSON_GetArraySize(l) - 1);
+        const bool da = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(e, "id")) == N_MATTER_MUEHLE;
+        PRUEFE(da == faelle[i].da);
+        if (vorher < 0) vorher = cJSON_GetArraySize(l);
+        PRUEFE(cJSON_GetArraySize(l) == vorher + faelle[i].da);
+        if (da) {
+            const cJSON *w = cJSON_GetObjectItemCaseSensitive(e, "matter_wert");
+            PRUEFE(faelle[i].wert < 0 ? cJSON_IsNull(w) : cJSON_IsBool(w) && cJSON_IsTrue(w) == faelle[i].wert);
+            PRUEFE(!strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(e, "zustand")), faelle[i].zustand));
+            PRUEFE(!strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(e, "geraetetyp")), "0x010A"));
+        }
+        cJSON_Delete(a);
+    }
+    n_kern_frei(k);
+}
+
 int main(int argc, char **argv)
 {
     char *vt;
@@ -229,6 +268,7 @@ int main(int argc, char **argv)
     test_uid();
     test_geraetekennung();
     test_steuerungen(vt);
+    test_muehle(vt);
     printf("matter_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     free(vt);
     return fehler ? 1 : 0;

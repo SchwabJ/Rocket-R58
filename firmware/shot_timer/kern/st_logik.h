@@ -2,7 +2,7 @@
 #pragma once
 #include "st_protokoll.h"
 
-#define ST_EINBAU 1u               // Drehung bis zum ersten Rahmen: So sitzt das Glas in der R58 (Foto vom 23.12.2026)
+#define ST_EINBAU 1u               // Drehung bis zum ersten Rahmen: So sitzt das Glas in der R58 (Foto vom)
 #define ST_LOGO_DS 20u             // so lange steht das Logo mindestens, wenn die Maschine angeht
 #define ST_ERSTE_MELDUNG_DS 100u   // so lange wartet es nach dem Einschalten auf Daten: Die Hauptplatine beginnt erst nach gut 5 s
 #define ST_STILLE_DS 20u           // ohne gültigen Rahmen: „Keine Daten“
@@ -17,23 +17,27 @@ typedef enum {
     ST_ART_LOGO,
     ST_ART_ZUSTAND,      // große Symbole und ein Wort; ohne Symbol steht das Wort in der Mitte
     ST_ART_BEREIT,       // darunter klein, was gerade heizt
-    ST_ART_BEZUG,        // Sekunden, darunter klein, was gerade läuft
+    ST_ART_BEZUG,        // Sekunden, darunter klein, was gerade läuft, oder das Gewicht
     ST_ART_ENDE,         // letzte Zeit, groß
     ST_ART_FEHLER,
-    ST_ART_KEINE_DATEN
+    ST_ART_KEINE_DATEN,
+    ST_ART_VORWAERMEN    // Stoppuhr, Restzeit M:SS und das Wort; ohne Restzeit nur Stoppuhr und Wort
 } st_art_t;
 typedef enum {
     ST_W_HEIZT = 0, ST_W_FUELLT, ST_W_PUMPE, ST_W_SPUELT, ST_W_ENTKALKT, ST_W_SERVICE, ST_W_FEHLER, ST_W_UPDATE, ST_W_KEINE, ST_W_DATEN, ST_W_VORBRUEHEN,
+    ST_W_VORWAERMEN,
     ST_WORTE
 } st_wort_t;
 
 typedef struct {
     uint8_t art;       // st_art_t
     uint8_t wort;      // st_wort_t, bei ST_ART_ZUSTAND
+    uint8_t sprache;   // der Wörter, 0..ST_SPRACHEN-1
     uint8_t laeuft;    // ST_L_*, höchstens drei
-    uint16_t sekunden;
+    uint16_t sekunden; // bei ST_ART_VORWAERMEN die Restzeit, über ST_REST_MAX = unbekannt
     uint8_t drehung;
     int8_t dx, dy;     // Bildmitte samt Wandern, in Richtung des Betrachters
+    uint8_t gewicht;   // bei ST_ART_BEZUG: ab ST_GEWICHT das Gewicht statt der Symbole
 } st_bild_t;
 
 typedef struct {
@@ -47,6 +51,7 @@ typedef struct {
     uint16_t letzte;   // Dauer des letzten Bezugs, 0,1 s
     uint16_t wandern;
     uint8_t ort;
+    uint8_t sprache;   // zuletzt gemeldet, beim Start Deutsch
 } st_logik_t;
 
 void st_logik_start(st_logik_t *l);

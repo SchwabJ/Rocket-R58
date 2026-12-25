@@ -10,7 +10,8 @@ void cnp_start(void);      // nach abbild_original_start(), vor web_start(). And
 // cnp_funk.cpp. aus: WLAN und Bluetooth ruhen, wahr erst, wenn das WLAN wirklich aus ist
 bool cnp_funk_aus(void);
 void cnp_funk_an(void);
-bool cnp_funk_ruht(void);  // so lange darf nichts anderes WLAN oder Bluetooth einschalten
+bool cnp_funk_ruht(void);
+bool funk_fremd(void);     // CNP oder das Anlernen der Mühle (anlern_funk.h): So lange darf nichts anderes WLAN oder Bluetooth anfassen
 
 #ifdef __cplusplus
 }

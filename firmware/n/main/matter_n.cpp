@@ -6,11 +6,12 @@
 // Information), nicht von einfachen Endpunkten und nicht vom Gerät selbst (matter.js, docs/KNOWN_ISSUES.md). Darum ist
 // jeder Endpunkt ein Bridged Node unter dem Sammelpunkt (Aggregator, ID 11), Vorbild esp-matter/examples/bridge_apps.
 //
-// Feste IDs: esp-matter vergibt IDs fortlaufend. Damit z. B. „Wartung“ auch in Stufe 1a die ID 7 hat
-// (und eine spätere Stufe nichts umnummeriert), legt N für jede Lücke einen Platzhalter an und entfernt
-// ihn direkt nach dem Start, bevor ein Controller verbunden sein kann (WLAN kommt erst danach).
+// Feste IDs: esp-matter vergibt IDs fortlaufend. Damit z. B. „Energie“ immer die ID 9 hat (und weder ein geplanter noch ein
+// entfallener Endpunkt etwas umnummeriert), legt N für jede Lücke einen Platzhalter an und entfernt ihn direkt nach dem Start,
+// bevor ein Controller verbunden sein kann (WLAN kommt erst danach). „Mühle“ (ID 12) kommt und geht im Betrieb mit der Steckdose.
 #include <string.h>
 
+#include <esp_bt.h>
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <esp_matter.h>
@@ -43,11 +44,13 @@
 #include <platform/CommissionableDataProvider.h>
 #include <platform/ESP32/ESP32Config.h>
 #include <platform/ESP32/NetworkCommissioningDriver.h>
+#include <platform/internal/BLEManager.h>
 #include <platform/internal/GenericDeviceInstanceInfoProvider.h>
 #include <platform/internal/GenericDeviceInstanceInfoProvider.ipp>
 #include <system/SystemClock.h>
 
 #include "cnp.h"
+#include "n_funk.h"
 #include "n_hotspot.h"
 #include "n_wache.h"
 #include "plattform.h"
@@ -57,8 +60,8 @@ using namespace esp_matter;
 using namespace chip;
 using namespace chip::app::Clusters;
 
-// Wurzel, 10 Endpunkte des Vertrags (auch als Platzhalter) und der Sammelpunkt
-static_assert(CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT >= N_MATTER_SAMMELPUNKT + 1,
+// Wurzel, 10 Endpunkte des Vertrags (auch als Platzhalter), der Sammelpunkt und „Mühle“
+static_assert(CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT >= N_MATTER_MUEHLE + 1,
               "CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT zu klein: erzeugte sdkconfig löschen, es gilt sdkconfig.defaults");
 
 // CHIP deklariert das für den ESP32, definiert es aber nirgends (ein Aufruf ließe sich nicht linken). Bringt eine neuere
@@ -67,6 +70,44 @@ CHIP_ERROR chip::DeviceLayer::ConnectivityManagerImpl::_SetWiFiStationReconnectI
 {
     mWiFiStationReconnectInterval = val;
     return CHIP_NO_ERROR;
+}
+
+// Beim Koppeln einer Steckdose fragt CHIP nach dem Untertyp ihres Codes („_S7._sub._matterc“). espressif/mdns 1.15.1 trennt nur am
+// ersten Punkt, schickt „_sub._matterc“ als ein Wort, und keine Steckdose antwortet (an der Maschine). Darum hier nach
+// allen im Kopplungsmodus fragen: Welche zum Code passt, prüft CHIP an den TXT-Daten selbst (SetUpCodePairer::NodeMatchesCurrentFilter)
+extern "C" mdns_search_once_t *__real_mdns_query_async_new(const char *name, const char *dienst, const char *proto, uint16_t typ, uint32_t frist,
+                                                           size_t hoechstens, mdns_query_notify_t fertig);
+extern "C" mdns_search_once_t *__wrap_mdns_query_async_new(const char *name, const char *dienst, const char *proto, uint16_t typ, uint32_t frist,
+                                                           size_t hoechstens, mdns_query_notify_t fertig)
+{
+    static const char UNTER[] = "._sub.";
+    const char *u = dienst && typ == MDNS_TYPE_PTR ? strstr(dienst, UNTER) : nullptr;
+    return __real_mdns_query_async_new(name, u ? u + sizeof UNTER - 1 : dienst, proto, typ, frist, hoechstens, fertig);
+}
+
+// Zwei Lücken in ESP32DnssdImpl.cpp (OnBrowseDone): Ein Treffer, von dem nur der Name ankam, hat keinen Rechnernamen, und CopyString stürzt
+// an NULL ab. Leer löst CHIP ihn selbst auf. Und benutzt wird nur die erste Adresse: IPv6 nach vorn, das muss jedes Matter-Gerät können
+extern "C" bool __real_mdns_query_async_get_results(mdns_search_once_t *suche, uint32_t frist, mdns_result_t **treffer, uint8_t *anzahl);
+extern "C" bool __wrap_mdns_query_async_get_results(mdns_search_once_t *suche, uint32_t frist, mdns_result_t **treffer, uint8_t *anzahl)
+{
+    if (!__real_mdns_query_async_get_results(suche, frist, treffer, anzahl)) return false;
+    for (mdns_result_t *r = treffer ? *treffer : nullptr; r; r = r->next) {
+        if (!r->service_type || strcmp(r->service_type, "_matterc") != 0) continue;
+        if (!r->hostname) r->hostname = strdup("");
+        mdns_ip_addr_t **ende = &r->addr, *v4 = nullptr, **v4_ende = &v4;
+        while (*ende) {
+            if ((*ende)->addr.type == ESP_IPADDR_TYPE_V6) {
+                ende = &(*ende)->next;
+                continue;
+            }
+            *v4_ende = *ende;
+            *ende = (*ende)->next;
+            v4_ende = &(*v4_ende)->next;
+            *v4_ende = nullptr;
+        }
+        *ende = v4;
+    }
+    return true;
 }
 
 namespace {
@@ -232,6 +273,17 @@ struct Ep {
 };
 Ep s_ep[NV_MAX_ENDPUNKTE];
 int s_n_ep;
+endpoint_t *s_sammel;
+// Endpunkt „Mühle“: entsteht und verschwindet im Betrieb mit der Steckdose. Nur im Matter-Faden
+constexpr uint8_t NEU_MELDEN = 255;
+struct Muehle {
+    endpoint_t *ep = nullptr;
+    bool bereit = false;                  // eingerichtet: Erst ab dann ist ein Attributwechsel ein Befehl (attribut)
+    bool gescheitert = false;             // nicht angelegt: nicht fünfmal je Sekunde wieder versuchen
+    int8_t bestaetigt = -1;               // letzter Zustand, den die Steckdose bestätigt hat, -1 = noch keiner
+    volatile uint8_t gemeldet = 0;        // zuletzt gemeldeter Stand (nmu_matter), 0 = kein Endpunkt
+} s_muehle;
+volatile bool s_muehle_laeuft;            // Angleichen ist schon eingeplant
 uint32_t s_gescheitert;   // n_kern_matter_gescheitert beim letzten Lesen
 
 // ------------------------------------------------------------------ Energiesensor (Endpunkt-Typ energiesensor, 0x0510)
@@ -424,6 +476,8 @@ esp_err_t typ_dazu(endpoint_t *ep, nv_mtyp_t typ)
     }
     case NME_EIN_AUS: {
         endpoint::on_off_plug_in_unit::config_t c;
+        // Nach einem Neustart gilt der letzte Zustand. Die Vorgabe von esp-matter ist 0 = „aus“ (feature::lighting::config_t)
+        c.on_off_lighting.start_up_on_off = nullable<uint8_t>();
         return endpoint::on_off_plug_in_unit::add(ep, &c);
     }
     default:
@@ -431,13 +485,15 @@ esp_err_t typ_dazu(endpoint_t *ep, nv_mtyp_t typ)
     }
 }
 
-// Überbrückter Endpunkt: Bridged Node mit Name, Erreichbarkeit und UniqueID, dazu der Gerätetyp aus dem Vertrag
-endpoint_t *anlegen(node_t *node, nv_mtyp_t typ, int id)
+// Überbrückter Endpunkt: Bridged Node mit Name, Erreichbarkeit und UniqueID, dazu der Gerätetyp aus dem Vertrag.
+// Im Betrieb (nach esp_matter::start) unter genau dieser Nummer, sonst fortlaufend
+endpoint_t *anlegen(node_t *node, nv_mtyp_t typ, int id, bool im_betrieb = false)
 {
     endpoint::bridged_node::config_t c;
     c.bridged_device_basic_information.reachable = true;
     n_kern_matter_uid(s_geraet, id, c.bridged_device_basic_information.unique_id);
-    endpoint_t *ep = endpoint::bridged_node::create(node, &c, ENDPOINT_FLAG_NONE, nullptr);
+    endpoint_t *ep = im_betrieb ? endpoint::bridged_node::resume(node, &c, ENDPOINT_FLAG_NONE, static_cast<uint16_t>(id), nullptr)
+                                : endpoint::bridged_node::create(node, &c, ENDPOINT_FLAG_NONE, nullptr);
     if (!ep || typ_dazu(ep, typ) != ESP_OK) return nullptr;
     namespace bdbi = cluster::bridged_device_basic_information;
     cluster_t *cl = cluster::get(ep, BridgedDeviceBasicInformation::Id);
@@ -498,6 +554,24 @@ esp_err_t attribut(attribute::callback_type_t typ, uint16_t ep, uint32_t cluster
                    esp_matter_attr_val_t *val, void *)
 {
     if (typ != attribute::PRE_UPDATE || cluster != OnOff::Id || attr != OnOff::Attributes::OnOff::Id) return ESP_OK;
+    // Beim Einrichten setzt der OnOff-Server selbst (initOnOffServer, StartUpOnOff): Das ist kein Befehl. Ein Standby davon
+    // stand im Journal. esp_matter::start kehrt erst zurück, wenn alle Endpunkte eingerichtet sind
+    if (!s_gestartet) return ESP_FAIL;
+    if (ep == N_MATTER_MUEHLE) {   // derselbe Weg wie die Taste in der App
+        if (!s_muehle.bereit) return ESP_FAIL;
+        np_sperren();
+        const bool gesperrt = n_kern_bootschutz_aktiv(g_kern);   // im sicheren Modus schaltet auch hier nichts, wie in muehle.c und mqtt_n.c
+        if (gesperrt) n_kern_journal(g_kern, "matter", "Matter: Mühle abgelehnt: sicherer Modus");
+        np_freigeben();
+        if (gesperrt || !muehle_matter_schalten(val->val.b)) {
+            // Das Attribut behält seinen Wert. attribute::report übergeht gleiche Werte, darum hier von Hand melden: Die
+            // Home-App soll den wirklichen Stand zeigen und nicht den abgelehnten Wunsch
+            MatterReportingAttributeChangeCallback(ep, cluster, attr);
+            return ESP_FAIL;
+        }
+        s_muehle.gemeldet = NEU_MELDEN;   // Matter zeigt jetzt den Wunsch: Was die Steckdose daraus macht, in jedem Fall melden
+        return ESP_OK;
+    }
     char grund[160] = "";
     np_sperren();
     int st = n_kern_matter_befehl(g_kern, ep, val->val.b, grund, sizeof grund);
@@ -505,6 +579,71 @@ esp_err_t attribut(attribute::callback_type_t typ, uint16_t ep, uint32_t cluster
     if (st == 202) return ESP_OK;
     ESP_LOGW(TAG, "Endpunkt %u: %s abgelehnt (%d): %s", ep, val->val.b ? "Ein" : "Aus", st, grund);
     return ESP_FAIL;
+}
+
+// ------------------------------------------------------------------ Mühle (Matter-Faden, CHIP-Sperre gehalten)
+bool muehle_anlegen()
+{
+    node_t *node = node::get();
+    if (!node || !s_sammel) return false;
+    // esp-matter legt im Betrieb nur Nummern an, die es schon einmal vergeben hat, und merkt sich die nächste freie im NVS. Beim
+    // ersten Mal rückt der Zähler hier bis hinter die Mühle. Je nach Vorgeschichte steht er tiefer, darum bis dorthin
+    for (int i = 0; i <= N_MATTER_MUEHLE && !s_muehle.ep; i++) {
+        if ((s_muehle.ep = anlegen(node, NME_EIN_AUS, N_MATTER_MUEHLE, true)) != nullptr) break;
+        endpoint_t *rest = endpoint::get(node, N_MATTER_MUEHLE);
+        if (rest) {   // Nummer ging, aber der Speicher reichte nicht
+            endpoint::destroy(node, rest);
+            return false;
+        }
+        endpoint_t *p = endpoint::create(node, ENDPOINT_FLAG_DESTROYABLE, nullptr);
+        if (!p) return false;
+        const uint16_t nummer = endpoint::get_id(p);
+        endpoint::destroy(node, p);
+        if (nummer > N_MATTER_MUEHLE) return false;
+    }
+    if (!s_muehle.ep) return false;
+    if (endpoint::set_parent_endpoint(s_muehle.ep, s_sammel) != ESP_OK || endpoint::enable(s_muehle.ep) != ESP_OK) {
+        endpoint::destroy(node, s_muehle.ep);
+        s_muehle.ep = nullptr;
+        return false;
+    }
+    s_muehle.bereit = true;
+    ESP_LOGI(TAG, "Endpunkt %d „Mühle“ angelegt", N_MATTER_MUEHLE);
+    return true;
+}
+
+void muehle_angleichen(intptr_t)
+{
+    s_muehle_laeuft = false;
+    const uint8_t stand = muehle_matter_stand();
+    if (!stand) {
+        s_muehle.gescheitert = s_muehle.bereit = false;
+        s_muehle.gemeldet = 0;
+        s_muehle.bestaetigt = -1;
+        if (!s_muehle.ep) return;
+        if (endpoint::destroy(node::get(), s_muehle.ep) != ESP_OK) ESP_LOGE(TAG, "Endpunkt %d bleibt", N_MATTER_MUEHLE);
+        else ESP_LOGI(TAG, "Endpunkt %d „Mühle“ entfernt", N_MATTER_MUEHLE);
+        s_muehle.ep = nullptr;
+        return;
+    }
+    if (!s_muehle.ep) {
+        if (s_muehle.gescheitert) return;
+        if (!muehle_anlegen()) {
+            s_muehle.gescheitert = true;
+            ESP_LOGE(TAG, "Endpunkt %d „Mühle“ nicht angelegt", N_MATTER_MUEHLE);
+            return;
+        }
+        s_muehle.gemeldet = NEU_MELDEN;
+    }
+    if (stand == 4 || stand == s_muehle.gemeldet) return;
+    // Antwortet die Steckdose nicht, steht im Attribut noch der Wunsch: zurück auf das zuletzt Bestätigte. Sonst übergeht der
+    // OnOff-Server denselben Befehl beim nächsten Mal (setOnOffValue: „already set to new value“)
+    if (stand != 3) s_muehle.bestaetigt = stand == 2;
+    esp_matter_attr_val_t da = esp_matter_bool(stand != 3), an = esp_matter_bool(s_muehle.bestaetigt == 1);
+    if (s_muehle.bestaetigt >= 0) attribute::report(N_MATTER_MUEHLE, OnOff::Id, OnOff::Attributes::OnOff::Id, &an);
+    if (stand == 3 || s_muehle.gemeldet == 3 || s_muehle.gemeldet == NEU_MELDEN)
+        attribute::report(N_MATTER_MUEHLE, BridgedDeviceBasicInformation::Id, BridgedDeviceBasicInformation::Attributes::Reachable::Id, &da);
+    s_muehle.gemeldet = stand;
 }
 
 esp_err_t identify(identification::callback_type_t typ, uint16_t, uint8_t, uint8_t, void *)
@@ -651,7 +790,7 @@ void art_setzen(n_hotspot_art_t art)
 // daneben weiter (AP + Station). Läuft im CHIP-Thread (Ereignisse, matter_n_hotspot_takt, matter_n_wlan_oeffnen).
 void hotspot_pruefen()
 {
-    if (cnp_funk_ruht()) return;
+    if (funk_fremd()) return;
     const int64_t jetzt = esp_timer_get_time() / 1000;
     netz_wechsel_pruefen(jetzt);
     eingerichtet_pruefen();
@@ -703,6 +842,35 @@ void hotspot_pruefen()
 #else
     (void)soll;
 #endif
+}
+
+// WLAN ohne Stromsparen und Bluetooth nach den Regeln in n_funk.h. Läuft im CHIP-Thread nach dem Start von Matter: Was Matter dort zum
+// Bluetooth eingereiht hat (starten, gekoppelt gleich wieder beenden), ist dann erledigt. Der WLAN-Treiber braucht den Stand nach jedem Start neu
+volatile bool s_bt_soll_aus, s_bt_neustart, s_ruhe;
+void funk_pruefen()
+{
+    static bool selbst_aus;
+    nfk_lage_t l = {};
+    l.bereit = s_gestartet;
+    l.bt_an = esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_IDLE;
+    l.bt_soll_aus = s_bt_soll_aus;
+    l.selbst_aus = selbst_aus;
+    l.gekoppelt = Server::GetInstance().GetFabricTable().FabricCount() != 0;
+    l.koppelt = Server::GetInstance().GetFailSafeContext().IsFailSafeArmed() || DeviceLayer::ConnectivityMgr().NumBLEConnections() != 0;
+    l.fremd = funk_fremd();
+    l.ruhe = s_ruhe;
+    const nfk_tat_t tat = nfk_tat(&l);
+    if (tat == NFK_BT_AUS) {
+        DeviceLayer::Internal::BLEMgr().Shutdown();   // wie esp_matter nach dem Koppeln, das Kopplungsfenster im WLAN bleibt offen
+        selbst_aus = true;
+        ESP_LOGI(TAG, "Bluetooth aus");
+    }
+    s_bt_neustart = tat == NFK_NEUSTART;
+    if (l.fremd) return;
+    const wifi_ps_type_t soll = nfk_dauernd(&l) ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM;
+    wifi_ps_type_t ist;
+    if (esp_wifi_get_ps(&ist) == ESP_OK && ist != soll && esp_wifi_set_ps(soll) == ESP_OK)
+        ESP_LOGI(TAG, "WLAN %s Stromsparen", soll == WIFI_PS_NONE ? "ohne" : "mit");
 }
 
 // rocket.local zeigt auf die WLAN-Adresse von N (mDNS von ESP-IDF, das auch Matter benutzt)
@@ -805,7 +973,7 @@ extern "C" void matter_n_start(void)
             ESP_LOGE(TAG, "Endpunkt %d: angelegt als %d", id, x.ep ? endpoint::get_id(x.ep) : -1);
     }
     endpoint::aggregator::config_t ac;
-    endpoint_t *sammel = endpoint::aggregator::create(node, &ac, ENDPOINT_FLAG_NONE, nullptr);
+    endpoint_t *sammel = s_sammel = endpoint::aggregator::create(node, &ac, ENDPOINT_FLAG_NONE, nullptr);
     if (!sammel || endpoint::get_id(sammel) != N_MATTER_SAMMELPUNKT)
         ESP_LOGE(TAG, "Sammelpunkt: angelegt als %d", sammel ? endpoint::get_id(sammel) : -1);
     int angelegt = 0;
@@ -834,8 +1002,19 @@ extern "C" void matter_n_start(void)
              N_MATTER_SAMMELPUNKT);
 }
 
+extern "C" void matter_n_muehle(void)
+{
+    if (!s_gestartet || s_muehle_laeuft) return;
+    const uint8_t stand = muehle_matter_stand();
+    const bool aufraeumen = !stand && s_muehle.gescheitert;   // Steckdose entfernt: Die nächste darf es wieder versuchen
+    if ((stand == s_muehle.gemeldet && !aufraeumen) || (stand && s_muehle.gescheitert) || (stand == 4 && s_muehle.gemeldet)) return;
+    s_muehle_laeuft = true;
+    if (DeviceLayer::PlatformMgr().ScheduleWork(muehle_angleichen) != CHIP_NO_ERROR) s_muehle_laeuft = false;
+}
+
 extern "C" void matter_n_werte_lesen(void)
 {
+    n_kern_matter_muehle(g_kern, muehle_matter_stand());
     // Ein angenommener Befehl ist gescheitert: Der Controller zeigt noch den gewünschten Zustand, der Wert hat sich aber
     // nie geändert. Die Ein/Aus-Endpunkte darum neu melden.
     const uint32_t gescheitert = n_kern_matter_gescheitert(g_kern);
@@ -910,6 +1089,7 @@ template <class T> static T *cluster_im_register(uint16_t ep, ClusterId cid)
 extern "C" void matter_n_werte_melden(void)
 {
     if (!s_gestartet) return;
+    matter_n_muehle();
     for (int i = 0; i < s_n_ep; i++) {
         Ep &x = s_ep[i];
         if (x.platzhalter || !x.ep) continue;
@@ -928,7 +1108,7 @@ extern "C" void matter_n_werte_melden(void)
             int32_t z = x.zahl < -27315 ? -27315 : (x.zahl > 32767 ? 32767 : x.zahl);
             // Temperature Measurement und Boolean State sind in dieser esp-matter-Version codegesteuerte Cluster
             // (ServerClusterInterface): attribute::report wird dort mit ESP_ERR_NOT_SUPPORTED abgewiesen (am
-            // ESP32-S3-Zero am 18.12.2026 gesehen: „Failed to set attribute value … err: 262“). Gesetzt wird über das
+            // ESP32-S3-Zero gesehen: „Failed to set attribute value … err: 262“). Gesetzt wird über das
             // Cluster-Objekt aus dem Register des esp-matter-Datenmodells (die Integration legt es dort an), unter
             // der Sperre des Matter-Stapels.
             esp_matter::lock::ScopedChipStackLock sperre(portMAX_DELAY);
@@ -984,7 +1164,7 @@ extern "C" void matter_n_kopplungsfenster(void)
     if (!s_gestartet) return;
     CHIP_ERROR err = DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t) {
         auto &cw = Server::GetInstance().GetCommissioningWindowManager();
-        if (cnp_funk_ruht()) return;   // Bluetooth bliebe sonst mitten im Aufspielen über CNP nicht aus
+        if (funk_fremd()) return;   // Bluetooth bliebe sonst mitten im Aufspielen über CNP nicht aus
         if (Server::GetInstance().GetFabricTable().FabricCount() != 0 || cw.IsCommissioningWindowOpen()) return;
         CHIP_ERROR e = cw.OpenBasicCommissioningWindow();
         if (e != CHIP_NO_ERROR) ESP_LOGW(TAG, "Kopplungsfenster: %" CHIP_ERROR_FORMAT, e.Format());
@@ -999,7 +1179,7 @@ extern "C" int matter_n_kopplung_starten(void *)
     if (!s_gestartet) return -1;
     CHIP_ERROR err = DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t) {
         auto &cw = Server::GetInstance().GetCommissioningWindowManager();
-        if (cnp_funk_ruht() || cw.IsCommissioningWindowOpen()) return;
+        if (funk_fremd() || cw.IsCommissioningWindowOpen()) return;
         CHIP_ERROR e = cw.OpenBasicCommissioningWindow();
         if (e != CHIP_NO_ERROR) ESP_LOGW(TAG, "Kopplung starten: %" CHIP_ERROR_FORMAT, e.Format());
         else ESP_LOGI(TAG, "Kopplungsfenster aus der Oberfläche geöffnet");
@@ -1024,7 +1204,19 @@ extern "C" void matter_n_hotspot_takt(void)
     (void)DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t) {
         wache_puls(NWA_MATTER);
         hotspot_pruefen();
+        funk_pruefen();
     });
+}
+
+extern "C" bool matter_n_funk(bool bt_soll_aus, bool ruhe)
+{
+    const bool wach = s_ruhe && !ruhe;
+    s_bt_soll_aus = bt_soll_aus;
+    s_ruhe = ruhe;
+    if (wach && s_gestartet) (void)DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t) { funk_pruefen(); });   // eingeschaltet: sofort, nicht erst in 5 s
+    const bool neustart_noetig = s_bt_neustart;
+    s_bt_neustart = false;               // alle 5 s neu gestellt, solange es nötig ist
+    return neustart_noetig;
 }
 
 // Heim-WLAN aus der Oberfläche: wie die Kopplung über Matter (Netzwerk-Treiber von CHIP), damit Matter das
@@ -1032,7 +1224,7 @@ extern "C" void matter_n_hotspot_takt(void)
 static char s_wlan_ssid[33], s_wlan_pw[65];
 extern "C" int matter_n_wlan_setzen(void *, const char *ssid, const char *passwort)
 {
-    if (!s_gestartet) return -1;
+    if (!s_gestartet || funk_fremd()) return -1;
     // Erst das Recht, dann die Daten: Eine abgelehnte Anfrage sieht immer gleich aus. Unveränderte Daten tun nichts
     if (!n_hotspot_netz_erlaubt(s_eingerichtet, web_ueber_eigenes_wlan(), s_art == N_HOTSPOT_WPA2, s_wunsch))
         return N_WLAN_NUR_AN_DER_MASCHINE;
@@ -1044,6 +1236,10 @@ extern "C" int matter_n_wlan_setzen(void *, const char *ssid, const char *passwo
     snprintf(s_wlan_ssid, sizeof s_wlan_ssid, "%s", ssid);
     snprintf(s_wlan_pw, sizeof s_wlan_pw, "%s", passwort);
     CHIP_ERROR err = DeviceLayer::PlatformMgr().ScheduleWork([](intptr_t) {
+        if (funk_fremd()) {
+            memset(s_wlan_pw, 0, sizeof s_wlan_pw);
+            return;
+        }
         auto &d = DeviceLayer::NetworkCommissioning::ESPWiFiDriver::GetInstance();
         uint8_t ls = static_cast<uint8_t>(strlen(s_wlan_ssid)), lp = static_cast<uint8_t>(strlen(s_wlan_pw));
         char dbg[64];
@@ -1090,7 +1286,8 @@ extern "C" int matter_n_wlan_setzen(void *, const char *ssid, const char *passwo
 
 // WLAN-Suche für die Oberfläche. Die Suche dauert rund 2 s und läuft in einer eigenen Aufgabe, nicht unter der
 // Kernsperre (die API läuft unter np_sperren, der Takt darf nicht stehen). Die Antwort liefert das letzte
-// Ergebnis und "sucht"; die Seite fragt nach, bis "sucht" false ist. Neu gesucht wird höchstens alle 10 s.
+// Ergebnis und "sucht". Angestoßen wird nur per POST (suchen), die Seite fragt per GET nach, bis "sucht" false ist.
+// Neu gesucht wird höchstens alle 10 s.
 static wifi_ap_record_t s_netze[20];
 static uint16_t s_netze_n;
 static volatile bool s_sucht;
@@ -1111,10 +1308,10 @@ static void wlan_suche(void *)
     vTaskDelete(nullptr);
 }
 
-extern "C" int matter_n_wlan_netze(void *, n_json_t *aus)
+extern "C" int matter_n_wlan_netze(void *, bool suchen, n_json_t *aus)
 {
     int64_t jetzt = esp_timer_get_time() / 1000;
-    if (!s_sucht && jetzt - s_gesucht_ms >= 10000) {
+    if (suchen && !s_sucht && !funk_fremd() && jetzt - s_gesucht_ms >= 10000) {
         s_gesucht_ms = jetzt;
         s_sucht = true;
         if (xTaskCreate(wlan_suche, "n_wlan_suche", 4096, nullptr, 3, nullptr) != pdPASS) s_sucht = false;
@@ -1150,6 +1347,9 @@ extern "C" bool matter_n_identify(void)
 {
     return s_identify_bis_us >= 0 && esp_timer_get_time() < s_identify_bis_us;
 }
+
+// Für das Anlernen der Mühle (anlern_funk.cpp)
+extern "C" bool matter_n_wlan_ruhig(void) { return !s_ww.laeuft && s_art == N_HOTSPOT_AUS; }
 
 extern "C" bool matter_n_hotspot(void)
 {

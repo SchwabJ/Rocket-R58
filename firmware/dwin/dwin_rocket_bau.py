@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import math
 import copy
+import hashlib
 import io
 import re
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 import dwin_bau as db
+import glyphen
 import rocket_mitschnitt as rm
+import seitenbild
 from dwin_t5 import (  # noqa: F401 – auch für Tests, die den Satz über dieses Modul lesen
     BREITE, HOEHE, ICO_KOPF, ICON_MAX, T5_DATEIEN, anfangswert, auf_565, bmp_bytes, dither_565, drehen, elemente_bauen,
     ico_aufteilen, ico_bauen, ico_packen, kacheln_bauen, kontaktbogen, rendern, rgb565, schreiben, stufe5, stufe6, t5_satz_lesen, voll5, voll6)
@@ -894,7 +897,7 @@ def t5_quelle(r: dict) -> dict:
 
 # ---------------------------------------------------------------- T5: Sprache nur im Display
 #
-# 20.12.2026: Die Sprachwahl stellt die Texte des Displays um, nicht die Maschine. Jeder feste Text mit
+# Die Sprachwahl stellt die Texte des Displays um, nicht die Maschine. Jeder feste Text mit
 # Buchstaben ist ein variables Icon an VP 1100 (t5 › sprache), im BMP bleiben nur Ziffern und Zeichen. Ein Text-Icon ist
 # der Ausschnitt der fertigen Seite in jeder Sprache (Vereinigung der Umrisse, 1 px Rand): so stimmen Grund, Schrift,
 # Größe und Farbe, auch auf Pillen, Leiste und Segment. Ein variables Icon folgt nur einer VP; Wörter in Wert-Icons
@@ -1163,15 +1166,20 @@ def uebersetzen(sp: dict, op: dict, sprache: str) -> dict:
     return {**op, ("block" if "block" in op else "text"): t}
 
 
-def _textbox(cfg: dict, op: dict) -> tuple[int, int, int, int] | None:
-    """Umriss eines Texts allein auf einem Fenster in Magenta (keine Farbe der Oberfläche), in Bildschirm-Pixeln."""
+def _textmaske(cfg: dict, op: dict) -> tuple[Image.Image, int]:
+    """Text allein auf einem Fenster in Magenta (keine Farbe der Oberfläche): wo er etwas zeichnet, und die erste Zeile des Fensters."""
     g = op.get("g", 16)
     y0 = max(0, int(op["y"] - 2 * g - 8))
     y1 = min(HOEHE, int(op["y"] + g + 8 + (8 * op["zeilenhoehe"] if "block" in op else 0)))
     lw = db.Leinwand(cfg, BREITE, y1 - y0, "#FF00FF")
     _t5_op(cfg, lw, op, -y0)
-    leer = Image.new("RGB", (BREITE, y1 - y0), (255, 0, 255))
-    b = ImageChops.difference(lw.bild(), leer).getbbox()
+    return ImageChops.difference(lw.bild(), Image.new("RGB", (BREITE, y1 - y0), (255, 0, 255))), y0
+
+
+def _textbox(cfg: dict, op: dict) -> tuple[int, int, int, int] | None:
+    """Umriss eines Texts in Bildschirm-Pixeln."""
+    maske, y0 = _textmaske(cfg, op)
+    b = maske.getbbox()
     return None if b is None else (b[0], b[1] + y0, b[2], b[3] + y0)
 
 
@@ -1212,9 +1220,11 @@ def t5_texte(cfg: dict, r: dict, seiten: dict[int, dict]) -> tuple[dict[int, Ima
         if schluessel not in cache:
             uebersetzt = {s: [uebersetzen(sp, op, s) for op in sprach] for s in sprachen}
             je_sprache = {s: _t5_zeichnen(cfg, basis + uebersetzt[s], feste) for s in sprachen}
-            umrisse = []
-            for i in range(len(sprach)):
-                boxen = [b for s in sprachen if (b := _textbox(cfg, uebersetzt[s][i]))]
+            umrisse, gruppen = [], {}               # gruppe: Texte einer Zeile als ein Icon (spart Elemente, höchstens 64 je Seite)
+            for i, op in enumerate(sprach):
+                gruppen.setdefault(op.get("gruppe", i), []).append(i)
+            for g in gruppen.values():
+                boxen = [b for s in sprachen for i in g if (b := _textbox(cfg, uebersetzt[s][i]))]
                 umrisse.append((max(0, min(b[0] for b in boxen) - T5_TEXT_RAND), max(0, min(b[1] for b in boxen) - T5_TEXT_RAND),
                                 min(BREITE, max(b[2] for b in boxen) + T5_TEXT_RAND),
                                 min(HOEHE, max(b[3] for b in boxen) + T5_TEXT_RAND)))
@@ -1222,7 +1232,7 @@ def t5_texte(cfg: dict, r: dict, seiten: dict[int, dict]) -> tuple[dict[int, Ima
             erg = [{"box": box, "text": op.get("sk", op.get("text", op.get("block"))),
                     "kacheln": op.get("kacheln", seite.get("kacheln")),
                     "bilder": {s: je_sprache[s].crop(box) for s in sprachen}}
-                   for op, box in zip(sprach, _raender_stossen(umrisse))]
+                   for op, box in zip((sprach[g[0]] for g in gruppen.values()), _raender_stossen(umrisse))]
             for a, b in [(a, b) for n, a in enumerate(erg) for b in erg[n + 1:]]:
                 if not (a["box"][2] <= b["box"][0] or b["box"][2] <= a["box"][0] or a["box"][3] <= b["box"][1]
                         or b["box"][3] <= a["box"][1]):
@@ -1304,18 +1314,73 @@ def t5_text_icons(sp: dict, texte: list[dict], icons: list[Image.Image], index: 
     return liste
 
 
-def t5_fest_ueberdeckt(cfg: dict, seiten: dict[int, dict], liste: list[dict], index: dict):
-    """Fest gezeichnete Texte (fest: True) liegen im Seitenbild: Kein Wert-Icon darf sie zudecken (außer mit ueber)."""
+def _fest_uebersetzt(sp: dict, op: dict, sprache: str) -> dict:
+    """Fester Text in einer Sprache. Zahlen und Zeichen brauchen keine Übersetzung"""
+    return uebersetzen(sp, op, sprache) if op.get("fest") and any(map(_buchstaben, _op_texte(op))) else op
+
+
+def t5_fest_ueberdeckt(cfg: dict, seiten: dict[int, dict], liste: list[dict], index: dict) -> list[str]:
+    """Fest gezeichnete Texte (fest: True) liegen im Seitenbild, in jeder Sprache (t5_sprachseiten): Kein Wert-Icon darf sie zudecken
+    (außer mit ueber), sie dürfen einander nicht berühren, nicht über den Rand laufen und müssen auf einer Fläche stehen (keine Linie, kein
+    Zeichen, kein Rand einer Taste dahinter). Rückgabe: was nicht stimmt."""
+    sp, rand, erg = cfg["_sprache"], 12, []
     for sid, seite in seiten.items():
-        for op in t5_seite_ops(cfg, seite, sid)[0]:
-            if not op.get("fest") or not (box := _textbox(cfg, op)):
-                continue
-            for el in liste:
-                w, h = index[el["satz"]]["zelle"]
-                if el["seite"] == sid and not (el.get("ueber") or el["x"] + w <= box[0] or box[2] <= el["x"]
-                                               or el["y"] + h <= box[1] or box[3] <= el["y"]):
-                    raise ValueError(f"T5 Seite {sid}: Icon „{el.get('text', el['satz'])}“ deckt den festen Text "
-                                     f"„{op.get('text', op.get('block'))}“ zu")
+        ops, feste = t5_seite_ops(cfg, seite, sid)
+        if not any(op.get("fest") for op in ops):
+            continue
+        grund = _t5_zeichnen(cfg, [op for op in ops if not _ist_sprachtext(op) and not op.get("fest")], feste)
+        for sprache in _sprachen(sp):
+            boxen = [(op, box) for op in (_fest_uebersetzt(sp, op, sprache) for op in ops if op.get("fest")) if (box := _textbox(cfg, op))]
+            for n, (op, box) in enumerate(boxen):
+                wo = f"T5 Seite {sid} ({sprache}): "
+                text = f"„{op.get('text', op.get('block'))}“"
+                if box[0] < rand or box[2] > BREITE - rand:
+                    erg.append(f"{wo}fester Text {text} läuft über den Rand ({box[0]}…{box[2]})")
+                maske, y0 = _textmaske(cfg, op)          # der Text und ein Bildpunkt ringsum, nicht der ganze Umriss: Tasten sind rund
+                maske = maske.convert("L").point(lambda v: 255 if v else 0).filter(ImageFilter.MaxFilter(3))
+                dahinter = grund.crop((0, y0, BREITE, y0 + maske.height))
+                farben = [c for c, m in zip(dahinter.getdata(), maske.getdata()) if m]
+                if any(max(k) - min(k) > 16 for k in zip(*farben)):      # neben einem runden Rand schwankt die Fläche um ein paar Stufen
+                    erg.append(f"{wo}hinter dem festen Text {text} liegt etwas anderes {box}")
+                for a, andere in boxen[:n]:
+                    if not (andere[2] <= box[0] or box[2] <= andere[0] or andere[3] <= box[1] or box[3] <= andere[1]):
+                        erg.append(f"{wo}feste Texte {text} und „{a.get('text', a.get('block'))}“ überlappen")
+                for el in liste:
+                    w, h = index[el["satz"]]["zelle"]
+                    if el["seite"] == sid and not (el.get("ueber") or el["x"] + w <= box[0] or box[2] <= el["x"]
+                                                   or el["y"] + h <= box[1] or box[3] <= el["y"]):
+                        erg.append(f"{wo}Icon „{el.get('text', el['satz'])}“ deckt den festen Text {text} zu")
+    return erg
+
+
+def t5_sprachseiten(cfg: dict, seiten: dict[int, dict]) -> dict[int, tuple[Image.Image, list[Image.Image]]]:
+    """{Seite: (Bild ohne festen Text, Bilder in der Reihenfolge der Werte von „sprache“)} aller Seiten mit festem Text. Deutsch steht im
+    Satz, die anderen bringt der ESP (seitenbild.py)"""
+    sp, erg = cfg["_sprache"], {}
+    for sid, seite in seiten.items():
+        ops, feste = t5_seite_ops(cfg, seite, sid)
+        # Was in jeder Sprache gleich ist („s“), braucht nur das Bild im Satz
+        if not any(op.get("fest") and any(map(_buchstaben, _op_texte(op))) and sp["texte"].get(op.get("sk", op.get("text"))) != "gleich" for op in ops):
+            continue
+        basis = [op for op in ops if not _ist_sprachtext(op)]
+        erg[sid] = (_t5_zeichnen(cfg, [op for op in basis if not op.get("fest")], feste),
+                    [_t5_zeichnen(cfg, [_fest_uebersetzt(sp, op, s) for op in basis], feste) for s in _sprachen(sp)])
+    return erg
+
+
+def t5_kennung(seiten: list[int], dateien: dict[str, bytes], liste: list[dict], index: dict) -> int:
+    """Zahl für alles, was zu den Sprachbildern im ESP passen muss: das deutsche Bild, Ort und VP der Icons und die Tasten dieser Seiten.
+    Steht im Satz ab seitenbild.VP_KENNUNG (22_Config.bin). Liegt ein anderer Satz auf dem Display, schreibt der ESP keine Seitenbilder.
+    Icon-Nummern zählen nicht mit: Sie wandern mit jedem neuen Icon, auch wenn an diesen Seiten nichts anders ist"""
+    h = hashlib.sha256()
+    tasten = dateien["13TouchFile.bin"]
+    for sid in seiten:
+        h.update(next(b for n, b in dateien.items() if n.startswith(f"{sid:02d}_") and n.endswith(".bmp")))
+        h.update(repr([(el["x"], el["y"], el["vp"], el["v_min"], el["v_max"], tuple(index[el["satz"]]["zelle"]))
+                       for el in liste if el["seite"] == sid]).encode())
+        h.update(b"".join(e for i in range(0, len(tasten) - 31, 32) if (e := tasten[i:i + 32])[:2] != b"\xff\xff"
+                          and struct.unpack(">H", e[:2])[0] & 0x3FF == sid))
+    return struct.unpack(">I", h.digest()[:4])[0] or 1
 
 
 def t5_ueberlappung(liste: list[dict], index: dict):
@@ -1352,13 +1417,19 @@ def t5_aussehen_bauen(r: dict, d: dict, k: str, drehung: int = 0) -> dict:
     belegt = {s["id"]: s for s in cfg["_seiten"]}
     seiten = {sid: belegt.get(sid) or {"name": "auffang", "auffang": True} for sid in range(r["seiten_bis"] + 1)}
     bmps, texte = t5_texte(cfg, r, seiten)
+    if (cfg["_eigen"] or {}).get("grafiken"):               # Leisten und Tasten in fünf Sprachen, von dort kopiert das Display (glyphen.py)
+        for sid in glyphen.QUELLSEITEN:
+            if not seiten[sid].get("auffang"):
+                raise ValueError(f"Seite {sid} ist belegt, sie trägt Bilder zum Kopieren")
+        bmps.update(glyphen.quellseiten(cfg, bmps))
     # Orte mit ueber: decken Text-Icons zu und stehen deshalb in 14ShowFile.bin hinter ihnen (weiter hinten liegt oben)
     ueber = [el for el in liste if el.get("ueber")]
     liste = [el for el in liste if not el.get("ueber")]
     texte = t5_text_beschneiden(texte, liste, index)
     liste += t5_text_icons(sp, texte, icons, index, cfg)
     t5_ueberlappung(liste, index)
-    t5_fest_ueberdeckt(cfg, seiten, liste, index)
+    if fehler := t5_fest_ueberdeckt(cfg, seiten, liste, index):
+        raise ValueError("\n".join(fehler))
     liste += ueber
     kacheln, kachel_index = kacheln_bauen(cfg, index, icons)
     if cfg["_eigen"]:                                       # mehr Texte: dichter gepackt, sonst reichen die belegten Blöcke nicht
@@ -1369,6 +1440,8 @@ def t5_aussehen_bauen(r: dict, d: dict, k: str, drehung: int = 0) -> dict:
     je_seite = elemente_bauen(liste, index, kachel_index, platz, range(r["seiten_bis"] + 1))
     for q in (cfg["_eigen"] or {}).get("qr_variablen") or []:     # zuletzt auf ihrer Seite
         je_seite[q["seite"]].append(db.qr_element(q["vp"], q["x"], q["y"], q["einheit"]))
+    for g in (cfg["_eigen"] or {}).get("grafiken") or []:           # Texte des ESP, über allem anderen
+        je_seite[g["seite"]].append(glyphen.element(g["vp"]))
     c22 = bytearray(config_bauen(r))
     alt = struct.unpack(">H", c22[sp["vp"] * 2:sp["vp"] * 2 + 2])[0]
     if any(f["vp"] == sp["vp"] for f in r["felder"]) and alt != sp["werte"][sp["standard"]]:
@@ -1376,6 +1449,8 @@ def t5_aussehen_bauen(r: dict, d: dict, k: str, drehung: int = 0) -> dict:
     c22[sp["vp"] * 2:sp["vp"] * 2 + 2] = struct.pack(">H", sp["werte"][sp["standard"]])
     dateien = {"13TouchFile.bin": touch_bauen(r), "14ShowFile.bin": db.show_datei(je_seite),
                "22_Config.bin": bytes(c22)}
+    if (cfg["_eigen"] or {}).get("grafiken"):
+        dateien[glyphen.NAME] = glyphen.datei_bauen(cfg)
     if max(je_seite) > 255:
         raise ValueError("T5: Seiten-IDs höchstens 255 (13TouchFile.bin: Seite im unteren Byte)")
     for sid, seite in seiten.items():
@@ -1383,8 +1458,16 @@ def t5_aussehen_bauen(r: dict, d: dict, k: str, drehung: int = 0) -> dict:
         dateien[f"{sid:02d}_{name}.bmp"] = bmp_bytes(drehen(bmps[sid], drehung))
     for nr, bilder in dateien_ico:
         dateien[f"{nr}_rocket_{k}.ICO"] = ico_bauen([drehen(b, drehung) for b in bilder])
+    sprachseiten, kennung = {sid: (bmp_bytes(g), [bmp_bytes(b) for b in bilder]) for sid, (g, bilder) in t5_sprachseiten(cfg, seiten).items()}, 0
+    if sprachseiten:
+        kennung = t5_kennung(sorted(sprachseiten), dateien, liste, index)
+        vp = seitenbild.VP_KENNUNG * 2
+        if any(c22[vp:vp + 4]):
+            raise ValueError(f"VP {seitenbild.VP_KENNUNG:#06x}: Platz für die Kennung ist belegt")
+        c22[vp:vp + 4] = struct.pack(">I", kennung)
+        dateien["22_Config.bin"] = bytes(c22)
     return {"k": k, "dateien": dateien, "liste": liste, "index": index, "cfg": cfg, "r": r, "drehung": drehung,
-            "texte": texte}
+            "texte": texte, "sprachseiten": sprachseiten, "kennung": kennung}
 
 
 def t5_bauen(k: str = "B", drehung: int = 0, ziel: Path | None = None, quelle: Path = QUELLE,
@@ -1465,21 +1548,21 @@ def eigen_seiten(r: dict) -> list[tuple[int, str, dict]]:
     e = r["eigen"]
     kette = {k["name"]: k for k in e["ketten"]}
     werte = {25: {**kette_worte(kette["adresse"], "192.168.178.45"), 0x3014: 3},
-             26: {**kette_worte(kette["version_platine"], "1.0"), **kette_worte(kette["version_modul"], "0.1.0"), 0x3030: 12,
+             53: {**kette_worte(kette["version_platine"], "1.0"), **kette_worte(kette["version_modul"], "0.1.0"), 0x3030: 12,
                   **kette_worte(kette["fehler_zeit"], "22.12.07:45"), 0x303C: 1},
              27: {**{0x3010 + i: int(c, 16) + 1 for i, c in enumerate("A1B2")},
                   **{0x3818 + i: int(c, 16) + 1 for i, c in enumerate("7F3A09C2D4E1")},
                   **ascii_worte(0x3800, "WIFI:T:WPA;S:Rocket-R58-A1B2;P:7F3A09C2D4E1;;")},
              37: {**ascii_worte(0x3830, "http://192.168.178.45/"), **{0x383D + i: int(c) + 1 for i, c in enumerate("34970112332")},
-                  0x3848: 0},
+                  0x3848: 1},
              38: {0x1011: 1093, 0x1012: 1124},
              50: {0x312A: 1, 0x312B: 4, 0x312C: 6},
              4: {0x303D: 2, 0x303F: 110}, 29: {0x303D: 2, 0x303E: 3, 0x303F: 110, 0x3040: 1}, 30: {0x303F: 110},
-             31: {0x3047: 144, 0x3048: 114}, 32: {0x3049: 120, 0x304A: 108, 0x304B: 104},
-             33: {0x304C: 1, 0x304D: 1, 0x304E: 1, 0x3050: 1, 0x3051: 104, 0x3052: 116, 0x3053: 106},
-             34: {0x3054: 1, 0x3055: 3, 0x3056: 1, 0x3057: 1},
+             55: {0x3047: 144, 0x3048: 114}, 32: {0x3049: 120, 0x304A: 108, 0x304B: 104},
+             52: {0x304C: 1, 0x304D: 1, 0x304E: 1, 0x3050: 1, 0x3051: 104, 0x3052: 116, 0x3053: 106},
+             58: {0x3F1D: 4}, 99: {}, 34: {0x3058: 1}, 51: {0x3054: 1, 0x3055: 3, 0x3056: 1, 0x3057: 1},
              35: {**wartung_worte(0, 23, 50), **wartung_worte(1, 7, 6, faellig=True), **wartung_worte(2, 14, 36, frage=True)},
-             36: {0x3123: 3, 0x3125: 8, 0x3126: 2, 0x3127: 2, 0x3128: 1}}
+             36: {0x3126: 4, 0x3128: 1, **glyphen.spuel_worte("hoch", "de")}}
     neu = {s["id"] for s in r["t5"]["galerie"]["seiten"] if s["id"] in (39, 88) or s.get("meldung")}
     neu |= {*werte, 28, e["fuellzeit"], *e["einrichtung"]}
     namen = {s["id"]: s["name"] for s in r["seiten"]}
@@ -1491,8 +1574,16 @@ def eigen_bilder(b: dict) -> list[tuple[str, int, str, Image.Image]]:
     """(Sprache, Seite, Name, Bild) jeder dieser Seiten in jeder Sprache, Deutsch zuerst, aus den gebauten Dateien."""
     sp = b["r"]["t5"]["sprache"]
     sprachen = ["de"] + [s for s in _sprachen(sp) if s != "de"]
-    return [(s, sid, name, rendern(b["satz"], sid, {**werte, sp["vp"]: sp["werte"][s]}))
-            for sid, name, werte in eigen_seiten(b["r"]) for s in sprachen]
+    erg = []
+    for sid, name, werte in eigen_seiten(b["r"]):
+        for s in sprachen:
+            satz = b["satz"]
+            if sid in b["sprachseiten"]:             # wie im Display, nachdem der ESP das Seitenbild geschrieben hat
+                im = Image.open(io.BytesIO(b["sprachseiten"][sid][1][_sprachen(sp).index(s)])).convert("RGB")
+                satz = {**satz, "seitenbilder": [im if i == sid else b0 for i, b0 in enumerate(satz["seitenbilder"])]}
+            anweisung = glyphen.spuel_worte("hoch", s) if sid == 36 else {}
+            erg.append((s, sid, name, rendern(satz, sid, {**werte, **anweisung, sp["vp"]: sp["werte"][s]})))
+    return erg
 
 
 def main_eigen(quelle: Path, r: dict, ziel: Path | None, chip: str, drehung: str) -> int:
@@ -1503,6 +1594,10 @@ def main_eigen(quelle: Path, r: dict, ziel: Path | None, chip: str, drehung: str
     ziel = ziel or ZIEL / r["eigen"]["ordner"]
     b = t5_bauen("B", 0, ziel, quelle, vorschau=False, r=r)
     b["satz"] = t5_satz_lesen(ziel / "DWIN_SET", 0)
+    alt = seitenbild.DATEI.read_bytes() if seitenbild.DATEI.exists() else b""
+    fuer_esp = seitenbild.bauen(b["sprachseiten"], b["kennung"], alt)
+    if fertig:
+        seitenbild.DATEI.write_bytes(fuer_esp)
     bilder = eigen_bilder(b)
     vdir = ziel / "vorschau"
     vdir.mkdir(exist_ok=True)
@@ -1515,9 +1610,16 @@ def main_eigen(quelle: Path, r: dict, ziel: Path | None, chip: str, drehung: str
         kontaktbogen([(f"{s} · {sid} · {name}", im) for s, sid, name, im in bilder],
                      "Eigene Software · DWIN T5 · neue Seiten in fünf Sprachen · aus BMP und ICO gelesen",
                      PROJEKT / r["eigen"]["kontaktbogen"], spalten=2 * len(_sprachen(b["r"]["t5"]["sprache"])))
+        bogen = PROJEKT / r["eigen"]["kontaktbogen"]
+        kontaktbogen([(f"{s} · {sid} · {name}", im) for s, sid, name, im in bilder if sid in b["sprachseiten"]],
+                     "Seiten mit festem Text in fünf Sprachen · Seitenbilder, wie der ESP sie schreibt",
+                     bogen.with_name(bogen.stem.replace("seiten", "feste_seiten") + bogen.suffix),
+                     spalten=len(_sprachen(b["r"]["t5"]["sprache"])), massstab=1)
     print(f"T5 eigene Software: {ziel}/DWIN_SET, {sum(map(len, b['dateien'].values()))} Byte, "
           f"{sum(n.endswith('.bmp') for n in b['dateien'])} BMP, ICO "
           f"{ {n: len(i) for n, i in b['dateien'].items() if n.endswith('.ICO')} }")
+    print(f"Seitenbilder für den ESP: {len(fuer_esp)} Byte, Seiten {sorted(b['sprachseiten'])} in {len(_sprachen(b['r']['t5']['sprache']))} "
+          f"Sprachen, Kennung {b['kennung']:08X}")
     return 0
 
 

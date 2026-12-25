@@ -26,14 +26,49 @@ static const struct {
                           [NANZ_BL_INFO] = {NANZ_VP_INFO, NANZ_INFO_WORTE},
                           [NANZ_BL_WARTUNG] = {NANZ_VP_WARTUNG, NANZ_WARTUNG_WORTE},
                           [NANZ_BL_SPUELEN] = {NANZ_VP_SPUELEN, NANZ_SPUELEN_WORTE},
-                          [NANZ_BL_VORBRUEHEN] = {NANZ_VP_VORBRUEHEN, NANZ_VORBRUEHEN_WORTE}};
+                          [NANZ_BL_SP_BILD] = {NANZ_VP_SP_BILD, NANZ_SP_BILD_WORTE},
+                          [NANZ_BL_SP_ZAHL] = {NANZ_VP_SP_ZAHL, NANZ_SP_ZAHL_WORTE},
+                          [NANZ_BL_VORBRUEHEN] = {NANZ_VP_VORBRUEHEN, NANZ_VORBRUEHEN_WORTE},
+                          [NANZ_BL_UHR] = {NANZ_VP_UHR, NANZ_UHR_WORTE},
+                          [NANZ_BL_UHR2] = {NANZ_VP_UHR2, NANZ_UHR2_WORTE},
+                          [NANZ_BL_WAAGE] = {NANZ_VP_WAAGE, 1},
+                          [NANZ_BL_SHOTS + NSH_B_SCHALTER] = {NSH_VP_SCHALTER, 2},
+                          [NANZ_BL_SHOTS + NSH_B_STERNE] = {NSH_VP_STERNE, 5},
+                          [NANZ_BL_SHOTS + NSH_B_ZIEL] = {NSH_VP_ZIEL, NSH_WORTE_ZIEL},
+                          [NANZ_BL_SHOTS + NSH_B_LEISTE] = {NSH_VP_LEISTE, NSH_WORTE_LEISTE},
+                          [NANZ_BL_SHOTS + NSH_B_KNOEPFE] = {NSH_VP_KNOEPFE, NSH_WORTE_KNOEPFE},
+                          [NANZ_BL_SHOTS + NSH_B_WAAGE] = {NSH_VP_WAAGE, NSH_WORTE_WAAGE},
+                          [NANZ_BL_SHOTS + NSH_B_ENDE] = {NSH_VP_ENDE, NSH_WORTE_ENDE}};
+_Static_assert(NANZ_BL_ANZAHL <= 64, "die Blöcke stehen als Bits in uint64_t");
+
+// Die Zeichen von „Shots“ stehen nicht in der Tafel: Ihre Blöcke liegen lückenlos hintereinander
+static uint16_t block_vp(uint8_t b)
+{
+    const int i = b - NANZ_BL_SHOTS;
+    if (i >= NSH_B_WAAGE_TEXT && i < NSH_B_ENDE) return (uint16_t)NSH_G_VP(NSH_VP_WAAGE_TEXT, i - NSH_B_WAAGE_TEXT);
+    if (i >= NSH_B_WERTE) return (uint16_t)NSH_G_VP(NSH_VP_WERTE, i - NSH_B_WERTE);
+    if (i < 0 || i >= NSH_B_SCHALTER) return BLOCK[b].vp;
+    return (uint16_t)(i < NSH_B_REZEPT ? NSH_G_VP(NSH_VP_LISTE, i)
+                      : i < NSH_B_SHOT ? NSH_G_VP(NSH_VP_REZEPT, i - NSH_B_REZEPT) : NSH_G_VP(NSH_VP_SHOT, i - NSH_B_SHOT));
+}
+
+static uint8_t block_worte(uint8_t b)
+{
+    const int i = b - NANZ_BL_SHOTS;
+    if (i >= NSH_B_WAAGE_TEXT && i < NSH_B_ENDE) return i == NSH_B_WAAGE_TEXT ? 32 : 30;
+    if (i >= NSH_B_WERTE) return i == NSH_B_WERTE ? 32 : 30;
+    return i < 0 || i >= NSH_B_SCHALTER ? BLOCK[b].worte : i == NSH_B_LISTE || i == NSH_B_REZEPT || i == NSH_B_SHOT ? 32 : 30;
+}
 
 static bool kal_seite(uint8_t s) { return (s >= NANZ_S_KOPIERT && s <= NANZ_S_KAL_EIN1) || (s >= NANZ_S_KAL_AUS1 && s <= NANZ_S_KAL_LEER); }
 static bool wlan_seite(uint8_t s) { return s == NANZ_S_WLAN || s == NANZ_S_EINRICHTEN || s == NANZ_S_KEIN_WLAN; }
 
-static bool anzeigen_seite(uint8_t s) { return s >= NANZ_S_ANZEIGEN && s <= NANZ_S_LED; }
+static bool anzeigen_seite(uint8_t s)
+{
+    return s == NANZ_S_ANZEIGEN || s == NANZ_S_GROSS || s == NANZ_S_KLEIN || s == NANZ_S_REGION || s == NANZ_S_LED;
+}
 
-// Kodierung je Wort der Seiten 31–34, aus der Feldertabelle (Reihenfolge wie nanz_regel_t)
+// Kodierung je Wort der Seiten 31–34 und 51, aus der Feldertabelle (Reihenfolge wie nanz_regel_t)
 static uint16_t regel_wort(int r, uint16_t v)
 {
     for (size_t i = 0; i < NANZ_FELD_N; i++) {
@@ -58,11 +93,39 @@ static uint8_t block_von(const nanz_t *n, uint8_t seite)
 }
 
 // Alle Blöcke einer Seite als Bitmaske
-static uint16_t bloecke_von(const nanz_t *n, uint8_t seite)
+#define UHR_BLOECKE (NANZ_BIT(NANZ_BL_UHR) | NANZ_BIT(NANZ_BL_UHR2))
+#define SHOTS_BIT(b) NANZ_BIT(NANZ_BL_SHOTS + (b))
+#define SHOTS_REIHE(b, n) (((UINT64_C(1) << (n)) - 1) << (NANZ_BL_SHOTS + (b)))
+#define SHOTS_LISTE (SHOTS_REIHE(NSH_B_LISTE, NSH_BL_LISTE) | SHOTS_BIT(NSH_B_SCHALTER))
+#define SHOTS_WERTE SHOTS_REIHE(NSH_B_WERTE, NSH_BL_WERTE)
+#define SHOTS_WAAGE (SHOTS_BIT(NSH_B_WAAGE) | SHOTS_REIHE(NSH_B_WAAGE_TEXT, NSH_BL_WAAGE))
+// Was eine Seite selbst zeigt. Das steht am Display, bevor der ESP sie verlangt
+static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
 {
     const uint8_t b = block_von(n, seite);
-    return (uint16_t)((b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_MENUE ? NANZ_BIT(NANZ_BL_VORBRUEHEN) : 0) |
-                      nanz_info_bloecke(seite));
+    const uint64_t shots = seite == NSH_S_LISTE ? SHOTS_LISTE
+                           : seite == NSH_S_REZEPT ? SHOTS_REIHE(NSH_B_REZEPT, NSH_BL_REZEPT) | SHOTS_BIT(NSH_B_KNOEPFE)
+                           : seite == NSH_S_SHOT ? SHOTS_REIHE(NSH_B_SHOT, NSH_BL_SHOT) | SHOTS_BIT(NSH_B_STERNE)
+                           : seite == NSH_S_BEZUG ? SHOTS_WAAGE : seite == NSH_S_ENDE ? SHOTS_BIT(NSH_B_ENDE)
+                           : seite == NSH_S_ZIEL ? SHOTS_WERTE : 0;
+    return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_MENUE ? NANZ_BIT(NANZ_BL_VORBRUEHEN) : 0) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) | shots |
+           (seite == NANZ_S_UHR ? UHR_BLOECKE : 0) | (seite == NANZ_S_SPUELEN ? NANZ_BIT(NANZ_BL_SP_BILD) | NANZ_BIT(NANZ_BL_SP_ZAHL) : 0) | nanz_info_bloecke(seite);
+}
+
+// Im Voraus, solange die Seite steht: für die Seiten, die das Display von dort selbst öffnet, und für die Taste „Shots“.
+// Nie vor einem Seitenwechsel, sonst käme die verlangte Seite spät. 99: Rezept stellen. Aus dem Menü geöffnet, meldet
+// der Kern dafür 4 (so steht es im Satz), nach dem Weg über „Ende des Bezugs“ 99.
+// Den Bezug öffnet der Hebel, meist von der Hauptseite: Dort steht schon bereit, ob mit oder ohne Waage. Beim Rückspülen öffnet er ihn von 36
+static uint64_t bloecke_vorab(uint8_t seite)
+{
+    if (seite == NANZ_S_HAUPT) return SHOTS_BIT(NSH_B_LEISTE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_LISTE | SHOTS_WAAGE;
+    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE) | SHOTS_LISTE | SHOTS_WERTE;
+    if (seite == NANZ_S_INFO) return NANZ_BIT(NANZ_BL_ZUSTAND);
+    if (seite == NANZ_S_SPUELEN) return SHOTS_WAAGE;
+    if (seite == NANZ_S_REGION) return UHR_BLOECKE;
+    if (seite == NSH_S_ZIEL) return SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE);
+    if (seite == NANZ_S_BEZUG) return SHOTS_BIT(NSH_B_ZIEL);
+    return 0;
 }
 
 // ------------------------------------------------------------------ Kodierung
@@ -86,6 +149,17 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
     char t[24];
     memset(w, 0, sizeof(uint16_t) * RR_ANZ_WORTE);
     if (nanz_info_soll(n, b, w)) return;
+    if (b >= NANZ_BL_SHOTS + NSH_B_WAAGE && b < NANZ_BL_SHOTS + NSH_B_ENDE) {   // Bezug mit Waage: beim Rückspülen Kopien statt des Gewichts
+        uint16_t tafel[RR_ANZ_WORTE] = {0};
+        if (nanz_w_tafel(n, tafel)) {
+            if (b == NANZ_BL_SHOTS + NSH_B_WAAGE) memcpy(w, tafel, sizeof tafel);
+            return;
+        }
+    }
+    if (b >= NANZ_BL_SHOTS) {
+        nsh_werte(&n->sh, &l->shots, (nsh_block_t)(b - NANZ_BL_SHOTS), w);
+        return;
+    }
     if (b == NANZ_BL_KAL) {
         const nanz_zeit_t *z = n->entwurf.z[n->tag];
         w[NANZ_F_KAL_TAGTEXT - NANZ_VP_KAL] = (uint16_t)(10 * n->tag + 2);
@@ -105,7 +179,7 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
         }
         if (l->hotspot)
             for (int i = 0; i < 4; i++) w[NANZ_F_KENNUNG - NANZ_VP_WLAN + i] = 1 + (l->kennung >> (12 - 4 * i) & 15);
-    } else if (b == NANZ_BL_WARTUNG || b == NANZ_BL_SPUELEN) {
+    } else if (b == NANZ_BL_WARTUNG || b == NANZ_BL_SPUELEN || b == NANZ_BL_SP_BILD || b == NANZ_BL_SP_ZAHL) {
         nanz_w_werte(n, b, w);
     } else if (b == NANZ_BL_VORBRUEHEN) {
         if (l->vorbr.kann) {
@@ -115,8 +189,20 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
             w[NANZ_F_VORBR_PAUSE - NANZ_VP_VORBRUEHEN] =
                 (uint16_t)((l->vorbr.wert[NANZ_V_PAUSE] + NANZ_VORBR_SCHRITT_MS / 2) / NANZ_VORBR_SCHRITT_MS);
         }
+    } else if (b == NANZ_BL_UHR || b == NANZ_BL_UHR2) {
+        uint16_t alle[38];
+        nsh_uhr(alle, l->uhr.manuell, l->uhr.gueltig, l->uhr.feld);
+        if (b == NANZ_BL_UHR) {
+            memcpy(w, alle, NANZ_UHR_WORTE * sizeof *w);
+        } else {
+            memcpy(w, alle + NANZ_UHR_WORTE, 6 * sizeof *w);
+            w[NANZ_VP_UHR_WAHL - NANZ_VP_UHR2] = l->uhr.manuell ? 2 : 1;
+            w[NANZ_VP_UHR_WAHL - NANZ_VP_UHR2 + 1] = l->uhr.manuell;
+        }
     } else if (b == NANZ_BL_ANZEIGEN) {
         for (int r = 0; r < NANZ_R_ANZAHL; r++) w[r] = regel_wort(r, l->regel[r]);
+    } else if (b == NANZ_BL_WAAGE) {
+        w[0] = l->waage;
     } else if (b == NANZ_BL_MUEHLE) {
         w[0] = l->muehle;
         if (l->muehle) {
@@ -182,6 +268,7 @@ static void werte_unbekannt(nanz_t *n)      // Display oder Mainboard neu: Dort 
     n->wunsch = 0;
     n->selbst = 0;
     n->sprache = false;
+    n->sh.gueltig = false;
     nanz_w_ende(n);
 }
 
@@ -275,7 +362,7 @@ static void kal_taste(nanz_t *n, uint8_t seite, uint16_t code)
                 if (d != n->tag) memcpy(n->entwurf.z[d], n->entwurf.z[n->tag], sizeof n->entwurf.z[d]);
             n->ansicht = NANZ_A_KOPIERT;
             n->kopiert_ms = n->jetzt_ms;
-            n->feld = 0;                    // wie Rocket (11:18:31)
+            n->feld = 0;                    // Feld wieder zu
         } else if (code == NANZ_T_ZURUECK) {
             n->ansicht = NANZ_A_TAG;
         }
@@ -323,9 +410,9 @@ static void seite_gemeldet(nanz_t *n, uint8_t s)
     if (!neu) return;
     n->seit_ms = n->halten_ms = n->jetzt_ms;
     n->selbst = 0;
-    // Die Sprachwahl führt ins Menü: von Seite 32 aus gehört man dorthin zurück
+    // Die Sprachwahl führt ins Menü: von Seite 34 aus gehört man dorthin zurück
     const bool zurueck = n->sprache && vorher == NANZ_S_SPRACHE && s == NANZ_S_MENUE;
-    n->sprache = vorher == NANZ_S_GROSS && s == NANZ_S_SPRACHE;
+    n->sprache = vorher == NANZ_S_REGION && s == NANZ_S_SPRACHE;
     if (s != NANZ_S_MENUE && rr_anz_seite_esp(s)) {
         if (!kal_seite(s) && !kal_seite(n->wunsch)) schliessen(n);   // eine neuere Taste kann den Kalender schon geöffnet haben
         nanz_w_seite(n, s);
@@ -333,7 +420,7 @@ static void seite_gemeldet(nanz_t *n, uint8_t s)
     }
     schliessen(n);                          // fremde Seite: Entwurf und Wunsch verfallen
     n->wunsch = 0;
-    if (zurueck) nanz_wuenschen(n, NANZ_S_GROSS);
+    if (zurueck) nanz_wuenschen(n, NANZ_S_REGION);
     nanz_w_seite(n, s);
 }
 
@@ -376,7 +463,7 @@ static void vorbr_taste(nanz_t *n, uint16_t code)
     lage_holen(n);                          // auch für die nächste Taste desselben Takts
 }
 
-// ------------------------------------------------------------------ „Anzeigen“, Seiten 31–34
+// ------------------------------------------------------------------ „Anzeigen“, Seiten 31–34 und 51
 // Tasten 115–135: − und + einer Regel. Nacht in halben Stunden über Mitternacht; Helligkeit bis 20 % in Schritten von 5, darüber
 // 10; letzte Zeit in Schritten von 5 s. Krumme Werte aus der App rasten zuerst aufs Raster
 static const struct {
@@ -398,6 +485,7 @@ static const struct {
     {NANZ_T_MINI_HEIZEN, NANZ_R_MINI_HEIZEN, NANZ_S_KLEIN},   {NANZ_T_MINI_PUMPE, NANZ_R_MINI_PUMPE, NANZ_S_KLEIN},
     {NANZ_T_MINI_BEREIT, NANZ_R_MINI_BEREIT, NANZ_S_KLEIN},   {NANZ_T_LED_AN, NANZ_R_LED_AN, NANZ_S_LED},
     {NANZ_T_LED_AUFHEIZEN, NANZ_R_LED_AUFHEIZEN, NANZ_S_LED}, {NANZ_T_LED_FEHLER, NANZ_R_LED_FEHLER, NANZ_S_LED},
+    {NSH_T_TASTE_AN, NANZ_R_SHOTS_TASTE, NANZ_S_GROSS},
 };
 
 static int stufe(uint8_t regel, int v, bool plus, int min)
@@ -427,9 +515,42 @@ static void anzeigen_taste(nanz_t *n, uint8_t seite, uint16_t code)
         regel = NANZ_R_LED_STANDBY;
         neu = code - NANZ_T_LED_STANDBY + 1;
     }
+    if (seite == NANZ_S_REGION && (code == NANZ_T_EINHEIT_C || code == NANZ_T_EINHEIT_F)) {
+        regel = NANZ_R_TEMPERATUR;
+        neu = code - NANZ_T_EINHEIT_C + 1;
+    }
     if (regel < 0 || neu == n->lage.regel[regel]) return;
     n->a.regel(n->a.ctx, (nanz_regel_t)regel, neu);
     lage_holen(n);                          // auch für die nächste Taste desselben Takts
+}
+
+// „Uhrzeit“ (57): Quelle wählen, von Hand je Feld − und +
+static void uhr_taste(nanz_t *n, uint16_t code)
+{
+    if (!n->a.uhr_quelle || !n->a.uhr_aendern) return;
+    if (code < NANZ_T_UHR_STELLEN) n->a.uhr_quelle(n->a.ctx, code != NANZ_T_UHR_QUELLE);
+    else if (n->lage.uhr.manuell) n->a.uhr_aendern(n->a.ctx, (code - NANZ_T_UHR_STELLEN) / 2, (code - NANZ_T_UHR_STELLEN) % 2 ? 1 : -1);
+    lage_holen(n);
+}
+
+static struct nsh_umgebung shots_umgebung(const nanz_t *n)
+{
+    return (struct nsh_umgebung){&n->a.shots, &n->lage.shots, n->jetzt_ms, n->seite};
+}
+
+// Tasten von „Shots“, „Rezept“ und „Ende des Bezugs“ (n_shots.c)
+static bool shots_taste(nanz_t *n, uint16_t code)
+{
+    struct nsh_umgebung u = shots_umgebung(n);
+    bool erledigt;
+    const uint8_t ziel = nsh_taste(&n->sh, &u, code, &erledigt);
+    if (!erledigt) return false;
+    schliessen(n);
+    lage_holen(n);                          // neues Ziel, neuer Stand des Anwendens
+    u = shots_umgebung(n);
+    nsh_takt(&n->sh, &u);
+    if (ziel && ziel != n->seite) nanz_wuenschen(n, ziel);
+    return true;
 }
 
 static void taste(nanz_t *n, uint8_t seite, uint16_t code)
@@ -438,11 +559,13 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
         if (n->a.einheit_wechseln) n->a.einheit_wechseln(n->a.ctx);
     } else if (nanz_info_taste(n, seite, code)) {
         schliessen(n);
-    } else if (code >= NANZ_T_WARTUNG && code <= NANZ_T_W_ZURUECK) {
+    } else if (shots_taste(n, code)) {
+        return;
+    } else if ((code >= NANZ_T_WARTUNG && code <= NANZ_T_W_ZURUECK) || code == NANZ_T_SP_START) {
         schliessen(n);
         nanz_w_taste(n, seite, code);
     } else if (code == NANZ_T_WLAN || code == NANZ_T_ZUSTAND) {
-        const uint8_t ziel = code == NANZ_T_WLAN ? wlan_ziel(n) : seite == NANZ_S_MENUE ? NANZ_S_INFO : NANZ_S_ZUSTAND;
+        const uint8_t ziel = code == NANZ_T_WLAN ? wlan_ziel(n) : NANZ_S_INFO;   // „Zustand“ öffnet das Display selbst
         schliessen(n);
         if (ziel != seite) nanz_wuenschen(n, ziel);
     } else if (code == NANZ_T_MUEHLE) {
@@ -450,15 +573,14 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
             n->a.muehle_schalten(n->a.ctx);
             lage_holen(n);                  // gleich der Wunsch am Display
         }
+    } else if (code == NANZ_T_WAAGE) {
+        if (seite == NANZ_S_HAUPT && n->lage.waage && n->a.waage_schalten) {
+            n->a.waage_schalten(n->a.ctx);
+            lage_holen(n);
+        }
     } else if (code == NANZ_T_MENUE) {
-        if (seite >= NANZ_S_WLAN && seite <= NANZ_S_ANZEIGEN) nanz_wuenschen(n, NANZ_S_MENUE);
-        else if (anzeigen_seite(seite)) nanz_wuenschen(n, NANZ_S_ANZEIGEN);
-    } else if (seite == NANZ_S_MENUE && code == NANZ_T_ANZEIGEN) {
-        schliessen(n);
-        nanz_wuenschen(n, NANZ_S_ANZEIGEN);
-    } else if (seite == NANZ_S_ANZEIGEN && code >= NANZ_T_GROSS && code <= NANZ_T_LED) {
-        nanz_wuenschen(n, (uint8_t)(NANZ_S_GROSS + code - NANZ_T_GROSS));
-    } else if (anzeigen_seite(seite) && code > NANZ_T_LED) {
+        if (seite >= NANZ_S_WLAN && seite <= NANZ_S_AUFHEIZEN && seite != NSH_S_LISTE) nanz_wuenschen(n, NANZ_S_MENUE);
+    } else if (anzeigen_seite(seite) && code >= NANZ_T_NACHT_VON_MINUS) {
         anzeigen_taste(n, seite, code);
     } else if (seite == NANZ_S_MENUE && code == NANZ_T_MUEHLE_SEITE) {
         schliessen(n);
@@ -467,6 +589,8 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
         muehle_taste(n, code);
     } else if (seite == NANZ_S_VORBRUEHEN && code >= NANZ_T_VORBR_AN && code <= NANZ_T_VORBR_PAUSE_PLUS) {
         vorbr_taste(n, code);
+    } else if (seite == NANZ_S_UHR && code >= NANZ_T_UHR_QUELLE && code < NANZ_T_UHR_STELLEN + 10) {
+        uhr_taste(n, code);
     } else if (seite == NANZ_S_MENUE && code == NANZ_T_KALENDER) {
         kal_oeffnen(n);
         kal_zeigen(n);
@@ -501,8 +625,6 @@ static void meldung(nanz_t *n, const rr_anzeige_t *m)
         if (kal_seite(m->seite)) {          // ESP neu gestartet oder Verbindung kurz weg, das Display blieb stehen
             if (!n->ansicht) kal_oeffnen(n);
             kal_zeigen(n);
-        } else if (m->seite == NANZ_S_SPUELEN) {
-            nanz_w_beginnen(n);
         }
         break;
     case RR_ANZ_WEG: werte_unbekannt(n); break;
@@ -539,7 +661,7 @@ void nanz_empfang(nanz_t *n, uint8_t typ, const uint8_t *nutz, size_t len, int64
         if (einmal && (a.ergebnis == RR_OK || a.ergebnis == RR_FALSCHER_ZUSTAND)) n->pause_bis = ms;   // keine weitere Antwort unterwegs
         if (a.ergebnis == RR_OK) {
             memcpy(&n->ist[b][n->u_von], n->u_wort, sizeof(uint16_t) * n->u_n);
-            n->bekannt[b] = vorher || n->u_n == BLOCK[b].worte;
+            n->bekannt[b] = vorher || n->u_n == block_worte(b);
         } else {
             n->bekannt[b] = vorher && einmal;   // nichts davon steht am Display. Nach einer Wiederholung kann der erste angekommen sein
             n->fremd = a.ergebnis == RR_UNBEKANNT;
@@ -552,14 +674,18 @@ void nanz_empfang(nanz_t *n, uint8_t typ, const uint8_t *nutz, size_t len, int64
 static uint8_t abweichung(const nanz_t *n, uint8_t b, uint16_t *w, uint8_t *von)
 {
     soll_werte(n, b, w);
-    uint8_t a = 0, e = BLOCK[b].worte;
+    uint8_t a = 0, e = block_worte(b);
     // Nichts zu zeigen (keine Mühle, Durchwärmen unbekannt): Die Hauptseite bleibt unbeschrieben, nach dem Start steht dort 0.
     // Menü und „Aufheizen“ brauchen die Minuten trotzdem
     if (b == NANZ_BL_MUEHLE && !n->bekannt[b] && !w[0] && !w[NANZ_F_DURCH - NANZ_VP_MUEHLE] && !n->lage.muehle_min &&
         n->seite != NANZ_S_MENUE && n->wunsch != NANZ_S_MENUE && n->seite != NANZ_S_AUFHEIZEN && n->wunsch != NANZ_S_AUFHEIZEN)
         return 0;
+    if (b == NANZ_BL_WAAGE && !n->bekannt[b] && !w[0]) return 0;
     // Kann die Hauptplatine kein Vorbrühen, schreibt erst die Seite selbst ihre „–“. Im Menü steht nach dem Start ohnehin 0
     if (b == NANZ_BL_VORBRUEHEN && !n->bekannt[b] && !n->lage.vorbr.kann && n->seite != NANZ_S_VORBRUEHEN) return 0;
+    // „Shots“: Nach jedem Start gehen auch die Nullen hinaus, denn nach einem Neustart nur des ESP steht im Display noch das Alte.
+    // Nur ohne Kern (Prüfstand ohne Rezepte) bleibt alles unbeschrieben
+    if (b >= NANZ_BL_SHOTS && !n->bekannt[b] && !n->lage.shots.da && !n->lage.shots.echt) return 0;
     // Ohne Anleitung bleibt die Bezugsseite unbeschrieben, nach dem Start steht dort 0
     if (b == NANZ_BL_SPUELEN && n->seite == NANZ_S_BEZUG && !n->bekannt[b]) {
         bool leer = true;
@@ -577,9 +703,11 @@ static uint8_t abweichung(const nanz_t *n, uint8_t b, uint16_t *w, uint8_t *von)
 static bool rahmen_senden(nanz_t *n)
 {
     uint8_t nutz[RR_NUTZ_MAX];
-    const size_t l = rr_pack_anz_schreiben((uint16_t)(BLOCK[n->u_block].vp + n->u_von), n->u_wort, n->u_n, nutz);
+    const size_t l = rr_pack_anz_schreiben((uint16_t)(block_vp(n->u_block) + n->u_von), n->u_wort, n->u_n, nutz);
     if (!l || !n->a.senden(n->a.ctx, RR_ANZ_SCHREIBEN, nutz, l)) return false;
     n->u_ms = n->gesendet_ms = n->jetzt_ms;
+    n->dicht = n->u_block >= NANZ_BL_SHOTS && (n->u_block < NANZ_BL_SHOTS + NSH_B_SCHALTER || (n->u_block >= NANZ_BL_SHOTS + NSH_B_WAAGE && n->u_block < NANZ_BL_SHOTS + NSH_B_ENDE) ||
+               n->u_block >= NANZ_BL_SHOTS + NSH_B_WERTE);
     n->u_versuche++;
     return true;
 }
@@ -589,8 +717,8 @@ static void senden(nanz_t *n)
     const int64_t ms = n->jetzt_ms;
     if (n->wunsch && ms - n->wunsch_ms > NANZ_WUNSCH_MS) n->wunsch = 0;
     if (!n->lage.verbunden || !n->lage.display) return;
-    const uint16_t m_seite = bloecke_von(n, n->seite), m_wunsch = n->wunsch ? bloecke_von(n, n->wunsch) : 0;
-    const uint16_t m_loeschen = nanz_info_loeschen(n);
+    const uint64_t m_seite = bloecke_von(n, n->seite) | bloecke_vorab(n->seite), m_wunsch = n->wunsch ? bloecke_von(n, n->wunsch) : 0;
+    const uint64_t m_loeschen = nanz_info_loeschen(n);
     if (n->unterwegs) {
         // Ein Rahmen mit dem Passwort wird nicht wiederholt, sobald Seite 27 weg ist: Dann gilt nur noch das Löschen
         bool nullen = true;
@@ -603,11 +731,13 @@ static void senden(nanz_t *n)
         }
         return;
     }
-    if (ms - n->gesendet_ms < NANZ_ABSTAND_MS) return;
-    // Erst die Werte der kommenden Seite, dann die der stehenden, zuletzt das Löschen
+    if (ms - n->gesendet_ms < (n->dicht ? NANZ_ABSTAND_ZEICHEN_MS : NANZ_ABSTAND_MS)) return;
+    // Erst die Werte der kommenden Seite und sie selbst, dann die der stehenden, zuletzt das Löschen: Was im Voraus kommt
+    // (bloecke_vorab), hielte die verlangte Seite sonst bis zu einer Sekunde auf
     bool fertig = true;
-    for (int i = 0; i < 3 && !n->fremd; i++) {
-        const uint16_t maske = i == 0 ? m_wunsch : i == 1 ? m_seite : m_loeschen;
+    const bool faellig = n->wunsch && (!n->wunsch_raus || ms - n->wunsch_raus_ms >= NANZ_SEITE_MS);
+    for (int i = 0; i < 3 && !n->fremd && !(i && faellig && fertig); i++) {
+        const uint64_t maske = i == 0 ? m_wunsch : i == 1 ? m_seite : m_loeschen;
         for (uint8_t b = 0; b < NANZ_BL_ANZAHL; b++) {
             uint16_t w[RR_ANZ_WORTE];
             uint8_t von, anzahl;
@@ -628,20 +758,21 @@ static void senden(nanz_t *n)
         }
     }
     // Noch einmal, wenn die Seite ausbleibt: Kurz nach einem Wechsel lehnt der Kern den nächsten ab (or_anzeige_seite)
-    if (n->wunsch && fertig && (!n->wunsch_raus || ms - n->wunsch_raus_ms >= NANZ_SEITE_MS)) {
+    if (faellig && fertig) {
         uint8_t nutz[8];
         const size_t l = rr_pack_befehl(RR_B_ANZEIGE_SEITE, n->wunsch, nutz);
         if (!n->a.senden(n->a.ctx, RR_BEFEHL, nutz, l)) return;
         if (!n->wunsch_raus) n->wunsch_ms = ms;
         n->wunsch_raus = true;
         n->wunsch_raus_ms = n->gesendet_ms = ms;
+        n->dicht = false;
         // Wachhalten beim Rückspülen: Die Seite steht schon, eine Meldung kommt nicht
         if (n->wunsch == n->seite && n->wunsch == NANZ_S_SPUELEN) n->wunsch = 0;
     } else if (!n->wunsch && ms - n->halten_ms >= NANZ_HALTEN_MS && nanz_info_halten(n)) {
         // Dieselbe Seite noch einmal verlangen setzt nur die Ruhe des Kerns zurück (or_anzeige_seite)
         uint8_t nutz[8];
         const size_t l = rr_pack_befehl(RR_B_ANZEIGE_SEITE, n->seite, nutz);
-        if (n->a.senden(n->a.ctx, RR_BEFEHL, nutz, l)) n->halten_ms = n->gesendet_ms = ms;
+        if (n->a.senden(n->a.ctx, RR_BEFEHL, nutz, l)) n->halten_ms = n->gesendet_ms = ms, n->dicht = false;
     }
 }
 
@@ -665,6 +796,10 @@ void nanz_takt(nanz_t *n, int64_t ms)
         meldung(n, &m);
     }
     nanz_w_takt(n);
+    {
+        const struct nsh_umgebung u = shots_umgebung(n);
+        nsh_takt(&n->sh, &u);
+    }
     if (n->ansicht && ms - n->taste_ms > NANZ_ENTWURF_MS) schliessen(n);
     if (n->ansicht && ms - n->abgleich_ms >= NANZ_LAGE_MS) {
         const uint8_t vorher = kal_soll(n);

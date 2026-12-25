@@ -16,9 +16,14 @@ struct ndp {
     ndp_lage_t lage;
     struct { bool offen; uint8_t folge; int64_t ms; } weg[NDP_FENSTER];
     bool an;                       // Journal: Beginn ist eingetragen
+    bool eigen;                    // n_sprache.c hat den Modus
+    bool ende_offen;               // die Quittung auf das Ende fehlt noch
+    uint8_t ende_folge;
     int64_t zuletzt_ms;
     void (*wecken)(void *ctx);
     void *wecken_ctx;
+    void (*mithoeren)(void *ctx, const uint8_t *b, size_t n);
+    void *mithoeren_ctx;
 };
 
 const char *ndp_text(ndp_lage_t l)
@@ -28,6 +33,7 @@ const char *ndp_text(ndp_lage_t l)
     case NDP_ZU_ALT: return "Die Hauptplatine braucht Version 1.8 oder neuer";
     case NDP_NICHT_STANDBY: return "Erst die Maschine in Standby schalten";
     case NDP_FEHLER_AKTIV: return "Ein Fehler verlangt den Netzstecker, erst den beheben";
+    case NDP_SPRACHE: return "Das große Display bekommt gerade die neue Sprache. Bitte kurz warten";
     default: return "";
     }
 }
@@ -45,7 +51,7 @@ static void ende(ndp_t *d, const char *text)
 {
     if (!d->an) return;
     d->an = false;
-    nk_journal(d->k, "platine", text);
+    if (!d->eigen) nk_journal(d->k, "platine", text);
 }
 
 bool ndp_laeuft(const ndp_t *d) { return d && d->an && d->r->jetzt_ms - d->zuletzt_ms < RR_ANZ_ROH_S * 1000; }
@@ -62,6 +68,7 @@ static void empfang(void *ctx, uint8_t typ, const uint8_t *nutz, size_t n, int64
         memcpy(&d->rein[d->rein_n], nutz, n);
         d->rein_n += n;
     } else if (typ == RR_ANTWORT && rr_unpack_antwort(nutz, n, &a) && a.auf_typ == RR_ANZ_ROH) {
+        if (d->ende_offen && a.auf_folge == d->ende_folge) d->ende_offen = false;
         for (int i = 0; i < NDP_FENSTER; i++) {
             if (!d->weg[i].offen || d->weg[i].folge != a.auf_folge) continue;
             d->weg[i].offen = false;
@@ -89,7 +96,7 @@ ndp_t *ndp_neu(n_kern_t *k, n_regel_t *r)
     return NULL;
 }
 
-ndp_lage_t ndp_portion(ndp_t *d, uint8_t *rein, size_t n, int fenster)
+static ndp_lage_t portion(ndp_t *d, uint8_t *rein, size_t n, int fenster)
 {
     d->lage = pruefen(d);
     if (d->lage != NDP_OK) return d->lage;
@@ -100,6 +107,28 @@ ndp_lage_t ndp_portion(ndp_t *d, uint8_t *rein, size_t n, int fenster)
     d->fenster = fenster < 1 ? 1 : fenster > NDP_FENSTER ? NDP_FENSTER : fenster;
     memset(d->weg, 0, sizeof d->weg);
     return NDP_OK;
+}
+
+ndp_lage_t ndp_portion(ndp_t *d, uint8_t *rein, size_t n, int fenster) { return d->eigen ? NDP_SPRACHE : portion(d, rein, n, fenster); }
+ndp_lage_t ndp_portion_eigen(ndp_t *d, uint8_t *rein, size_t n, int fenster)
+{
+    return d->eigen ? portion(d, rein, n, fenster) : NDP_SPRACHE;
+}
+
+bool ndp_eigen(ndp_t *d, bool an)
+{
+    if (an && !d->eigen && (d->rein || ndp_laeuft(d))) return false;
+    if (an != d->eigen) d->an = false;
+    d->eigen = an;
+    return true;
+}
+
+bool ndp_ist_eigen(const ndp_t *d) { return d->eigen; }
+
+void ndp_mithoeren(ndp_t *d, void (*f)(void *ctx, const uint8_t *b, size_t n), void *ctx)
+{
+    d->mithoeren = f;
+    d->mithoeren_ctx = ctx;
 }
 
 void ndp_portion_ende(ndp_t *d)
@@ -131,9 +160,10 @@ bool ndp_senden(ndp_t *d, const uint8_t *b, size_t n)
     // Gezählt wird ab dem letzten Byte, nicht ab dem Einreihen in den Sendepuffer
     d->weg[i].ms = d->r->leitung_frei_us / 1000;
     d->zuletzt_ms = d->r->jetzt_ms;
+    if (!d->eigen && d->mithoeren) d->mithoeren(d->mithoeren_ctx, b, n);
     if (!d->an) {
         d->an = true;
-        nk_journal(d->k, "platine", "Großes Display: Update begonnen");
+        if (!d->eigen) nk_journal(d->k, "platine", "Großes Display: Update begonnen");
     }
     return true;
 }
@@ -148,12 +178,17 @@ ndp_lage_t ndp_lage(const ndp_t *d) { return d->lage; }
 size_t ndp_gekommen(const ndp_t *d) { return d->rein_n; }
 int ndp_verloren(const ndp_t *d) { return d->verloren; }
 
-bool ndp_beenden(ndp_t *d)
+static bool beenden(ndp_t *d)
 {
     if (!n_regel_roh(d->r, RR_ANZ_ROH, NULL, 0)) return false;
+    d->ende_offen = true;
+    d->ende_folge = d->r->folge;
     ende(d, "Großes Display: Update beendet");
     return true;
 }
+bool ndp_beenden(ndp_t *d) { return !d->eigen && beenden(d); }
+bool ndp_beenden_eigen(ndp_t *d) { return d->eigen && beenden(d); }
+bool ndp_beendet(ndp_t *d) { return !d->ende_offen; }
 
 void ndp_wecken(ndp_t *d, void (*f)(void *ctx), void *ctx)
 {

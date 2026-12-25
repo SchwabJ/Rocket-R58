@@ -2,6 +2,7 @@
 import { esc, w, uhr, zahl, tZahl, tText } from "./app.js";
 import { istF, tWert } from "./einheiten.js";
 import { info } from "./ui.js";
+import { t as tr } from "./sprache.js";
 
 /** Tageswerte (neueste zuerst) ab dem ersten Tag mit Daten: Tage vor Beginn der Aufzeichnung kommen als Nullen und drückten den Schnitt. */
 export function seitBeginn(tage) {
@@ -11,7 +12,7 @@ export function seitBeginn(tage) {
   return l.slice(0, n);
 }
 /** Unterzeile zum Tagesschnitt. */
-export const schnittText = n => n === 1 ? "seit heute" : `Schnitt der letzten ${n} Tage`;
+export const schnittText = n => n === 1 ? tr("seit heute") : tr("Schnitt der letzten {n} Tage", { n });
 
 /** Nutzbare Breite eines Elements (mindestens 260 px). */
 export function breiteVon(el) { return Math.max(260, Math.floor(el?.clientWidth || el?.parentElement?.clientWidth || 320)); }
@@ -20,7 +21,8 @@ export function breiteVon(el) { return Math.max(260, Math.floor(el?.clientWidth 
  * Liniendiagramm.
  * o = { w, h, x: [min, max], y: [min, max], yt: [Zahlen], xt: [[x, Text]],
  *       baender: [{von, bis, farbe}], linienY: [{y, farbe}],
- *       reihen: [{punkte: [[x, y|null]], farbe, strich, breite, deckkraft, punkt}],
+ *       reihen: [{punkte: [[x, y|null]], farbe, strich, breite, deckkraft, punkt, rechts}],
+ *       rechts: {y: [min, max], yt: [Texte]}  – zweite Achse für Reihen mit rechts, ihre Texte stehen auf Höhe des Gitters yt,
  *       spur: {punkte: [[x, 0|1]], farbe}  – dünne Heizspur unter der Kurve,
  *       titel, leer,
  *       temp: true – y sind °C; bei °F werden Werte, Bereich und Gitter umgerechnet (marken: y-Werte, die das Gitter nennt) }
@@ -46,14 +48,15 @@ function gitter(lo, hi, extra, schritte) {
 }
 export function linien(o) {
   if (o.temp && istF()) o = inFahrenheit(o);
-  const W = o.w, H = o.h || 180, L = 36, R = 10, T = 10;
+  const W = o.w, H = o.h || 180, L = 36, R = o.rechts ? 30 : 10, T = 10;
   const spurH = o.spur ? 10 : 0;
   const B = 24 + spurH;
   const [x0, x1] = o.x, [y0, y1] = o.y;
   const px = x => L + (x - x0) / ((x1 - x0) || 1) * (W - L - R);
   const py = y => T + (1 - (y - y0) / ((y1 - y0) || 1)) * (H - T - B);
+  const [r0, r1] = o.rechts?.y || o.y, pr = y => T + (1 - (y - r0) / ((r1 - r0) || 1)) * (H - T - B);
   const U = H - B;
-  let s = `<svg class="diagramm" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.titel || "Diagramm")}">`;
+  let s = `<svg class="diagramm" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.titel || tr("Diagramm"))}">`;
   for (const b of (o.baender || [])) {
     const a = Math.max(L, px(b.von)), e = Math.min(W - R, px(b.bis));
     if (e > a) s += `<rect x="${a.toFixed(1)}" y="${T}" width="${Math.max(1.5, e - a).toFixed(1)}" height="${U - T}" fill="${b.farbe}"/>`;
@@ -62,6 +65,7 @@ export function linien(o) {
     const y = py(v);
     s += `<line x1="${L}" x2="${W - R}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--linie)" stroke-width="1"/><text x="${L - 6}" y="${(y + 5).toFixed(1)}" text-anchor="end">${esc(v)}</text>`;
   }
+  (o.rechts?.yt || []).forEach((t, i) => { s += `<text x="${W}" y="${(py(o.yt[i]) + 5).toFixed(1)}" text-anchor="end">${esc(t)}</text>`; });
   for (const [v, t] of (o.xt || [])) {
     const x = px(v), anker = x < L + 24 ? "start" : x > W - R - 24 ? "end" : "middle";
     s += `<text x="${x.toFixed(1)}" y="${H - 5}" text-anchor="${anker}">${esc(t)}</text>`;
@@ -72,15 +76,16 @@ export function linien(o) {
   }
   for (const r of (o.reihen || [])) {
     let d = "", offen = false, letzter = null;
+    const [u, o1, hoch] = r.rechts ? [r0, r1, pr] : [y0, y1, py];
     for (const [x, y] of r.punkte) {
       if (y == null || Number.isNaN(y)) { offen = false; continue; }
-      const yy = Math.max(y0, Math.min(y1, y));
-      d += `${offen ? "L" : "M"}${px(x).toFixed(1)},${py(yy).toFixed(1)}`;
+      const yy = Math.max(u, Math.min(o1, y));
+      d += `${offen ? "L" : "M"}${px(x).toFixed(1)},${hoch(yy).toFixed(1)}`;
       offen = true; letzter = [x, yy];
     }
     if (!d) continue;
     s += `<path d="${d}" fill="none" stroke="${r.farbe}" stroke-width="${r.breite || 2.2}" stroke-linejoin="round" stroke-linecap="round"${r.strich ? ` stroke-dasharray="${r.strich}"` : ""} opacity="${r.deckkraft ?? 1}"/>`;
-    if (r.punkt && letzter) s += `<circle cx="${px(letzter[0]).toFixed(1)}" cy="${py(letzter[1]).toFixed(1)}" r="4.5" fill="${r.farbe}" stroke="var(--flaeche)" stroke-width="2"/>`;
+    if (r.punkt && letzter) s += `<circle cx="${px(letzter[0]).toFixed(1)}" cy="${hoch(letzter[1]).toFixed(1)}" r="4.5" fill="${r.farbe}" stroke="var(--flaeche)" stroke-width="2"/>`;
   }
   if (o.spur) {
     const y = U + 4;
@@ -104,7 +109,7 @@ export function linien(o) {
 export function balken(o) {
   const W = o.w, H = o.h || 140, L = 30, T = 8, B = o.ohneX ? 6 : 24;
   const n = Math.max(1, o.werte.length), bw = (W - L) / n, py = v => T + (1 - Math.min(v, o.max) / o.max) * (H - T - B);
-  let s = `<svg class="diagramm" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.titel || "Balken")}">`;
+  let s = `<svg class="diagramm" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.titel || tr("Balken"))}">`;
   if (o.band) s += `<rect x="${L}" y="${py(o.band[1]).toFixed(1)}" width="${W - L}" height="${(py(o.band[0]) - py(o.band[1])).toFixed(1)}" fill="var(--zielband)"/>`;
   for (const v of (o.yt || [])) s += `<line x1="${L}" x2="${W}" y1="${py(v).toFixed(1)}" y2="${py(v).toFixed(1)}" stroke="var(--linie)"/><text x="${L - 6}" y="${(py(v) + 5).toFixed(1)}" text-anchor="end">${esc(v)}</text>`;
   o.werte.forEach((w, i) => {
@@ -143,12 +148,12 @@ export function amSollReihen(punkte, am, farbe, breite) {
 export function kurvenTitel(kw) {
   const k = w("kessel.kaffee.am_soll") === true ? w("kessel.kaffee.am_soll_seit") : null;
   const d = w("kessel.dampf.am_soll") === true ? w("kessel.dampf.am_soll_seit") : null;
-  if (k && (d || w("kessel.dampf.an") === false)) return `Am Soll seit ${uhr(d && d > k ? d : k)}`;
-  if (k) return `Kaffee am Soll seit ${uhr(k)}`;
+  if (k && (d || w("kessel.dampf.an") === false)) return tr("Am Soll seit {a}", { a: uhr(d && d > k ? d : k) });
+  if (k) return tr("Kaffee am Soll seit {a}", { a: uhr(k) });
   const lo = Math.min(...kw), hi = Math.max(...kw);
-  return lo === hi ? `Kaffee ${tText(lo)}` : `Kaffee ${tZahl(lo)} bis ${tText(hi)}`;
+  return lo === hi ? tr("Kaffee {a}", { a: tText(lo) }) : tr("Kaffee {a} bis {b}", { a: tZahl(lo), b: tText(hi) });
 }
-export const AM_SOLL_LEGENDE = `<p class="kartenunter" style="margin:6px 0 0"><svg width="24" height="8" aria-hidden="true" style="vertical-align:middle;margin-right:6px"><line x1="4" x2="20" y1="4" y2="4" stroke="var(--leise)" stroke-width="8" stroke-linecap="round" opacity=".5"/></svg>am Soll${info("Am Soll meldet die Maschine nur den Sollwert, keine genaue Temperatur.", "Am Soll")}</p>`;
+export const AM_SOLL_LEGENDE = `<p class="kartenunter" style="margin:6px 0 0"><svg width="24" height="8" aria-hidden="true" style="vertical-align:middle;margin-right:6px"><line x1="4" x2="20" y1="4" y2="4" stroke="var(--leise)" stroke-width="8" stroke-linecap="round" opacity=".5"/></svg>${tr("am Soll")}${info(tr("Am Soll meldet die Maschine nur den Sollwert, keine genaue Temperatur."), tr("Am Soll"))}</p>`;
 
 /** Schöne Gitterwerte für Temperaturen: Soll-Werte bevorzugt. */
 export function tempTicks(lo, hi, extra = []) {

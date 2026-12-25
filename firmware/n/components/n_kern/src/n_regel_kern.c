@@ -27,8 +27,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "n_api_flash.h"
 #include "n_intern.h"
 #include "n_platine.h"
+#include "n_waage_kern.h"
 
 #define ZEIT_ALLE_MS 600000     // BEFEHL ZEIT und ORTSZEIT alle 10 min
 #define ORTSZEIT_NOCHMAL_MS 2000   // nach Ablehnung oder ohne Antwort
@@ -113,6 +115,7 @@ void n_kern_regel_anbinden(n_kern_t *k, n_regel_t *r)
     k->regel_zeit_ms = N_KEINE;
     k->regel_lage = NRG_L_STILL;
     ortszeit_neu(k);
+    nsv_anbinden(k);
     const bool ersatz = nrk_ersatz(k);
     for (int i = 0; i < NRK_ABGEBILDET; i++) {
         const int w = ABGEBILDET[i];
@@ -159,6 +162,22 @@ void n_kern_quelle_setzen(n_kern_t *k, n_regel_t *r, const n_sendeweg_t *weg)
 }
 
 int n_kern_platine_wahl(const n_kern_t *k) { return nsw_wahl_aus_text(nk_regel_text(k, "platine.software", "auto")); }
+
+bool n_kern_bluetooth_aus(const n_kern_t *k) { return strcmp(nk_regel_text(k, "funk.bluetooth", "bedarf"), "aus") == 0; }
+
+bool n_kern_neustart_leise(n_kern_t *k, const char *text)
+{
+    bool standby, oben;
+    if (n_kern_belegt(k) || n_waage_bezug(k)) return false;
+    // Ohne gültigen Status der Hauptplatine nicht: Ob jemand bezieht, ist dann unbekannt
+    if (k->rg && (!n_kern_hebel(k, &standby, &oben) || oben || k->rg->status.zustand == RR_Z_BEZUG)) return false;
+    const n_wert_t *b = &k->wert[RP_W_BEZUG_LAEUFT];   // Originalsoftware
+    if (b->art == NW_BOOL && b->b) return false;
+    nk_journal(k, "system", text);
+    n_kern_daten_sichern(k);
+    k->neustart = true;
+    return true;
+}
 
 // ------------------------------------------------------------------ Werte
 static n_wert_t temp(int16_t t)

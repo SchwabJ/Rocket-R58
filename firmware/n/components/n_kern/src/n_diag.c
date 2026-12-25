@@ -52,13 +52,11 @@
 #define NDG_ENERGIE_STANDBY_MWH 1000.0      // beim Wechsel nach Standby schon ab 1 Wh
 #define NDG_RELAIS 4                // K1 Pumpe, K2 Füllventil, K3 Einlassventil, K6 Hauptrelais
 #define NDG_BEZUEGE 20              // Bezüge mit Energie und Gewicht im RAM
-#define NDG_FLUSS_N 12              // Gewichtsproben für g/s (≈ 1,1 s)
 #define NDG_FAHRT_MAX 720           // Messfahrt: Proben (alle 5 s = 1 h)
 #define NDG_FAHRT_TAKT_MS 5000
 #define NDG_FAHRT_AUSGABE 240       // höchstens so viele Punkte in der Antwort
 #define NDG_SPRUNG_VON_MS 1000      // Heizstrom: Mittelung ab 1,0 s nach dem Einschalten des SSR …
 #define NDG_SPRUNG_BIS_MS 1400      // … bis 1,4 s (Wahl der Messung, keine Grenze aus einer Quelle)
-#define NDG_NACH_MS 8000            // so lange nach dem Bezug wird das Gewicht noch nachgeführt (Nachtropfen)
 #define NDG_RING_NEU 12             // Ring der unerwarteten Neustarts (Zeitfenster der Warnung)
 #define NDG_RING_FEHLER 24          // Ring der Fehlerereignisse
 #define NDG_ZAEHLWEISE 2            // Ringe einer älteren Zählweise verfallen: Sie zählte kurze Aussetzer, die Einrichtung und Updates mit
@@ -168,19 +166,7 @@ struct n_diag {
     bool laeuft;
     int64_t b_start_ms, b_start_wand;
     double b_wh;
-    bool w0_da;
-    int32_t w0, netto, ziel_cg, vorlauf_cg;
-    uint8_t ziel_quelle;
-    double dosis_g;
-    bool stop_an, stop_gesendet, ziel_gemeldet;
-    uint32_t stop_job;
-    bool stop_abgelehnt;
     uint16_t b_ml10;
-    int64_t fl_ms[NDG_FLUSS_N];
-    int32_t fl_cg[NDG_FLUSS_N];
-    uint8_t fl_n;
-    double fluss_gs;
-    int64_t nach_bis_ms;
     ndg_bezug_t bezug[NDG_BEZUEGE];                // [0] = neuester
     // Pflege nach Litern
     bool liter_faellig_vor, wartung_faellig_vor;
@@ -200,6 +186,7 @@ void ndg_neu(n_kern_t *k)
 {
     npl_neu(k);
     nla_neu(k);
+    nwk_neu(k);
     ndg_t *d = (ndg_t *)calloc(1, sizeof(ndg_t));
     k->dg = d;
     if (!d) return;
@@ -217,6 +204,7 @@ void ndg_frei(n_kern_t *k)
 {
     npl_frei(k);
     nla_frei(k);
+    nwk_frei(k);
     if (!k->dg) return;
     free(k->dg->probe);
     free(k->dg);
@@ -255,7 +243,7 @@ static int ereignisse_zaehlen(const n_kern_t *k, const ndg_ereignis_t *ring, int
 // ------------------------------------------------------------------ Speichern
 bool ndg_speichern_noetig(n_kern_t *k)
 {
-    if (npl_speichern_noetig(k)) return true;
+    if (npl_speichern_noetig(k) || nwk_speichern_noetig(k)) return true;
     const ndg_t *d = k->dg;
     if (!d || !d->dirty) return false;
     if (d->gespeichert_ms == N_KEINE || k->ms < d->gespeichert_ms) return true;
@@ -264,7 +252,7 @@ bool ndg_speichern_noetig(n_kern_t *k)
 
 void ndg_sichern(n_kern_t *k)
 {
-    if ((k->dg && k->dg->dirty) || npl_ungesichert(k)) nk_einstellungen_speichern(k);
+    if ((k->dg && k->dg->dirty) || npl_ungesichert(k) || nwk_speichern_noetig(k)) nk_einstellungen_speichern(k);
 }
 
 // Ring als flache Liste [Zeit, Art, Zeit, Art, …], nur belegte Plätze
@@ -284,6 +272,7 @@ void ndg_json_speichern(n_kern_t *k, n_json_t *j)
 {
     npl_json_speichern(k, j);
     nla_json_speichern(k, j);
+    nwk_json_speichern(k, j);
     ndg_t *d = k->dg;
     if (!d || (!k->rg && !d->aus_laden)) return;
     d->dirty = d->eilig = false;
@@ -374,6 +363,7 @@ void ndg_laden(n_kern_t *k, const cJSON *dat)
 {
     npl_laden(k, dat);
     nla_laden(k, dat);
+    nwk_laden(k, dat);
     ndg_t *d = k->dg;
     if (!d) return;
     const cJSON *x = dat ? cJSON_GetObjectItemCaseSensitive(dat, "diagnose") : NULL;
@@ -463,7 +453,7 @@ void ndg_loesen(n_kern_t *k)
     ndg_t *d = k->dg;
     if (!d) return;
     d->aus_laden = true;
-    d->st_da = d->leck = d->laeuft = d->w0_da = false;
+    d->st_da = d->leck = d->laeuft = false;
     d->leistung_mw = -1;
     d->ursache_offen = d->letzte_ursache_da = false;
     d->hist_n = 0;
@@ -474,9 +464,7 @@ void ndg_loesen(n_kern_t *k)
     memset(d->warn, 0, sizeof d->warn);
     d->warn_init = false;
     d->roh_gesehen = 0;
-    d->nach_bis_ms = 0;
-    d->stop_job = 0;
-    d->stop_gesendet = d->ziel_gemeldet = d->stop_abgelehnt = false;
+    nwk_loesen(k);
     if (d->fahrt == FAHRT_WARTET || d->fahrt == FAHRT_LAEUFT) d->fahrt = FAHRT_AUS;
 }
 
@@ -496,7 +484,6 @@ static uint8_t relais_bits(const rr_status_t *s)
 
 static void signal_geraete(n_kern_t *k, int art) { n_geraete_signal(k, art); }
 
-static double regel_g(const n_kern_t *k, const char *id, double standard) { return nk_regel_zahl(k, id, standard); }
 
 // ------------------------------------------------------------------ Warnungen (nur anzeigen, nie abschalten)
 static const char *const WARN_ID[NDW_ANZ] = {"diag_heiz_kaffee", "diag_heiz_dampf", "diag_nullpunkt", "diag_neustarts", "diag_fehler",
@@ -702,18 +689,14 @@ static void bezug_ablegen(n_kern_t *k, ndg_t *d, int64_t ms)
     e->start_ms = d->b_start_wand;
     e->dauer_s = (double)(ms - d->b_start_ms) / 1000.0;
     e->wh = d->b_wh;
-    e->netto_cg = d->w0_da ? d->netto : INT32_MIN;
-    e->ziel_cg = d->ziel_cg;
-    e->quelle = d->ziel_quelle;
-    e->stopp = d->stop_gesendet;
-    e->ziel_erreicht = d->ziel_gemeldet;
+    e->netto_cg = INT32_MIN;         // trägt waage_status nach
+    e->ziel_cg = nwk_ziel(k, &e->quelle);
+    nwk_ende(k, &e->stopp, &e->ziel_erreicht);
     e->ml10 = d->b_ml10;
     if (d->b_ml10) {
         d->gesamt_ml += d->b_ml10 / 10u;
         merken(d, false);
     }
-    d->nach_bis_ms = d->w0_da ? ms + NDG_NACH_MS : 0;
-    (void)k;
 }
 
 // ------------------------------------------------------------------ Messfahrt
@@ -843,75 +826,29 @@ static void heizstrom(n_kern_t *k, ndg_t *d, const rr_status_t *s, int64_t ms)
     }
 }
 
-static void waage_status(n_kern_t *k, ndg_t *d, const rr_status_t *s, int64_t ms, double dt_s)
+// Bezug: Dauer, Energie, Menge. Gewicht und Stopp rechnet n_waage_kern.c
+static void bezug_status(n_kern_t *k, ndg_t *d, const rr_status_t *s, int64_t ms, double dt_s)
 {
-    n_regel_t *r = k->rg;
     const bool bezug = s->zustand == RR_Z_BEZUG;
     if (bezug && !d->laeuft) {
         d->laeuft = true;
         d->b_start_ms = ms;
         d->b_start_wand = k->ms;
         d->b_wh = 0;
-        d->w0_da = false;
-        d->netto = 0;
-        d->stop_gesendet = d->ziel_gemeldet = d->stop_abgelehnt = false;
-        d->stop_job = 0;
         d->b_ml10 = 0;
-        d->fl_n = 0;
-        d->fluss_gs = NAN;
-        d->nach_bis_ms = 0;
     } else if (!bezug && d->laeuft) {
         d->laeuft = false;
         bezug_ablegen(k, d, ms);
     }
+    nwk_status(k, s, ms);
     if (!bezug) {
-        // nach dem Bezug: Nachtropfen noch eine Weile mitschreiben
-        if (d->nach_bis_ms && ms < d->nach_bis_ms && d->w0_da && s->waage_cg != INT32_MIN && d->bezug[0].belegt) {
-            d->netto = s->waage_cg - d->w0;
-            d->bezug[0].netto_cg = d->netto;
-        } else {
-            d->nach_bis_ms = 0;
-        }
+        // nach dem Bezug: Nachtropfen mitschreiben, bis es ausgetropft hat
+        if (d->bezug[0].belegt) (void)nwk_letzter(k, d->bezug[0].start_ms, &d->bezug[0].netto_cg);
         return;
     }
     // Energie: Strom × Nennspannung (Annahme, nicht gemessen)
     if (s->strom_maschine_ma != RR_U16_UNGUELTIG) d->b_wh += (s->strom_maschine_ma / 1000.0) * NDG_NENN_V * dt_s / 3600.0;
     if (s->bezug_ml10 > d->b_ml10) d->b_ml10 = s->bezug_ml10;
-    if (s->waage_cg == INT32_MIN) return;
-    if (!d->w0_da) {
-        d->w0_da = true;
-        d->w0 = s->waage_cg;
-    }
-    d->netto = s->waage_cg - d->w0;
-    // g/s aus den letzten Proben
-    if (d->fl_n == NDG_FLUSS_N) {
-        memmove(&d->fl_ms[0], &d->fl_ms[1], sizeof d->fl_ms[0] * (NDG_FLUSS_N - 1));
-        memmove(&d->fl_cg[0], &d->fl_cg[1], sizeof d->fl_cg[0] * (NDG_FLUSS_N - 1));
-        d->fl_n--;
-    }
-    d->fl_ms[d->fl_n] = ms;
-    d->fl_cg[d->fl_n] = d->netto;
-    d->fl_n++;
-    if (d->fl_n >= 5 && d->fl_ms[d->fl_n - 1] > d->fl_ms[0])
-        d->fluss_gs = (d->fl_cg[d->fl_n - 1] - d->fl_cg[0]) / 100.0 / ((d->fl_ms[d->fl_n - 1] - d->fl_ms[0]) / 1000.0);
-    if (d->ziel_cg <= 0) return;
-    char t[160];
-    if (!d->ziel_gemeldet && d->netto >= d->ziel_cg) {
-        d->ziel_gemeldet = true;
-        snprintf(t, sizeof t, "Zielgewicht erreicht: %.1f g von %.1f g", d->netto / 100.0, d->ziel_cg / 100.0);
-        nk_journal(k, "bezug", t);
-        signal_geraete(k, NG_SIG_ZIEL_ERREICHT);
-    }
-    if (d->stop_an && !d->stop_gesendet && !d->stop_abgelehnt && d->netto >= d->ziel_cg - d->vorlauf_cg && r) {
-        const uint32_t job = n_regel_befehl(r, RR_B_BEZUG_STOP, 0, 0);
-        if (job) {
-            d->stop_gesendet = true;
-            d->stop_job = job;
-            snprintf(t, sizeof t, "Bezug bei Zielgewicht beendet: %.1f g von %.1f g, Vorlauf %.1f g", d->netto / 100.0, d->ziel_cg / 100.0,
-                     d->vorlauf_cg / 100.0);
-            nk_journal(k, "bezug", t);
-        }
-    }
 }
 
 static void energie_status(ndg_t *d, const rr_status_t *s, double dt_s);
@@ -981,7 +918,7 @@ void ndg_status(void *ctx, const rr_status_t *s, int64_t ms)
     }
     energie_status(d, s, dt_s);
     heizstrom(k, d, s, ms);
-    waage_status(k, d, s, ms, dt_s);
+    bezug_status(k, d, s, ms, dt_s);
     fahrt_schritt(k, d, s, ms);
     nwa_status(&d->wasser, s, ms, nla_modell(k, 1), (float)WARN_VENTIL_KS(k));
     nzl_status(&d->zulauf, s, ms);
@@ -1051,40 +988,7 @@ void ndg_schritt(n_kern_t *k, int64_t ms)
     if (!d || !r) return;
     (void)ms;
     warnungen(k, d);
-    // Ziel und Regeln für den Bezug, solange keiner läuft (während des Bezugs gilt der Stand vom Beginn)
-    if (!d->laeuft) {
-        const nrz_rezept_t *rz = nrz_aktiv(k);
-        d->ziel_cg = 0;
-        d->ziel_quelle = 0;
-        if (rz && rz->ausbeute) {
-            d->ziel_cg = (int32_t)rz->ausbeute * 10;
-            d->ziel_quelle = 1;
-        } else {
-            const double g = regel_g(k, "shot.ausbeute_g", NAN);
-            if (!isnan(g)) {
-                d->ziel_cg = (int32_t)lround(g * 100.0);
-                d->ziel_quelle = 2;
-            }
-        }
-        d->dosis_g = rz && rz->dosis ? rz->dosis / 10.0 : regel_g(k, "shot.dosis_doppelt_g", NAN);
-        d->stop_an = regel_g(k, "shot.bei_ziel_beenden", 0) >= 0.5;
-        d->vorlauf_cg = (int32_t)lround(regel_g(k, "shot.vorlauf_g", 0) * 100.0);
-    }
-    // Antwort auf BEZUG_STOP
-    if (d->stop_job) {
-        const nrg_job_t *j = n_regel_job(r, d->stop_job);
-        if (!j) {
-            d->stop_job = 0;
-        } else if (j->stand == NRG_J_FERTIG) {
-            if (j->ergebnis != RR_OK) {
-                char t[120];
-                snprintf(t, sizeof t, "Regelrechner lehnt den Stopp bei Zielgewicht ab: %s", n_regel_ergebnis_text(j->ergebnis));
-                nk_journal(k, "bezug", t);
-                d->stop_abgelehnt = true;   // nicht wiederholen
-            }
-            d->stop_job = 0;
-        }
-    }
+    nwk_schritt(k, r->jetzt_ms);
     // Neustart des Regelrechners: Reset-Ursache aus dem nächsten HALLO_ANTWORT
     if (d->ursache_offen) {
         if (r->hallo_da && r->hallo_antworten > d->hallo_bei) {
@@ -1207,7 +1111,7 @@ static void kosten_json(const n_kern_t *k, n_json_t *j, double wh)
 
 static void bezug_eintrag_json(const n_kern_t *k, n_json_t *j, const ndg_bezug_t *e);
 
-// Block „waage“ im Zustand (regel.waage): Zielgewicht, Verhältnis, g/s, Stopp; zuletzt beendeter Bezug
+// Block „waage“ im Zustand (regel.waage): Gewicht, Ziel, Ende des Bezugs (nwk_json); zuletzt beendeter Bezug
 void ndg_waage_json(n_kern_t *k, n_json_t *j)
 {
     const ndg_t *d = k->dg;
@@ -1216,35 +1120,7 @@ void ndg_waage_json(n_kern_t *k, n_json_t *j)
         nj_obj_ende(j);
         return;
     }
-    const n_regel_t *r = k->rg;
-    const bool da = r && r->status_da && r->status.waage_cg != INT32_MIN;
-    nj_kb(j, "da", da);
-    nj_kb(j, "bezug", d->laeuft);
-    nj_key(j, "netto_g");
-    if (da && (d->laeuft ? d->w0_da : d->w0_da && d->nach_bis_ms)) nj_rund(j, d->netto / 100.0, 2);
-    else nj_null(j);
-    nj_key(j, "ziel_g");
-    if (d->ziel_cg > 0) nj_rund(j, d->ziel_cg / 100.0, 2);
-    else nj_null(j);
-    nj_ks(j, "ziel_quelle", d->ziel_quelle == 1 ? "rezept" : d->ziel_quelle == 2 ? "regel" : NULL);
-    nj_key(j, "dosis_g");
-    if (isnan(d->dosis_g)) nj_null(j);
-    else nj_rund(j, d->dosis_g, 1);
-    nj_key(j, "verhaeltnis");   // Ausbeute zu Dosis (1 : x), live
-    if (d->laeuft && d->w0_da && !isnan(d->dosis_g) && d->dosis_g > 0) nj_rund(j, d->netto / 100.0 / d->dosis_g, 2);
-    else nj_null(j);
-    nj_key(j, "ziel_verhaeltnis");
-    if (d->ziel_cg > 0 && !isnan(d->dosis_g) && d->dosis_g > 0) nj_rund(j, d->ziel_cg / 100.0 / d->dosis_g, 2);
-    else nj_null(j);
-    nj_key(j, "fluss_gs");
-    if (d->laeuft && !isnan(d->fluss_gs)) nj_rund(j, d->fluss_gs, 1);
-    else nj_null(j);
-    nj_kb(j, "beenden", d->stop_an);
-    nj_key(j, "vorlauf_g");
-    nj_rund(j, d->vorlauf_cg / 100.0, 2);
-    nj_kb(j, "stopp_gesendet", d->laeuft && d->stop_gesendet);
-    nj_kb(j, "stopp_abgelehnt", d->laeuft && d->stop_abgelehnt);
-    nj_kb(j, "ziel_erreicht", d->laeuft && d->ziel_gemeldet);
+    nwk_json(k, j);
     nj_key(j, "energie_wh");   // laufender Bezug: Strom × 230 V (Nennspannung), nicht gemessen
     if (d->laeuft) nj_rund(j, d->b_wh, 2);
     else nj_null(j);
@@ -1287,7 +1163,7 @@ static void bezug_eintrag_json(const n_kern_t *k, n_json_t *j, const ndg_bezug_t
     nj_key(j, "ziel_g");
     if (e->ziel_cg > 0) nj_rund(j, e->ziel_cg / 100.0, 2);
     else nj_null(j);
-    nj_ks(j, "ziel_quelle", e->quelle == 1 ? "rezept" : e->quelle == 2 ? "regel" : NULL);
+    nj_ks(j, "ziel_quelle", e->quelle == 1 ? "rezept" : e->quelle == 2 ? "regel" : e->quelle == 3 ? "bezug" : NULL);
     nj_kb(j, "stopp", e->stopp);
     nj_kb(j, "ziel_erreicht", e->ziel_erreicht);
     nj_obj_ende(j);
@@ -1549,7 +1425,7 @@ static void diagnose_json(n_kern_t *k, n_json_t *j)
     nj_obj_ende(j);
 }
 
-// Pfade unter /api/v1/regel/: diagnose, diagnose/messfahrt, waage, bezug_plus. -1 = nicht zuständig
+// Pfade unter /api/v1/regel/: diagnose, diagnose/messfahrt, waage (POST: nwk_api), bezug_plus. -1 = nicht zuständig
 int ndg_api(n_kern_t *k, const char *p, bool get, bool post, const cJSON *b, n_json_t *aus)
 {
     ndg_t *d = k->dg;
@@ -1573,6 +1449,7 @@ int ndg_api(n_kern_t *k, const char *p, bool get, bool post, const cJSON *b, n_j
         nj_obj_ende(aus);
         return 200;
     }
+    if (post && strcmp(p, "waage") == 0) return nwk_api(k, b, aus);
     if (post && strcmp(p, "diagnose/messfahrt") == 0) {
         const cJSON *a = cJSON_IsObject(b) ? cJSON_GetObjectItemCaseSensitive(b, "aktion") : NULL;
         const char *akt = cJSON_IsString(a) ? a->valuestring : "";

@@ -51,6 +51,15 @@ class PlanUeberMitternacht(unittest.TestCase):
         a = n.naechste()
         self.assertEqual((a["ms"], a["art"]), (soll, art))
 
+    def test_ungestellte_uhr(self):
+        n = kern(plan(ALLE, "07:00", "10:00"))
+        t = ms(2, 7, monat=1, jahr=1970)
+        self.assertFalse(self.schaltet(n, t, "p1", "ein"))
+        self.assertIsNone(n.naechster_eintrag(t))
+        self.assertIsNone(n._fenster_jetzt(t + 3600000))
+        n.ms = t
+        self.assertIsNone(n.naechste())
+
     def test_donnerstag_bis_freitag(self):
         n = kern(plan([4], "18:00", "01:00"))
         self.assertFalse(self.schaltet(n, ms(24, 1), "p1", "standby"))

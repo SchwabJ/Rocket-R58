@@ -24,7 +24,7 @@ class Komma(unittest.TestCase):
             del e["regeln"]["shot.dosis_doppelt_g"]   # wie ab Werk: „Festlegen“
             (pathlib.Path(t) / "einstellungen.json").write_text(json.dumps(e), encoding="utf-8")
             port = frei()
-            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--demo", "--stufe", "3", "--port", str(port), "--link-port", "0",
+            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--demo", "--stufe", "3", "--an", "--port", str(port), "--link-port", "0",
                                     "--einstellungen", t + "/einstellungen.json"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 for _ in range(150):

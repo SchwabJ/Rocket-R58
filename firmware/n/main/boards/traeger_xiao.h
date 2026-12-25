@@ -1,5 +1,5 @@
 // Trägerplatine Z1 (leer bestückt) mit Seeed XIAO ESP32-S3 auf der RÜCKSEITE, USB-C oben, Bauteile sichtbar.
-// Quelle: hardware/traegerplatine_zero/LIESMICH.md, „Seeed XIAO ESP32-S3 statt des Zero“ (Stand 23.12.2026). An Hardware noch nicht aufgebaut und nicht geprüft.
+// Quelle: hardware/traegerplatine_zero/LIESMICH.md, „Seeed XIAO ESP32-S3 statt des Zero“ (Stand). An Hardware noch nicht aufgebaut und nicht geprüft.
 // Auf der Vorderseite lägen 5 V am falschen Stift. Netze und Beschaltung der Z1 sind dieselben wie beim Zero (traeger_zero.h).
 // 8 MB Flash, 8 MB Octal-PSRAM, U.FL-Antennenbuchse. Bauen:
 //   idf.py -B build_xiao -D SDKCONFIG=sdkconfig.xiao -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.oktal;sdkconfig.defaults.traeger_xiao" set-target esp32s3 build

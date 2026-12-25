@@ -1,5 +1,5 @@
-// Bezug und Milch zugleich, am Modell der echten Maschine. Die Parameter sind an die Messung vom 24.12.2026 (bezug_messung.h) und an die vier
-// Sollsprünge vom 23.12.2026 (firmware/n/test/lernen_messung.h) angepasst.
+// Bezug und Milch zugleich, am Modell der echten Maschine. Die Parameter sind an die Messung (bezug_messung.h) und an die vier
+// Sollsprünge (firmware/n/test/lernen_messung.h) angepasst.
 //
 // Jeder Kessel hat zwei Zonen: die am Fühler, wo das kalte Wasser ankommt, und den Rest, wo der größere Teil der Heizung sitzt. Darum fällt
 // die Anzeige im Bezug um 7 K, obwohl der Rest des Kessels heiß bleibt, und steigt nach dem Bezug ohne jede Heizung wieder. Die Messung
@@ -153,7 +153,7 @@ static erg_t lauf(int m, const fall_t *f)
     }
     P[0].fluss_1 *= f->wasser;
     P[0].fluss_2 *= f->wasser;
-    // So fährt die Maschine (ausgelesen am 24.12.2026)
+    // So fährt die Maschine
     static const int32_t W[][2] = {{RR_E_KENNLINIE_BELEGT, 1}, {RR_E_VORSTEUER_PROZENT, 70}, {RR_E_K_KP, 15364}, {RR_E_K_KI, 384}, {RR_E_K_KD, 63760},
                                    {RR_E_D_KP, 31491}, {RR_E_D_KI, 820}, {RR_E_D_KD, 75579}};
     sim_neu(f->soll_k, f->soll_d, 1.4);
@@ -792,6 +792,111 @@ static void test_fuehler_kurz(void)
     }
 }
 
+// Milch: Der Dampf nimmt so viel Wärme mit, wie die volle Heizung bringt, der Wert steht dabei 2 bis 3 K unter dem Soll. An der Maschine
+// setzte der Wächter die Heizung deshalb nach 24 s mitten im Schäumen aus, der Kessel fiel von 120,5 auf 118,6 °C (10:38 und 10:39)
+static void test_milch(void)
+{
+    double steht = 0;
+    for (int zugleich = 0; zugleich < 2; zugleich++)
+        for (int soll = 122; soll <= 124; soll++)
+            for (int g = 20; g <= 46; g += 2) {     // gemessen .27 bis .39
+                last_start(200);
+                S.m.hebel = false;
+                fluss = dampf = 0;
+                PRUEF(befehl(RR_B_STANDBY, 0) == RR_OK && einst(RR_E_SOLL_DAMPF, soll * 100) == RR_OK && befehl(RR_B_EIN, 0) == RR_OK);
+                PRUEF(SIM_BIS(or_zustand == RR_Z_BEREIT, 300));
+                PRUEF(in_ruhe(or_soll_kaffee() * .01, soll));
+                double aus = 0, tief = 999, hoch = 0;
+                for (double x = 0; x < 60; x += .01) {
+                    S.m.hebel = zugleich && x < 27;
+                    fluss = zugleich ? fluss_bei(x, 27) : 0;
+                    dampf = x < 2 ? G_PRIMEN : g * .01;
+                    sim_schritt();
+                    aus += or_ausgesetzt[1] ? .01 : 0;
+                    if (x > 15 && x < 45) tief = fmin(tief, or_t[1] * .01), hoch = fmax(hoch, or_t[1] * .01);
+                }
+                if (hoch - tief < .4) steht++;
+                if (aus > 0) printf("  Milch %d g=.%d Soll %d: Heizung %.1f s aus, %.1f bis %.1f °C\n", zugleich, g, soll, aus, tief, hoch);
+                PRUEF(aus == 0 && !or_verriegelt);
+            }
+    printf("Milch 60 s: in %.0f von 84 Läufen steht die Temperatur, die Heizung läuft durch\n", steht);
+    // Langer Bezug, auch mit wenig oder viel Wasser: Der Kaffeekessel steht dann ebenso mit voller Heizung unter dem Soll
+    for (int m = 0; m < 2; m++)
+        for (int dauer = 25; dauer <= 85; dauer += 20)
+            for (int w = 5; w <= 25; w += 2) {
+                last_start(200);
+                P[0] = KAFFEE_M[m];
+                S.m.hebel = false;
+                fluss = dampf = 0;
+                PRUEF(in_ruhe(96, 123));
+                double aus = 0;
+                for (double x = 0; x < dauer; x += .01) {
+                    S.m.hebel = true;
+                    fluss = x < P[0].fluss_ab ? 0 : w * .001;
+                    dampf = x < 45 ? .35 : 0;
+                    sim_schritt();
+                    aus += or_ausgesetzt[0] || or_ausgesetzt[1] || or_puls ? .01 : 0;
+                }
+                if (aus > 0) printf("  Bezug %d s, Wasser %d, Modell %d: Heizung %.1f s aus\n", dauer, w, m + 1, aus);
+                PRUEF(aus == 0 && !or_verriegelt);
+            }
+    PRUEF(steht > 3);                                             // sonst prüft der Test nicht, was an der Maschine war
+}
+
+// Fünf Milchkannen hintereinander: Zwischen ihnen ist der Hahn nur kurz zu, der Kessel steigt dabei keine 1 K. Bis 1.14 zählte die Wärme
+// darum weiter, und ab der zweiten oder dritten Kanne setzte die Heizung aus. Beim Öffnen fällt der Druck mit einem Stoß (die Lanze war leer)
+// oder nicht. Gemessen an der Maschine: 41 s, 7 s zu, 37 s, bei Soll 124 °C, die erste neben einem Bezug
+static double kannen(int stoss, int bezug, double pause, int dauer, int g, int soll)
+{
+    double aus = 0, t = 0;
+    last_start(200);
+    S.m.hebel = false;
+    fluss = dampf = 0;
+    PRUEF(einst(RR_E_SOLL_DAMPF, soll * 100) == RR_OK && befehl(RR_B_EIN, 0) == RR_OK);
+    PRUEF(SIM_BIS(or_zustand == RR_Z_BEREIT, 300) && in_ruhe(96, soll));
+    for (int n = 0; n < 5; n++)
+        for (double x = !n && bezug == 2 ? -27 : 0; x < dauer + pause; x += .01, t += .01) {
+            const bool offen = x >= 0 && x < dauer;
+            S.m.hebel = bezug && t < 27;
+            fluss = bezug ? fluss_bei(t, 27) : 0;
+            dampf = !offen ? 0 : x < 1.5 && (!stoss || (stoss == 1 && !n)) ? G_PRIMEN : g * .01;
+            sim_schritt();
+            aus += offen && or_ausgesetzt[1] ? .01 : 0;
+        }
+    PRUEF(!or_verriegelt);
+    return aus;
+}
+
+// Ab 3 s Pause setzt die Heizung nie aus. Eine Ausnahme ist bekannt und angenommen: 60 s je Kanne, dazwischen 3 s, mit .42 mehr
+// Dampf als je gemessen (.27 bis .39), Soll 124 °C, jede Kanne mit Stoß. Jeder andere Fall macht den Test rot. Bei kürzeren Pausen ist kaum zu
+// erkennen, dass der Hahn zu war: Dort wird nur gezählt
+static void test_kannen(void)
+{
+    static const double PAUSE[] = {1, 2, 3, 4, 7, 20};
+    static const int DAUER[] = {20, 40, 60}, G[] = {28, 36, 42};
+    int n = 0, kurz_n = 0, kurz = 0, schlecht = 0;
+    double bekannt = 0;
+    for (int stoss = 0; stoss < 3; stoss++)                       // bei jeder Kanne, nur bei der ersten, nie
+        for (int bezug = 0; bezug < 3; bezug++)                   // keiner, neben der ersten Kanne, direkt davor
+            for (int p = 0; p < 6; p++)
+                for (int d = 0; d < 3; d++)
+                    for (int g = 0; g < 3; g++)
+                        for (int soll = 122; soll <= 124; soll++) {
+                            const double aus = kannen(stoss, bezug, PAUSE[p], DAUER[d], G[g], soll);
+                            if (PAUSE[p] < 3) {
+                                kurz_n++;
+                                kurz += aus > 0;
+                                continue;
+                            }
+                            n++;
+                            if (!stoss && !bezug && PAUSE[p] == 3 && DAUER[d] == 60 && G[g] == 42 && soll == 124) bekannt = aus;
+                            else if (aus > 0 && ++schlecht <= 5)
+                                printf("  Kannen %d s, %.0f s zu, Dampf .%d, Soll %d, Stoß %d, Bezug %d: Heizung %.1f s aus\n", DAUER[d], PAUSE[p], G[g], soll, stoss, bezug, aus);
+                        }
+    printf("Fünf Kannen, ab 3 s Pause: in %d von %d Läufen setzt die Heizung aus, dazu die bekannte Ausnahme mit %.1f s. Bei 1 und 2 s: %d von %d\n", schlecht, n - 1, bekannt, kurz, kurz_n);
+    PRUEF(!schlecht && bekannt < 7);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -804,6 +909,8 @@ int main(void)
     test_summe();
     test_grenzen();
     test_ungenutzt();
+    test_milch();
+    test_kannen();
     test_falscher_regler();
     test_update();
     test_vorbruehen();

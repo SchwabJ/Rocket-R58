@@ -9,6 +9,7 @@
 #include "n_dgus.h"
 #include "n_json.h"
 #include "n_kern.h"
+#include "n_shots.h"
 #include "n_regel.h"
 #include "n_vertrag.h"
 
@@ -162,6 +163,14 @@ typedef struct {
     int64_t seit_ms;
 } nl_meldung_t;
 
+// Vorbrühen, wie es beim Bezugsstart galt: „Als Rezept speichern“ nimmt diese Werte, nicht die gerade eingestellten
+typedef struct {
+    uint32_t nr;                    // Bezug
+    bool da, an;                    // da: die Hauptplatine kann vorbrühen und die Werte sind gelesen
+    uint16_t ms, pause_ms;
+} nrz_vorbr_t;
+#define NRZ_VORBR_N 32              // so viele Bezüge zurück (nur im RAM)
+
 typedef struct {
     int64_t letzt_ms;
     const char *zustand;            // NULL = None
@@ -183,6 +192,7 @@ typedef struct {
     double teilung;                 // NAN = None
     // Bezüge
     bool bezug_aktiv;
+    bool spuel_bereit;              // das Vorbrühen ist dafür aus, oder es geht nicht: „Hebel hoch“ darf erscheinen (n_spuelen.c)
     bool reinigung_an;              // geführtes Rückspülen: Bezüge zählen als Reinigung (n_anzeige_wartung.c)
     nl_bezug_t lauf;                // laufender Bezug
     int64_t lauf_naechste_ms;
@@ -236,7 +246,12 @@ typedef struct {
     uint32_t lauf_rezept;           // beim Start des laufenden Bezugs aktives Rezept, 0 = keins
     uint32_t letzter_rezept;        // Rezept, nach dessen Ziel der letzte Shot bewertet ist (n_rezepte.c), 0 = keins
     bool letzter_da;                // es gibt einen Shot (Klasse bezug) im RAM
+    // Ein angewendetes Rezept stellt die Regeln um: Der letzte Shot behält Fenster und Bewertung von vorher (n_rezepte.c)
+    bool letzter_fest, fest_gilt;
+    double fest_von, fest_bis, fest_warn;
+    uint32_t fest_rezept;
     double lauf_soll;               // Kaffee-Soll beim Start des laufenden Bezugs, NAN = unbekannt
+    nrz_vorbr_t lauf_vorbr;         // Vorbrühen beim Start
 } nl_t;
 
 #define NL_GEAENDERT_BEZUEGE 1      // Bezug beendet, umgedeutet (Reinigung) oder Erholung gemessen
@@ -340,8 +355,10 @@ typedef struct {
 // Grenzen: Anzahl je Art (RAM für den Rezept-Index, Rechenzeit) und Bytes je Bank (aus den Sektoren).
 // Der kleine Bau (ESP32-C3) setzt kleinere Werte beim Bauen. Felder und API: docs/schnittstellen.md.
 #ifndef NRZ_REZEPTE_MAX
-#define NRZ_REZEPTE_MAX 32
+#define NRZ_REZEPTE_MAX 20       // Speicherplätze
 #endif
+#define NRZ_REZEPTE_PLAETZE 32   // so viele liest er aus dem Flash: Bis 0.3.4 waren es 32, davon geht keins verloren
+#define NRZ_SHOTS_ANZEIGE 10     // so viele Shots zeigt das große Display, die App alle
 #ifndef NRZ_EINTRAEGE_MAX
 #define NRZ_EINTRAEGE_MAX 500
 #endif
@@ -353,7 +370,25 @@ typedef struct {                    // Rezept im RAM: Zahlen und Ort des Satzes;
     uint16_t dosis, ausbeute;       // 0,1 g, 0 = nicht gesetzt
     uint16_t von, bis;              // s, 0 = nicht gesetzt
     uint8_t kaffee, dampf;          // °C, 0 = nicht gesetzt
+    uint8_t ende_art, ende_s;       // Bezug beenden: nwg_art_t + 1 und Bezugszeit in s, 0 = wie allgemein eingestellt
 } nrz_rezept_t;
+
+// Wiegung zu einem Eintrag im Logbuch (eigener Satz neben dem Eintrag, n_rezepte.c)
+#define NRZ_KURVE 120
+typedef struct {
+    uint32_t nr;                    // Bezug
+    int32_t end_cg, stopp_cg;       // in der Tasse am Ende (INT32_MIN = nicht gewogen) und beim Stopp
+    uint16_t ziel_dg, dosis_dg;     // 0,1 g, 0 = keins
+    uint8_t art, stopp, hinweis, grund;   // nwg_art_t, nwg_stopp_t, nwg_hinweis_t, nwg_aus_t
+    bool gelernt, ungenau;
+    int8_t neustart;                // die Waage war beim Hebel aus und startete neu: 0, 1, −1 = nicht genannt
+    int16_t rest_s;                 // Zeit bis zur Selbstabschaltung laut Waage, −1 = nicht genannt. Nur eine Angabe
+    uint16_t shot_ds, tropf_ds, hebel_ds;   // 0,1 s: Bezugszeit, Hebel bis erster Tropfen, Stopp bis Hebel unten; 0 = unbekannt
+    uint16_t fluss_cgs;             // 0,01 g/s kurz vor dem Stopp
+    uint16_t kurve_ms;              // Abstand der Punkte
+    uint8_t kurve_n;
+    int16_t kurve[NRZ_KURVE];       // 0,1 g ab dem Hebel, INT16_MIN = kein Wert
+} nrz_wiegung_t;
 
 typedef struct {                    // je Art (0 Rezepte, 1 Logbuch): aktive Bank und Schreibstelle
     bool bank_ok;                   // eine gültige Bank ist da
@@ -363,11 +398,39 @@ typedef struct {                    // je Art (0 Rezepte, 1 Logbuch): aktive Ban
     uint8_t *emu;                   // ohne Flash (Prüfstand): beide Bänke im RAM
 } nrz_ablage_t;
 
+// Rezept „anwenden“: stellt Sollwerte, Vorbrühen und Zielfenster um (n_rezepte.c). Teile in dieser Reihenfolge
+enum { NRZ_T_KAFFEE, NRZ_T_DAMPF, NRZ_T_VORBRUEHEN, NRZ_T_ZIEL, NRZ_T_ANZAHL };
+enum { NRZ_A_OHNE, NRZ_A_WARTET, NRZ_A_LAEUFT, NRZ_A_FERTIG };
+enum { NRZ_L_KEIN, NRZ_L_OFFEN, NRZ_L_OK, NRZ_L_FEHLER };
+typedef struct {
+    uint32_t id;                    // Rezept, 0 = nichts anzuwenden
+    uint8_t stand;                  // NRZ_A_*
+    uint8_t lage[NRZ_T_ANZAHL];     // NRZ_L_*
+    uint8_t schritt;                // Vorbrühen: 0 Zeiten geschrieben, 1 Schalter geschrieben
+    bool abwarten;                  // ohne Anfrage (Standardrezept): auf die Hauptplatine warten statt sofort melden
+    uint16_t absicht[2];            // Kaffee, Dampf
+    uint32_t job[2];                // Vorbrühen
+    int64_t frist_ms;
+    int64_t fertig_ms;              // Uhr des Kerns
+    char quelle[8];
+    char grund[NRZ_T_ANZAHL][96];
+} nrz_anw_t;
+
 typedef struct {
     bool geladen, aus;              // aus: Speicher zu klein, Rezepte nicht verfügbar
     nrz_ablage_t a[2];
     uint32_t naechste_id, aktiv;    // aktiv: 0 = keins
-    nrz_rezept_t *r;                // NRZ_REZEPTE_MAX Plätze (beim Laden angelegt)
+    uint32_t standard;              // beim Einschalten wieder aktiv, 0 = keins
+    uint32_t neu_nr;                // neuester Bezug im Logbuch seit dem Start, 0 = keiner
+    int64_t neu_ms;                 // und wann (Uhr des Kerns)
+    bool war_an;             // Maschine war zuletzt eingeschaltet (nach dem Start: noch nicht)
+    bool gesehen;            // Zustand der Maschine seit dem Start des ESP schon einmal bekannt
+    bool anw_schreibt;       // gerade stellt ein Rezept die Regeln: kein Handgriff
+    bool ziel_hand;          // Zielfenster nach dem Anwenden von Hand geändert: gilt statt des Rezepts, bis neu angewendet wird
+    nrz_anw_t anw;
+    nrz_vorbr_t vorbr[NRZ_VORBR_N];
+    uint8_t vorbr_kopf;
+    nrz_rezept_t *r;                // NRZ_REZEPTE_PLAETZE Plätze (beim Laden angelegt)
     uint16_t n_r;
     uint32_t r_bytes;               // belegte Bytes der Rezepte (Meta + lebende Sätze)
     uint16_t n_e;                   // Einträge im Logbuch
@@ -403,6 +466,14 @@ void nvl_leeren(nvl_t *v);
 void nvl_eintragen(nvl_t *v, int64_t ms, const n_wert_t *werte, double gewicht);
 float *nvl_minutenpuffer(nvl_reihe_t *r);   // Minutenpuffer, bei Bedarf angelegt (NAN); NULL = kein Speicher
 bool nvl_abfrage(nvl_t *v, const char *bereich, const int *ids, int n_ids, const n_vertrag_t *vt, n_json_t *j);
+
+// ------------------------------------------------------------------ Uhr (n_uhr.c)
+typedef struct {
+    bool da;
+    uint16_t jahr;
+    uint8_t monat, tag, stunde, minute;
+    int64_t ms;                     // letzte Änderung
+} n_uhr_entwurf_t;
 
 // ------------------------------------------------------------------ Regeln, Pläne
 typedef struct {
@@ -562,15 +633,26 @@ struct n_kern {
     bool codes_frei;
     n_controller_t controller[N_MAX_CONTROLLER];
     uint8_t n_controller;
+    uint8_t matter_muehle;          // nmu_matter
     uint32_t matter_gescheitert;   // n_kern_matter_gescheitert
     // Automationen (§11, n_auto.c)
     nau_wartung_t w[NV_MAX_WARTUNG];
     bool w_gerechnet, w_geaendert;
     int64_t w_meldung_ms;
     int64_t einst_fehler_ms;        // letzter gescheiterter Versuch, die Einstellungen zu speichern, N_KEINE = gesichert
+    int64_t einst_offen_ms;          // erste noch nicht gespeicherte Änderung (n_absichten.c), N_KEINE = keine
     int64_t sperre_seit_ms;         // Beginn der Meldung „aus der Ferne gesperrt“, N_KEINE = nicht gesperrt
     int32_t bs_zaehler;
     bool bs_aktiv, bs_geaendert, bs_seit_jetzt;
+    struct {                // Rückspülen ohne Vorbrühen (n_spuelen.c)
+        int8_t merker;      // in den Einstellungen: auf diesen Wert zurückstellen, -1 = nichts zu tun
+        int8_t sicher;      // von der Platine bestätigt, -1 = unbekannt
+        int8_t job_wert;
+        bool ohne;          // für diese Anleitung geht es nicht
+        uint32_t job;
+        int64_t ab_ms;      // frühestens dann der nächste Versuch (Zeit von n_regel, wie start_ms)
+        int64_t start_ms;
+    } sv;
     bool einst_nachholen;   // Einstellungen im nächsten Schritt speichern (nach dem Laden geändert)
     int64_t bs_seit_ms, bs_boot_ms;
     // Gemerkte Wörter VP 1101/1103/1104/1105 (Maschine schreibt sie nur beim Start und im Menü), siehe GS_ADR
@@ -608,13 +690,19 @@ struct n_kern {
     uint32_t regel_oz_job;          // Auftrag, dessen Antwort aussteht (0 = keiner)
     uint8_t regel_lage;             // nrg_lage_t, zuletzt im Logbuch
     int64_t regel_oz_ok_ms;         // zuletzt angenommen, N_KEINE = seit dem letzten Versuch nicht
+    // Uhr (n_uhr.c): was die Plattform zuletzt bekommen hat, und der Entwurf beim Stellen von Hand
+    bool uhr_manuell;
+    uint8_t uhr_zone;               // Zeile der Zonentabelle + 1, 0 = noch keine gegeben
+    n_uhr_entwurf_t uhr_entwurf;
     bool regel_oz_stumm;            // die Gegenstelle kennt den Befehl nicht: Ruhe bis zu ihrer nächsten HALLO_ANTWORT
     const char *(*fehler_titel)(int nr);   // Titel der Fehlernummer statt der Fehlertabelle des Protokolls (NULL = Tabelle)
+    struct n_waage_kern *wk;        // Bezug nach Gewicht und Zeit beenden (n_waage_kern.c)
     struct n_diag *dg;              // Diagnose, Bezug mit Waage, Pflege nach Litern, Leck (n_diag.c)
     struct n_flash *fl;             // Software der Originalplatine (n_api_flash.c), gehört der Plattform; NULL = keine
     struct n_lernen *ln;            // selbstlernender Regler der Originalplatine (n_lernen_ablauf.c)
     struct nmi *mini;               // Sender für das kleine Display an CN9 (n_mini.c), gehört der Leitung; NULL = keiner
     struct ndp *display_roh;        // großes Display neu bespielen (n_display_roh.c), ebenso
+    struct nspr *sprache;           // Sprache am großen Display nachziehen (n_sprache.c), ebenso
     struct n_platine_api *npl;      // Fehler, Service und Einrichtung der Originalplatine (n_api_platine.c)
     // Start
     int64_t start_ms;
@@ -660,6 +748,43 @@ bool ndg_energie(const n_kern_t *k, int64_t *leistung_mw, int64_t *energie_mwh);
 void ndg_waage_json(n_kern_t *k, n_json_t *j);
 int ndg_api(n_kern_t *k, const char *p, bool get, bool post, const struct cJSON *b, n_json_t *aus);
 
+// n_waage_kern.c (Bezug nach Gewicht und Zeit beenden)
+void nwk_neu(n_kern_t *k);
+void nwk_frei(n_kern_t *k);
+void nwk_loesen(n_kern_t *k);
+void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms);
+void nwk_schritt(n_kern_t *k, int64_t ms);
+void nwk_eintrag(n_kern_t *k, uint32_t nr);          // der Bezug steht jetzt im Logbuch
+void nwk_json(n_kern_t *k, n_json_t *j);             // in ein offenes Objekt
+bool nwk_letzter(const n_kern_t *k, int64_t start_ms, int32_t *netto_cg);   // Gewicht zum Bezug von start_ms (k->ms beim Hebel)
+int32_t nwk_ziel(const n_kern_t *k, uint8_t *quelle);   // 0 = keins, quelle 1 Rezept, 2 Regel, 3 für diesen Bezug gestellt
+void nwk_ende(const n_kern_t *k, bool *stopp, bool *ziel_erreicht);   // zum laufenden Bezug
+typedef struct {                                     // für die Displays, zum laufenden oder eben beendeten Bezug
+    bool misst;                                      // sonst gilt netto_cg nicht: keine Waage, Nullwert verloren, Tasse weg
+    bool bereit;                                     // die Waage meldet sich, ihr Nullwert gilt noch oder kommt noch
+    bool da;                                         // verbunden, vielleicht noch aus. Wählt nur die Fassung im Bezug, sagt nichts über Werte
+    bool null_weg;                                   // der Nullwert dieses Bezugs ist endgültig verloren: Es kommt kein Gewicht mehr
+    int32_t netto_cg, ziel_cg;                       // ziel_cg 0 = keins
+    double dosis_g;                                  // NAN = unbekannt
+    uint8_t art;                                     // nwg_art_t
+    bool von_hand;                                   // dieser Bezug endet von Hand
+} nwk_anzeige_t;
+void nwk_anzeige(const n_kern_t *k, nwk_anzeige_t *a);
+void nwk_von_hand(n_kern_t *k);                      // umschalten, nur im laufenden Bezug
+void nwk_ziel_schritt(n_kern_t *k, int gramm);       // Ziel des laufenden Bezugs, auf ganze Gramm
+int nwk_api(n_kern_t *k, const struct cJSON *b, n_json_t *aus);
+bool nwk_speichern_noetig(n_kern_t *k);
+void nwk_json_speichern(n_kern_t *k, n_json_t *j);
+void nwk_laden(n_kern_t *k, const struct cJSON *dat);
+const char *nwk_art_text(int art);                   // aus, gewicht, zeit, zuerst
+int nwk_ende_s(n_kern_t *k, const nrz_rezept_t *rz); // Zeitgrenze: Das Rezept geht vor, sonst sein „bis“, sonst shot.ende_s
+bool nwk_beim_bezug(const n_kern_t *k);               // Regel waage.beim_bezug
+uint8_t nwk_da(const n_kern_t *k);                   // 0 keine Waage, 1 eingerichtet, aber nicht zu erreichen, 2 da (auch ausgeschaltet)
+int nwk_art(const char *text);                       // −1 = unbekannt
+const char *nwk_stopp_text(int stopp);               // NULL = von Hand
+const char *nwk_hinweis_text(int hinweis);           // feiner, groeber, NULL
+const char *nwk_grund_text(int grund);               // NULL = keiner
+
 // n_kern.c
 void nk_messwerte_vergessen(n_kern_t *k);   // Quellenwechsel: Rohabbild der Leitung und alle Messwerte leeren
 void nk_neu_bauen(n_kern_t *k);     // Zustand sofort neu bauen (nach einer Absicht)
@@ -667,8 +792,17 @@ void nk_regeln_json(const n_kern_t *k, n_json_t *j);
 void nk_regel_json(const n_kern_t *k, n_json_t *j, const char *id);   // ein Regelwert, null = unbekannt
 void nk_plaene_kern_json(const n_kern_t *k, n_json_t *j, bool offen);  // offen: in ein offenes Objekt
 void nk_journal(n_kern_t *k, const char *art, const char *text);
+bool nk_regel_text_setzen(n_kern_t *k, const char *id, const char *wert);   // ohne Prüfung, ohne Speichern
+void nuhr_anwenden(n_kern_t *k);                    // Quelle und Zone an die Plattform
+void nuhr_schritt(n_kern_t *k, int64_t ms);
+void nuhr_zeitsprung(n_kern_t *k, int64_t d);
+int nuhr_api(n_kern_t *k, bool post, const struct cJSON *b, n_json_t *aus);
 void nk_ereignis(n_kern_t *k, const char *art, const char *json);
-void nk_einstellungen_speichern(n_kern_t *k);
+bool nk_einstellungen_speichern(n_kern_t *k);   // wahr = steht jetzt im Flash
+// n_spuelen.c
+void nsv_anbinden(n_kern_t *k);
+void nsv_reinigung(n_kern_t *k, bool an);
+void nsv_schritt(n_kern_t *k);
 double nk_regel_zahl(const n_kern_t *k, const char *id, double standard);
 static inline bool nk_kuehlt(const n_kern_t *k) { return k->l.phase && !strcmp(k->l.phase, "kuehlt"); }
 // Ganze Maschine bereit: Beide Kessel am Soll und das Durchwärmen um (Phase aus n_logik.c). Unbekannt ist nicht bereit.
@@ -693,10 +827,28 @@ struct cJSON;
 void nrz_laden(n_kern_t *k);        // einmal, beim ersten Bedarf (nie im Start-Task: liest den Flash)
 void nrz_frei(n_kern_t *k);
 int nrz_api(n_kern_t *k, const char *pfad, bool get, bool post, bool put, const char *query, const struct cJSON *b,
-            n_json_t *aus);         // pfad ohne /api/v1/; -1 = kein Pfad der Rezepte
+            const char *quelle, n_json_t *aus);         // pfad ohne /api/v1/; -1 = kein Pfad der Rezepte
 const nrz_rezept_t *nrz_aktiv(n_kern_t *k);
+// Rezept aktiv setzen und alles umstellen, was darin steht (API, Standardrezept, später das Display). Läuft ein Bezug,
+// geschieht es danach. Ergebnis in k->rz.anw (je Teil), weiter geführt von nrz_schritt. Rückgabe 200, 404, 500 oder 503
+int nrz_anwenden(n_kern_t *k, uint32_t id, const char *quelle);
+void nrz_schritt(n_kern_t *k);      // je Takt: Aufgeschobenes nachholen, Antworten prüfen, Standardrezept beim Einschalten
 const nrz_rezept_t *nrz_rezept(const n_kern_t *k, uint32_t id);
 void nrz_bezug_fertig(n_kern_t *k, const nl_bezug_t *b, uint32_t rezept, double kaffee_soll);
+nrz_vorbr_t nrz_vorbr_jetzt(const n_kern_t *k);      // was gerade eingestellt ist
+void nrz_vorbr_merken(n_kern_t *k, uint32_t nr, nrz_vorbr_t v);
+// Rezept aus einem Logbuch-Eintrag („Als Rezept speichern“, App und großes Display). Rückgabe 201 angelegt, 200 schon
+// gespeichert (id = vorhandenes), 404, 409 voll, 500, 503
+int nrz_aus_eintrag(n_kern_t *k, uint32_t nr, uint32_t *id);
+// „Shots“ am großen Display (n_shots.h)
+uint32_t nrz_shots_stand(const n_kern_t *k);
+int nrz_shots_liste(n_kern_t *k, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN]);
+bool nrz_shots_rezept(n_kern_t *k, uint32_t id, nsh_rezept_t *aus);
+bool nrz_shots_shot(n_kern_t *k, uint32_t nr, nsh_shot_t *aus);
+bool nrz_shots_standard(n_kern_t *k, uint32_t id);
+bool nrz_shots_bewerten(n_kern_t *k, uint32_t nr, int sterne);
+bool nrz_shots_uebernehmen(n_kern_t *k, uint32_t id);
+bool nrz_wiegung(n_kern_t *k, const nrz_wiegung_t *w);   // nachtragen, sobald ausgetropft ist. false = kein Eintrag oder kein Platz
 void nrz_bezug_umgedeutet(n_kern_t *k, int32_t nr);   // Reinigung: Eintrag ohne Ergänzungen fällt weg
 void nrz_bewerten(n_kern_t *k, const char *heute);   // Bewertung der Bezüge im RAM und Gramm heute (nl_t.g_heute)
 // Shot-Ziel: die eine Quelle für Bewertung, Zustand („shot_ziel“, damit Web und Display D) und das DWIN
@@ -707,7 +859,10 @@ typedef struct {
 } nl_ziel_t;
 bool nl_ziel(const n_kern_t *k, uint32_t rezept, nl_ziel_t *z);       // Ziel des Rezepts, sonst die Regeln; false = keins
 void nl_ziel_json(const n_kern_t *k, n_json_t *j);                    // Block „shot_ziel“: jetzt und letzter
+long nl_sekunden(double dauer_s);     // ganze Sekunden, wie Bezugsseite und kleines Display sie zeigen
 uint8_t nl_bewertung(const n_kern_t *k, uint32_t rezept, double dauer_s);
+uint32_t nl_rezept_jetzt(const n_kern_t *k, uint32_t rezept);   // 0, wenn das Fenster von Hand über das aktive Rezept ging
+void nl_letzter_festhalten(n_kern_t *k);
 // Die drei Regeln des Ziels in ihrer Reihenfolge: von < bis < „zu lang ab“. nl_ziel_passt vergleicht nur gesetzte (nicht NAN)
 #define NL_ZIEL_WERTE 3
 extern const char *const NL_ZIEL_ID[NL_ZIEL_WERTE];

@@ -16,9 +16,9 @@ Diese Seite beschreibt die Maschine mit eigener Software auf Hauptplatine und ES
 - **ECO:** ab Werk aus, im Menü einschaltbar. Dann geht die Maschine 90 Minuten nach dem letzten Bezug in Standby. Hebel hoch und wieder runter schaltet sie wieder ein, nur aus diesem Standby.
 - **Auto-Standby:** ab Werk nach 120 Minuten.
 - **„Weiter füllen?“:** kommt, wenn der Kessel in der Höchstfüllzeit nicht voll wird, auch wenn viel Wasser entnommen wurde. Ab Hauptplatine 1.12 gilt die eingestellte Höchstfüllzeit auch beim Nachfüllen, und „Ja“ und „Nein“ am Display wirken immer. Erst den Hahn schließen, dann Ja. Nur mit Ja antworten, wenn der Kessel sicher nicht voll ist. Bei falsch messender Sonde läuft er sonst über.
-- **Uhr:** läuft mit der Knopfzelle weiter. Mit WLAN stellt sie sich selbst.
+- **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, sonst [von Hand](#großes-display) (ab ESP 0.3.5).
 - **Fehler:** Name und Hinweis auf dem Display. „OK“ quittiert, sobald die Ursache weg ist. Bei „schaltet nicht ab“ sofort den Netzstecker ziehen.
-- Ein Entkalkprogramm gibt es auf der Originalplatine nicht. Vorbrühen gibt es ab Hauptplatine 1.12: in der App im Tab „Kaffee“ › „Vorbrühen“ einschalten und dort „Pumpe an“ und „Pause“ wählen. Die Maschine spült auch nicht von selbst. Das [Rückspülen](#wartung-und-rückspülen) führt dich das Display an.
+- Ein Entkalkprogramm gibt es auf der Originalplatine nicht. Vorbrühen gibt es ab Hauptplatine 1.12: in der App im Tab „Kaffee“ › „Vorbrühen“ oder am großen Display unter Menü › Vorbrühen einschalten und dort „Pumpe an“ und „Pause“ wählen. Die Maschine spült auch nicht von selbst. Das [Rückspülen](#wartung-und-rückspülen) führt dich das Display an.
 
 ## Großes Display
 
@@ -29,43 +29,64 @@ Der Aufbau folgt dem Original. Die Nummern sind die Seitennummern im Display.
 | 1 bis 7, 11 bis 17 | Start, Standby, Hauptseite, Bezug, Menü, Einstellungen wie beim Original | nein |
 | 8 bis 10, 18 bis 21, 24 | Kalender | ja |
 | 25, 27, 28 | WLAN und App, QR-Code zum eigenen WLAN der Maschine | ja |
-| 26 | Zustand: Versionen, letzter Fehler | ja |
+| 26, 31, 33 | „Shots“: Rezepte und Verlauf, ein Rezept, ein Shot (ab ESP 0.3.3) | ja |
 | 29, 30 | Aufheizen und Mühle (30 ohne Mühle) | ja |
-| 31 bis 34 | „Anzeigen“: Nachtzeit, großes und kleines Display, Status-LED (ab Hauptplatine 1.9 und ESP 0.2.0) | ja |
-| 35, 36 | „Wartung“ und „Rückspülen“ (ab ESP 0.3.0 mit neuem Displaysatz) | ja |
+| 32, 34, 51, 52, 55 | „Anzeigen“: Nachtzeit, großes und kleines Display, Region, Status-LED (ab Hauptplatine 1.9 und ESP 0.2.0) | ja |
+| 35, 36 | „Wartung“ und „Rückspülen“ (ab ESP 0.3.0, Schritt für Schritt ab 0.4.0, je mit passendem Displaysatz) | ja |
 | 37 | „Weitere Einstellungen“ mit QR-Code zur App (ebenso) | ja |
 | 38 | Tastensperre zum Putzen (ebenso) | ja |
 | 39 | „Nur mit WLAN-Modul“ | |
+| 50 | Vorbrühen (ab Hauptplatine 1.12) | ja |
+| 53 | Zustand: Versionen, letzter Fehler | ja |
 | 54 | Kessel füllt nicht, „Weiter füllen?“ | nein |
+| 57 | Uhrzeit: Internet oder Manuell (ab ESP 0.3.5 mit neuem Displaysatz) | ja |
 | 60 und 81 | Einrichtung noch offen | nein |
 | 60 + Fehlernummer | Fehlerseiten | nein |
 | 88 | Software wird aktualisiert | |
 
-**Menü:** Heizkessel, Aufheizen, Shot-Ziel, Vorbrühen, ECO, Kalender, Datum und Uhrzeit, Wassereinlauf, Anzeigen, Wartung. Über das ⓘ im Menü kommst du zu „Weitere Einstellungen“.
+**Zurück** geht es auf jeder Menü- und Einstellungsseite über den Pfeil oben links. Die Leiste unten gibt es nur auf der Hauptseite; „Soll“ öffnet die Seite Heizkessel (ab ESP 0.3.7, davor hatte sie eine eigene Leiste).
+
+**Menü:** Heizkessel, Aufheizen, Rezept (alle Werte des aktiven Rezepts, jeder mit − und +), Vorbrühen, ECO, Kalender, Shots, Wassereinlauf, Anzeigen, Wartung. Die Uhrzeit steht unter Anzeigen › Region. Über das ⓘ im Menü kommst du zu „Weitere Einstellungen“.
+
+**Shots** (ab ESP 0.3.3 mit neuem Displaysatz): vierte Taste unten auf der Hauptseite oder Menü › Shots. Oben wechselst du zwischen „Rezepte“ und „Verlauf“.
+
+- **Rezept antippen:** „Verwenden“ stellt Temperatur, Vorbrühen und Shot-Ziel in einem ein, „Als Standard“ macht es zum Standardrezept, „Aktuelle Werte übernehmen“ (zweimal tippen) schreibt die jetzigen Einstellungen ins Rezept. Ab ESP 0.3.7 steht auf der Taste selbst, was gilt: „✓ Aktiv“, „✓ Standard“. Läuft gerade ein Bezug, steht dort „Nach dem Bezug“, und es gilt danach.
+- **Shot antippen:** mit Sternen bewerten oder „Als Rezept speichern“. Nach einem neuen Shot öffnet die Taste zehn Minuten lang gleich den Verlauf. Er zeigt die 10 neuesten Shots, in der App stehen alle.
+- Die Taste schaltest du unter Anzeigen › Großes Display ab. Neue Rezepte und Namen legst du in der App an, alle Werte des aktiven Rezepts änderst du auch unter Menü › Rezept (ab ESP 0.4.2).
+
+![Seiten „Shots“: Rezepte, ein Rezept, Verlauf, ein Shot](../readme/2026/display_shots.png)
 
 **Vorbrühen** (ab Hauptplatine 1.12): einschalten und mit − und + einstellen, wie lange die Pumpe anläuft (0,5 bis 8 s) und wie lange die Pause danach dauert (0,5 bis 10 s). Bei älterer Hauptplatine steht „–“ statt der Zahlen.
 
-Mit einer Hauptplatine ab 1.12 beginnt die Shot-Zeit erst nach der Pause: Bis dahin bleiben die Sekunden des großen Displays auf 0, darunter zählt eine Stoppuhr die Restzeit, die App zeigt „Vorbrühen“ und das kleine Display ab Version 4 auch. Mit 1.12 zählt die Zeit ab dem Hebel.
+Mit einer Hauptplatine ab 1.12 beginnt die Shot-Zeit erst nach der Pause: Bis dahin bleiben die Sekunden des großen Displays auf 0, darunter zählt eine Stoppuhr die Restzeit, die App zeigt „Vorbrühen“ und das kleine Display ab Version 4 auch. Mit einer älteren Hauptplatine zählt die Zeit ab dem Hebel.
 
-**Anzeigen:** Nachtzeit (von, bis), Helligkeit des großen Displays am Tag, nachts und im Standby, Sprache, Tastensperre, kleines Display ein oder aus und was es zeigt, Status-LED (aus, leuchtet, blinkt, Blinken beim Aufheizen und bei Fehlern). Die Status-LED ist ab Werk aus. Die Helligkeit stellt die Hauptplatine ab Version 1.9 ein.
+**Anzeigen:** Nachtzeit (von, bis), Helligkeit des großen Displays am Tag, nachts und im Standby, Region (Sprache, Einheiten, Uhrzeit), Tastensperre, Taste „Shots“, kleines Display ein oder aus und was es zeigt, Status-LED (aus, leuchtet, blinkt, Blinken beim Aufheizen und bei Fehlern). Die Status-LED ist ab Werk aus. Die Helligkeit stellt die Hauptplatine ab Version 1.9 ein.
+
+**Uhrzeit** (ab ESP 0.3.5 mit neuem Displaysatz): unter Anzeigen › Region. **Internet** stellt die Uhr selbst, passend zur Zeitzone. Bei **Manuell** stellst du Stunde, Minute, Tag, Monat und Jahr mit − und +, drei Sekunden nach dem letzten Tippen gilt die neue Zeit. Nach einem Stromausfall zeigt das Display die Zeit dank Knopfzelle weiter, für App und Zeitplan muss eine von Hand gestellte Uhr neu gestellt werden.
+
+![Anzeigen, Großes Display, Region, Uhrzeit, Kleines Display](../readme/2026/display_kontaktbogen_2.png)
 
 **Tastensperre:** unter Anzeigen › Großes Display. Zum Putzen zeigt das Display nur noch die Temperaturen. Dreimal unten tippen entsperrt. Bezug, Standby und Fehler gehen vor, danach sperrt es wieder. Ein Neustart des ESP hebt die Sperre auf, ausgesperrt ist niemand.
 
 **Weitere Einstellungen:** QR-Code zur App, „Apple Home“ mit dem Kopplungscode, „WLAN ändern“ und „Zustand“. Zeigt das Display keinen QR-Code, öffne `rocket.local`.
 
-Sprachen: Deutsch, Englisch, Italienisch, Französisch, Schwedisch. Einige neue Seiten (Wartung, Weitere Einstellungen, Tastensperre) gibt es vorerst nur auf Deutsch.
+Sprachen: Deutsch, Englisch, Italienisch, Französisch, Schwedisch, umzustellen unter Anzeigen › Region oder in der App. Die Sprache gilt überall zugleich: großes Display, kleines Display (ab Version 5) und App. Einige Seiten (Menü, Wartung, Weitere Einstellungen, Tastensperre und andere) wechseln erst im nächsten Standby, das dauert rund eine Minute.
 
-![Seiten des großen Displays](../readme/2026/display_kontaktbogen_1.png)
+![Hauptseite, Bezug, Menü, Kalender, Aufheizen](../readme/2026/display_kontaktbogen_1.png)
+
+![Temperaturen, Rezept mit allen Werten, Vorbrühen, Status-LED, Standby](../readme/2026/display_kontaktbogen_3.png)
 
 ## Wartung und Rückspülen
 
 Menü › Wartung zeigt drei Erinnerungen: **Rückspülen** (nach Bezügen), **Wasserfilter** und **Entkalken** (nach Monaten). Ab Werk ist keine eingestellt. Die Abstände stellst du in der App unter **Einstellungen › Erinnerungen** ein, dort kannst du auch jederzeit „Erledigt“ tippen. Am Display fragt „Erledigt“ noch einmal mit „Sicher?“.
 
-**Geführt rückspülen:** Blindsieb mit Reiniger einsetzen und den Hebel bedienen, das Display zählt mit. Erst 5 × (10 s Pumpe, 10 s Pause) mit Reiniger, dann das Sieb ausspülen, dann 5 × klar. Ein Countdown läuft mit. Diese Züge zählen nicht in Statistik und Wartungszähler. Die Anleitung endet nach dem letzten Zug. Sie bricht auch ab, wenn du die Seite verlässt, länger als 20 s beziehst oder 3 Minuten lang den Hebel nicht anfasst.
+![Wartung, Rückspülen, Weitere Einstellungen, Tastensperre, WLAN einrichten](../readme/2026/display_kontaktbogen_4.png)
+
+**Geführt rückspülen:** Blindsieb mit Reiniger einsetzen, auf der Seite „Rückspülen“ **Start** tippen und dem Display folgen. Es zeigt immer nur den nächsten Schritt: „Hebel hoch“, dann ein großer Countdown über 10 s, „Hebel runter“, 10 s Pause. Nach 5 Zügen mit Reiniger spülst du das Sieb aus und tippst „Weiter“, dann folgen 5 klare Züge. Das Vorbrühen setzt dabei aus und gilt danach wieder. Diese Züge zählen nicht in Statistik und Wartungszähler. Die Anleitung endet nach dem letzten Zug. Sie bricht auch ab, wenn du die Seite verlässt, länger als 20 s beziehst oder 3 Minuten lang den Hebel nicht anfasst.
 
 ## Kleines Display (Shot-Timer)
 
-Zeigt eine Tasse beim Einschalten, beim Vorbrühen „Vorbrühen“ (ab Version 4; Version 3 zeigt dabei „Keine Daten“), große Sekunden während des Bezugs, danach die letzte Zeit (ab Werk 20 s) und Zustand mit Symbol und Wort. Im Standby und ECO bleibt es dunkel. Kommt 2 Sekunden lang nichts an, zeigt es „Keine Daten“. Es braucht den ESP.
+Zeigt eine Tasse beim Einschalten, beim Vorbrühen „Vorbrühen“ (ab Version 4; Version 3 zeigt dabei „Keine Daten“), große Sekunden während des Bezugs, danach die letzte Zeit (ab Werk 20 s) und Zustand mit Symbol und Wort. Haben die Kessel ihr Soll und läuft noch das Durchwärmen, steht dort „Vorwärmen“ mit Stoppuhr und Restzeit (ab Version 6 und ESP 0.3.5). Im Standby und ECO bleibt es dunkel. Kommt 2 Sekunden lang nichts an, zeigt es „Keine Daten“. Es braucht den ESP.
 
 ![Ansichten des Shot-Timers](../shot_timer/anzeigen.png)
 
@@ -78,17 +99,21 @@ Im selben WLAN unter `http://rocket.local`. Vier Reiter. Beim Wechseln lädt die
 | Reiter | Inhalt |
 |---|---|
 | Maschine | Zustand, Temperaturen, Ein und Standby, Aufheizzeit, letzter Shot, Zeitplan, Mühle |
-| Kaffee | Rezepte, Logbuch, Zielfenster |
-| Verlauf | Temperaturen und Werte über die Zeit, dazu „Strom“ |
+| Kaffee | Rezepte und alle Zielmarken: Kaffeemenge, Zielgewicht, Shot-Ziel, Vorbrühen, Ende des Bezugs |
+| Verlauf | „Bezüge“: jeder Shot mit Zeit, Gewicht und Bewertung. „Heizung“: beide Kessel über die Zeit, Aufheizen und „Strom“ |
 | Einstellungen | Aussehen, Region, Temperaturen und Eco, Wasser und Bezug, An der Maschine, Erinnerungen, Verbindungen, Technik und Service, Sichern und Handbuch |
 
-**Einheiten:** Unter **Einstellungen › Region** wählst du °C oder °F (App und großes Display) und bar oder psi (App), unabhängig von der Sprache.
+**Sprache und Einheiten:** Unter **Einstellungen › Region** wählst du die Sprache für großes Display, kleines Display und App und °C oder °F (App und großes Display) und bar oder psi (App), unabhängig von der Sprache.
+
+**Uhrzeit** (ab ESP 0.3.5): auf derselben Seite, **Internet** mit Zeitzone oder **Manuell**.
+
+<img src="../readme/2026/app_region.png" width="260" alt="App: Einstellungen, Seite Region mit Sprache, Einheiten und Uhrzeit">
 
 **Zustand:** Senkst du einen Sollwert, steht dort „Kühlt ab“ statt „Heizt auf“.
 
-**Eingriffe der Hauptplatine** (ab ESP 0.3.0): Setzt sie eine Heizung kurz aus, um einen Fühler zu prüfen, oder sperrt sie die Pumpe, steht das als ruhiger Hinweis auf der Seite Maschine und im Journal (**Einstellungen › Technik und Service › Entwickler › Werte und Journal**). Ein Fehler ist das nicht.
+**Eingriffe der Hauptplatine** (ab ESP 0.3.0): Setzt sie eine Heizung kurz aus, um einen Fühler zu prüfen, oder sperrt sie die Pumpe, steht das als ruhiger Hinweis auf der Seite Maschine und im Journal (**Einstellungen › Technik und Service › Entwickler › Werte und Journal**). Ein Fehler ist das nicht. Ab Hauptplatine 1.14 setzt beim Bezug und beim Milchschäumen keine Heizung mehr dafür aus.
 
-**Strom** (Reiter Verlauf, ab ESP 0.3.0): Verbrauch heute und der letzten Tage, aufgeteilt in Aufheizen, Warmhalten und Bezüge, mit Strompreis auch in Euro. Die Hauptplatine misst keinen Strom. Die Werte sind **geschätzt** aus der Heizleistung, der Pumpe und dem Ruheverbrauch, du kannst sie anpassen.
+**Strom** (Verlauf › Heizung, ab ESP 0.3.0): Verbrauch heute und der letzten Tage, aufgeteilt in Aufheizen, Warmhalten und Bezüge, mit Strompreis auch in Euro. Die Hauptplatine misst keinen Strom. Die Werte sind **geschätzt** aus der Heizleistung, der Pumpe und dem Ruheverbrauch, du kannst sie anpassen.
 
 <img src="../readme/2026/app_strom.png" width="260" alt="App: Verlauf, Seite Strom">
 
@@ -98,7 +123,7 @@ Unter **Technik und Service**: Software der Hauptplatine, Einrichtung, Fehler mi
 
 Unter **Zeitplan** (auf der Seite Maschine): Pläne nach Wochentagen und „Abwesend“. Ab Werk gibt es keine Pläne. Der Kalender am großen Display und der Zeitplan gehören zusammen.
 
-Bis zu 32 Rezepte, 500 Einträge im Logbuch. Verlauf, Bezüge und Tageswerte überstehen Neustarts.
+Bis zu 20 Rezepte, 500 gespeicherte Bezüge. Verlauf, Bezüge und Tageswerte überstehen Neustarts.
 
 ## Durchwärmen und Aufheizen
 
@@ -106,7 +131,19 @@ App und großes Display sagen, wie lange es etwa noch dauert. Sind alle Temperat
 
 ## Mühle
 
-Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-homekit, Meross, Tasmota), ohne Cloud. Einrichten unter **Einstellungen › An der Maschine › Mühle**. Regeln: Einschalten von Hand, mit der Maschine oder wenn durchgewärmt; Ausschalten mit dem Standby. Meross braucht den Geräteschlüssel des eigenen Kontos. Am besten der Steckdose im Router eine feste Adresse geben. An echten Steckdosen noch nicht geprüft.
+Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-homekit, Meross, Tasmota, Matter), ohne Cloud. Einrichten unter **Einstellungen › An der Maschine › Mühle**. Regeln: Einschalten von Hand, mit der Maschine oder wenn durchgewärmt; Ausschalten mit dem Standby. Meross ohne Konto: Taste an der Steckdose halten, bis die LED gelb und grün blinkt, dann „Steckdose anlernen“ antippen. Der ESP ist dafür etwa eine Minute nicht erreichbar. Danach ist die Steckdose nicht mehr in der Meross-App, in Apple Home erscheint sie als „Mühle“ über die Rocket. Soll sie in der Meross-App bleiben: „Schlüssel von Hand eingeben“. Matter, auch aus Apple Home: „Matter“ wählen und den Code aus „Kopplungsmodus aktivieren“ eintragen, die Steckdose bleibt in Apple Home. Geschaltet wird immer direkt im WLAN. Am besten der Steckdose im Router eine feste Adresse geben. Erprobt mit einer Tapo P110M über Matter, die anderen Wege noch nicht an echten Steckdosen. Ohne den Server von Meross blinkt sie womöglich dauernd grün.
+
+## Waage
+
+Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › An der Maschine › Waage › Waage suchen**, dann die gefundene antippen. Es gehen eine Half Decent Scale im WLAN und eine Waage mit der eigenen Software dieses Projekts.
+
+- **Das Rezept bestimmt:** Kaffeemenge, Zielgewicht (Ausbeute), Zeit von–bis und das Ende des Bezugs: „Gewicht“, „Zeit“ oder „Was zuerst eintritt“. Die Zeitgrenze ist das „bis“ des Shot-Ziels. Ohne aktives Rezept stellst du dieselben Werte oben im Reiter Kaffee ein, ab Werk ist das Ende „Aus“.
+- **Einmal ohne Waage:** Taste oben links am großen Display oder „Waage beim Bezug nutzen“ im Reiter Kaffee (ab ESP 0.4.1). Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
+- **Ablauf:** Tasse auf die Waage, Hebel hoch. Die Waage geht an, die Pumpe stoppt von selbst. Danach den Hebel herunter, erst dann hört das Tropfen ganz auf.
+- **Im Bezug** änderst du am großen Display und in der App das Ziel oder schaltest „Automatik“ aus. Dann endet er nur am Hebel.
+- **Nachtropfen:** Die Maschine stoppt früher und lernt mit jedem Bezug, um wie viel. Der erste Bezug darf mehrere Gramm danebenliegen, die nächsten zwei, drei noch ein wenig. Gewogen ist er, sobald kein Strahl mehr läuft; die letzten Tropfen zählen nicht.
+- **Ausschalten:** 2 min nach dem Bezug, einstellbar. Mit dem Standby sofort.
+- **Fällt die Waage aus,** läuft der Bezug weiter, der Grund steht beim Bezug unter Verlauf.
 
 ## WLAN
 
@@ -114,13 +151,14 @@ Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-h
 
 **Danach** ist das eigene WLAN nur noch mit Passwort da. Name, Passwort und QR-Code zeigt das große Display.
 
+- **Bluetooth** braucht die Maschine nur für die erste Kopplung mit Apple Home, danach ist es aus. Das WLAN läuft dann außer im Standby ohne Stromsparen, das hilft der Waage. Ganz ausschalten: in der App unter **Einstellungen › Verbindungen**.
 - **WLAN ändern:** am Display unter ⓘ › „WLAN ändern“. Das eigene WLAN ist dann 15 Minuten lang eingeschaltet, mit Passwort.
 - Ohne Kopplung mit Apple Home öffnet es sich auch von selbst, wenn das Heimnetz 60 s fehlt. Ist die Maschine gekoppelt, öffnet es sich nur auf deinen Wunsch.
 - Ein neues Netz übernimmt die Maschine erst, wenn die Verbindung wirklich steht. Sonst bleibt das alte.
 
 ## Apple Home und Matter
 
-Der ESP ist eine Matter-Bridge. Apple Home zeigt beim Koppeln jeden Eintrag mit Namen: „Rocket“ (Ein und Standby, „Hey Siri, Rocket einschalten“), „Kaffeekessel“, „Dampfkessel“, „Bereit“, „Wartung fällig“, „Gefahr Heizung“ (Netzstecker ziehen).
+Der ESP ist eine Matter-Bridge. Apple Home zeigt beim Koppeln jeden Eintrag mit Namen: „Rocket“ (Ein und Standby, „Hey Siri, Rocket einschalten“), „Kaffeekessel“, „Dampfkessel“, „Bereit“ (geschlossen = durchgewärmt, offen = noch nicht). Wartung und „Netzstecker ziehen“ stehen in der App und an den Displays, nicht in Home.
 
 1. Die Maschine ins WLAN bringen (siehe oben).
 2. Den Code holen: am großen Display unter ⓘ › „Apple Home“ oder in der App unter **Einstellungen › Verbindungen › Apple Home**. Dort öffnet „Kopplung starten“ die Kopplung für 15 Minuten.
@@ -146,6 +184,7 @@ Ab Werk gibt es keines (ab ESP 0.2.0). **Ohne Kennwort kann jedes Gerät im Heim
 - **Geschützt** sind dann Einstellungen, Automatiken, WLAN, Apple Home, MQTT und Updates. Dafür musst du dich an jedem Gerät einmal anmelden.
 - **Frei bleiben** Ansehen und Bedienen, zum Beispiel Ein, Standby, Sollwerte, Rezepte und Logbuch. Das Kennwort hält also niemanden im Heimnetz davon ab, die Maschine einzuschalten.
 - Ein neues Kennwort meldet alle anderen Geräte ab.
+- Nach mehreren falschen Eingaben muss die Anmeldung kurz warten, und zwar für alle Geräte gemeinsam.
 - Die Verbindung ist unverschlüsselt (HTTP). Nimm ein Kennwort, das du sonst nirgends benutzt.
 - **Vergessen:** Maschine von Hand in Standby schalten, dann den Hebel dreimal innerhalb von 10 Sekunden anheben.
 

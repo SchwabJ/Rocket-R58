@@ -1,5 +1,5 @@
 // Selbstüberwachung des ESP (n_wache.c): Wer meldet sich nicht mehr? Nur wenn niemand hängt, bekommt der Hardware-Watchdog sein Zeichen
-// (main/wache.c). Anlass: Am 23.12.2026 blieb der ESP nach dem Einschalten der Maschine stehen und kam nicht von allein wieder.
+// (main/wache.c). Anlass: Einmal blieb der ESP nach dem Einschalten der Maschine stehen und kam nicht von allein wieder.
 #include <stdio.h>
 
 #include "n_abbild.h"

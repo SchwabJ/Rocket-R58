@@ -1,7 +1,8 @@
 // Hauptplatine: aus den Antworten der API genau eine Ansicht ableiten. Reine Funktionen ohne DOM, geprüft als Tabelle in
 // werkzeuge/simulator/tests/test_web_platine.py. Felder: docs/plans/2026-12-22-api-platine.json.
+import { t as tr } from "./sprache.js";
 
-export const BESTAETIGUNG = "ENDGÜLTIG LÖSCHEN";
+export const BESTAETIGUNG = "ENDGÜLTIG LÖSCHEN";   // geht so an den ESP (NC_BESTAETIGUNG), nie übersetzen
 /** Getippte Bestätigung: genau dieser Text, Leerzeichen am Rand und zerlegte Umlaute (Handytastatur) sind egal. */
 export const bestaetigt = t => String(t ?? "").trim().normalize("NFC") === BESTAETIGUNG;
 
@@ -10,17 +11,17 @@ const laeuftNoch = l => !!l?.art && !["fertig", "fehler"].includes(l.schritt);
 export const abbrechbar = sw => sw?.lauf?.art === "update" && laeuftNoch(sw.lauf);
 
 /** Schritte des Updates über CN4 in ihrer Reihenfolge, wie sie in lauf.schritt stehen. */
-export const UPDATE_SCHRITTE = [["vorbereiten", "Vorbereiten"], ["einstieg", "In den Lader wechseln"], ["loeschen", "Altes Programm löschen"],
-  ["schreiben", "Übertragen"], ["pruefen", "Prüfen"], ["starten", "Starten"]];
-export const CNP_SCHRITTE = [["vorbereiten", "Vorbereiten"], ["einstieg", "Chip anhalten"], ["loeschen", "Löschen"],
-  ["schreiben", "Schreiben"], ["pruefen", "Prüfen"]];   // kein „Starten“: Am Tisch liegen nur 3,3 V an, da hält sich der Chip im Reset
+export const UPDATE_SCHRITTE = [["vorbereiten", tr("Vorbereiten")], ["einstieg", tr("In den Lader wechseln")], ["loeschen", tr("Altes Programm löschen")],
+  ["schreiben", tr("Übertragen")], ["pruefen", tr("Prüfen")], ["starten", tr("Starten")]];
+export const CNP_SCHRITTE = [["vorbereiten", tr("Vorbereiten")], ["einstieg", tr("Chip anhalten")], ["loeschen", tr("Löschen")],
+  ["schreiben", tr("Schreiben")], ["pruefen", tr("Prüfen")]];   // kein „Starten“: Am Tisch liegen nur 3,3 V an, da hält sich der Chip im Reset
 
 /**
  * Erstes Aufspielen: die fünf Messungen am CNP-Kabel vor der Brücke und vor USB, [Messpunkte, Soll]
  * (hardware/anschluss_zero/LIESMICH.md §5.2). Sind zwei Drähte vertauscht, kann USB den Chip zerstören.
  */
-export const MESSUNGEN = [["3V3 ↔ CN4 Pin 1", "piept"], ["GND ↔ CN4 Pin 4", "piept"], ["10 ↔ Chip-Pin 44", "piept"],
-  ["3V3 ↔ CN4 Pin 4", "bleibt still"], ["5V ↔ CN4 Pin 1", "bleibt still"]];
+export const MESSUNGEN = [[tr("3V3 ↔ CN4 Pin 1"), tr("piept")], [tr("GND ↔ CN4 Pin 4"), tr("piept")], [tr("10 ↔ Chip-Pin 44"), tr("piept")],
+  [tr("3V3 ↔ CN4 Pin 4"), tr("bleibt still")], [tr("5V ↔ CN4 Pin 1"), tr("bleibt still")]];
 export const MESSEN = 3;   // Handgriff, in dem sie abgehakt werden
 export const abgehakt = (haken, liste) => liste.every((_, i) => haken?.includes(i));
 /**
@@ -44,7 +45,7 @@ export function updateAnsicht({ sw, fehlt, getrennt, miterlebt }) {
   if (sw.geraet != null && sw.geraet !== 2 && !sw.cnp?.eingebaut) return { v: "fehlt" };
   if (laeuftNoch(l) && l.einschalten) return { v: "einschalten" };
   if (laeuftNoch(l)) return { v: l.art === "update" ? "lauf" : "cnp" };
-  const gescheitert = l?.art === "update" && l.schritt === "fehler" ? l.fehler || l.text || "Abgebrochen" : null;
+  const gescheitert = l?.art === "update" && l.schritt === "fehler" ? l.fehler || l.text || tr("Abgebrochen") : null;
   // Kein Lauf seit dem Start des ESP, aber ein gescheitertes „letztes“: Eine Rettung ging nach dem Einschalten nicht weiter
   const verfallen = !l?.art && sw.letztes?.art === "update" && !sw.letztes.ok ? sw.letztes.text : null;
   if (sw.modus === "lader") return { v: "lader", fehler: gescheitert || verfallen };
@@ -96,22 +97,22 @@ export function cnpAnsicht({ sw, cnp, fehlt, getrennt, merk = {}, geduld_um }) {
 }
 
 /** Was auf dem Chip ist, wie die Oberfläche es nennt. */
-export const CHIP_SOFTWARE = { rocket: "Rockets Software", eigene: "Eigene Software", leer: "Leer", unlesbar: "Nicht lesbar", fremd: "Unbekannte Software" };
+export const CHIP_SOFTWARE = { rocket: tr("Rockets Software"), eigene: tr("Eigene Software"), leer: tr("Leer"), unlesbar: tr("Nicht lesbar"), fremd: tr("Unbekannte Software") };
 /** Aufspielen nur auf einen frisch angesehenen Chip, dessen Inhalt der ESP einordnen konnte. Fremde Software löscht er nie (n_cnp.h). */
 export const darfAufspielen = cnp => cnp?.zustand === "fertig" && !!cnp.chip && ["rocket", "eigene", "leer", "unlesbar"].includes(cnp.software) && cnp.schutzprobe === "gut";
 /** Die Schutzprobe setzt jemand von außen (GET platine/cnp, schutzprobe). Was ihr zum Aufspielen fehlt, sonst leer. */
-export const schutzFehlt = cnp => cnp?.schutzprobe === "gut" ? "" : cnp?.schutzprobe === "anderer_chip" ? "Anderer Chip" : "Schutzprobe fehlt";
+export const schutzFehlt = cnp => cnp?.schutzprobe === "gut" ? "" : cnp?.schutzprobe === "anderer_chip" ? tr("Anderer Chip") : tr("Schutzprobe fehlt");
 /** Was beim Löschen verloren geht: nur, was wirklich auf dem Chip ist. */
 export function verlust(software) {
   return {
-    rocket: { titel: "Rockets Software geht verloren", unter: "Es gibt keine Kopie. Zurück geht es nicht." },
-    eigene: { titel: "Eigene Software wird ersetzt", unter: "Alle Einstellungen im Chip gehen verloren." },
-    leer: { titel: "Der Chip ist leer", unter: "Es geht nichts verloren." },
-  }[software] || { titel: "Der Inhalt ist nicht lesbar", unter: "Er geht verloren, zurück geht es nicht." };
+    rocket: { titel: tr("Rockets Software geht verloren"), unter: tr("Es gibt keine Kopie. Zurück geht es nicht.") },
+    eigene: { titel: tr("Eigene Software wird ersetzt"), unter: tr("Alle Einstellungen im Chip gehen verloren.") },
+    leer: { titel: tr("Der Chip ist leer"), unter: tr("Es geht nichts verloren.") },
+  }[software] || { titel: tr("Der Inhalt ist nicht lesbar"), unter: tr("Er geht verloren, zurück geht es nicht.") };
 }
 
 /** Dateiname für die Kopfzeile X-Dateiname: nur ASCII, sonst bricht fetch ab (macOS liefert Umlaute dazu noch zerlegt). */
-export const dateiname = n => String(n ?? "").normalize("NFC").replace(/[äöüÄÖÜß]/g, c => ({ ä: "ae", ö: "oe", ü: "ue", Ä: "Ae", Ö: "Oe", Ü: "Ue", ß: "ss" }[c]))
+export const dateiname = n => String(n ?? "").normalize("NFC").replace(/[äöüÄÖÜß]/g, c => ({ ä: "ae", ö: "oe", ü: "ue", Ä: tr("Ae"), Ö: tr("Oe"), Ü: tr("Ue"), ß: "ss" }[c]))
   .replace(/[^\x20-\x7e]/g, "_") || "rocket_app.bin";
 
 // ------------------------------------------------------------------ Einrichtung
@@ -144,11 +145,11 @@ export const ausgaengeStand = s => ["ventil_netz", "ventil_kessel", "pumpe"].fil
  */
 export const probenStand = ({ stand, laeuft, proben }) => ["kaffee", "dampf"].map((h, i) => {
   const w = proben?.[h];
-  if (laeuft === h) return "läuft";
-  if (stand === "fertig") return "geprüft";
+  if (laeuft === h) return tr("läuft");
+  if (stand === "fertig") return tr("geprüft");
   if (!w) return "offen";
   const eigen = w[h + "_k"] || 0, fremd = w[["dampf_k", "kaffee_k"][i]] || 0;
-  return fremd >= 0.6 && fremd > eigen ? "falsch" : eigen < 0.3 && fremd < 0.3 ? stand === "fehler" ? "ohne Wirkung" : "offen" : "gemessen";
+  return fremd >= 0.6 && fremd > eigen ? "falsch" : eigen < 0.3 && fremd < 0.3 ? stand === "fehler" ? tr("ohne Wirkung") : "offen" : "gemessen";
 });
 /** Der ESP musste beim Prüfen ein Bit ausgleichen lassen (n_cnp_lauf.c): Das Programm stimmt, sollte aber noch einmal hinein. */
 export const ausgeglichen = text => /noch einmal aufspielen/.test(text ?? "");

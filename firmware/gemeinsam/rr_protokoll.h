@@ -189,7 +189,7 @@ enum {
 };
 
 // ------------------------------------------------------------------ Nutzdaten
-// Gerätekennung in HALLO_ANTWORT: auf welcher Platine der Regelrechner sitzt. Das Feld kam am 22.12.2026 ans Ende der
+// Gerätekennung in HALLO_ANTWORT: auf welcher Platine der Regelrechner sitzt. Das Feld kam ans Ende der
 // Nachricht; es wird nur gesendet, wenn es genannt ist. Der STM32 der Ersatzplatine nennt es nicht und sendet deshalb
 // unverändert 10 Byte (siehe protokoll/regel_protokoll.md, „Gerätekennung“).
 typedef enum {
@@ -328,7 +328,7 @@ typedef struct {
 //             vier Fehlern oben. Danach beschreibt der Kern das Display neu und meldet RR_ANZ_DA: Der ESP schreibt alle seine Werte neu
 //   Solange   ist jeder Ausgang aus. RR_FL_ANZEIGE in STATUS ist 0. Befehle und RR_ANZ_SCHREIBEN bekommen RR_FALSCHER_ZUSTAND, nur
 //             RR_B_NEUSTART und RR_B_BOOTLOADER gehen (vorher den Modus beenden). RR_HERZ läuft weiter wie immer
-// RR_B_ANZEIGE_LICHT, seit 24.12.2026. arg = Helligkeit im Betrieb (1 … 63) | im Standby (1 … 63) << 8 | LED << 16.
+// RR_B_ANZEIGE_LICHT. arg = Helligkeit im Betrieb (1 … 63) | im Standby (1 … 63) << 8 | LED << 16.
 // Die Status-LED (Klemme LAMP) blinkt der Kern selbst: 0 = aus, sonst an, solange (Zeit in 256 ms & (LED - 1)) == 0 ist
 // Seit 1.12 dazu die Temperatureinheit am Display << 24: 0 = lassen, wie sie ist, RR_EINHEIT_C oder RR_EINHEIT_F. Den Tipp auf „°C °F“
 // (Taste 7) setzt der Kern sofort um und meldet ihn dem ESP als RR_ANZ_TASTE: Der führt die Wahl, weil der Kern sie mit dem Strom vergisst

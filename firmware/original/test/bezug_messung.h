@@ -1,4 +1,4 @@
-// An der Maschine gemessen (09:07:50 bis 09:10:20, pakete/2026-12-24/messung/bezug_fein.jsonl): Dampflanze geprimt, dann Bezug
+// An der Maschine gemessen: Dampflanze geprimt, dann Bezug
 // (Hebel oben von 1,0 bis 28,5 s) und Milch zugleich, danach nur Milch, ab 62 s noch einmal Milch. Soll 96 und 123 °C, Software 1.7.
 // Je Zeile: Zeit in 0,1 s, Kaffee und Dampf in 0,01 °C, Stellgrößen in %
 #pragma once
@@ -35,7 +35,7 @@ static const short BEZUG_MESSUNG[][5] = {
     {1366, 9612, 12329, 9, 8}, {1376, 9611, 12331, 10, 8}, {1386, 9608, 12332, 11, 8}, {1396, 9604, 12332, 11, 8},
 };
 
-// Dampfhahn ganz offen (10:15:37 bis 10:16:54, pakete/2026-12-24/messung/dampftest_19.jsonl), Kaffee hält 96 °C, Software 1.9. Ab 60 s
+// Dampfhahn ganz offen, Kaffee hält 96 °C, Software 1.9. Ab 60 s
 // die Kontrollpause der 1.9 mit offenem Hahn. Je Zeile: Zeit in 0,1 s ab dem Öffnen, Dampf in 0,01 °C, Stellgröße in %
 static const short HAHN_MESSUNG[][3] = {
     {-126, 12302, 6}, {-116, 12301, 6}, {-106, 12300, 6}, {-96, 12298, 7}, {-86, 12298, 7}, {-76, 12296, 8}, {-66, 12296, 7}, {-56, 12296, 7},

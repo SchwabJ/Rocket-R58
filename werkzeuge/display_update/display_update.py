@@ -6,13 +6,18 @@
     display_update.py probe                       einen Block in unbenutzten Speicher schreiben und zurücklesen
     display_update.py plan  <auf dem Display> <neuer Satz>     was übertragen würde
     display_update.py flashen <auf dem Display> <neuer Satz>   umpacken, übertragen, prüfen, neu starten
+    display_update.py seite <auf dem Display> --nr 50          ein Seitenbild noch einmal schreiben und 20 s zeigen
+    display_update.py tabelle <auf dem Display> <Ersatzsatz>   nur 14ShowFile.bin tauschen, bei Bedarf auch die Schrift
 
 Weg: Mac → POST /api/v1/platine/anzeige/roh → Hauptplatine im Roh-Modus (ab 1.8) → Display (firmware/original/LIESMICH.md, „Display über den
 ESP bespielen“). Die Maschine muss in Standby sein, solange ist jeder Ausgang aus.
 
 Ablauf: Neue Icons zuerst, sie liegen in freiem Speicher (firmware/dwin/dwin_umpacken.py). Dann die Seitenbilder, zuletzt 14ShowFile und
 13TouchFile, danach startet das Display neu. Bricht es vorher ab, läuft der alte Satz weiter. Noch einmal gestartet macht es dort weiter, wo es
-war (stand.json). Notweg bleibt die SD-Karte."""
+war (stand.json). Notweg bleibt die SD-Karte.
+
+Die Zeichen der Laufzeittexte (23_glyphen.BIN, firmware/dwin/glyphen.py) gehen mit den Icons mit. Zurücklesen lassen sie sich nicht, deshalb
+wird vor dem Schreiben geprüft, ob sie richtig im RAM des Displays stehen. „tabelle“ prüft auch 14ShowFile.bin so."""
 from __future__ import annotations
 
 import argparse
@@ -36,6 +41,7 @@ WORTE = 58                           # je Rahmen, dann sind es 124 Byte: eine Na
 PORTION = 300                        # Rahmen je Anfrage, 37 KB: Der ESP nimmt höchstens 40.000 Byte (anzeige_roh.c)
 PROBE_BLOCK = 127 * 8 + 7            # letzter Block vor dem Audio-Bereich, kein Satz benutzt ihn
 LESBAR_AB = 0x40                     # erst ab dieser Datei liest das Display seinen Flash zurück
+SCHRIFT = 23                         # Datei mit den Zeichen der Laufzeittexte
 SEITE_UPDATE = 88
 VERSUCHE = 6
 
@@ -161,8 +167,22 @@ class Display:
             time.sleep(0.05)
         raise Fehler(f"Das Display wird nicht fertig: {was}")
 
-    def block_schreiben(self, nr: int, daten: bytes):
-        self.worte_schreiben(PUFFER, daten.ljust(BLOCK, b"\xff"))
+    def _puffer_fuellen(self, daten: bytes, was: str):
+        """In den Puffer schreiben und nachsehen, bis er stimmt, höchstens drei Mal"""
+        for _ in range(3):
+            self.worte_schreiben(PUFFER, daten)
+            if self.puffer_pruefen(PUFFER, daten):
+                return
+            self.wiederholt += 1
+        raise Fehler(f"{was} kommt nicht richtig im Display an")
+
+    def block_schreiben(self, nr: int, daten: bytes, geprueft: bool = False):
+        """geprueft: für Blöcke, die das Display später nicht zurückliest. Ohne richtigen Puffer wird nichts geschrieben"""
+        daten = daten.ljust(BLOCK, b"\xff")
+        if geprueft:
+            self._puffer_fuellen(daten, f"Block {nr}")
+        else:
+            self.worte_schreiben(PUFFER, daten)
         self.auftrag(0xAA, struct.pack(">BBHHHHH", 0x5A, 0x02, nr, PUFFER, 1, 0, 0), f"Block {nr}")
 
     def block_lesen(self, nr: int, stellen: list[tuple[int, int]]) -> list[bytes]:
@@ -178,8 +198,14 @@ class Display:
             erg.append(d)
         return erg
 
+    def puffer_pruefen(self, vp: int, daten: bytes) -> bool:
+        """Steht im RAM wirklich, was geschickt wurde? Seitenbilder liest das Display später nicht mehr aus dem Flash zurück, und ein
+        falsches Byte verschiebt im JPEG alles, was danach kommt (Seite 50 am, trotz OK auf jeden Rahmen)"""
+        daten += bytes(len(daten) % 2)
+        return all(self.worte_lesen(vp + o // 2, len(daten[o:o + 240]) // 2) == daten[o:o + 240] for o in range(0, len(daten), 240))
+
     def seite_schreiben(self, nr: int, jpeg: bytes):
-        self.worte_schreiben(PUFFER, jpeg)
+        self._puffer_fuellen(jpeg, f"Seite {nr}")
         self.auftrag(0xA6, struct.pack(">BBHHH", 0x5A, 0x02, PUFFER, nr, 0), f"Seite {nr}")
 
     def seite_zeigen(self, nr: int):
@@ -194,14 +220,16 @@ class Display:
 
 
 # ------------------------------------------------------------------ Satz
-def jpeg(bmp: bytes, untertastung: int = 0) -> bytes:
+def jpeg(bmp: bytes, untertastung: int = 2) -> bytes:
     """Das Display rechnet auf RGB565. Jede Farbe kommt vorher in die Mitte ihrer Stufe, sonst kippt sie durch das JPEG in die nächste, und die
-    Icons (sie sind exakt) hätten einen sichtbaren Rand."""
+    Icons (sie sind exakt) hätten einen sichtbaren Rand.
+    4:2:0 mit Güte 95: Mit 4:4:4 und Güte 98 packte das Display Seite 50 falsch aus (ab Zeile 88 verschoben und grün, jedes Mal an derselben
+    Stelle, Daten im RAM geprüft richtig). Am Glas verglichen."""
     from PIL import Image  # noqa: PLC0415
     fuenf, sechs = [v >> 3 << 3 | 4 for v in range(256)], [v >> 2 << 2 | 2 for v in range(256)]
     im = Image.open(io.BytesIO(bmp)).convert("RGB").point(fuenf + sechs + fuenf)
     aus = io.BytesIO()
-    im.save(aus, "JPEG", quality=98, subsampling=untertastung, progressive=False, optimize=False)
+    im.save(aus, "JPEG", quality=95 if untertastung else 98, subsampling=untertastung, progressive=False, optimize=False)
     if len(aus.getvalue()) > 2 * (LESEPUFFER - PUFFER) * 2:
         raise Fehler("Seitenbild zu groß")
     return aus.getvalue()
@@ -257,6 +285,16 @@ class Stand:
         self.fertig[was] = True
         self.datei.write_text(json.dumps({"ziel": self.ziel, "fertig": self.fertig}))
 
+    @staticmethod
+    def vergessen(datei: Path, was: list[str]):
+        """Diese Blöcke sind inzwischen anders beschrieben, zu welchem Ziel der Merkzettel auch gehört. Der Rest bleibt stehen"""
+        try:
+            d = json.loads(datei.read_text())
+        except (OSError, ValueError):
+            return
+        d["fertig"] = {k: v for k, v in d.get("fertig", {}).items() if k not in was}
+        datei.write_text(json.dumps(d))
+
 
 def abgleich(d: Display, alt: dict[str, bytes], anzahl: int = 8) -> int:
     """Liegt wirklich der angenommene Satz auf dem Display? Nur lesen: verteilte Blöcke, je die Stelle mit den meisten verschiedenen Werten"""
@@ -278,10 +316,10 @@ def probe(d: Display):
         raise Fehler("Der Probeblock kommt anders zurück. Der Satz auf dem Display ist unberührt, dann bleibt die SD-Karte")
 
 
-def flashen(d: Display, alt: dict[str, bytes], neu: dict[str, bytes], stand: Stand, untertastung: int = 0, sagen=print):
+def flashen(d: Display, alt: dict[str, bytes], neu: dict[str, bytes], stand: Stand, untertastung: int = 2, sagen=print):
     icons, seiten, tabellen = planen(alt, neu)
     gesamt, ab, getan = len(icons) + len(seiten) + len(tabellen), time.monotonic(), 0
-    sagen(f"{len(icons)} Blöcke Icons, {len(seiten)} Seitenbilder, {len(tabellen)} Tabellen")
+    sagen(f"{len(icons)} Blöcke Icons und Schrift, {len(seiten)} Seitenbilder, {len(tabellen)} Tabellen")
     sagen(f"{abgleich(d, alt)} Stellen verglichen, der Satz auf dem Display stimmt")
     if not stand.ist("probe"):
         probe(d)
@@ -302,7 +340,7 @@ def flashen(d: Display, alt: dict[str, bytes], neu: dict[str, bytes], stand: Sta
         if stand.ist(f"Block {k}"):
             continue
         for versuch in range(3):
-            d.block_schreiben(k, b)
+            d.block_schreiben(k, b, geprueft=k // 8 == SCHRIFT)
             if k // 8 < LESBAR_AB:
                 break
             stellen = [(0, 240), (BLOCK // 2 & ~1, 240), (BLOCK - 240, 240)]
@@ -325,48 +363,93 @@ def flashen(d: Display, alt: dict[str, bytes], neu: dict[str, bytes], stand: Sta
     sagen("Fertig, das Display hat neu gestartet")
 
 
+def tabelle_tauschen(d: Display, alt: dict[str, bytes], neu: dict[str, bytes], stand: Path | None = None, sagen=print) -> dict[str, bytes]:
+    """Ersatzsatz aufspielen, der sich nur in 14ShowFile.bin unterscheidet, bei Bedarf auch in der Schrift. Rückgabe: der Satz, der danach
+    auf dem Display liegt. Braucht der neue Satz die Schrift nicht mehr, bleibt sie liegen und steht deshalb weiter darin"""
+    icons, seiten, tabellen = planen(alt, neu)
+    andere = [f"Block {k}" for k, _ in icons if k // 8 != SCHRIFT] + [f"Seite {k}" for k, _ in seiten] + [f"Tabelle {k}" for k, _ in tabellen if k // 8 != 14]
+    if andere:
+        raise Fehler(f"Der Satz unterscheidet sich nicht nur in 14ShowFile.bin und der Schrift ({', '.join(andere[:4])}). Dafür ist „flashen“ da")
+    if not icons and not tabellen:
+        raise Fehler("Der Satz liegt schon auf dem Display, es gibt nichts zu tauschen")
+    sagen(f"{len(icons)} Blöcke Schrift, {len(tabellen)} Blöcke Tabelle")
+    sagen(f"{abgleich(d, alt)} Stellen verglichen, der Satz auf dem Display stimmt")
+    d.seite_zeigen(SEITE_UPDATE)
+    for k, b in icons + tabellen:
+        if stand:
+            Stand.vergessen(stand, [f"Block {k}"])
+        d.block_schreiben(k, b, geprueft=True)
+        sagen(f"Block {k} geschrieben, {d.wiederholt} wiederholt")
+    d.neustart()
+    d.esp.roh(b"")
+    sagen("Fertig, das Display hat neu gestartet")
+    return {**alt, **{n: b for n, b in neu.items() if n == "14ShowFile.bin" or (n.endswith(".BIN") and nummer(n) == SCHRIFT)}}
+
+
+def ablegen(ordner: Path, satz: dict[str, bytes]):
+    """Der Satz, der jetzt auf dem Display liegt"""
+    ordner.mkdir(parents=True, exist_ok=True)
+    for f in ordner.iterdir():
+        if f.name not in satz:
+            f.unlink()
+    for name, b in satz.items():
+        (ordner / name).write_bytes(b)
+
+
 def kennung(satz: dict[str, bytes]) -> str:
     return hashlib.sha256(b"".join(k.encode() + satz[k] for k in sorted(satz))).hexdigest()[:16]
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("befehl", choices=["lesen", "abgleich", "probe", "plan", "flashen"])
-    p.add_argument("alt", nargs="?", type=Path)
-    p.add_argument("neu", nargs="?", type=Path)
+    p.add_argument("befehl", choices=["lesen", "abgleich", "probe", "plan", "flashen", "seite", "tabelle"])
+    p.add_argument("--nr", type=int, help="Seite für „seite“")
+    p.add_argument("angaben", nargs="*", help="Satz auf dem Display und neuer Satz")
     p.add_argument("--esp", default="rocket.local")
     p.add_argument("--fenster", type=int, default=3, choices=[1, 2, 3, 4])
-    p.add_argument("--jpeg", default="444", choices=["444", "420"], help="420, falls eine Seite falsch aussieht")
+    p.add_argument("--jpeg", default="420", choices=["420", "444"], help="444 = feinere Farben, vom Display nicht immer richtig ausgepackt")
     p.add_argument("--ablage", type=Path, default=WURZEL / "firmware/dwin/auf_dem_display", help="nach dem Erfolg liegt hier der Satz des Displays")
     a = p.parse_args()
-    esp = Esp(a.esp)
+    if len(a.angaben) > 2:
+        p.error("Zu viele Angaben")
+    a.alt, a.neu = [Path(x) for x in a.angaben[:2]] + [None] * (2 - len(a.angaben[:2]))
+    esp, merkzettel = Esp(a.esp), Path(__file__).with_name("stand.json")
     d = Display(esp, a.fenster)
     try:
-        if a.befehl in ("plan", "flashen"):
+        if a.befehl in ("plan", "flashen", "tabelle"):
             if not a.alt or not a.neu:
                 p.error("Es fehlen der Satz auf dem Display und der neue Satz")
             alt = satz_lesen(a.alt)
             neu = du.umpacken(a.alt, a.neu)
             du.pruefen(a.neu, neu)
             icons, seiten, tabellen = planen(alt, neu)
-            print(f"{len(icons)} Blöcke Icons, Seiten {[k for k, _ in seiten]}, {len(tabellen)} Blöcke Tabellen, grob {round((len(icons) + len(tabellen)) * 6 / 60)} min")
+            print(f"{len(icons)} Blöcke Icons und Schrift, Seiten {[k for k, _ in seiten]}, {len(tabellen)} Blöcke Tabellen, grob {round((len(icons) + len(tabellen)) * 6 / 60)} min")
             if a.befehl == "plan":
                 return 0
         try:
             if a.befehl == "flashen":
-                flashen(d, alt, neu, Stand(Path(__file__).with_name("stand.json"), kennung(neu)), {"444": 0, "420": 2}[a.jpeg])
-                a.ablage.mkdir(parents=True, exist_ok=True)
-                for f in a.ablage.iterdir():
-                    if f.name not in neu:
-                        f.unlink()
-                for name, b in neu.items():
-                    (a.ablage / name).write_bytes(b)
+                flashen(d, alt, neu, Stand(merkzettel, kennung(neu)), {"444": 0, "420": 2}[a.jpeg])
+                ablegen(a.ablage, neu)
+                return 0
+            if a.befehl == "tabelle":
+                ablegen(a.ablage, tabelle_tauschen(d, alt, neu, merkzettel))
                 return 0
             print("Version", d.worte_lesen(0x0F, 1).hex(), "Einstellung", d.worte_lesen(0x80, 2).hex(), "Seite", d.worte_lesen(0x14, 1).hex())
             if a.befehl == "abgleich":
                 if not a.alt:
                     p.error("Es fehlt der Satz, der auf dem Display liegen soll")
                 print(abgleich(d, satz_lesen(a.alt), 24), "Stellen verglichen, der Satz stimmt")
+            if a.befehl == "seite":
+                bild = {nummer(n): b for n, b in satz_lesen(a.alt).items() if n.lower().endswith(".bmp")}.get(a.nr) if a.alt else None
+                if bild is None:
+                    p.error("Es fehlt der Satz oder die Seite (--nr)")
+                j = jpeg(bild, {"444": 0, "420": 2}[a.jpeg])
+                d.seite_schreiben(a.nr, j)
+                d.seite_zeigen(a.nr)
+                print(f"Seite {a.nr} geschrieben ({len(j)} Byte, {d.wiederholt} wiederholt), 20 s zu sehen")
+                for _ in range(10):
+                    time.sleep(2)
+                    d.worte_lesen(0x14, 1)       # hält den Roh-Modus wach
             if a.befehl == "probe":
                 probe(d)
                 print("Probeblock geschrieben und richtig zurückgelesen")

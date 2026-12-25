@@ -333,7 +333,7 @@ uint8_t or_eeprom_auftrag(void)
         return 1;
     }
     if (schritt == 0) {
-        if (!geaendert || warten_ds) return 0;
+        if (!geaendert || warten_ds || (or_verriegelt & OR_BIT32(RR_F_EINSTELLUNGEN))) return 0;   // F22: erst nach dem Quittieren wieder
         or_einst.folge++;
         crc_neu();
         for (i = 0; i < OR_EINST_BYTES; i++) bild[i] = ((const uint8_t *)&or_einst)[i];

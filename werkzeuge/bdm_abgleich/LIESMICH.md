@@ -42,7 +42,7 @@ Gemessen wird die SYNC-Antwort: 128 Bustakte, im Ziel 13,889 µs oder 2222,2 CPU
 | Größerer Wert = langsamer, Feinbit = kleinste Stufe | RM S. 218 |
 | Teiler 2 nach dem Reset, Verstellen löscht LOCK | RM S. 217, 219 |
 | DCO 16–20 MHz, FLL rastet in 2 ms ein | DS Tab. 12 |
-| Dieser Chip läuft ohne Abgleich mit 8,46 MHz Bustakt, er muss also rund 9 % schneller werden | Protokoll vom 22.12.2026 |
+| Dieser Chip läuft ohne Abgleich mit 8,46 MHz Bustakt, er muss also rund 9 % schneller werden | Protokoll |
 
 ## Genauigkeit
 
@@ -65,7 +65,7 @@ Streuen die Antworten nicht, bricht das Skript ab, denn dann stimmen auch die Ru
 ## Was offen bleibt
 
 - Das Modell bildet das Handbuch nach, nicht den Chip. Wie groß eine Trimmstufe wirklich ist, steht in keinem der Dokumente. Ist sie zu grob für 0,2 %, sagt es das Skript.
-- Der Trockenlauf prüft den USB-Weg zum ESP32-C3 nicht. Von Hand geprüft am 22.12.2026, ohne Platine: 300 Anfragen ohne Wiederholung, Leitungstest an GPIO10 gut.
+- Der Trockenlauf prüft den USB-Weg zum ESP32-C3 nicht. Von Hand geprüft, ohne Platine: 300 Anfragen ohne Wiederholung, Leitungstest an GPIO10 gut.
 
 ## Bauen und Prüfen
 

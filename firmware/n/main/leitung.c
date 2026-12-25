@@ -55,6 +55,7 @@
 #include "freertos/task.h"
 #include "n_anzeige.h"
 #include "n_display_roh.h"
+#include "n_sprache.h"
 #include "n_mini.h"
 #include "n_api_flash.h"
 #include "n_cn4.h"
@@ -120,6 +121,7 @@ static volatile bool s_original_hoerbar;   // für sendeweg_ausfuehren (andere A
 static nanz_kern_t *s_anzeige;   // nur an CN4: Seiten von N auf dem Display am Mainboard (n_anzeige.h)
 static nmi_t *s_mini;            // nur an CN4: kleines Display an CN9 (n_mini.h)
 static ndp_t *s_display_roh;     // ebenso: großes Display neu bespielen (n_display_roh.h)
+static nspr_t *s_sprache;        // ebenso: Sprache am großen Display nachziehen (n_sprache.h)
 static nc4_t *s_cn4;             // nur an CN4: Betrieb und Update auf einer Leitung, unter der Kern-Sperre
 #endif
 
@@ -325,7 +327,8 @@ static void wecker_stellen(QueueHandle_t schlange, int in_ms)
 
 #if N_PLATINE_WAEHLBAR
 // Update des kleinen Displays: Die Bytes gehen ohne Kern-Sperre hinaus. Was die Hauptplatine derweil schickt, wartet hier auf den Kern.
-#define SPERRE_SPAETESTENS_US 150000   // so lange höchstens ohne Kern: Er führt die Verbindung und das Tor
+#define SPERRE_SPAETESTENS_US 150000   // danach auch, wenn die Zeit knapp ist, aber ohne auf die Sperre zu warten: Er führt die Verbindung und das Tor
+#define SPERRE_WARTEN_US 1000000       // so lange höchstens ohne Kern
 static uint8_t s_stau[1024];           // nur die Aufgabe des Maschinen-Kanals
 static size_t s_stau_n;
 static uint32_t s_sendepuffer;         // Größe, wenn leer
@@ -422,14 +425,15 @@ static void lesen(void *arg)
         if (platine) {
             quelle_pruefen(k);
             bool gesperrt = false;
+            const int64_t kern_ab_us = esp_timer_get_time();
             if (eilig) {               // erst das nächste Byte, der Kern kommt in der Zeit bis zur Quittung dran
                 static int64_t s_kern_us;
                 const int64_t us = esp_timer_get_time();
                 const bool zeit = nmi_schnell(s_mini, NULL, 0, us, sendestau_us(), mini_raus, NULL);
-                if (us - s_kern_us > SPERRE_SPAETESTENS_US) {
+                if (us - s_kern_us > SPERRE_WARTEN_US) {
                     np_sperren();
                     gesperrt = true;
-                } else if (zeit) gesperrt = np_versuchen();
+                } else if (zeit || us - s_kern_us > SPERRE_SPAETESTENS_US) gesperrt = np_versuchen();
                 if (!gesperrt) {
                     wecker_stellen(k->ereignisse, nmi_wecken(s_mini, esp_timer_get_time()));
                     continue;
@@ -449,11 +453,13 @@ static void lesen(void *arg)
                     nanz_kern_update(s_anzeige, n_flash_neuer(g_kern));
                     nanz_kern_takt(s_anzeige, m);
                     nmi_takt(s_mini, m);
+                    if (!eilig) nspr_takt(s_sprache, m);
                     in_ms = nmi_wecken(s_mini, esp_timer_get_time());
                 } else {
                     n_regel_schritt(s_regel, m);
                 }
                 np_freigeben();
+                if (eilig) nmi_kern_dauer(s_mini, esp_timer_get_time() - kern_ab_us);
                 wecker_stellen(k->ereignisse, in_ms);
             }
         }
@@ -610,6 +616,7 @@ void leitung_start(void)
         nanz_kern_muehle(s_anzeige, NULL, muehle_anzeige_stand, muehle_anzeige_taste);
         s_mini = nmi_neu(g_kern, s_regel);
         s_display_roh = ndp_neu(g_kern, s_regel);
+        s_sprache = sprache_starten(g_kern, s_regel, s_display_roh);
 #ifdef N_MINI_ABBILD
         nmi_datei(s_mini, mini_start, (uint32_t)(mini_ende - mini_start));
 #endif
@@ -620,6 +627,15 @@ void leitung_start(void)
 #endif
     kanal_start(UART_MASCHINE, N_PIN_MASCHINE_RX, tx, N_RICHTUNG_M_D, K_EMULATION, "maschine");
     if (!N_AN_CN4) dwin_start();
+}
+
+struct nspr *leitung_sprache(void)
+{
+#if N_PLATINE_WAEHLBAR
+    return s_sprache;
+#else
+    return NULL;
+#endif
 }
 
 struct ndp *leitung_display_roh(void)

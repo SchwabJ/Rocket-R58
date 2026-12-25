@@ -50,6 +50,24 @@ class Zusammenfassung(unittest.TestCase):
         self.assertEqual({"stand": "gut", "text": "Alles in Ordnung"}, g([f(10, "Kaffeeheizung", z="frei")]))
 
 
+class EspSpeicher(unittest.TestCase):
+    N = {"heap_frei": 78848, "heap_min": 16948}
+
+    def test_werte_und_kopplung(self):
+        p = js("M.espPunkt(D.n)", n=self.N)
+        self.assertEqual(("neutral", 2), (p["stand"], len(p["zeilen"])))
+        self.assertIn("KB", p["text"])
+        m = {"frei_vorher": 78848, "block_vorher": 31744, "frei_tiefstwert": 51200, "stapel_frei": 3200}
+        z = dict(js("M.espPunkt(D.n, D.m)", n=self.N, m=m)["zeilen"])
+        self.assertTrue(z["Größter Block vor dem Koppeln"].startswith("31"))
+        self.assertTrue(z["Kleinster Wert beim Koppeln"].startswith("50"))
+        self.assertIn("3.200", z["Freier Stapel von Matter"].replace("3200", "3.200"))
+
+    def test_ohne_werte_kein_eintrag(self):
+        self.assertNotIn("esp_speicher", punkte(diag()))
+        self.assertEqual("–", js("M.espPunkt(D.n)", n={"heap_frei": None, "heap_min": None})["text"])
+
+
 class Quittieren(unittest.TestCase):
     def test_antwort_nennt_grund_und_naechsten_schritt(self):
         a = lambda noch: js("M.quittAntwort(D.noch)", noch=noch)

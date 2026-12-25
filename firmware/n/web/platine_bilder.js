@@ -4,6 +4,7 @@
 // Drähte am Zero: 3V3 an CNP 1, GND an CNP 3, GP10 an CNP 4, Brücke von GND auf GP10.
 // Farben nur über Variablen von app.css: Rot = 3,3 V, Grau = GND, Kupfer = BKGD und „hier“, Violett = Brücke.
 import { esc } from "./app.js";
+import { t as tr } from "./sprache.js";
 
 const B = 92, H = 107;                       // Umriss in mm
 const y = v => H - v;                        // mm nach oben → SVG nach unten
@@ -12,7 +13,7 @@ const STECKER = {
   CN3: [29, 97.5, 26, 9, "u"], CN1: [69.4, 101, 9, 8, "u"], CN2: [81, 101, 9, 8, "u"], CN5: [69, 87.5, 13, 7, "u"], CN9: [84, 87.5, 13, 7, "u"],
   CN4: [84, 74.1, 13, 5, "u"], CN7: [5.6, 49.4, 8, 9, "u"], CN8: [15.4, 49.4, 8, 9, "r"], Z3: [40.5, 12.2, 43, 9, "o"], CNP: [13.9, 70, 4, 11, "r"],
 };
-const FEST = `<rect x="27.5" y="${y(82)}" width="11" height="11" rx="1" class="b-teil"/><text x="33" y="${y(74.6)}" class="b-klein">Chip</text>
+const FEST = `<rect x="27.5" y="${y(82)}" width="11" height="11" rx="1" class="b-teil"/><text x="33" y="${y(74.6)}" class="b-klein">${tr("Chip")}</text>
   <rect x="62" y="${y(63)}" width="29" height="36" rx="1.5" class="b-teil"/><rect x="8" y="${y(39)}" width="26" height="22" rx="1" class="b-teil"/><rect x="36" y="${y(47)}" width="12" height="30" rx="1" class="b-teil"/>
   <ellipse cx="4.6" cy="${y(88)}" rx="3" ry="8.5" class="b-teil"/><rect x="77" y="${y(26)}" width="11" height="24" rx="1" class="b-teil"/>`;
 
@@ -53,8 +54,8 @@ export function zero({ draehte, bruecke, usb }, titel) {
     + (usb === "steckt" ? "" : `<path d="${usb === "ab" ? "M196 22V-10m-10 11 10-12 10 12" : "M196-12v32m-10-11 10 12 10-12"}" class="b-pfeil"/>`);
   // CNP: vier Stifte untereinander, 1 oben, wie auf der Platine
   const CX = 150, CY = i => 278 + i * 21;
-  const cnp = `<rect x="${CX - 10}" y="265" width="20" height="89" rx="3" class="b-teil"/><text x="${CX}" y="258" text-anchor="middle" class="b-hell">CNP</text>`
-    + [["1", "3,3 V"], ["2", "bleibt frei"], ["3", "GND"], ["4", "BKGD"]].map(([n, t], i) => `<circle cx="${CX}" cy="${CY(i)}" r="5" class="b-pin${i === 1 ? " b-frei" : ""}"/><text x="${CX + 17}" y="${CY(i) + 4.5}" class="${i === 1 ? "b-blass" : "b-hell"}">${n} · ${t}</text>`).join("");
+  const cnp = `<rect x="${CX - 10}" y="265" width="20" height="89" rx="3" class="b-teil"/><text x="${CX}" y="258" text-anchor="middle" class="b-hell">${tr("CNP")}</text>`
+    + [["1", "3,3 V"], ["2", tr("bleibt frei")], ["3", "GND"], ["4", "BKGD"]].map(([n, t], i) => `<circle cx="${CX}" cy="${CY(i)}" r="5" class="b-pin${i === 1 ? " b-frei" : ""}"/><text x="${CX + 17}" y="${CY(i) + 4.5}" class="${i === 1 ? "b-blass" : "b-hell"}">${n} · ${t}</text>`).join("");
   const wege = draehte ? `<path d="M116 ${PY(2)}H76V${CY(0)}H${CX - 5}" class="b-draht v33"/><path d="M116 ${PY(1)}H50V${CY(2)}H${CX - 5}" class="b-draht gnd"/>
     <path d="M204 ${PY(5)}H270V${CY(3) + 26}H${CX}V${CY(3) + 5}" class="b-draht bkgd"/><path d="M99 ${PY(0) - 7}l14 14m0-14-14 14" class="b-nie"/>` : "";
   const weg = `M116 ${PY(1)}v10H160V${PY(5) - 10}H204v10`;
@@ -74,12 +75,12 @@ export function messpunkte(titel) {
   const oben = Array.from({ length: 11 }, (_, i) => `<rect x="${91 + i * 13}" y="146" width="8" height="18" rx="2" class="${i ? "b-stahl" : "b-pin"}"/>`).join("");
   const links = Array.from({ length: 11 }, (_, i) => `<rect x="69" y="${171 + i * 11}" width="18" height="6" rx="2" class="b-stahl"/>`).join("");
   return `<svg class="bild" viewBox="0 0 320 300" role="img" aria-label="${esc(titel)}">
-    <rect x="1" y="20" width="318" height="78" rx="6" class="b-platine"/><text x="160" y="13" text-anchor="middle" class="b-blass">CN3 oben ↑</text>
-    <rect x="12" y="28" width="122" height="36" rx="4" class="b-teil"/>${[31, 59, 87, 115].map(x => loch(x, "b-frei")).join("")}<text x="73" y="86" text-anchor="middle" class="b-blass">CN10 nicht</text>
+    <rect x="1" y="20" width="318" height="78" rx="6" class="b-platine"/><text x="160" y="13" text-anchor="middle" class="b-blass">${tr("CN3 oben ↑")}</text>
+    <rect x="12" y="28" width="122" height="36" rx="4" class="b-teil"/>${[31, 59, 87, 115].map(x => loch(x, "b-frei")).join("")}<text x="73" y="86" text-anchor="middle" class="b-blass">${tr("CN10 nicht")}</text>
     <rect x="178" y="28" width="134" height="36" rx="4" class="b-teil"/>${loch(198, "gnd")}${loch(229, "b-frei")}${loch(260, "b-frei")}${loch(292, "v33")}
-    <text x="198" y="86" text-anchor="middle" class="b-hell">4</text><text x="245" y="86" text-anchor="middle" class="b-hell">CN4</text><text x="292" y="86" text-anchor="middle" class="b-hell">1</text>
+    <text x="198" y="86" text-anchor="middle" class="b-hell">4</text><text x="245" y="86" text-anchor="middle" class="b-hell">${tr("CN4")}</text><text x="292" y="86" text-anchor="middle" class="b-hell">1</text>
     <rect x="85" y="162" width="150" height="132" rx="6" class="b-teil"/><circle cx="101" cy="179" r="5" class="b-loch"/>${oben}${links}
-    <text x="160" y="233" text-anchor="middle" class="b-hell">Chip</text>
+    <text x="160" y="233" text-anchor="middle" class="b-hell">${tr("Chip")}</text>
     <path d="M95 126v16" class="b-draht bkgd"/><text x="95" y="120" text-anchor="middle" class="b-hell">44</text></svg>`;
 }
 
@@ -92,9 +93,9 @@ export function z1Unten(titel, ab = false) {
   const zeilen = [["GND", "GND", 92], ["3V3", "TX", 124], ["", "RX", 156]];
   return `<svg class="bild" viewBox="0 0 320 210" role="img" aria-label="${esc(titel)}">
     <rect x="30" y="24" width="260" height="180" rx="8" class="b-platine"/><rect x="138" y="8" width="44" height="22" rx="4" class="b-stahl"/>
-    <text x="160" y="193" text-anchor="middle" class="b-blass">Z1 von unten</text>
+    <text x="160" y="193" text-anchor="middle" class="b-blass">${tr("Z1 von unten")}</text>
     ${punkt(130, 60, "v33")}${punkt(226, 60, "v33")}${zeilen.map(([z, j, y]) => punkt(130, y, "b-frei") + punkt(226, y, "b-frei")
       + `<text x="114" y="${y + 5}" text-anchor="end" class="b-blass">${z}</text><text x="242" y="${y + 5}" class="b-blass">${j}</text>`).join("")}
-    <text x="114" y="65" text-anchor="end" class="b-hell">5V Zero</text><text x="242" y="65" class="b-hell">J1 5V</text>
+    <text x="114" y="65" text-anchor="end" class="b-hell">${tr("5V Zero")}</text><text x="242" y="65" class="b-hell">J1 5V</text>
     ${ab ? `<path d="M139 60h78" class="b-draht v33" stroke-dasharray="1 11" opacity=".6"/><path d="M178 56V34m-10 11 10-12 10 12" class="b-pfeil"/>` : `<path d="M135 60h86" class="b-draht v33"/>`}</svg>`;
 }

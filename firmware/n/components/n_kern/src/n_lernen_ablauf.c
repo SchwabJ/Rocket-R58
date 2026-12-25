@@ -25,7 +25,7 @@ static const char *const ID[2] = {"kaffee", "dampf"};
 #define RUHE_MS 40000                  // … so lange
 #define RUHE_MAX_MS 1500000            // nach dem Einschalten heizt die Maschine erst auf
 #define VOR_MS 15000
-static const int16_t HUB[2] = {400, 300};   // 0,01 K nach unten, so am 23.12.2026 gemessen
+static const int16_t HUB[2] = {400, 300};   // 0,01 K nach unten, so gemessen
 #define HUB_MIN 200
 #define TIEF_MS 20000                  // unten halten
 #define TIEF_MAX_MS 330000             // Der Dampfkessel fällt nur 0,03 K/s
@@ -377,7 +377,7 @@ static void passiv_status(nla_t *a, const rr_status_t *s)
 
 // Zu viel Vorsteuerung schießt nach dem Bezug über, zu wenig lässt die Temperatur fallen. Ein Rest Überschwingen kommt vom Regler
 // selbst (1 K auch ohne Bezug gemessen). Darüber geht es nie weiter hinauf und ab UEBER_MAX immer zurück, auch bei tiefem Sturz: Am
-// 24.12.2026 fiel die Temperatur um 7 K und stieg danach 2,4 K zu hoch, mehr Heizung hätte nur das zweite verstärkt. Beim Spülen
+// fiel die Temperatur um 7 K und stieg danach 2,4 K zu hoch, mehr Heizung hätte nur das zweite verstärkt. Beim Spülen
 // ohne Kaffee hülfe mehr Vorsteuerung nicht, sie würde nur den nächsten richtigen Bezug verderben.
 static void bezug_status(n_kern_t *k, nla_t *a, const rr_status_t *s)
 {

@@ -16,7 +16,7 @@ extern "C" {
 #define NV_MAX_STUFEN 8
 #define NV_MAX_WEG 8
 #define NV_MAX_SEITENWECHSEL 16
-#define NV_MAX_REGELN 96   // Was darüber liegt, fiele beim Laden still weg. 55 mit den Geräte-Regeln (licht., summer., mini.), Platz für weitere
+#define NV_MAX_REGELN 112  // Was darüber liegt, fiele beim Laden still weg. Heute 97, Platz für weitere
 #define NV_MAX_FEHLER 32
 #define NV_MAX_VPS 64
 #define NV_MAX_ENDPUNKTE 10

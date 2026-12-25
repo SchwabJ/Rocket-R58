@@ -30,6 +30,7 @@ import dwin_pruef as dp  # noqa: E402
 import dwin_t5 as t5  # noqa: E402
 
 DSET = esp.ZIEL / "DWIN_SET"
+BRAUCHT_SATZ = unittest.skipUnless(DSET.is_dir(), "der gebaute Satz liegt nicht bei")
 VERSATZ = {"A": 0, "B": 20, "C": 40}
 
 
@@ -212,6 +213,7 @@ class Satz(unittest.TestCase):
     def setUpClass(cls):
         cls.b = esp.satz_bauen()
 
+    @BRAUCHT_SATZ
     def test_projekt_aktuell(self):
         ist = {p.name: p.read_bytes() for p in DSET.iterdir() if p.is_file()}
         ab = [n for n in sorted(set(ist) | set(self.b["dateien"])) if ist.get(n) != self.b["dateien"].get(n)]
@@ -262,6 +264,7 @@ class Satz(unittest.TestCase):
                         self.assertLessEqual(rand, 34 if b["k"] == "C" else 24, (b["k"], n, i - s["erstes"], y))
 
 
+@BRAUCHT_SATZ
 class Zielband(unittest.TestCase):
     """Zielband, Linien, Zahlen und Text folgen den Werten, die N schickt. Gelesen aus dem gebauten Satz."""
 
@@ -390,6 +393,7 @@ class Zielband(unittest.TestCase):
                 self.assertLess(box[2], 145, (k, n))
 
 
+@BRAUCHT_SATZ
 class Zahlen(unittest.TestCase):
     """Lage jeder Zahl, gemessen am gebauten Satz: linksbündig an der Kante der Beschriftung, sonst mittig oder an einer
     festen rechten Kante, für „–“ und alle Zahlen mit 1, 2 und 3 Stellen, in jedem Aussehen höchstens 1 px daneben."""
@@ -619,6 +623,7 @@ class Speicher(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nicht alle Kacheln"):
             t5.ico_packen(bilder, gruppen[:2], 24, 9)
 
+    @BRAUCHT_SATZ
     def test_satz_endet_vor_block_107(self):
         dateien = sorted((int(d.name.split("_")[0]), d.stat().st_size) for d in DSET.glob("*.ICO"))
         self.assertEqual(dateien[0][0], 24)
@@ -628,6 +633,7 @@ class Speicher(unittest.TestCase):
         self.assertTrue(all(g <= 16 * db.SEKTOR for _, g in dateien))
 
 
+@BRAUCHT_SATZ
 class Pruefer(unittest.TestCase):
     """dwin_pruef.py am T5-Satz: ohne Fehler, und jede Gegenprobe fällt auf. Die Kopie besteht aus Verweisen."""
 

@@ -2,7 +2,7 @@
 
 **Löscht Rockets Software endgültig. Eine Sicherung gibt es nicht, denn der Chip ist gesperrt.**
 
-Stand: **Am 23.12.2026 am echten Chip gelaufen.** Der Chip wurde gelöscht und mit eigener Software 1.0 beschrieben, der Vergleich war Byte für Byte gut. Es löscht erst nach bestandener Schutzprobe für genau diesen Chip (`../bdm_schutzprobe`), Chipnummer und getipptem Satz.
+Stand: **Einmal am echten Chip gelaufen.** Der Chip wurde gelöscht und mit eigener Software 1.0 beschrieben, der Vergleich war Byte für Byte gut. Es löscht erst nach bestandener Schutzprobe für genau diesen Chip (`../bdm_schutzprobe`), Chipnummer und getipptem Satz.
 
 **Das erste Löschen läuft hierüber**: gleicher ESP, gleicher Stift, gleiche Bitebene und gleiche Versorgung wie `../bdm_abgleich`, das am echten Chip schon lief.
 
@@ -83,7 +83,7 @@ Nach jedem Fehler beginnt es wieder bei 2, bis zu fünf Durchgänge. Fortgesetzt
 
 **Vor dem Ja zu klären. Nur `ansehen` am Chip (oder `../bdm_abgleich`) klärt die ersten beiden Punkte, und auch das nur teilweise.**
 
-- **Schutz:** FPROT FF und EEPROT 87, gelesen am 22.12.2026: nichts ist geschützt. Wären sie gesetzt, muss sich der Schutz über BDM aufheben lassen. RM S. 91 verlangt genau das, S. 113 und 115 sagen, er lasse sich nur verschärfen. Geht es nicht, lehnt der Chip das Löschen ab, und Rockets Software bleibt unverändert.
+- **Schutz:** FPROT FF und EEPROT 87, gelesen: nichts ist geschützt. Wären sie gesetzt, muss sich der Schutz über BDM aufheben lassen. RM S. 91 verlangt genau das, S. 113 und 115 sagen, er lasse sich nur verschärfen. Geht es nicht, lehnt der Chip das Löschen ab, und Rockets Software bleibt unverändert.
 - **Strom weg in den ersten rund 0,2 s** (während 08 oder der Phrase FF78–FF7F): Liest der Chip dieses Feld beim nächsten Einschalten mit Doppelbitfehler, kommt er ganz geschützt hoch. Ließe sich der Schutz dann nicht aufheben, wäre der **Chip verloren** (am Modell 2 von 366 Ausfallstellen). Ob er sich aufheben lässt, klärt nur `../bdm_schutzprobe`. Dieses Fenster gibt es bei **jedem** Löschbeginn, deshalb löscht der Kern nicht noch einmal, wenn der Chip schon leer ist. Kommt der Chip doch ganz geschützt hoch: stromlos machen und neu einsteigen, mindestens zehnmal. Außerhalb davon schadet ein Stromausfall nicht: neu einsteigen, neu löschen.
 - **Strom weg mitten im Löschen:** Reste von Rockets Programm samt Resetvektor können stehen bleiben. Auch deshalb nie ans Netz, bevor das Skript fertig ist.
 - **Der Taktabgleich (H1) muss vorher gemessen sein**, sonst gibt es keinen Freigabe-Bau. Werkzeug: `../bdm_abgleich`, es zeigt auch FPROT und EEPROT.

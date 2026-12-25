@@ -152,15 +152,11 @@ def matter_pruefen(sim: Sim, tag: str, demo: bool) -> None:
            and k.get("manuell", "").isdigit(), str(k))
     pruefe(f"{tag} matter: Test-IDs gekennzeichnet", d.get("geraet", {}).get("test_ids") is True)
     ep = {e["id"]: e for e in d.get("endpunkte", [])}
-    pruefe(f"{tag} matter: 10 Endpunkte mit zustand und grund (8 Wassermelder, 9 Energie, 10 Gefahr)", len(ep) == 10
+    pruefe(f"{tag} matter: Endpunkte mit zustand und grund (7 Wartung und 10 Gefahr entfallen)", sorted(ep) == [1, 2, 3, 4, 5, 6, 8, 9]
            and all(e["zustand"] in ("aktiv", "wartet") and "grund" in e for e in ep.values()))
     pruefe(f"{tag} matter: Kessel als Temperatursensoren aktiv",
            all(ep.get(i, {}).get("zustand") == "aktiv" and ep[i]["typ"] == "temperatursensor" for i in (1, 2)),
            str([(ep.get(i, {}).get("zustand"), ep.get(i, {}).get("grund")) for i in (1, 2)]))
-    m7 = ep.get(7, {})
-    pruefe(f"{tag} matter: Endpunkt 7 Wartung fällig, Kontaktsensor aktiv, geschlossen (nichts fällig)",
-           m7.get("typ") == "kontaktsensor" and m7.get("zustand") == "aktiv" and m7.get("matter_wert") is True,
-           str({k: m7.get(k) for k in ("typ", "zustand", "grund", "wert", "matter_wert")}))
     m4 = ep.get(4, {})
     if demo:
         pruefe(f"{tag} matter: Maschine (Ein/Aus) aktiv in Stufe 3", m4.get("zustand") == "aktiv", str(m4.get("grund")))
@@ -278,8 +274,8 @@ def rezepte_pruefen(sim: Sim, tag: str, demo: bool) -> None:
     st, d, _ = sim.get("/api/v1/rezepte")
     pruefe(f"{tag} GET rezepte leer mit Grenzen", st == 200 and d.get("rezepte") == [] and d.get("aktiv") is None
            and d.get("rezepte_max", 0) > 0 and d.get("eintraege_max", 0) > 0, f"{st} {d}")
-    st, d, _ = sim.anfrage("POST", "/api/v1/rezepte", {"kurzname": "Rauchtest", "kaffee_soll": 89})
-    pruefe(f"{tag} POST rezepte Soll 89 → 400 mit felder", st == 400 and "kaffee_soll" in d.get("felder", {}), f"{st} {d}")
+    st, d, _ = sim.anfrage("POST", "/api/v1/rezepte", {"kurzname": "Rauchtest", "kaffee_soll": 39})
+    pruefe(f"{tag} POST rezepte Soll 39 → 400 mit felder", st == 400 and "kaffee_soll" in d.get("felder", {}), f"{st} {d}")
     st, r, _ = sim.anfrage("POST", "/api/v1/rezepte", {"kurzname": "Rauchtest", "getraenk": "Espresso",
                                                          "ziel_von_s": 25, "ziel_bis_s": 30, "kaffee_soll": 94})
     pruefe(f"{tag} POST rezepte → 201", st == 201 and r.get("id") and r.get("dosis_g") is None, f"{st} {r}")
@@ -339,7 +335,7 @@ def lauf(sim: Sim, tag: str, demo: bool) -> None:
         if demo:
             pruefe(f"{tag} verlauf {bereich}: heizt hat Daten", any(x is not None for x in heizt))
         else:
-            # Kaffeekessel heizt hat seit 09.12. eine Quelle (VP 1016), Dampfkessel heizt noch nicht (offen)
+            # Kaffeekessel heizt hat eine Quelle (VP 1016), Dampfkessel heizt noch nicht (offen)
             pruefe(f"{tag} verlauf {bereich}: Kaffee heizt hat Daten", any(x is not None for x in heizt))
             dampf = d.get("reihen", {}).get("kessel.dampf.heizt") or []
             pruefe(f"{tag} verlauf {bereich}: Dampf heizt ohne Quelle komplett null", all(x is None for x in dampf))
@@ -350,7 +346,7 @@ def lauf(sim: Sim, tag: str, demo: bool) -> None:
         st, d, _ = sim.get(pfad)
         pruefe(f"{tag} GET {pfad.split('?')[0]}", st == 200 and schluessel in d, f"{st} {list(d)[:6] if isinstance(d, dict) else d}")
     st, d, _ = sim.get("/api/v1/bezuege?anzahl=50")
-    # Auch im echten Vertrag: Bezug läuft = Seite 3 (belegt 09.12.2026), der Kodierer in sim.py legt sie so ab
+    # Auch im echten Vertrag: Bezug läuft = Seite 3 (belegt), der Kodierer in sim.py legt sie so ab
     pruefe(f"{tag} bezuege: gefüllt", bool(d["bezuege"]), str(len(d["bezuege"])))
     st, d, _ = sim.get("/api/v1/tage?anzahl=30")
     pruefe(f"{tag} tage: 30 Tage", len(d["tage"]) >= 30 if demo else isinstance(d["tage"], list), str(len(d["tage"])))
@@ -415,7 +411,7 @@ def lauf(sim: Sim, tag: str, demo: bool) -> None:
     for datei, typ in (("/", "text/html"), ("/app.js", "javascript"), ("/app.css", "text/css"), ("/seiten/maschine.js", "javascript"),
                       ("/seiten/system.js", "javascript"), ("/qr.js", "javascript"),
                       ("/ui.js", "javascript"), ("/diagramm.js", "javascript"),
-                      ("/seiten/verlauf.js", "javascript"), ("/seiten/einstellungen.js", "javascript"),
+                      ("/seiten/heizung.js", "javascript"), ("/seiten/einstellungen.js", "javascript"),
                       ("/seiten/technik.js", "javascript"), ("/seiten/home.js", "javascript"),
                       ("/seiten/logbuch.js", "javascript"), ("/seiten/zeitplan.js", "javascript"),
                       ("/seiten/gruppe.js", "javascript"), ("/seiten/temperaturen.js", "javascript"),

@@ -23,10 +23,24 @@ static bool beginnt(const char *s, const char *mit) { return strncmp(s, mit, str
 bool nz_frei(const char *methode, const char *pfad)
 {
     if (!strcmp(methode, "GET")) return !beginnt(pfad, "/api/v1/matter");   // dort stehen die Codes zum Koppeln. Am Anfang: n_kern_api() kürzt „/“ am Ende
-    static const char *const FREI[] = {"/api/v1/absicht", "/api/v1/marke", "/api/v1/rezepte", "/api/v1/logbuch", "/api/v1/platine/fehler/quittieren"};
+    static const char *const FREI[] = {"/api/v1/absicht", "/api/v1/marke", "/api/v1/rezepte", "/api/v1/logbuch", "/api/v1/platine/fehler/quittieren", "/api/v1/wlan/netze"};
     for (size_t i = 0; i < sizeof FREI / sizeof *FREI; i++)
         if (!strcmp(pfad, FREI[i])) return true;
     return beginnt(pfad, "/api/v1/rezepte/") || beginnt(pfad, "/api/v1/logbuch/");
+}
+
+bool nz_ist_absicht(const char *pfad)
+{
+    static const char A[] = "/api/v1/absicht";
+    return !strncmp(pfad, A, sizeof A - 1) && !pfad[sizeof A - 1 + strspn(pfad + sizeof A - 1, "/")];
+}
+
+bool nz_absicht_frei(const char *art)
+{
+    static const char *const ZU[] = {"zeitplan_aktiv", "abwesend_bis", "sperre", "bootschutz_zuruecksetzen"};
+    for (size_t i = 0; art && i < sizeof ZU / sizeof *ZU; i++)
+        if (!strcmp(art, ZU[i])) return false;
+    return true;
 }
 
 static bool gleich(const void *a, const void *b, size_t n)   // immer gleich lange

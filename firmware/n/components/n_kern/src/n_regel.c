@@ -71,19 +71,50 @@ static nrg_job_t *job_im_flug(n_regel_t *r)
     return NULL;
 }
 
+// Vorbrühwerte mitten im Bezug stoppten die Pumpe, die Shot-Zeit begänne neu: Sie warten auf das Bezugsende. Die
+// eine Stelle dafür, App, Display und Rezepte schreiben alle über die Aufträge hier
+static bool haelt_zurueck(const n_regel_t *r, const nrg_job_t *j)
+{
+    return j->art == NRG_A_EINST_SCHREIBEN && j->schluessel >= RR_E_VORBRUEHEN_AN && j->schluessel <= RR_E_VORBRUEHEN_PAUSE &&
+           r->status_da && r->status.zustand == RR_Z_BEZUG && n_regel_verbunden(r);
+}
+
+bool n_regel_job_nach_bezug(const n_regel_t *r, const nrg_job_t *j) { return j->stand != NRG_J_FERTIG && haelt_zurueck(r, j); }
+
+// EIN direkt nach STANDBY bei Hebel oben: Der Chip soll den Hebel erst im Standby gesehen haben, belegt durch den
+// nächsten STATUS. Nach der Frist geht EIN in jedem Fall hinaus
+static bool ein_zu_frueh(const n_regel_t *r, const nrg_job_t *j)
+{
+    return j->art == NRG_A_BEFEHL && j->befehl == RR_B_EIN && r->standby_offen && (r->status.eingaenge & 1u << RR_I_HEBEL) &&
+           r->status_n == r->standby_status_n && r->jetzt_ms - r->standby_ms < NRG_EIN_FRIST_MS;
+}
+
+// n_sprache.c hat den Roh-Modus: Der Chip lehnte jeden Befehl ab, er geht gleich nach dem Ende hinaus. Endet der Modus ohne Abmeldung,
+// gilt das Halten nicht weiter
+static bool roh_haelt(const n_regel_t *r, const nrg_job_t *j)
+{
+    return j->art == NRG_A_BEFEHL && r->befehle_halten && r->anz_roh_ms && r->jetzt_ms - r->anz_roh_ms < RR_ANZ_ROH_S * 1000;
+}
+
 static nrg_job_t *job_naechster(n_regel_t *r)
 {
     nrg_job_t *b = NULL;
     for (int i = 0; i < NRG_JOBS; i++)
-        if (r->job[i].id && r->job[i].stand == NRG_J_WARTET && (!b || r->job[i].id < b->id)) b = &r->job[i];
-    return b;
+        if (r->job[i].id && r->job[i].stand == NRG_J_WARTET && !haelt_zurueck(r, &r->job[i]) && !roh_haelt(r, &r->job[i]) &&
+            (!b || r->job[i].id < b->id))
+            b = &r->job[i];
+    return b && ein_zu_frueh(r, b) ? NULL : b;   // NULL statt überholen: die Reihenfolge der Befehle bleibt
 }
 
 static void job_fertig(n_regel_t *r, nrg_job_t *j, uint8_t ergebnis)
 {
-    (void)r;
     j->stand = NRG_J_FERTIG;
     j->ergebnis = ergebnis;
+    if (j->art == NRG_A_BEFEHL && j->befehl == RR_B_STANDBY && ergebnis == RR_OK) {
+        r->standby_offen = true;
+        r->standby_status_n = r->status_n;
+        r->standby_ms = r->jetzt_ms;
+    }
 }
 
 static nrg_job_t *job_neu(n_regel_t *r, uint8_t art)
@@ -120,15 +151,76 @@ uint32_t n_regel_befehl(n_regel_t *r, uint8_t befehl, int32_t arg, uint32_t absi
     return j->id;
 }
 
-uint32_t n_regel_einst_schreiben(n_regel_t *r, uint16_t schluessel, int32_t wert, uint32_t absicht)
+static uint32_t einst_auftrag(n_regel_t *r, uint16_t schluessel, int32_t wert, uint32_t absicht)
 {
     if (!rr_einst_info(schluessel)) return 0;
+    // Zurückgehalten: Es zählt nur der zuletzt gewünschte Wert, der wartende Auftrag bekommt ihn (die Schlange bleibt frei)
+    nrg_job_t *wartet = NULL;
+    for (int i = 0; i < NRG_JOBS; i++) {
+        nrg_job_t *x = &r->job[i];
+        if (x->id && x->stand == NRG_J_WARTET && x->schluessel == schluessel && haelt_zurueck(r, x) && (!wartet || x->id > wartet->id))
+            wartet = x;
+    }
+    if (wartet && !r->ohne_senden) {
+        wartet->arg = wert;
+        wartet->absicht = absicht;
+        return wartet->id;
+    }
     nrg_job_t *j = job_neu(r, NRG_A_EINST_SCHREIBEN);
     if (!j) return 0;
     j->schluessel = schluessel;
     j->arg = wert;
     j->absicht = absicht;
     return j->id;
+}
+
+uint32_t n_regel_einst_schreiben(n_regel_t *r, uint16_t schluessel, int32_t wert, uint32_t absicht)
+{
+    if (schluessel != RR_E_VORBRUEHEN_AN || !r->vorbr.an) return einst_auftrag(r, schluessel, wert, absicht);
+    // Nur der Wunsch ändert sich, der Auftrag ist damit erledigt
+    nrg_job_t *j = job_neu(r, NRG_A_EINST_SCHREIBEN);
+    if (!j) return 0;
+    nrg_einst_t *e = &r->einst[schluessel];
+    const rr_einst_info_t *info = rr_einst_info(schluessel);
+    j->schluessel = schluessel;
+    j->arg = wert;
+    j->absicht = absicht;
+    j->min = info->min;
+    j->max = info->max;
+    if (j->stand == NRG_J_FERTIG) return j->id;   // Update oder Lader
+    const bool passt = wert >= info->min && wert <= info->max;
+    if (passt) r->vorbr.wunsch = wert;
+    if (passt && e->gueltig) e->wert = wert;
+    j->wert = r->vorbr.wunsch;
+    job_fertig(r, j, passt ? RR_OK : RR_GRENZE);
+    return j->id;
+}
+
+void n_regel_vorbr_beginnen(n_regel_t *r, int32_t wunsch, int32_t ist)
+{
+    r->vorbr.an = true;
+    r->vorbr.wunsch = wunsch;
+    r->vorbr.ist = ist;
+    if (r->einst[RR_E_VORBRUEHEN_AN].gueltig) r->einst[RR_E_VORBRUEHEN_AN].wert = wunsch;
+}
+
+void n_regel_vorbr_ende(n_regel_t *r) { r->vorbr.an = false; }
+
+uint32_t n_regel_vorbr_stellen(n_regel_t *r, int32_t wert) { return einst_auftrag(r, RR_E_VORBRUEHEN_AN, wert, 0); }
+
+bool n_regel_vorbr_offen(const n_regel_t *r)
+{
+    for (int i = 0; i < NRG_JOBS; i++) {
+        const nrg_job_t *j = &r->job[i];
+        if (j->id && j->art == NRG_A_EINST_SCHREIBEN && j->schluessel == RR_E_VORBRUEHEN_AN && j->stand != NRG_J_FERTIG) return true;
+    }
+    return false;
+}
+
+bool n_regel_vorbr_an(const n_regel_t *r)
+{
+    const nrg_einst_t *an = n_regel_einst(r, RR_E_VORBRUEHEN_AN);
+    return an && (r->vorbr.an ? r->vorbr.ist : an->wert) == 1;
 }
 
 const nrg_job_t *n_regel_job(const n_regel_t *r, uint32_t id)
@@ -141,8 +233,7 @@ const nrg_job_t *n_regel_job(const n_regel_t *r, uint32_t id)
 
 bool n_regel_vorbrueht(const n_regel_t *r)
 {
-    const nrg_einst_t *an = r ? n_regel_einst(r, RR_E_VORBRUEHEN_AN) : NULL;
-    return an && an->wert == 1 && r->status_da && r->status.zustand == RR_Z_BEZUG && !r->status.bezug_ds;
+    return r && n_regel_vorbr_an(r) && r->status_da && r->status.zustand == RR_Z_BEZUG && !r->status.bezug_ds;
 }
 
 const nrg_einst_t *n_regel_einst(const n_regel_t *r, uint16_t schluessel)
@@ -259,6 +350,10 @@ static void einst_uebernehmen(n_regel_t *r, const rr_einst_wert_t *w, bool wert_
     if (!e->gueltig) r->gelesen++;
     e->gueltig = true;
     if (wert_gilt) e->wert = w->wert;
+    if (r->vorbr.an && w->schluessel == RR_E_VORBRUEHEN_AN) {
+        if (wert_gilt) r->vorbr.ist = w->wert;
+        e->wert = r->vorbr.wunsch;
+    }
     e->min = w->min;
     e->max = w->max;
     if (wert_gilt) takt_einst(r, w->schluessel);
@@ -347,6 +442,7 @@ static void rahmen(n_regel_t *r)
         if (a.auf_typ == RR_BEFEHL && j && j->art == NRG_A_BEFEHL && j->folge == a.auf_folge) {
             job_fertig(r, j, a.ergebnis);
             if (j->befehl == RR_B_WERKSEINSTELLUNG && a.ergebnis == RR_OK && n_regel_geraet(r) == RR_G_ORIGINALPLATINE) {
+                r->vorbr.wunsch = rr_einst_info(RR_E_VORBRUEHEN_AN)->werk;
                 r->nach_alle = true;
                 r->nach_index = 0;
             }
@@ -444,6 +540,11 @@ void n_regel_schritt(n_regel_t *r, int64_t ms)
 
     // Auftrag im Flug: wiederholen oder aufgeben
     nrg_job_t *flug = job_im_flug(r);
+    if (flug && haelt_zurueck(r, flug)) {   // Antwort fehlt und der Bezug läuft: keine Wiederholung mitten hinein
+        flug->stand = NRG_J_WARTET;
+        flug->versuche = 0;
+        flug = NULL;
+    }
     if (flug) {
         if (ms - flug->gesendet_ms >= RR_WIEDERHOLEN_MS) {
             if (flug->versuche <= RR_WIEDERHOLUNGEN) {
@@ -482,6 +583,10 @@ void n_regel_schritt(n_regel_t *r, int64_t ms)
             while (!(r->lesen_sofort >> b & 1)) b++;
             r->lesen_sofort &= (uint8_t)~(1u << b);
             r->lese_index = BEDIENBAR[b];
+            lesen_senden(r);
+        } else if (r->stufe == NRG_BEREIT && verb && r->lesen_eine) {
+            r->lese_index = (uint16_t)(r->lesen_eine - 1);
+            r->lesen_eine = 0;
             lesen_senden(r);
         } else if (r->stufe == NRG_BEREIT && verb && (r->nach_alle || ms - r->nach_ms >= NRG_NACHLESEN_MS)) {
             r->nach_ms = ms;
@@ -535,6 +640,11 @@ const char *n_regel_lage_text(int lage)
 int64_t n_regel_status_alter(const n_regel_t *r)
 {
     return r->status_da && r->status_ms >= 0 ? r->jetzt_ms - r->status_ms : -1;
+}
+
+void n_regel_nachlesen(n_regel_t *r, uint16_t schluessel)
+{
+    if (schluessel < RR_E_ANZAHL) r->lesen_eine = (uint16_t)(schluessel + 1);
 }
 
 bool n_regel_zusatz(n_regel_t *r, nrg_zusatz_fn f, void *ctx)

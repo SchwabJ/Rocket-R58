@@ -66,6 +66,9 @@ def handler_fuer(kern, web_wurzel: Path):
 
         def _api(self, methode: str) -> None:
             u = urlparse(self.path)
+            if kern.muehle.fort():               # der ESP ist gerade im Netz der Mühlen-Steckdose: keine Antwort
+                self.close_connection = True
+                return
             self._warten_bei_pause(u.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if methode == "POST" and u.path.rstrip("/") == "/api/v1/platine/software/datei":   # Rohbytes, kein JSON
@@ -75,6 +78,8 @@ def handler_fuer(kern, web_wurzel: Path):
                     self._json(413, {"fehler": "Datei zu groß", "code": "abbild"})
                     return
                 k = {"roh": self.rfile.read(n), "name": unquote(self.headers.get("X-Dateiname") or "")}
+            elif methode == "POST" and u.path.rstrip("/") == "/api/v1/platine/anzeige/roh":   # Rohbytes fürs große Display
+                k = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             else:
                 k = self._koerper() if methode in ("POST", "PUT") else None
             if k == "__kaputt__":

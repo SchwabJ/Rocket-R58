@@ -47,7 +47,7 @@ static inline bool st_sender_laeuft(const st_sender_t *s) { return s->ergebnis =
 // sonst verwirft der Lader ihn. War die Lücke größer, kommt der Rahmen noch einmal, spätestens nach ST_BLIND_ERNEUT Malen gibt der Sender auf
 // (laeuft = false, fortschritt < 100). Zwischen zwei Rahmen muss die Leitung ruhig sein, dafür sorgen die Pausen.
 #define ST_BLIND_LUECKE_MS 15u
-#define ST_BLIND_ERNEUT 20u
+#define ST_BLIND_ERNEUT 100u
 
 typedef struct {
     const uint8_t *datei;

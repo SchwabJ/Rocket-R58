@@ -1426,7 +1426,7 @@ def t_mini(b):
     folgen = [f for t, f, _ in antworten(c, ab)[0] if t == 0x83]
     p(folgen == list(range(len(daten))), 'Quittungen %s' % folgen)
     c.laufe(20)
-    p(not c.mini.verschluckt, '%d Bytes beim Abschalten verschluckt: An der Maschine blieb das Display so am 23.12.2026 ohne Daten' % c.mini.verschluckt)
+    p(not c.mini.verschluckt, '%d Bytes beim Abschalten verschluckt: An der Maschine blieb das Display so ohne Daten' % c.mini.verschluckt)
     p(bytes(g[1] for g in c.mini.gesendet) == daten, 'kam an: %s' % bytes(g[1] for g in c.mini.gesendet).hex())
     p(all(abs(g[2] / 9600 - 1) < 0.02 for g in c.mini.gesendet), 'Baudrate %s' % sorted({round(g[2]) for g in c.mini.gesendet}))
     p(len(c.mini.treibt) == len(daten) and c.mini.offen is None, 'Pin nicht nach jedem Byte frei: %d' % len(c.mini.treibt))

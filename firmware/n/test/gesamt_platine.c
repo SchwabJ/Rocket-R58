@@ -300,7 +300,8 @@ static void takt(void)
         nanz_kern_takt(g_anz, g_mono);
     }
     // Seit wann sind die Leitungen in Ordnung?
-    if (!g_mb_da || !DA.strom || !st_heil(&DA.rein) || !st_heil(&DA.raus)) G.anz_heil_ms = -1;
+    // Auch ein Display, das falsche Seiten und Tasten meldet (DA.luegt), ist gestört: Was es zeigt, kann der Kern nicht wissen
+    if (!g_mb_da || !DA.strom || DA.luegt || !st_heil(&DA.rein) || !st_heil(&DA.raus)) G.anz_heil_ms = -1;
     else if (G.anz_heil_ms < 0) G.anz_heil_ms = g_mono;
     if (!g_mb_da || !g_esp_da || !st_heil(&g_zum_kern) || !st_heil(&g_zum_esp)) g_cn4_heil = -1;
     else if (g_cn4_heil < 0) g_cn4_heil = g_mono;

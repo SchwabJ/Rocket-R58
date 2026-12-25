@@ -3,6 +3,7 @@
 // der Regelrechner prüft seine Grenzen. „Nur im Standby“-Werte gehen nur im Standby; gelernte Werte nur mit ausdrücklichem Häkchen.
 import { esc, setHTML, toast } from "../app.js";
 import { regelSeite, einstLaden, einstFehlt, einstKennt, EINST, EINST_NAMEN, einstText, einstTitel, ruheOk, regelAnfrage, hilfe } from "../regel.js";
+import { t, locale } from "../sprache.js";
 
 const FORMAT = "rocket-r58-regel-einstellungen";
 /** Gelernte Werte (entstehen in der Einrichtung): nur mit Häkchen zurückspielen. */
@@ -11,7 +12,7 @@ const GELERNT = ["kennlinie_belegt", "ntc_kaffee_r25", "ntc_kaffee_b", "ntc_damp
 /** Diese zuletzt schreiben, weil der Regelrechner sie gegen die anderen prüft. */
 const ZULETZT = ["kennlinie_belegt", "einrichtung_fertig"];
 
-export const info = "Einstellungen des Regelrechners als Datei sichern und wieder einspielen, ähnlich einer Konfigurationsdatei. Vor dem Schreiben zeigt eine Vorschau jede Änderung.";
+export const info = t("Einstellungen des Regelrechners als Datei sichern und wieder einspielen, ähnlich einer Konfigurationsdatei. Vor dem Schreiben zeigt eine Vorschau jede Änderung.");
 
 export default function seite() { return regelSeite(innen, undefined, { senden: true }); }
 
@@ -34,33 +35,33 @@ function innen() {
     }
     return aus;
   }
-  const TEXT = { aendern: "wird geschrieben", gleich: "gleich", unbekannt: "gibt es nicht", ungueltig: "kein ganzer Wert", grenzen: "außerhalb der Grenzen", gelernt: "gelernter Wert, Häkchen nötig", standby: "nur im Standby" };
+  const TEXT = { aendern: t("wird geschrieben"), gleich: t("gleich"), unbekannt: t("gibt es nicht"), ungueltig: t("kein ganzer Wert"), grenzen: t("außerhalb der Grenzen"), gelernt: t("gelernter Wert, Häkchen nötig"), standby: t("nur im Standby") };
 
   function karteSichern() {
     // Ohne Sendefreigabe kann N die Einstellungen der eigenen Software nicht lesen: dann gibt es nichts zu sichern
     const n = EINST_NAMEN.filter(einstKennt).length;
-    return `<h2>Sichern</h2><div class="liste"><div class="zeile gestapelt"><span class="links"><span class="titel">Alle Einstellungen herunterladen</span>
-      <span class="sub">${n ? `${n} Werte, auch die gelernten` : "noch nicht gelesen"}</span></span>
-      <span class="r"><button class="knopf klein haupt" data-sichern ${n ? "" : "disabled"}>Herunterladen</button></span></div></div>`;
+    return `<h2>${t("Sichern")}</h2><div class="liste"><div class="zeile gestapelt"><span class="links"><span class="titel">${t("Alle Einstellungen herunterladen")}</span>
+      <span class="sub">${n ? t("{n} Werte, auch die gelernten", { n }) : t("noch nicht gelesen")}</span></span>
+      <span class="r"><button class="knopf klein haupt" data-sichern ${n ? "" : "disabled"}>${t("Herunterladen")}</button></span></div></div>`;
   }
   function karteEinspielen() {
     const z = zeilen(), aender = z.filter(x => x.status === "aendern"), zeigen = z.filter(x => x.status !== "gleich");
-    let o = `<h2>Wiederherstellen</h2><div class="liste"><div class="zeile gestapelt"><span class="links"><span class="titel">Datei wählen</span>
-      <span class="sub">${datei ? esc(datei.name) + (datei.erzeugt ? " · gesichert " + esc(new Date(datei.erzeugt).toLocaleString("de-DE")) : "") : "Eine zuvor gesicherte Datei"}</span></span>
-      <span class="r"><label class="knopf klein" style="cursor:pointer">Datei öffnen<input type="file" accept=".json,application/json" data-datei hidden></label></span></div></div>`;
+    let o = `<h2>${t("Wiederherstellen")}</h2><div class="liste"><div class="zeile gestapelt"><span class="links"><span class="titel">${t("Datei wählen")}</span>
+      <span class="sub">${datei ? esc(datei.name) + (datei.erzeugt ? t(" · gesichert ") + esc(new Date(datei.erzeugt).toLocaleString(locale())) : "") : t("Eine zuvor gesicherte Datei")}</span></span>
+      <span class="r"><label class="knopf klein" style="cursor:pointer">${t("Datei öffnen")}<input type="file" accept=".json,application/json" data-datei hidden></label></span></div></div>`;
     if (!datei) return o;
-    o += `<div class="liste" style="margin-top:8px"><div class="zeile"><span class="links"><span class="titel">Gelernte Werte mit zurückspielen</span>
-      <span class="sub">Kennlinien, Heizströme, Hebel, Lecksensor</span></span>
-      <span class="r"><input type="checkbox" data-gelernt ${mitGelernt ? "checked" : ""} aria-label="Gelernte Werte mit zurückspielen"></span></div></div>`;
-    if (!ruheOk()) o += `<p class="liste-wert">Nicht im Standby: „nur im Standby“-Werte warten</p>`;
-    o += `<h2>Vorschau</h2>`;
+    o += `<div class="liste" style="margin-top:8px"><div class="zeile"><span class="links"><span class="titel">${t("Gelernte Werte mit zurückspielen")}</span>
+      <span class="sub">${t("Kennlinien, Heizströme, Hebel, Lecksensor")}</span></span>
+      <span class="r"><input type="checkbox" data-gelernt ${mitGelernt ? "checked" : ""} aria-label="${t("Gelernte Werte mit zurückspielen")}"></span></div></div>`;
+    if (!ruheOk()) o += `<p class="liste-wert">${t("Nicht im Standby: „nur im Standby“-Werte warten")}</p>`;
+    o += `<h2>${t("Vorschau")}</h2>`;
     o += zeigen.length ? `<div class="liste">${zeigen.map(x => `<div class="zeile"><span class="links"><span class="titel">${esc(einstTitel(x.n))}${EINST.map[x.n] ? hilfe("einst-" + x.n, x.n) : ""}</span>
       <span class="sub">${esc(x.n)} · ${esc(TEXT[x.status])}</span></span>
       <span class="r" style="color:${x.status === "aendern" ? "var(--text)" : "var(--leise)"}">${x.alt != null && einstKennt(x.n) ? esc(einstText(x.n, x.alt)) : "–"} → ${einstKennt(x.n) ? esc(einstText(x.n, x.neu)) : esc(String(x.neu))}</span></div>`).join("")}</div>`
-      : `<p class="leer-satz">Nichts zu ändern.</p>`;
-    o += `<div class="knopfreihe" style="margin-top:12px"><button class="knopf klein haupt" data-einspielen ${aender.length && !laeuft ? "" : "disabled"}>${aender.length} ${aender.length === 1 ? "Änderung" : "Änderungen"} übernehmen</button>
-      <button class="knopf klein" data-verwerfen>Verwerfen</button></div>`;
-    if (bericht) o += `<div class="karte" style="margin-top:12px"><p class="kartentitel">${bericht.ok} übernommen${bericht.fehl.length ? `, ${bericht.fehl.length} abgelehnt` : ""}</p>${bericht.fehl.map(f => `<p class="kartenunter" style="margin:4px 0">${esc(einstTitel(f.n))}: ${esc(f.text)}</p>`).join("")}</div>`;
+      : `<p class="leer-satz">${t("Nichts zu ändern.")}</p>`;
+    o += `<div class="knopfreihe" style="margin-top:12px"><button class="knopf klein haupt" data-einspielen ${aender.length && !laeuft ? "" : "disabled"}>${aender.length} ${t("{a} übernehmen", { a: aender.length === 1 ? t("Änderung") : t("Änderungen") })}</button>
+      <button class="knopf klein" data-verwerfen>${t("Verwerfen")}</button></div>`;
+    if (bericht) o += `<div class="karte" style="margin-top:12px"><p class="kartentitel">${t("{ok} übernommen", { ok: bericht.ok })}${bericht.fehl.length ? t(", {length} abgelehnt", { length: bericht.fehl.length }) : ""}</p>${bericht.fehl.map(f => `<p class="kartenunter" style="margin:4px 0">${esc(einstTitel(f.n))}: ${esc(f.text)}</p>`).join("")}</div>`;
     return o;
   }
   function zeichnen() {
@@ -84,7 +85,7 @@ function innen() {
       if (j?.format !== FORMAT || typeof j.einstellungen !== "object" || j.einstellungen === null) throw new Error();
       datei = { name: f.name, erzeugt: j.erzeugt, einstellungen: j.einstellungen };
       bericht = null;
-    } catch { datei = null; toast("Das ist keine Sicherung der Einstellungen.", true); }
+    } catch { datei = null; toast(t("Das ist keine Sicherung der Einstellungen."), true); }
     zeichnen();
   }
   async function einspielen() {

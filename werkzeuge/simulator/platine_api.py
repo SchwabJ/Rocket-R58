@@ -166,7 +166,7 @@ def fehler_texte() -> dict:
     return aus
 
 
-# Anlernen: Messwerte und Reglerwerte wie an der Maschine am 23.12.2026, Schritte mit ihrem Ende in Sekunden
+# Anlernen: Messwerte und Reglerwerte wie an der Maschine, Schritte mit ihrem Ende in Sekunden
 LERN_WERTE = {"kaffee": ({"tempo": 0.59, "verzug_s": 8.0, "halten_prozent": 10.4}, (13500, 270, 60000)),
               "dampf": ({"tempo": 0.42, "verzug_s": 4.0, "halten_prozent": 6.2}, (35000, 900, 84000))}
 MINI_DAUER_S = 330.0
@@ -209,7 +209,7 @@ class PlatineApi:
         self.geschaltet: set = set()
         self.zuordnung = "richtig"         # richtig | vertauscht | dampf_tot | kaffee_tot
         self.probe = None                  # laufende oder letzte Zuordnungsprobe: {heizung, t, werte, fehler}
-        self.mini = {"version": 2, "laeuft": False, "prozent": 0, "wiederholt": 0, "ergebnis": None}   # Update des kleinen Displays (n_mini.c)
+        self.mini = {"version": 2, "laeuft": False, "prozent": 0, "wiederholt": 0, "pause_ms": 0, "kern_ms": 0, "ergebnis": None}   # Update des kleinen Displays (n_mini.c)
         self.mini_s = 0.0
         self.lern_auto = True
         self.lern = None                   # laufendes Anlernen: {offen: [ids], kessel, t}
@@ -1109,6 +1109,12 @@ class PlatineApi:
         return {"schritt": self._einrichtung()["schritt"]}
 
     # ------------------------------------------------------------------ API
+    def _anzeige_roh(self) -> dict:
+        """Roh-Modus des großen Displays: Der Simulator hat keins, er nimmt die Bytes nur an (wie der ESP im Standby oder Fehler)."""
+        if self.regel.zustand not in (Z["standby"], Z["fehler"]):
+            raise Fehler(409, "Erst die Maschine in Standby schalten", "nicht_standby")
+        return {}
+
     def api(self, methode: str, r: str, k, quelle: str):
         """r = Pfad ab „platine/“. Gibt (status, objekt) zurück."""
         try:
@@ -1116,6 +1122,7 @@ class PlatineApi:
                 raise Fehler(423, "Bedienung aus der Ferne gesperrt", "gesperrt")
             f = {"GET software": lambda: self._software(),
                  "POST software/datei": lambda: self._hochladen(k),
+                 "POST anzeige/roh": lambda: self._anzeige_roh(),
                  "POST software/aktualisieren": lambda: self._aktualisieren(k),
                  "POST software/abbrechen": lambda: self._abbrechen(),
                  "GET cnp": lambda: self._cnp_json(),

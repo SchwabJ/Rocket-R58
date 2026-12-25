@@ -2,7 +2,7 @@
 """Sucht einen Übersetzungsfehler von SDCC 4.6.0 (-ms08) im erzeugten Assembler. Aufruf: s08_h_register.py datei.asm …
 
 Beim Vergleich zweier Byte legt SDCC eines auf den Stapel und wirft es danach mit „pulh“ weg (psha, cpx 1,s, pulh). Dabei geht H
-verloren. Rechnet der Code dahinter weiter mit H = 0, liest oder schreibt „(_feld),x“ bis zu 65 KB daneben. Gefunden 22.12.2026 an
+verloren. Rechnet der Code dahinter weiter mit H = 0, liest oder schreibt „(_feld),x“ bis zu 65 KB daneben. Gefunden an
 stell_max[] in or_anzeige.c. Verfolgt jeden Weg hinter so einem pulh, bis H neu gesetzt ist; ein Zugriff über X davor ist der Fehler."""
 import glob
 import os

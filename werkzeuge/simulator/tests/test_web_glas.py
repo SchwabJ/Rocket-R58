@@ -139,7 +139,7 @@ class Navigation(unittest.TestCase):
         self.assertIn('import { bewegungStarten } from "./bewegung.js"', (WEB / "app.js").read_text(encoding="utf-8"))
 
     def test_zurueckhaltend(self):
-        """19.12.: nicht übertreiben. Kein Tastlicht, keine Glas-Kopfzeile, Überschwingen der Linse höchstens etwa 3 %."""
+        """Nicht übertreiben. Kein Tastlicht, keine Glas-Kopfzeile, Überschwingen der Linse höchstens etwa 3 %."""
         alles = CSS + JS + (WEB / "index.html").read_text(encoding="utf-8")
         for weg in ("kopfleiste", "tastlicht", "gedrueckt"):
             self.assertNotIn(weg, alles)

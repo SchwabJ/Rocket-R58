@@ -24,6 +24,10 @@ extern "C" {
 typedef struct n_kern n_kern_t;
 struct n_regel;
 
+// Flashmodus: Das kleine Display bekommt gerade Software, zwischen zwei Byte dürfen höchstens 15 ms liegen. So lange ruht alles, was dafür
+// nicht gebraucht wird: App und Ereignisse, Mühle, MQTT, Matter-Meldungen, Sprachbild, Speichern im Flash. Ohne Sperre fragbar, k darf NULL sein
+bool n_kern_flashmodus(const n_kern_t *k);
+
 typedef enum { N_RICHTUNG_M_D = 0, N_RICHTUNG_D_M = 1 } n_richtung_t;
 
 typedef struct {
@@ -36,6 +40,8 @@ typedef struct {
     const char *wlan_ssid;      // NULL = nicht verbunden
     int wlan_rssi;
     const char *wlan_ip;
+    int8_t wlan_dauernd;        // ohne Stromsparen, −1 = unbekannt
+    int8_t bluetooth;           // läuft, −1 = unbekannt
     bool hotspot;               // eigenes WLAN zum Einrichten offen
     uint16_t hotspot_kennung;   // XXXX in „Rocket-R58-XXXX“
     bool ntp_ok;
@@ -80,8 +86,9 @@ typedef struct {
     // POST /api/v1/matter {"aktion":"kopplung_starten"}: Kopplungsfenster öffnen, auch für eine weitere
     // Steuerung. Rückgabe: offen in Sekunden (> 0) oder < 0 = Fehler.
     int (*matter_kopplung_starten)(void *ctx);
-    // GET /api/v1/wlan/netze: WLAN-Netze in Reichweite als JSON-Liste schreiben, HTTP-Status zurück
-    int (*wlan_netze)(void *ctx, n_json_t *aus);
+    // /api/v1/wlan/netze: letztes Ergebnis der WLAN-Suche als JSON-Liste schreiben, HTTP-Status zurück. suchen (POST)
+    // stößt vorher eine neue Suche an, GET liest nur
+    int (*wlan_netze)(void *ctx, bool suchen, n_json_t *aus);
     // POST /api/v1/wlan {"ssid","passwort"}: Heim-WLAN hinterlegen und verbinden, 0 = angestoßen, < 0 = Fehler,
     // N_WLAN_NUR_AN_DER_MASCHINE = geänderte Daten, für diese Anfrage nicht erlaubt (n_hotspot_netz_erlaubt)
     int (*wlan_setzen)(void *ctx, const char *ssid, const char *passwort);
@@ -91,6 +98,11 @@ typedef struct {
     bool (*wlan_schluessel)(void *ctx, char *puffer, size_t n);
     // GET /api/v1/system: Laufzeitdaten der Plattform
     void (*system_info)(void *ctx, n_system_info_t *info);
+    // Uhr (n_uhr.h), alle NULL = Plattform ohne stellbare Uhr. Quelle: bei manuell darf SNTP die Uhr nicht stellen.
+    // uhr_zone: POSIX-TZ-Text. uhr_stellen: Systemuhr auf ms (UTC)
+    void (*uhr_quelle)(void *ctx, bool manuell);
+    void (*uhr_zone)(void *ctx, const char *posix);
+    void (*uhr_stellen)(void *ctx, int64_t ms);
     // Sendeweg für Absichten mit Tastenfolge (NULL = keiner, Stufe 1a)
     n_sendeweg_t sendeweg;
     // Diese Firmware darf der Maschine nichts senden (keine Sendefreigabe, nur mithören). Der Kern lehnt Befehle an die Maschine
@@ -133,6 +145,7 @@ void n_kern_regel_anbinden(n_kern_t *k, struct n_regel *r);
 void n_kern_quelle_setzen(n_kern_t *k, struct n_regel *r, const n_sendeweg_t *weg);
 // Einstellung „platine.software“ (Regel): 0 automatisch, 1 Originalsoftware, 2 eigene Software (nsw_wahl_t)
 int n_kern_platine_wahl(const n_kern_t *k);
+bool n_kern_bluetooth_aus(const n_kern_t *k);   // Regel funk.bluetooth
 // Ruhe ohne Licht (nur Ersatzplatine): Regelrechner meldet Netzschalter aus oder Standby. Dann sind Zustands-LED und
 // Unterboden aus und das DWIN dunkel (Standby-Verbrauch); false ohne Regelrechner oder ohne Status.
 bool n_kern_ruhe_dunkel(const n_kern_t *k);
@@ -189,6 +202,8 @@ int n_kern_api(n_kern_t *k, const char *methode, const char *pfad, const char *q
 bool n_web_schreiben_erlaubt(const char *host, const char *origin);
 // Aufgaben nach der Antwort (Neustart). true = Plattform soll neu starten.
 bool n_kern_neustart_angefordert(n_kern_t *k);
+// Neustart aus eigenem Anlass: sichert die Daten und schreibt text ins Journal. false = gerade nicht (Bezug, Hebel oben, Update)
+bool n_kern_neustart_leise(n_kern_t *k, const char *text);
 
 // ------------------------------------------------------------------ Matter
 void n_kern_matter_kopplungsdaten(n_kern_t *k, uint16_t diskriminator, uint32_t passcode);
@@ -197,8 +212,11 @@ void n_kern_matter_lage(n_kern_t *k, const n_controller_t *c, int anzahl);
 // Apple Home übernimmt Namen nur von überbrückten Geräten: Ein Sammelpunkt (Aggregator) führt alle Endpunkte des Vertrags.
 // Seine ID liegt hinter jeder, die der Vertrag vergeben kann (1…NV_MAX_ENDPUNKTE).
 #define N_MATTER_SAMMELPUNKT (NV_MAX_ENDPUNKTE + 1)
+// „Mühle“: die Steckdose als überbrücktes Gerät. Nur da, solange eine eingerichtet ist, die nicht selbst Matter kann (muehle_matter_stand). Steht nicht im
+// Vertrag, weil sie keinen Wert der Maschine meldet. Die Nummer liegt fest hinter dem Sammelpunkt: So bleibt jede andere, wie sie ist
+#define N_MATTER_MUEHLE (N_MATTER_SAMMELPUNKT + 1)
 #define N_MATTER_NAME_ZEICHEN 32   // NodeLabel und UniqueID, in Byte
-// Name eines Endpunkts aus dem Vertrag, zwischen ganzen UTF-8-Zeichen gekürzt. Unbekannte ID: leer.
+// Name eines Endpunkts aus dem Vertrag (oder „Mühle“), zwischen ganzen UTF-8-Zeichen gekürzt. Unbekannte ID: leer.
 void n_kern_matter_name(const n_kern_t *k, int endpunkt_id, char aus[N_MATTER_NAME_ZEICHEN + 1]);
 // Beim Start den NodeLabel neu schreiben? Ja, solange keine Steuerung gekoppelt ist oder noch keiner gespeichert ist. Ein in
 // der Home-App vergebener Name bleibt so über Neustarts und Updates stehen.
@@ -224,8 +242,10 @@ bool n_kern_matter_anlegen(const n_kern_t *k, int endpunkt_id);
 // Aktueller Matter-Wert eines Endpunkts: Temperatur in 0,01 °C, Energiesensor Leistung in mW, sonst bool.
 // false = unbekannt (null).
 bool n_kern_matter_wert(n_kern_t *k, int endpunkt_id, int32_t *zahl, bool *b);
-// Zustand eines Kontakts, solange der Wert unbekannt ist. Meldet er Schlechtes durch Öffnen (gleich: false, z. B. „Gefahr
-// Heizung“), bleibt er geschlossen: Sonst käme nach jedem Start des ESP ein Fehlalarm in Apple Home. Sonst false (offen).
+void n_kern_matter_muehle(n_kern_t *k, uint8_t stand);   // nmu_matter, für GET /api/v1/matter
+// Zustand eines Kontakts, solange der Wert unbekannt ist. Meldet er Schlechtes durch Öffnen (gleich: false), bleibt er
+// geschlossen: Sonst käme nach jedem Start des ESP ein Fehlalarm in Apple Home. Sonst false (offen). Zurzeit hat das Protokoll
+// keinen solchen Kontakt.
 bool n_kern_matter_ruhe(const n_kern_t *k, int endpunkt_id);
 // Energiesensor: Gesamtenergie seit Einbau in mWh (über Neustarts erhalten). false = keine Quelle oder Wert nicht verwertbar.
 bool n_kern_matter_energie(n_kern_t *k, int endpunkt_id, int64_t *energie_mwh);

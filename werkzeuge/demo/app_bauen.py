@@ -30,7 +30,7 @@ DATEN = HIER / "app_daten.json"
 MODELL = HIER / "demo.js"
 SIM = REPO / "werkzeuge/simulator"
 
-VERSION = "1.12"                                   # Hauptplatine, die die Demo zeigt (Vorbrühen mit Shot-Zeit nach der Pause)
+VERSION = "1.14"                                   # Hauptplatine, die die Demo zeigt
 TEXTE = {".js", ".html", ".css", ".json", ".svg"}
 EINSATZ = '<meta charset="utf-8">\n'
 SKRIPT = '<script src="demo.js"></script>\n'
@@ -120,7 +120,8 @@ REZEPTE = [
     {"kurzname": "Koffeinfrei", "bohne": "Kolumbien Decaf", "getraenk": "Cappuccino",
      "dosis_g": 17.0, "ausbeute_g": 34.0, "ziel_von_s": 24, "ziel_bis_s": 29, "kaffee_soll": 92},
 ]
-REGELN = {"shot.ziel_von_s": 25, "shot.ziel_bis_s": 30, "shot.warn_ab_s": 35, "shot.dosis_doppelt_g": 18, "energie.preis_ct_kwh": 35,
+REGELN = {"shot.ziel_von_s": 25, "shot.ziel_bis_s": 30, "shot.warn_ab_s": 35, "shot.dosis_doppelt_g": 18, "shot.ausbeute_g": 36, "shot.ende_art": "zuerst", "shot.ende_s": 40,
+          "energie.preis_ct_kwh": 35,
           "bereitschaft.n_min": 10, "wartung.rueckspuelen_bezuege": 50, "wartung.filter_monate": 6, "wartung.entkalken_monate": 12}
 PLAENE = [{"id": "p1", "name": "Werktag", "tage": [1, 2, 3, 4, 5], "art": "bereit_um", "zeit": "06:45", "aus": "09:00", "modus": "bereit", "aktiv": True},
           {"id": "p2", "name": "Wochenende", "tage": [6, 7], "art": "ein_um", "zeit": "08:30", "aus": "12:00", "modus": "bereit", "aktiv": True}]
@@ -147,7 +148,7 @@ def saeubern(d: dict) -> None:
     """Keine Netzangaben, keine Kopplungscodes, nichts, was nach Simulator aussieht."""
     d["vertrag"]["art"] = "echt"                   # „demo“ setzte auf jede Seite das Band „Demo-Werte“
     d["system"].update(simulator=False)
-    d["system"]["n"].update(fw="1.0", heap_frei=148000, heap_min=121000, wlan={"ssid": "Demo-WLAN", "rssi": -56, "ip": ""})
+    d["system"]["n"].update(fw="0.3.9", heap_frei=148000, heap_min=121000, wlan={"ssid": "Demo-WLAN", "rssi": -56, "ip": ""})
     z = d["zustand"]
     z["meldungen"] = []
     z["verbindung"]["quelle"] = "leitung"
@@ -156,12 +157,19 @@ def saeubern(d: dict) -> None:
         if b["klasse"] == "bezug":
             t = b["dauer_s"]
             b["bewertung"] = "kurz" if t < 25 else "ziel" if t <= 30 else "lang" if t < 35 else "warnung"
+    # Der Vorlauf kennt keine Waage: zu jedem Bezug mit Ausbeute ein passendes Gewicht, die Kurve rechnet demo.js
+    for e in d["logbuch"]["eintraege"]:
+        if e["ausbeute_g"]:
+            g, dosis = e["ausbeute_g"], e["dosis_g"]
+            e["waage"] = {"gewicht_g": g, "ziel_g": 36, "dosis_g": dosis, "verhaeltnis": round(g / dosis, 2), "ende_art": "zuerst", "beendet": "gewicht", "hinweis": None,
+                          "gewicht_zaehlt_nicht": None, "fluss_gs": round((g - 1.8) / (e["dauer_s"] - 7.5), 1), "bezug_s": e["dauer_s"], "tropfen_s": 6, "kurve": True}
     d["platine/diagnose"]["takt"].update(abweichung_promille=0, vorschlag=0)
     d["regel/diagnose"]["warnungen"] = []        # stammt aus Messungen, die nur der Simulator hat
-    d["regel/bezug_plus"] = {"bezuege": []}        # Waage und Strommessung gibt es auf der Originalplatine nicht
+    d["regel/bezug_plus"] = {"bezuege": []}        # Strommessung gibt es auf der Originalplatine nicht
     d["matter"].update(simulator=False, controller=[], gekoppelt=False, controller_anzahl=0)
     d["matter"]["kopplung"] = {"manuell": "00000000000", "manuell_lesbar": "0000-000-0000", "qr": "DEMO-KEIN-KOPPLUNGSCODE", "diskriminator": 0, "passcode": 0,
                                "entdeckung": ["ble"], "demo": True}
+    d["platine/mini"].update(version=6)            # der Simulator zeigt eine ältere Fassung
     d["mqtt"].update(kennung="demo00", basis="rocket_demo")
     d["muehle"].update(adresse="muehle.local", gefunden=[])
     d["journal"]["eintraege"] = [e for e in d["journal"]["eintraege"] if e["art"] != "sim" and "Vorlauf" not in e["text"] and "Simulator" not in e["text"]]

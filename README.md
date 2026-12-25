@@ -15,7 +15,7 @@
   <a href="CONTRIBUTING.md"><b>🙌 Mitmachen</b></a>
 </p>
 
-<p align="center"><img src="docs/readme/2026/film.webp" alt="Die App in Bewegung: aufheizen mit Restzeit, durchwärmen, Mühle an, Shot bis ins grüne Zielfenster" width="100%"></p>
+<p align="center"><img src="docs/readme/2026/film.webp" alt="Die App in Bewegung: aufheizen mit Restzeit, durchwärmen, Mühle an, Shot bis ins grüne Shot-Ziel" width="100%"></p>
 
 Das Ziel: den Funktionsumfang der R58 aufs Maximum erweitern. Dafür gibt es eine komplette eigene Steuerung. Sie regelt beide Kessel, passt auf die Maschine auf und bringt Funktionen mit, die es an der R58 nie gab.
 
@@ -29,7 +29,16 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 <img src="docs/readme/2026/zeig_shot.png" alt="Shot-Timer am Handy, am großen und am kleinen Display" width="100%">
 
-**Hebel hoch, die Zeit läuft.** Auf beiden Displays und am Handy zugleich. Du legst dein Zielfenster fest, und sobald der Shot darin liegt, wird die Zahl grün.
+**Hebel hoch, die Zeit läuft.** Auf beiden Displays und am Handy zugleich. Du legst dein Shot-Ziel einmal fest, etwa 25 bis 30 Sekunden, es gilt überall. Sobald der Shot darin liegt, wird die Zahl grün.
+
+<img src="docs/readme/2026/zeig_waage.png" alt="Bezug mit Waage: Livekurve in der App, Glas mit Ziellinie am großen Display" width="100%">
+
+**Stopp beim Zielgewicht.** Eine Waage unter der Tasse, per WLAN verbunden. Der Hebel schaltet sie ein, die Pumpe stoppt von selbst beim Zielgewicht aus deinem Rezept, und 2 Minuten später geht die Waage wieder aus. Tarieren musst du nichts.
+
+- **Sie kennt das Nachtropfen.** Nach dem Stopp läuft immer noch etwas in die Tasse. Die Maschine rechnet mit dem Durchfluss voraus, stoppt entsprechend früher und lernt aus jedem Bezug, wie viel wirklich nachkam.
+- **Alles live.** Gewicht, Durchfluss und Verhältnis als Kurve in der App, ein Glas mit Ziellinie auf dem großen Display, die Gramm auf dem kleinen. Das Ziel verstellst du mitten im Bezug.
+- **Kein verdorbener Shot.** Bricht das WLAN ab oder nimmst du die Tasse weg, läuft der Bezug einfach weiter, und du beendest ihn wie immer am Hebel.
+- **Welche Waage?** Eine Half Decent Scale oder eine umgebaute Timemore mit eigener Software. Ihr Bauplan bekommt ein eigenes Repo.
 
 <img src="docs/readme/2026/zeig_regler.png" alt="App: Anlernen und gemessener Kessel" width="100%">
 
@@ -41,15 +50,17 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 <img src="docs/readme/2026/zeig_vorbruehen.png" alt="Vorbrühen am großen und am kleinen Display" width="100%">
 
-**Vorbrühen, per Software nachgerüstet.** Pumpe kurz an, Pause, dann der Bezug, beide Zeiten stellst du ein. Das kleine Display zeigt „Vorbrühen“, und die Sekunden zählen erst, wenn der Bezug wirklich läuft (ab Hauptplatine 1.12). Die Mühle geht über eine smarte Steckdose mit an: gleich mit der Maschine oder erst, wenn alles warm ist.
+**Vorbrühen, per Software nachgerüstet.** Pumpe kurz an, Pause, dann der Bezug, beide Zeiten stellst du ein. Das kleine Display zeigt „Vorbrühen“, und die Sekunden zählen erst, wenn der Bezug wirklich läuft (ab Hauptplatine 1.12).
+
+**Die Mühle macht mit.** Über eine smarte Steckdose geht sie mit der Maschine an oder erst, wenn alles warm ist, und im Standby wieder aus. Die Besonderheit: Die Maschine ist selbst ein Matter-Controller. Eine Matter-Steckdose koppelst du direkt mit ihr, ohne Hub, ohne Konto und ohne Cloud, und in Apple Home bleibt sie trotzdem. Shelly, Tasmota und Meross gehen auch.
 
 <img src="docs/readme/2026/zeig_kaffee.png" alt="Rezepte und Logbuch in der App" width="100%">
 
-**Dein Kaffee, mit Gedächtnis.** Rezepte für jede Bohne mit Dosis, Ausbeute, Zielzeit und Temperatur. Jeder Shot landet von selbst im Logbuch.
+**Dein Kaffee, mit Gedächtnis.** Ein Rezept merkt sich alles zu einer Bohne: Dosis, Ausbeute, Temperatur, Vorbrühen und Shot-Ziel. Ein Tipp in der App oder am großen Display, und die Maschine steht richtig. Alle Werte lassen sich auch direkt am Display ändern. Jeder Shot landet von selbst im Verlauf. War er gut, wird daraus ein Rezept, das du als Datei mit anderen tauschen kannst.
 
 <img src="docs/readme/2026/zeig_zuhause.png" alt="Sprachbefehl und Werte in Apple Home" width="100%">
 
-**Gehört zum Zuhause.** Apple Home über Matter, dazu MQTT für Home Assistant und ein eigenes Plugin für Homebridge. Mit Kaffeekessel, Dampfkessel, „Bereit“ und „Wartung fällig“.
+**Gehört zum Zuhause.** Apple Home über Matter, dazu MQTT für Home Assistant und ein eigenes Plugin für Homebridge. Mit Kaffeekessel, Dampfkessel und „Bereit“, über MQTT und Homebridge auch „Wartung fällig“.
 
 <img src="docs/readme/2026/zeig_diagnose.png" alt="App: Diagnose mit allen Fühlern und ein Fehler mit Prüfschritten" width="100%">
 
@@ -57,7 +68,7 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 <img src="docs/readme/2026/zeig_pflege.png" alt="Großes Display: Wartung und geführtes Rückspülen" width="100%">
 
-**Rückspülen ohne Mitzählen.** Das Display sagt „Hebel hoch“ und „Hebel runter“, zählt die Züge und erinnert an Wasserfilter und Entkalken. Zum Putzen sperrst du die Tasten.
+**Rückspülen ohne Mitzählen.** „Start“ tippen, den Rest sagt das Display an: Hebel hoch, großer Countdown, Hebel runter, Sieb ausspülen. Es steht immer nur da, was gerade dran ist, und das Vorbrühen setzt so lange aus. Dazu Erinnerungen für Wasserfilter und Entkalken. Zum Putzen sperrst du die Tasten.
 
 <img src="docs/readme/2026/zeig_verlauf.png" alt="Verlauf beider Kessel und Stromverbrauch in der App" width="100%">
 
@@ -67,7 +78,7 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 **Sie wird mit der Zeit besser.** Neue Software für Hauptplatine, ESP und beide Displays kommt über WLAN. Aufschrauben musst du nur ein einziges Mal.
 
-**Und außerdem:** Kaffee von 40 bis 100 °C (ab 1.12) · Uhr, die sich selbst stellt · Helligkeit für Tag, Nacht und Standby · °C oder °F, bar oder psi · Zeitplan mit „Abwesend“ · Kennwort für Einstellungen und Updates.
+**Und außerdem:** Kaffee von 40 bis 100 °C (ab 1.12) · Uhr, die sich selbst stellt oder von Hand · Helligkeit für Tag, Nacht und Standby · fünf Sprachen (Deutsch, Englisch, Italienisch, Französisch, Schwedisch) und °C oder °F, einmal eingestellt für App und beide Displays · bar oder psi · Zeitplan mit „Abwesend“ · Kennwort für Einstellungen und Updates.
 
 <details>
 <summary><b>Original und heute im direkten Vergleich</b></summary>
@@ -80,14 +91,17 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 | **Bereit** | Temperatur ablesen | Restzeit bis bereit und einstellbares Durchwärmen, damit auch die Brühgruppe heiß ist |
 | **Heizen** | Sollwerte für Kaffee und Dampf | dazu Regler, die sich aus Aufheizen und Bezügen selbst nachstellen und ab 1.12 kaum überschwingen, Kaffee bis 100 °C, auf Wunsch beide Heizungen zugleich bis 2.800 W |
 | **Vorbrühen** | | Pumpe kurz an, Pause, dann der Bezug, Zeiten am Display und in der App (ab 1.12) |
-| **Shot** | Zeit am Display | auf beiden Displays und in der App, mit Zielfenster, Liste und Statistik |
-| **Mühle** | nicht eingebunden | geht mit der Maschine an oder erst, wenn sie durchgewärmt ist |
-| **Uhr** | von Hand stellen | stellt sich über das WLAN |
-| **Wartung** | | Erinnerungen, geführtes Rückspülen mit Countdown, Tastensperre zum Putzen |
+| **Shot** | Zeit am Display | auf beiden Displays und in der App, mit einem Shot-Ziel für alle, Verlauf und Statistik |
+| **Gewicht** | | Funkwaage: Stopp nach Gewicht, Zeit oder was zuerst eintritt, lernt das Nachtropfen, Livekurve (ab 1.16) |
+| **Rezepte** | | bis zu 20: Dosis, Ausbeute, Temperatur, Vorbrühen und Shot-Ziel in einem, Standardrezept, Auswahl am Display, Tauschen per Datei |
+| **Mühle** | nicht eingebunden | geht über eine smarte Steckdose mit der Maschine an oder erst, wenn sie durchgewärmt ist, und im Standby aus. Matter direkt, ohne Hub und ohne Cloud |
+| **Uhr** | von Hand stellen | stellt sich über das Internet, passend zur Zeitzone, oder von Hand am Display und in der App |
+| **Wartung** | | Erinnerungen, Rückspülen Schritt für Schritt mit großem Countdown, Tastensperre zum Putzen |
 | **Stromverbrauch** | | Schätzung in der App, mit Kosten |
 | **Fehler** | Meldung am Display | Klartext mit Ursache, Prüfschritten und Messwerten, Diagnose aller Fühler, Hinweise vorab, Journal |
 | **Displays** | eine Helligkeit | Tag, Nacht und Standby getrennt, für beide Displays |
-| **Einheiten** | °C oder °F am Display | °C oder °F gemeinsam für App und Display, bar oder psi in der App |
+| **Einheiten** | °C oder °F am Display | °C oder °F gemeinsam für App und Displays, bar oder psi in der App |
+| **Sprache** | am Display | fünf Sprachen, eine Einstellung für App und beide Displays |
 | **Updates** | keine am Display | Hauptplatine, ESP und beide Displays über WLAN, ohne Aufschrauben |
 
 
@@ -157,6 +171,12 @@ Das große Touch-Display bleibt an seinem Platz und zeigt neue Seiten. Das klein
 
 <p align="center"><img src="docs/readme/2026/display_kontaktbogen_1.png" alt="Seiten des großen Displays: Hauptseite, Shot, Menü, Kalender, Mühle" width="100%"></p>
 
+<p align="center"><img src="docs/readme/2026/display_shots.png" alt="Shots: Rezepte, ein Rezept, Verlauf, ein Shot mit Sternen" width="100%"></p>
+
+<p align="center"><img src="docs/readme/2026/display_kontaktbogen_2.png" alt="Anzeigen, Großes Display, Region, Uhrzeit, Kleines Display" width="100%"></p>
+
+<p align="center"><img src="docs/readme/2026/display_kontaktbogen_3.png" alt="Temperaturen, Rezept mit allen Werten, Vorbrühen, Status-LED, Standby" width="100%"></p>
+
 <p align="center"><img src="docs/readme/2026/display_kontaktbogen_4.png" alt="Wartung, Rückspülen, Weitere Einstellungen, Tastensperre, WLAN einrichten" width="100%"></p>
 
 <p align="center"><img src="docs/readme/2026/oled_kontaktbogen.png" alt="Anzeigen des kleinen Displays" width="80%"></p>
@@ -168,7 +188,8 @@ flowchart LR
     subgraph Netz["Im Heimnetz"]
         A["App im Browser"]
         H["Apple Home · Homebridge<br/>Home Assistant (MQTT)"]
-        M["Steckdose der Mühle"]
+        M["Steckdose der Mühle<br/>(Matter, Shelly, Tasmota, Meross)"]
+        W["Waage"]
     end
     subgraph R58["In der Maschine"]
         E["<b>ESP32-S3 auf Z1</b><br/>App · Regeln · Verlauf · Updates"]
@@ -180,6 +201,7 @@ flowchart LR
     A <--> E
     H <--> E
     E --> M
+    W <--> E
     E <-- "CN4" --> P
     P <-- "CN5" --> D
     P --> |CN9| O
@@ -191,7 +213,7 @@ flowchart LR
 | Teil | Was neu aufgespielt ist | Quelle |
 |---|---|---|
 | **Hauptplatine**, NXP MC9S08PA32A | Regler, Füllen, Bezug, Wächter, Display, eigener Lader für Updates. C mit SDCC, 32 KB Flash | [`firmware/original`](firmware/original/) |
-| **ESP32-S3-Zero** auf Z1 | App, API, Matter, MQTT, Verlauf, Mühle, Update der anderen Teile. ESP-IDF | [`firmware/n`](firmware/n/) |
+| **ESP32-S3-Zero** auf Z1 | App, API, Matter, MQTT, Verlauf, Waage, Mühle, Update der anderen Teile. ESP-IDF | [`firmware/n`](firmware/n/) |
 | **Großes Display**, DWIN T5 | eigene Seiten, Tasten und Symbole, aus einer Beschreibung erzeugt | [`firmware/dwin`](firmware/dwin/) |
 | **Kleines Display**, MC9S08PA16A | Zustandsanzeige und Shot-Timer, eigener Lader | [`firmware/shot_timer`](firmware/shot_timer/) |
 
@@ -202,7 +224,7 @@ Werte, Regeln und Grenzen stehen an einer Stelle, in [`protokoll/protokoll.yaml`
 230 V, zwei Heizungen und ein Druckkessel verzeihen nichts. Jede Fassung läuft deshalb erst am Rechner:
 
 - **Hauptplatine:** Über 90.000 Prüfungen an einem Modell mit zwei Kesseln, dazu 92 Läufe des fertigen Programms in einem Nachbau des Chips. 50 absichtlich eingebaute Fehler müssen dabei auffallen. Jede Freigabe wird zweimal gebaut und muss Byte für Byte gleich sein.
-- **ESP:** über 60 Testteile am Rechner und 500 Prüfungen im Simulator, der dieselbe API spricht wie der ESP.
+- **ESP:** über 70 Testteile am Rechner und 500 Prüfungen im Simulator, der dieselbe API spricht wie der ESP.
 - **Displays:** Ein eigenes Prüfprogramm liest jeden fertigen Satz zurück, bevor er aufs Display darf.
 
 Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/technik/schutzfunktionen.md). Die wichtigste Grenze: **Klebt ein Heizungsrelais, kann sie das nur melden, nicht abschalten.** Dann hilft nur, den Netzstecker zu ziehen.
@@ -213,9 +235,10 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 
 | | |
 |---|---|
-| **Läuft an der Maschine** | Hauptplatine 1.9, ESP 0.3.0, kleines Display Version 3, großes Display mit eigener Oberfläche: Durchwärmen mit Restzeit, Mühle, Menüs „Anzeigen“ und „Wartung“ mit geführtem Rückspülen, Tastensperre, „Weitere Einstellungen“ mit QR-Code, eigenes WLAN zum Einrichten, Stromverbrauch in der App, MQTT, Kennwort, Updates über WLAN |
-| **Fertig zum Aufspielen** | Hauptplatine 1.12 (Vorbrühen, ruhigerer Regler, beide Heizungen zugleich, Kaffee bis 100 °C, Nachfüllen im Betrieb), ESP 0.3.2 (Namen in Apple Home, Vorbrühen und Einheiten in der App), dazu der passende Displaysatz mit der Seite „Vorbrühen“ |
-| **Kommt als Nächstes** | Shelly in der Mühle, ESP32 mit äußerer Antenne |
+| **Läuft an der Maschine** | Hauptplatine 1.16, ESP 0.4.4, kleines Display Version 7, großes Display mit eigener Oberfläche: Vorbrühen, beide Heizungen zugleich (die Dampfheizung läuft beim Milchschäumen durch), Durchwärmen mit Restzeit auf beiden Displays, „Shots“ mit bis zu 20 Rezepten und den 10 neuesten Shots, Uhrzeit über das Internet oder von Hand, Mühle an einer Matter-Steckdose, Funkwaage verbunden, WLAN ohne Stromsparen, solange die Maschine an ist, Menüs „Anzeigen“ und „Wartung“ mit geführtem Rückspülen, Tastensperre, „Weitere Einstellungen“ mit QR-Code, eigenes WLAN zum Einrichten, Stromverbrauch in der App, MQTT, Kennwort, Updates über WLAN |
+| **Gerade in der Erprobung** | Stopp nach Gewicht: Der erste Kaffee damit lief von selbst zu Ende, aber noch über das Ziel hinaus. Seitdem stoppt sie früher, der nächste Bezug zeigt, wie genau. Das geführte Rückspülen ist aufgespielt, an der Maschine aber noch nicht durchgespielt |
+| **Geplant** | Druck an der Brühgruppe messen und Druckprofile · Rezepte, die aus Bohnenmenge, Ausbeute und Zeit lernen und Mahlgrad oder Menge vorschlagen · zwei Waagen zugleich, eine für die Bohnen, eine unter der Tasse · überarbeitete Trägerplatine · ESP32 mit äußerer Antenne (Seeed XIAO ESP32-S3) |
+| **Bekannter Fehler** | Nach kurzem Aus und Ein bleibt der ESP32-S3-Zero manchmal beim Start hängen: keine App, kleines Display ohne Daten. Kaffee und Dampf laufen weiter. **Abhilfe:** ausschalten, 10 Sekunden warten, einschalten. Er hängt, bevor unsere Software läuft, die Ursache liegt sehr wahrscheinlich an der Beschaltung des Moduls. Eine Trägerplatine mit Entladewiderstand und der XIAO werden als Lösung erprobt |
 
 Erprobt an **genau einer Maschine**: Rocket R58 (R Cinquantotto) mit Festwasser, USB-Display und der Hauptplatine A199907279 von Pro.El.Ind. Die Kennlinien der Temperaturfühler stammen aus Messungen an ihr. Andere Baujahre müssen erst geprüft werden.
 

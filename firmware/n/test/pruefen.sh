@@ -27,11 +27,17 @@
 #   21. Erstes Aufspielen über CNP (n_cnp.c, components/n_cnp) am nachgebildeten Chip, mit Gegenproben (cnp_test.c)
 #   22. Gesamttest der Originalplatine (gesamt_platine.c): Tag, Fehler, Leitungen, Einrichtung, Kalender, Zufall, Gegenproben, Update
 #   25. Mühle an der smarten Steckdose (n_muehle.c, n_muehle_dose.c, muehle_test.c)
+#   33. Meross verschlüsselt (n_muehle_krypt.c, meross_test.c)
+#   35. Meross ohne Konto anlernen und toleranter HTTP-Leser (n_muehle_anlernen.c, n_muehle_http.c, main/muehle_http.c, anlernen_test.c)
 #   26. Großes Display über den ESP bespielen (n_display_roh.c, display_roh_test.c)
+#   34. Sprache am großen Display: feste Seiten in fünf Sprachen (n_sprache.c, n_seitenbild.c, sprache_test.c)
 #   29. Eigenes WLAN zum Einrichten: wann es offen ist (n_hotspot.c, hotspot_test.c)
 #   31. Zeitplan mit Aus-Zeit nach Mitternacht (n_api.c, plan_test.c)
+#   36. Uhr: Zeitzonen, Quelle internet/manuell, von Hand stellen (n_uhr.c, uhr_test.c)
 #   32. Matter: Namen für Apple Home, UniqueID, Name der Steuerungen (n_matter.c, matter_test.c)
 #   30. Eingriffe der Hauptplatine im Journal: Kontrollpause, Puls, Startprobe, Pumpenpause (n_eingriff.c, eingriff_test.c)
+#   39. Funk: WLAN ohne Stromsparen, Bluetooth, Verzug der Waage (n_funk.c, funk_test.c)
+#   37. Waage: Bezug nach Gewicht und Zeit beenden, Lernen (n_waage.c, waage_test.c)
 #
 # Ablauf: Kernobjekte einmal übersetzen, dann laufen die Teile gleichzeitig (Zahl: GLEICHZEITIG, sonst die halben Kerne).
 # Jeder Teil schreibt in seine eigene Datei. Am Ende stehen alle Ausgaben in fester Reihenfolge, darunter je Teil ok oder
@@ -47,7 +53,7 @@ KERN="$HIER/../components/n_kern"
 GEM="$WURZEL/firmware/gemeinsam"   # Protokoll zum Regelrechner (rr_protokoll.c), vom Kern mitgebaut
 MINI="$WURZEL/firmware/shot_timer/gemeinsam"   # Protokoll des kleinen Displays, ebenso
 ERZEUGT="$WURZEL/protokoll/erzeugt"
-ORIGINAL="$WURZEL/firmware/original"   # eigene Software der Originalplatine, für den Gesamttest
+ORIGINAL="${ORIGINAL:-$WURZEL/firmware/original}"   # eigene Software der Originalplatine, für den Gesamttest
 REGEL="$WURZEL/firmware/regel"
 CJSON="${IDF_PATH:-$HOME/esp/esp-idf}/components/json/cJSON"
 export ASAN_OPTIONS=detect_leaks=0
@@ -56,7 +62,7 @@ WARN="-Wall -Wextra -Werror -Wshadow -Wformat=2 -Wno-format-nonliteral -Wstrict-
 SAN="-std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined"
 # Werte des kleinen Baus (ESP32-C3) für Teil 7
 C3_WERTE="-DGROESSE=0x20000u -DNL_BEZUEGE=6 -DNL_TAGE=8 -DNL_WARM_EIMER=60 -DNSP_S_BEZUEGE=4 -DNSP_S_AUFHEIZUNGEN=4
-    -DNSP_S_TAGE=6 -DNSP_S_VERLAUF=6 -DNSP_S_REZEPTE=4 -DNSP_S_LOGBUCH=8 -DNRZ_REZEPTE_MAX=32 -DNRZ_EINTRAEGE_MAX=341"
+    -DNSP_S_TAGE=6 -DNSP_S_VERLAUF=6 -DNSP_S_REZEPTE=4 -DNSP_S_LOGBUCH=8 -DNRZ_EINTRAEGE_MAX=341"
 
 # clang mit den Flags einer Gruppe: standard (DWIN T5L), c3 (andere Größen), t5 (Satz für den DWIN T5, dwin_satz.h; auf
 # dem ESP der Kconfig-Punkt N_DWIN_T5)
@@ -65,6 +71,7 @@ uebersetzer() {
     case "$1" in
         c3) werte="$C3_WERTE" ;;
         t5) werte="-DCONFIG_N_DWIN_T5=1" ;;
+        tafel) werte="-DNE_TABELLE=4096" ;;   # Das nachgebaute Display der Originalplatine fasst alle Zeichen, die der ESP setzt
         led) werte="-DN_LED_FREI=0" ;;   # Status-LED gesperrt, ab Werk frei (n_anzeige_kern.c)
     esac
     shift
@@ -118,9 +125,9 @@ teil_test() {
 }
 
 TEILE="emul dwin dwin_t5 durch speicher rezepte_standard rezepte_c3 weg regel regel_kern geraete diag tasten platine platine_t5 flash
-    ziel takt gesamt_original gesamt_eigen gesamt_original_t5 gesamt_eigen_t5 fehler_hilfe lernen api_platine anzeige anzeige_led mini display_roh wache lader software cnp
+    ziel takt gesamt_original gesamt_eigen gesamt_original_t5 gesamt_eigen_t5 fehler_hilfe lernen api_platine anzeige anzeige_led shots mini display_roh sprache wache lader software cnp
     gesamt_platine_tag gesamt_platine_fehler gesamt_platine_leitung gesamt_platine_start gesamt_platine_kalender
-    gesamt_platine_zufall gesamt_platine_gegen gesamt_platine_update gesamt_platine_wasser gesamt_platine_wartung muehle mqtt zugang hotspot eingriff plan matter"
+    gesamt_platine_zufall gesamt_platine_gegen gesamt_platine_update gesamt_platine_wasser gesamt_platine_wartung waage waage_ws muehle meross anlernen mqtt zugang hotspot funk eingriff plan matter uhr"
 
 teil() {
     local vertrag="$ERZEUGT/protokoll.json" kopien=() m
@@ -190,12 +197,15 @@ teil() {
         # 18. Taktmessung (n_takt.c) an einem Chip mit falscher Uhr und verspäteten Rahmen
         takt) teil_test takt_test n_takt rr_protokoll; "$TMP/takt_test" ;;
         # 19. Seiten des ESP am Display (Originalplatine): Automat gegen ein nachgebautes Mainboard, Zeitplan ↔ Kalender
+        shots) teil_test shots_test n_shots; "$TMP/shots_test" ;;
         anzeige) kern_test anzeige_test; "$TMP/anzeige_test_standard" "$vertrag" ;;
         anzeige_led) kern_test anzeige_test led; "$TMP/anzeige_test_led" "$vertrag" ;;
         # 23. Sender für das kleine Display an CN9 (n_mini.c), gelesen mit dem Protokoll des Shot-Timers
         mini) kern_test mini_test; "$TMP/mini_test_standard" "$vertrag" ;;
         # 26. Großes Display über den ESP bespielen (n_display_roh.c)
         display_roh) kern_test display_roh_test; "$TMP/display_roh_test_standard" "$vertrag" ;;
+        # 34. Sprache am großen Display: Seitenbilder je Sprache, Abbruch, Strom weg, Werkzeug dazwischen
+        sprache) kern_test sprache_test; "$TMP/sprache_test_standard" "$vertrag" "$ERZEUGT/seitenbilder.bin" ;;
         # 24. Selbstüberwachung: Der ESP befreit sich aus jedem Hänger, auch beim Start
         wache) teil_test wache_test n_wache; "$TMP/wache_test"; python3 -B "$HIER/wache_quelle.py" ;;
         # 21. Erstes Aufspielen über CNP: Freigabe, Schutzprobe, Ausfälle an jeder Stelle. Dauert je nach Last 1 bis 10 min
@@ -205,17 +215,32 @@ teil() {
         gesamt_platine_*) local satz="${SATZ:-$WURZEL/firmware/dwin/rocket/B_T5_eigen}" t="${1#gesamt_platine_}"
             if [ "$t" = zufall ]; then "$TMP/gesamt_platine" "$vertrag" "$satz" zufall 1 4
             else "$TMP/gesamt_platine" "$vertrag" "$satz" "$t"; fi ;;
+        # 37. Waage: Bezug nach Gewicht und Zeit an einer nachgerechneten Maschine, dazu jede Lage aus dem Plan
+        waage) teil_test waage_test n_waage; "$TMP/waage_test" ;;
+        # 38. Verbindung zur Funkwaage über echte Sockets gegen die nachgemachte Waage: geteilte und riesige Nachrichten, Unsinn, Neustart,
+        #     Stille, Abbruch (n_waage_ws.c, main/waage_tcp.c)
+        waage_ws)
+            uebersetzer standard "$HIER/waage_ws_test.c" "$HIER/../main/waage_tcp.c" "$TMP/obj/standard/n_waage_ws.o" "$TMP/obj/standard/n_waage.o" -lm -o "$TMP/waage_ws_test"
+            "$TMP/waage_ws_test" "$WURZEL/werkzeuge/simulator/waage.py" ;;
         # 25. Mühle an der smarten Steckdose: Automat (Regeln muehle.*), Adressprüfung, Meross, Shelly und Tasmota gegen eine
         #     nachgebaute Steckdose mit den Beispielantworten der Hersteller (n_muehle.c, n_muehle_dose.c)
-        muehle) teil_test muehle_test n_muehle n_muehle_dose ../fremd/cJSON; "$TMP/muehle_test" ;;
+        muehle) teil_test muehle_test n_muehle n_muehle_dose n_muehle_krypt ../fremd/cJSON; "$TMP/muehle_test" ;;
+        # 33. Meross: verschlüsselte Steckdose, Suche ohne sie zu sperren (n_muehle_krypt.c)
+        meross) teil_test meross_test n_muehle n_muehle_dose n_muehle_krypt n_json ../fremd/cJSON; "$TMP/meross_test" ;;
+        # 35. Meross ohne Konto anlernen gegen ein nachgebautes Einrichtungsnetz, HTTP-Leser gegen einen echten Socket
+        anlernen) teil_test anlernen_test n_muehle n_muehle_dose n_muehle_krypt n_muehle_http n_muehle_anlernen n_json ../fremd/cJSON; "$TMP/anlernen_test" ;;
         # 27. MQTT für Home Assistant und Homebridge (n_mqtt.c, n_mqtt_kern.c)
         mqtt) kern_test mqtt_test; "$TMP/mqtt_test_standard" "$vertrag" ;;
         # 28. Freiwilliges Kennwort der App (n_zugang.c)
         zugang) teil_test zugang_test n_zugang; "$TMP/zugang_test" ;;
         # 29. Eigenes WLAN zum Einrichten: wann es offen ist (n_hotspot.c), Wunsch über den Kern
         hotspot) kern_test hotspot_test; "$TMP/hotspot_test_standard" "$vertrag" ;;
+        # 39. Stromsparen, Bluetooth und Verzug der Waage (n_funk.c)
+        funk) kern_test funk_test; "$TMP/funk_test_standard" "$vertrag" ;;
         # 31. Zeitplan über Mitternacht, Sommerzeit, volle Planliste (n_api.c)
         plan) kern_test plan_test; "$TMP/plan_test_standard" "$vertrag" ;;
+        # 36. Uhr: Zeitzonen, Quelle internet/manuell, Stellen von Hand (n_uhr.c)
+        uhr) kern_test uhr_test; "$TMP/uhr_test_standard" "$vertrag" ;;
         # 32. Matter: Namen für Apple Home, UniqueID, Name der Steuerungen (n_matter.c)
         matter) kern_test matter_test; "$TMP/matter_test_standard" "$vertrag" ;;
         # 17. Gesamttest, je Weg und Satz
@@ -251,7 +276,7 @@ GLEICHZEITIG="${GLEICHZEITIG:-$(( ($(sysctl -n hw.ncpu) + 1) / 2 ))}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/n_pruefstand.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export TMPDIR="$TMP"               # auch die Wegwerf-Ordner von vergleich.py verschwinden mit
-mkdir -p "$TMP/aus" "$TMP/mitschnitte" "$TMP/obj/standard" "$TMP/obj/c3" "$TMP/obj/t5" "$TMP/obj/led" "$TMP/obj/fremd" "$TMP/obj/original"
+mkdir -p "$TMP/aus" "$TMP/mitschnitte" "$TMP/obj/standard" "$TMP/obj/c3" "$TMP/obj/t5" "$TMP/obj/led" "$TMP/obj/tafel" "$TMP/obj/fremd" "$TMP/obj/original"
 
 if [ $# -eq 0 ]; then
     set -- "$WURZEL/werkzeuge/simulator/tests/daten/usb_2026-12-10_060000_synth.log"
@@ -291,13 +316,13 @@ gleichzeitig() {
 }
 
 beginn=$SECONDS
-OBJEKTE=("fremd:$CJSON/cJSON.c" "t5:$KERN/src/n_dwin.c" "led:$KERN/src/n_anzeige_kern.c")
+OBJEKTE=("fremd:$CJSON/cJSON.c" "t5:$KERN/src/n_dwin.c" "led:$KERN/src/n_anzeige_kern.c" "tafel:$KERN/src/n_emul.c" "tafel:$KERN/src/n_tasten.c")
 for q in "$KERN"/src/*.c "$ERZEUGT/protokoll.c" "$GEM/rr_protokoll.c" "$MINI/st_protokoll.c" "$MINI/st_crc.c" "$MINI/st_symbole.c" "$MINI/st_sender.c"; do OBJEKTE+=("standard:$q" "c3:$q"); done
 for q in "$ORIGINAL"/kern/*.c "$ORIGINAL/test/sim.c" "$REGEL/test/modell.c" "$HIER/gesamt_regler.c"; do OBJEKTE+=("original:$q"); done
 OBJEKTE+=("standard:$MINI/../kern/st_logik.c")   # Software des kleinen Displays, für mini_test.c
 gleichzeitig objekt "${OBJEKTE[@]}" || { echo "Kern übersetzt nicht"; exit 1; }
 kern_test pruefstand
-kern_test gesamt_platine standard gesamt_platine
+kern_test gesamt_platine tafel gesamt_platine
 echo "Kern übersetzt in $((SECONDS - beginn)) s, Teile laufen (höchstens $GLEICHZEITIG gleichzeitig):"
 
 LISTE=()

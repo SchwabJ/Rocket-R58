@@ -10,6 +10,7 @@
 //   · Wird die Seite verdeckt oder geschlossen, bricht der Browser normale Anfragen ab: AN abbrechen, AUS sofort mit keepalive,
 //     nach der Rückkehr noch einmal, bis es bestätigt ist.
 //   · Nie zwei Ausgänge zugleich (Sperre gilt für alle Tasten), nie von selbst verlängern.
+import { t } from "./sprache.js";
 const PAUSE = 300;          // ms zwischen zwei Versuchen für AUS
 const NOCHMAL = 600;        // ms bis zur zweiten Bestätigung, wenn AN ohne Antwort blieb
 const VERSUCHE = 3;         // so oft darf AUS scheitern, bevor es die Taste meldet
@@ -100,8 +101,8 @@ export function halter({ senden, melden = () => {}, uhr = UHR }) {
         offen = null;
         bis = Number.isFinite(d?.rest_ms) ? uhr.jetzt() + d.rest_ms : null;
         ende = bis ?? uhr.jetzt() + HOECHST;
-        if (d?.an === false) { grund = "Der Ausgang hat nicht geschaltet."; haelt = false; }
-        else if (d?.an !== true) { grund = "Unklare Antwort vom Gerät."; ungewiss = true; haelt = false; }
+        if (d?.an === false) { grund = t("Der Ausgang hat nicht geschaltet."); haelt = false; }
+        else if (d?.an !== true) { grund = t("Unklare Antwort vom Gerät."); ungewiss = true; haelt = false; }
         if (!haelt) { ausSchalten(); return; }
         setze("an"); ticken();
       }, e => {

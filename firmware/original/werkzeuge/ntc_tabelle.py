@@ -5,7 +5,7 @@
           --beleg docs/originalplatine/pins.md > kern/or_ntc_tabelle.h      Messpunkte Grad=Ohm
 
 Jeder Kessel hat seine eigene Kennlinie: Die Fühler sind kalt gleich (rund 50 kOhm) und heiß verschieden, eine gemeinsame passt nicht
-(gemessen am 22.12.2026). Je Fühler gehören ein kalter (unter 40 °C) und ein heißer Punkt dazu. Bricht ab, wenn die Werte zu keinem
+(gemessen an der Maschine). Je Fühler gehören ein kalter (unter 40 °C) und ein heißer Punkt dazu. Bricht ab, wenn die Werte zu keinem
 50-kOhm-Fühler passen (vertauscht, Komma verrutscht) oder ein dritter Punkt neben der Kurve liegt.
 """
 import argparse

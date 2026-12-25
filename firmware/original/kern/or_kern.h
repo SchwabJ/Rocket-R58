@@ -9,7 +9,7 @@
 
 #include "rr_protokoll.h"   // nur Konstanten; die Umsetzung für den S08 steht in or_protokoll.c
 
-#define OR_FW_VERSION 0x010C   // Major << 8 | Minor, geht in HALLO_ANTWORT
+#define OR_FW_VERSION 0x0110   // Major << 8 | Minor, geht in HALLO_ANTWORT
 #define OR_TAKT_MS 10          // or_takt() alle 10 ms
 
 // ------------------------------------------------------------------ Eingänge: die HAL füllt or_ein vor jedem or_takt()

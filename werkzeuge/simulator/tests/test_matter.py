@@ -17,7 +17,7 @@ import unittest
 
 import hilfe
 import matter as m
-from kern import N
+from kern import ApiFehler, N
 
 
 class Kodierung(unittest.TestCase):
@@ -164,9 +164,9 @@ class Vertrag(unittest.TestCase):
         self.assertIn("Test-ID", fehler(lambda x: x["geraet"].pop("test_ids")))
         self.assertIn("°C", fehler(lambda x: x["endpunkte"][0].update(wert="eco.an")))
         # Energiesensor: Leistung in W, kein „gleich“
-        self.assertEqual(v["matter"]["endpunkte"][8]["typ"], "energiesensor")
-        self.assertIn("braucht einen Wert in W", fehler(lambda x: x["endpunkte"][8].update(wert="kessel.kaffee.ist")))
-        self.assertIn("gleich gibt es nur", fehler(lambda x: x["endpunkte"][8].update(gleich=True)))
+        self.assertEqual(v["matter"]["endpunkte"][7]["typ"], "energiesensor")
+        self.assertIn("braucht einen Wert in W", fehler(lambda x: x["endpunkte"][7].update(wert="kessel.kaffee.ist")))
+        self.assertIn("gleich gibt es nur", fehler(lambda x: x["endpunkte"][7].update(gleich=True)))
 
 
 def werte_aus(v, **aenderung) -> dict:
@@ -323,8 +323,35 @@ class Kern(unittest.TestCase):
         self.assertEqual(d["kopplung"]["manuell_lesbar"], "2469-862-5604")
         self.assertEqual(d["kopplung"]["qr"], "MT:Y.K9042C00LJPI3QX00")
         self.assertTrue(d["kopplung"]["demo"])
-        self.assertEqual(len(d["endpunkte"]), 10)                   # 10 = Gefahr Heizung, 7 = Wartung fällig (Kontaktsensor), 8 = Wasser im Gerät (Wassermelder), 9 = Energie (Energiesensor)
+        # 7 (Wartung) und 10 (Gefahr) sind entfallen und werden nicht neu vergeben, 8 und 9 gibt es nur auf der Ersatzplatine
+        self.assertEqual([e["id"] for e in d["endpunkte"]], [1, 2, 3, 4, 5, 6, 8, 9])
         json.dumps(d)                                                      # serialisierbar
+        # „Mühle“ (12) kommt und geht mit der Steckdose, die anderen Nummern bleiben
+        n.muehle.post({"aktion": "einrichten", "typ": "shelly", "adresse": "192.0.2.62"})
+        n.muehle.post({"aktion": "schalten", "an": True})
+        ep = n.api("GET", "/api/v1/matter", {}, None, "web")[1]["endpunkte"]
+        self.assertEqual([e["id"] for e in ep], [1, 2, 3, 4, 5, 6, 8, 9, 12])
+        self.assertEqual((ep[-1]["name"], ep[-1]["matter_wert"], ep[-1]["zustand"]), ("Mühle", True, "aktiv"))
+        self.assertEqual(n.matter_befehl(12, False)[0], 202)
+        self.assertFalse(n.muehle.stand()["an"])
+        # Sicherer Modus: Matter schaltet auch die Mühle nicht, gezeigt wird weiter der wirkliche Stand
+        n.bootschutz.aktiv = True
+        with self.assertRaises(ApiFehler) as f:
+            n.matter_befehl(12, True)
+        self.assertEqual((f.exception.status, f.exception.code), (423, "sicherer_modus"))
+        self.assertFalse(n.muehle.stand()["an"])
+        self.assertIs(n.matter_info()["endpunkte"][-1]["matter_wert"], False)
+        n.bootschutz.aktiv = False
+        self.assertEqual(n.matter_befehl(12, True)[0], 202)
+        self.assertTrue(n.muehle.stand()["an"])
+        n.muehle.post({"aktion": "einrichten", "typ": "shelly", "adresse": "192.0.2.99"})
+        e = n.matter_info()["endpunkte"][-1]
+        self.assertEqual((e["matter_wert"], e["zustand"], e["grund"]), (None, "wartet", "antwortet nicht"))
+        n.muehle.post({"aktion": "entfernen"})
+        self.assertEqual([e["id"] for e in n.matter_info()["endpunkte"]], [1, 2, 3, 4, 5, 6, 8, 9])
+        # Eine Matter-Steckdose hängt schon selbst in Apple Home: kein zweites Gerät
+        self.assertEqual(n.matter.muehle({**n.muehle.stand(), "eingerichtet": True, "typ": "matter"}), [])
+        self.assertEqual(len(n.matter.muehle({**n.muehle.stand(), "eingerichtet": True, "typ": "meross"})), 1)
         st, r = n.api("POST", "/api/v1/matter", {}, {"aktion": "koppeln_simulieren"}, "web")
         self.assertEqual(st, 200)
         self.assertEqual(n.zustand_web["matter"], {"gekoppelt": True, "controller": 1})

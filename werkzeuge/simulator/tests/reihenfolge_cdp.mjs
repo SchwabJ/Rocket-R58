@@ -1,4 +1,4 @@
-// „Rezepte | Logbuch“ durch Halten und Ziehen umordnen, mit echten Berührungen in einem Chrome ohne Fenster (390 × 844).
+// „Bezüge | Heizung“ durch Halten und Ziehen umordnen, mit echten Berührungen in einem Chrome ohne Fenster (390 × 844).
 // Aufruf: node reihenfolge_cdp.mjs <Adresse> <Chrome> <leerer Profilordner> [Ordner für Bildschirmfotos].
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,9 +34,9 @@ try {
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
   const laden = async hash => { await cdp("Page.navigate", { url: url + (hash || "") }); await schlaf(2500); };
   const gehe = async hash => { await js(`location.hash = "${hash}"`); await schlaf(900); };
-  const stand = () => js(`({ hash: location.hash, segment: [...document.querySelectorAll('#inhalt nav[aria-label="Kaffee"] a')].map(a => a.textContent),
-    gemerkt: localStorage.getItem("r58.kaffee.erst") })`);
-  const mitte = titel => js(`(() => { const r = [...document.querySelectorAll('#inhalt nav[aria-label="Kaffee"] a')].find(a => a.textContent === "${titel}").getBoundingClientRect();
+  const stand = () => js(`({ hash: location.hash, segment: [...document.querySelectorAll('#inhalt nav[aria-label="Verlauf"] a')].map(a => a.textContent),
+    gemerkt: localStorage.getItem("r58.verlauf.erst") })`);
+  const mitte = titel => js(`(() => { const r = [...document.querySelectorAll('#inhalt nav[aria-label="Verlauf"] a')].find(a => a.textContent === "${titel}").getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; })()`);
   const finger = (type, p) => cdp("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
   const foto = async n => { if (bilder) writeFileSync(`${bilder}/${n}.png`, Buffer.from((await cdp("Page.captureScreenshot")).data, "base64")); };
@@ -53,36 +53,52 @@ try {
   const tippen = async titel => { const p = await mitte(titel); await finger("touchStart", p); await schlaf(60); await finger("touchEnd"); await schlaf(900); };
 
   const aus = {};
-  await laden("#/kaffee");
+  await laden("#/verlauf");
   aus.anfang = await stand();
-  await tippen("Logbuch");
+  await tippen("Heizung");
   aus.getippt = await stand();
-  await gehe("#/maschine"); await gehe("#/kaffee");
+  await gehe("#/maschine"); await gehe("#/verlauf");
   aus.zurueckNachTippen = await stand();
-  await ziehen("Logbuch", -200, 40);          // ohne Halten: kein Umordnen
+  await ziehen("Heizung", -200, 40);          // ohne Halten: kein Umordnen
   aus.gewischt = await stand();
-  await gehe("#/rezepte");
-  aus.stil = await js(`(() => { const a = document.querySelector('#inhalt nav[aria-label="Kaffee"] a'), s = getComputedStyle(a);
+  await gehe("#/logbuch");
+  aus.stil = await js(`(() => { const a = document.querySelector('#inhalt nav[aria-label="Verlauf"] a'), s = getComputedStyle(a);
     const k = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); a.dispatchEvent(k);
     return { auswahl: s.webkitUserSelect, touch: s.touchAction, menue: k.defaultPrevented, ziehbar: a.draggable }; })()`);
-  await ziehen("Logbuch", -200, 500, "beim_ziehen");
+  await ziehen("Heizung", -200, 500, "beim_ziehen");
   aus.gezogen = await stand();
   await foto("getauscht");
-  await gehe("#/maschine"); await gehe("#/kaffee");
+  await gehe("#/maschine"); await gehe("#/verlauf");
   aus.reiter = await stand();
-  await gehe("#/shot");
+  await gehe("#/strom");
   await js('document.querySelector("#inhalt a.zurueck").click()'); await schlaf(900);
   aus.zurueck = await stand();
-  await gehe("#/rezepte");
+  await gehe("#/logbuch");
   aus.direkt = await stand();
-  await laden("#/kaffee"); await laden("#/kaffee");
+  await laden("#/verlauf"); await laden("#/verlauf");
   aus.neuGeladen = await stand();
   await gehe("#/aussehen"); await schlaf(600);
-  aus.zeile = await js(`[...document.querySelectorAll("#inhalt [data-kaffee-erst]")].map(b => [b.textContent, b.getAttribute("aria-pressed")])`);
+  aus.zeile = await js(`[...document.querySelectorAll("#inhalt [data-verlauf-erst]")].map(b => [b.textContent, b.getAttribute("aria-pressed")])`);
   await foto("aussehen");
-  await js('document.querySelector(\'#inhalt [data-kaffee-erst="rezepte"]\')?.click()'); await schlaf(500);
-  await gehe("#/kaffee");
+  await js('document.querySelector(\'#inhalt [data-verlauf-erst="logbuch"]\')?.click()'); await schlaf(500);
+  await gehe("#/verlauf");
   aus.perZeile = await stand();
+  // Mit der Maus: ziehen ohne Halten ordnet um, ein Klick mit kleinem Zittern wechselt die Seite
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1460, height: 810, deviceScaleFactor: 1, mobile: false });
+  const maus = (type, x, y) => cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  const mausZug = async (titel, dx) => {
+    const p = await mitte(titel);
+    await maus("mousePressed", p.x, p.y);
+    for (let i = 1; i <= 8; i++) { await maus("mouseMoved", p.x + dx * i / 8, p.y); await schlaf(10); }
+    await maus("mouseReleased", p.x + dx, p.y);
+    await schlaf(900);
+  };
+  await laden("#/logbuch");
+  await mausZug("Heizung", -500);
+  aus.mausGezogen = await stand();
+  await mausZug("Heizung", 3);
+  aus.mausGeklickt = await stand();
   aus.fehler = fehler;
   console.log(JSON.stringify(aus));
 } finally {

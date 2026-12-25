@@ -36,7 +36,8 @@ or_hal_daten_t or_hd;             // füllt die HAL schon vor or_init(), das sie
 uint8_t or_rahmen_esp, or_rahmen_anz;
 OR_NULL uint8_t or_zustand;
 uint8_t or_aus, or_aus_n;
-uint32_t or_aktiv, or_verriegelt;
+uint32_t or_aktiv;
+OR_NULL uint32_t or_verriegelt;
 static uint32_t verriegelt_n;                     // Kehrwert: Ein gekipptes Bit darf keinen Fehler löschen
 uint8_t or_sonde[2];
 uint8_t or_hebel;
@@ -44,7 +45,9 @@ OR_NULL uint8_t or_bezug;
 uint8_t or_bezug_gesperrt, or_haengt;
 uint16_t or_bezug_ds, or_shot_ds;
 uint8_t or_vorbr_pause;
-uint8_t or_fuellt, or_fuell_offen, or_weiter;
+uint8_t or_fuell_offen;
+OR_NULL uint8_t or_fuellt;
+OR_NULL uint8_t or_weiter;
 uint8_t or_pumpe_pause;
 uint8_t or_verbunden;
 uint8_t or_start_fertig;

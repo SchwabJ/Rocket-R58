@@ -2,7 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/lock.h>
 #include <sys/time.h>
+#include <time.h>
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -10,13 +12,17 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "esp_sntp.h"
 #include "esp_timer.h"
+#include "esp_bt.h"
 #include "esp_wifi.h"
 #include "led_strip.h"
 #include "nvs.h"
+#include "anlern_funk.h"
 #include "board.h"
 #include "n_api_platine.h"
 #include "n_geraete.h"
+#include "n_uhr.h"
 #include "plattform.h"
 #include "sdkconfig.h"
 
@@ -72,17 +78,54 @@ void geraet_einstellungen_speichern(void *ctx, const char *json)
 static volatile bool s_ntp_ok;
 static volatile int64_t s_ntp_letzte_ms = N_KEINE;
 
-static void ntp_da(struct timeval *tv)
+// Quelle „manuell“: SNTP läuft weiter, stellt die Uhr aber nicht (n_uhr.h). Die Sperre gilt nur für SNTP und Umstellen.
+static n_uhr_sntp_t s_sntp;
+static _lock_t s_uhr_sperre;
+
+static void uhr_setzen(int64_t ms)
 {
+    const struct timeval tv = {.tv_sec = (time_t)(ms / 1000), .tv_usec = (suseconds_t)(ms % 1000 * 1000)};
+    settimeofday(&tv, NULL);
+}
+
+// Ersetzt die schwache Fassung von lwIP (apps/sntp/sntp.c), die die Uhr immer stellt. Läuft in der Aufgabe von TCP/IP.
+// Den Sprung meldet np_ms() beim nächsten Zugriff unter der Kern-Sperre
+void sntp_sync_time(struct timeval *tv)
+{
+    const int64_t ms = (int64_t)tv->tv_sec * 1000 + tv->tv_usec / 1000;
+    _lock_acquire(&s_uhr_sperre);
+    if (n_uhr_sntp_meldung(&s_sntp, ms, esp_timer_get_time() / 1000)) settimeofday(tv, NULL);
+    _lock_release(&s_uhr_sperre);
     s_ntp_ok = true;
-    s_ntp_letzte_ms = (int64_t)tv->tv_sec * 1000 + tv->tv_usec / 1000;
-    // Den Sprung meldet np_ms() beim nächsten Zugriff unter der Kern-Sperre
+    s_ntp_letzte_ms = ms;
+    sntp_set_sync_status(SNTP_SYNC_STATUS_COMPLETED);
+}
+
+void geraet_uhr_quelle(void *ctx, bool manuell)
+{
+    (void)ctx;
+    int64_t ms;
+    _lock_acquire(&s_uhr_sperre);
+    if (n_uhr_sntp_quelle(&s_sntp, manuell, esp_timer_get_time() / 1000, &ms)) uhr_setzen(ms);
+    _lock_release(&s_uhr_sperre);
+}
+
+void geraet_uhr_stellen(void *ctx, int64_t ms)
+{
+    (void)ctx;
+    uhr_setzen(ms);
+}
+
+void geraet_uhr_zone(void *ctx, const char *posix)
+{
+    (void)ctx;
+    setenv("TZ", posix, 1);
+    tzset();
 }
 
 void geraet_sntp_start(void)
 {
     esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(CONFIG_N_NTP_SERVER);
-    cfg.sync_cb = ntp_da;
     if (esp_netif_sntp_init(&cfg) != ESP_OK) ESP_LOGE(TAG, "SNTP startet nicht");
 }
 
@@ -113,6 +156,9 @@ void geraet_system_info(void *ctx, n_system_info_t *i)
             i->wlan_ip = ip;
         }
     }
+    wifi_ps_type_t sparen;
+    i->wlan_dauernd = esp_wifi_get_ps(&sparen) == ESP_OK ? sparen == WIFI_PS_NONE : -1;
+    i->bluetooth = esp_bt_controller_get_status() != ESP_BT_CONTROLLER_STATUS_IDLE;
     i->hotspot = matter_n_hotspot();
     uint8_t mac[6] = {0};
     if (esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP) == ESP_OK) i->hotspot_kennung = (uint16_t)(mac[4] << 8 | mac[5]);   // wie matter_n.cpp
@@ -125,13 +171,16 @@ void geraet_system_info(void *ctx, n_system_info_t *i)
 bool geraet_wlan_ok(void)
 {
     wifi_ap_record_t ap;
+    if (anlern_funk_unterwegs()) return false;   // verbunden, aber mit dem Netz der Steckdose
     if (esp_wifi_sta_get_ap_info(&ap) != ESP_OK) return false;
     esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t info;
     return sta && esp_netif_get_ip_info(sta, &info) == ESP_OK && info.ip.addr != 0;
 }
 
-bool geraet_ntp_ok(void) { return s_ntp_ok; }
+// Die Uhr stimmt, woher auch immer: aus dem Netz, von Hand oder vom Handy. Sie übersteht einen Neustart ohne Stromausfall
+bool geraet_ntp_ok(void) { return time(NULL) >= 1735689600; }   // 1.1.2025
+bool geraet_sntp_ok(void) { return s_ntp_ok && !s_sntp.manuell; }
 
 // ------------------------------------------------------------------ Taste
 static int64_t s_druck_seit = -1;     // Laufzeit in ms, -1 = nicht gedrückt

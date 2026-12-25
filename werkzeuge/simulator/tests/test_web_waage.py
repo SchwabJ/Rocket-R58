@@ -1,0 +1,216 @@
+"""Waage in der App: suchen, verbinden, tarieren, Ende des Bezugs, Bezug live mit Kurve, Rezept und Logbuch. Simulator mit
+nachgemachter Waage und eigener Software auf der Originalplatine, Chrome ohne Fenster. Ohne Waage bleibt der laufende Shot, wie er war,
+„Zeit“ geht trotzdem. Mit WAAGE_BILDER=<Ordner> entstehen Bildschirmfotos."""
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+
+HIER = pathlib.Path(__file__).resolve().parent
+SIM = HIER.parent
+sys.path.insert(0, str(SIM))
+import waage  # noqa: E402
+from test_web_vorbruehen import CHROME, frei  # noqa: E402
+from web_quelle import ohne_t  # noqa: E402
+
+WURZEL = SIM.parents[1]
+WEB = WURZEL / "firmware/n/web"
+
+
+class Woerter(unittest.TestCase):
+    """Jeder Zustand der Verbindung und jeder Grund, den der ESP melden kann, hat in der App einen Text"""
+
+    def tabelle(self, name):
+        q = ohne_t((WEB / "waage.js").read_text(encoding="utf-8"))
+        q = q[q.index(f"export const {name} = {{"):]
+        return set(re.findall(r'(\w+): "', q[:q.index("};")]))
+
+    def test_zustaende(self):
+        q = "".join((WURZEL / "firmware/n" / d).read_text(encoding="utf-8") for d in ("main/waage_ws.c", "components/n_kern/src/n_waage_ws.c"))
+        gemeldet = set(re.findall(r'scheitern\(w, "(\w+)"\)', q)) | set(re.findall(r'zustand\("(\w+)"\)', q)) | {"kein_wlan", "nicht_erreichbar", "nicht_gefunden"}
+        self.assertGreater(len(gemeldet), 7)
+        self.assertLessEqual(gemeldet, self.tabelle("STAND"))
+
+    def test_gruende(self):
+        self.assertEqual(set(waage.GRUENDE), self.tabelle("GRUND"))
+
+
+def im_browser(skript, ordner=None):
+    """Startet Simulator und Chrome und gibt zurück, was das Skript gemessen hat"""
+    with tempfile.TemporaryDirectory() as t:
+        shutil.copy(SIM / "daten/einstellungen.json", t)
+        port = frei()
+        sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--platine", "eigen", "--stufe", "3", "--an", "--port", str(port),
+                                "--link-port", "0", "--einstellungen", t + "/einstellungen.json"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(150):
+                try:
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1).close()
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            befehl = ["node", str(HIER / skript), str(port), CHROME, t]
+            if ordner:
+                os.makedirs(ordner, exist_ok=True)
+                befehl.append(ordner)
+            r = subprocess.run(befehl, capture_output=True, text=True, timeout=500)
+        finally:
+            sim.terminate()
+            sim.wait(10)
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    return json.loads(r.stdout.replace("\\u00a0", " ").replace("\u00a0", " "))
+
+
+@unittest.skipUnless(os.path.exists(CHROME) and shutil.which("node"), "ohne Chrome oder node")
+class Texte(unittest.TestCase):
+    def test_kein_text_ragt_hinaus(self):
+        a = im_browser("waage_texte_cdp.mjs", os.environ.get("WAAGE_TEXTE_BILDER"))
+        self.assertEqual(5 * 3 * 6, len(a))
+        self.assertEqual({}, {k: v for k, v in a.items() if v})
+
+
+@unittest.skipUnless(os.path.exists(CHROME) and shutil.which("node"), "ohne Chrome oder node")
+class Oberflaeche(unittest.TestCase):
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.a = im_browser("waage_cdp.mjs", os.environ.get("WAAGE_BILDER"))
+
+    def test_ohne_waage_wie_bisher(self):
+        self.assertEqual({"alt": True, "werte": [], "kurve": None, "wahl": ""}, self.a["ohne"])
+        self.assertIn("nicht eingerichtet", self.a["zeileOhne"])
+        self.assertEqual(["aus*", "zeit"], self.a["wahlOhne"], "nach Gewicht geht nur mit Waage")
+        self.assertFalse(self.a["zeitZeile"])
+
+    def test_bluetooth(self):
+        """Verbindungen: Der Schalter stellt die Regel, darunter steht, ob es gerade läuft"""
+        zeile_an, zeile_aus, aus, an = self.a["bluetooth"]
+        self.assertRegex(zeile_an, r"(?s)^Bluetooth\s+bei Bedarf, gerade (an|aus)\s*true$")
+        self.assertRegex(zeile_aus, r"(?s)^Bluetooth\s+aus\s*false$")
+        self.assertEqual(["aus", "bedarf"], [aus, an])
+
+    def test_zeit_ohne_waage(self):
+        z = self.a["zeitLive"]
+        self.assertTrue(z["alt"])
+        self.assertIn("Automatik", z["wahl"])
+        self.assertIn("nach 12 s", z["wahl"])
+        self.assertNotIn("Ziel", z["wahl"])
+        self.assertEqual("zeit", self.a["nachZeit"]["waage"]["beendet"])
+
+    def test_suchen_und_verbinden(self):
+        self.assertIn("Sucht", self.a["sucht"])
+        self.assertEqual(2, len(self.a["funde"]))
+        self.assertIn("Kaffeewaage", self.a["funde"][0])
+        self.assertIn("Tariert", self.a["tara"])
+        self.assertEqual("Festlegen", self.a["ohneZiel"])
+        for t in ("Verbunden", "Kaffeewaage", "0,0 g", "Tarieren", "Beim Bezug nutzen", "Waage entfernen"):
+            self.assertIn(t, self.a["verbunden"])
+        self.assertEqual([], self.a["wahlAufWaage"], "das Ende des Bezugs steht unter Kaffee")
+        for t in ("30 g", "39 s"):
+            self.assertIn(t, self.a["endeSeite"])
+        self.assertEqual(["aus", "gewicht", "zeit", "zuerst*"], self.a["wahlMit"])
+        self.assertIn("verbunden", self.a["zeileMit"])
+
+    def test_feineinstellung(self):
+        for t in ("Notgrenze", "Nachtropfen", "Hebel"):
+            self.assertIn(t, self.a["fein"])
+        self.assertIn("Braucht eine Notgrenze", self.a["feinTropfen"])
+
+    def test_zustaende(self):
+        self.assertIn("Antwortet nicht", self.a["stumm"])
+        self.assertNotIn(" g", self.a["stumm"])
+        self.assertIn("Sucht", self.a["verbindet"])
+        self.assertIn("Einschalten", self.a["schlaeft"])
+
+    def test_aus_zwischen_den_bezuegen(self):
+        self.assertRegex(self.a["ausSeite"], r"^Aus\n")
+        self.assertEqual(0, self.a["ausRot"])
+        self.assertRegex(self.a["ausZeile"].strip(), r"^Waage\s+Aus$")
+
+    def test_karte_springt_nicht_um(self):
+        self.assertEqual(["waage –", "waage g"], self.a["vonAus"], "ab dem Hebel die Fassung mit Waage, erst ohne Zahl")
+        self.assertEqual(["waage –", "ohne Grund"], [x for x in self.a["bleibtAus"] if x != "ohne"], "nach 6 s ohne Wert einmal umschalten und dabei bleiben")
+
+    def test_ausschalten_nach_dem_bezug(self):
+        self.assertFalse(self.a["ausOhne"], "ohne Waage gibt es die Zeile nicht")
+        self.assertEqual(3, self.a["ausNach"][1])
+        for t in ("Ausschalten nach dem Bezug", "3 min"):
+            self.assertIn(t, self.a["ausNach"][0].replace("\n", " "))
+        self.assertIn("Standby", self.a["ausNachInfo"], "die Erklärung steht nur hinter dem Info-Symbol")
+        self.assertNotIn("Standby", self.a["ausNach"][0])
+
+    def test_live(self):
+        w = self.a["zielLive"]
+        self.assertEqual((29, "bezug"), (w["ziel_g"], w["ziel_quelle"]))
+        self.assertEqual((True, False), (self.a["vonHand"], self.a["wieder"]))
+        x = self.a["live"]
+        self.assertFalse(x["alt"])
+        self.assertRegex(x["werte"][0], r"^\d+$")
+        self.assertRegex(x["werte"][1], r"^2\d,\d$")
+        self.assertGreater(x["kurve"].count("L"), 10)
+        self.assertNotIn("NaN", x["kurve"])
+        self.assertIn("30 g", x["wahl"])
+
+    def test_danach(self):
+        self.assertEqual("", self.a["sofort"]["wahl"])
+        self.assertRegex(self.a["fertig"]["werte"][1], r"^(29|30),\d$")
+        self.assertGreater(self.a["fertig"]["kurve"].count("L"), 30, "die Kurve bleibt stehen")
+
+    def test_logbuch(self):
+        b = self.a["logbuch"]
+        self.assertRegex(b["zeile"], r"(29|30),\d von 30 g")
+        self.assertEqual(2, b["wege"])
+        self.assertEqual(["Gewicht", "Verhältnis", "Durchfluss"], [w.split("\n")[-1] for w in b["werte"]])
+        self.assertIn("1 : 2,0", b["werte"][1])
+        for t in ("Gewicht in g", "Durchfluss in g/s", "Bewerten und Notiz"):
+            self.assertIn(t, b["auf"])
+
+    def test_gewicht_zaehlt_nicht(self):
+        self.assertIn("Gewicht zählt nicht mehr", self.a["tasse"]["wahl"])
+        self.assertIn("Tasse weg", self.a["tasse"]["wahl"])
+        self.assertEqual("–", self.a["tasse"]["werte"][1])
+        self.assertIn("Gewicht zählte nicht: Tasse weg", self.a["tasseLogbuch"], "der Grund steht auch im Logbuch")
+
+    def test_rezept(self):
+        self.assertEqual(["Aus|Von Hand", "Gewicht|32 g", "Zeit|30 s", "Was zuerst eintritt|32 g oder 30 s"], [re.sub(r"\s*\n\s*", "|", t).replace("\u00a0", " ").removesuffix("|✓") for t in self.a["rezeptWahl"]])
+        self.assertEqual(("zuerst", None), (self.a["rezept"]["ende_art"], self.a["rezept"]["ende_s"]))
+        self.assertIn("Haus-Espresso", self.a["vorrang"])
+        self.assertIn("32 g oder 30 s", self.a["vorrang"].replace("\u00a0", " "), "die Zeitgrenze ist das „bis“ des Rezepts")
+        self.assertEqual(0, self.a["nurRezept"], "mit Rezept gibt es Ende und Ziel nur dort")
+
+    def test_kaffee_ziele(self):
+        ohne, mit = self.a["kaffeeOhneRezept"], self.a["kaffeeMitRezept"]
+        for t in ("Waage beim Bezug nutzen", "Shot-Ziel", "Vorbrühen", "Ende des Bezugs", "30 g oder 39 s"):
+            self.assertIn(t, ohne)
+        self.assertEqual(0, mit["ziele"], "ein aktives Rezept bestimmt die Ziele allein")
+        self.assertIn("Stopp bei 32 g oder 30 s", mit["kopf"])
+
+    def test_schalter_beim_bezug(self):
+        an, aus = self.a["startAn"], self.a["startAus"]
+        self.assertIn("Stopp bei 30 g oder 39 s", an[0].replace("\u00a0", " "))
+        self.assertEqual("true", an[1])
+        self.assertNotIn("Stopp", aus[0])
+        self.assertEqual(["false", "zeit", 30, "aus", "zuerst"], aus[1:], "Einstellungen bleiben, die Waage geht aus")
+        self.assertIn("Beim Bezug nutzen", self.a["seiteAus"])
+        self.assertNotIn("Ende des Bezugs", self.a["seiteAus"])
+        self.assertEqual("zuerst", self.a["wiederAn"])
+
+    def test_entfernen(self):
+        self.assertFalse(self.a["entfernt"])
+        self.assertEqual(["aus", "zeit", "zuerst*"], self.a["wahlNachher"], "eine gespeicherte Wahl bleibt sichtbar")
+        self.assertLessEqual(self.a["breite"], 390)
+        self.assertEqual([], self.a["fehler"])
+
+
+if __name__ == "__main__":
+    unittest.main()

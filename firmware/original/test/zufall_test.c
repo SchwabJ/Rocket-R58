@@ -51,7 +51,7 @@ static lauf_t lauf(long saat, bool kaputt, bool zeigen)
     ee_einst(RR_E_PUMPE_FENSTER_S, 1800);
     S.m.tau_heiz = heiz;
     S.m.tau_fuehler = fuehler;
-    S.m.verlust[0] *= verlust * 0.55;                      // gemessen am 09.12.2026: 12 mK/s neben dem heißen Dampfkessel
+    S.m.verlust[0] *= verlust * 0.55;                      // gemessen an der Maschine: 12 mK/s neben dem heißen Dampfkessel
     S.m.verlust[1] *= verlust;
     // Die Hälfte der Läufe mit beiden Heizungen zugleich, die Saaten tun sonst dasselbe wie vorher
     if (saat & 1) ee_einst(RR_E_HEIZ_SUMME, saat & 2 ? 200 : 150);

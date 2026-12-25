@@ -1,5 +1,5 @@
-// Zuordnungsprobe an der echten Maschine, 23.12.2026: Anstieg in 0,01 K je Sekunde ab dem Einschalten der Heizung (10 s an).
-// Kaffee ab 16:12:46, Dampf ab 16:14:37 (Beginn auf etwa 3 s genau). Der jeweils andere Fühler blieb ruhig.
+// Zuordnungsprobe an der echten Maschine: Anstieg in 0,01 K je Sekunde ab dem Einschalten der Heizung (10 s an).
+// Kaffee und Dampf nacheinander. Der jeweils andere Fühler blieb ruhig.
 #pragma once
 #include <stdint.h>
 
@@ -31,7 +31,7 @@ static const int16_t PROBE_DAMPF[] = {
     266, 266, 267, 264, 266, 267, 269, 267, 268, 267,
 };
 
-// Ganzer Durchlauf ab 16:36:37 (Kaffeeheizung an, Dampfheizung 66 s später), beide Fühler auf einer Zeitachse. Kaffee kühlte beim
+// Ganzer Durchlauf (Kaffeeheizung an, Dampfheizung 66 s später), beide Fühler auf einer Zeitachse. Kaffee kühlte beim
 // Heizen des Dampfkessels durchgehend ab
 static const int16_t PROBE_GANZ_KAFFEE[] = {
     0, 1, 0, -3, -1, -1, -3, -1, 22, 130, 276, 409, 546, 693, 796, 867, 913, 967, 1051, 1150,

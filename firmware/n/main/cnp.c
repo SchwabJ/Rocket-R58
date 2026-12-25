@@ -1,5 +1,5 @@
 // CNP am ESP32-S3-Zero: Pin, Aufgabe, NVS und Funk für n_cnp. BKGD liegt an GPIO10 (bdm_port.h), auf der Trägerplatine frei und
-// als Pad erreichbar (hardware/traegerplatine_zero/pins.md). Drei direkte Drähte und die Brücke GPIO10–GND wie am 22.12.2026.
+// als Pad erreichbar (hardware/traegerplatine_zero/pins.md). Drei direkte Drähte und die Brücke GPIO10–GND wie.
 //
 // Die Aufgabe läuft auf Kern 1: Funk und Webserver liegen auf Kern 0. Jeder Befehl an den Chip läuft mit gesperrten Unterbrechungen
 // (rund 200 µs) aus dem internen RAM. Dazwischen darf Kern 0 den Flash benutzen: Er wartet dafür auf Kern 1.

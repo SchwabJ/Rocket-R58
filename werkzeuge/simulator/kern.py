@@ -25,10 +25,12 @@ import kodec as kodec_mod
 import bootschutz as bootschutz_mod
 from mqtt import Mqtt
 from muehle import Muehle
+from waage import WaageLive, WaageRest
 import leerlauf as leerlauf_mod
 import matter as matter_mod
 import n_logik
 import rezepte as rezepte_mod
+import uhr as uhr_mod
 import wartung as wartung_mod
 from kodec import Dekodierer, Kodierer, Rohabbild
 from modell import RAUM, Modell, tagesablauf
@@ -37,6 +39,7 @@ from verlauf import Verlauf
 from vertrag import VERWERTBAR, Vertrag
 
 FW = "sim-0.1"
+UHR_GESTELLT_MS = 1_700_000_000_000   # davor ist die Uhr nicht gestellt (n_intern.h UHR_GESTELLT)
 WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 PAUSEN_MIN = [15, 30, 45, 60, 90, 120, 180, 240]
 
@@ -141,6 +144,8 @@ class N:
         self.roh = Rohabbild()
         self.modell = None if replay else self._modell_neu(random.Random(seed))
         self.muehle = Muehle()
+        self.waage = WaageRest()
+        self.waage_live = None         # regel.waage, sobald eigene Software auf der Platine läuft
         self.mqtt = Mqtt()
         self.logik = n_logik.NLogik({f["nummer"]: f for f in vertrag.daten.get("fehler", [])})
         self.verlauf = Verlauf([w["id"] for w in vertrag.werte if w["typ"] in ("float", "int", "bool")])
@@ -164,6 +169,8 @@ class N:
         self._beruehrung_alt = None
         self._wartung_meldung_ms = None
         self._nach_start: list | None = []   # Journal beim Laden der Einstellungen: erst nach „N gestartet“ (wie N)
+        self._ziel_hand_geladen = False
+        self.anw_schreibt = False   # gerade stellt ein Rezept die Regeln
         self._einstellungen_laden()
         # Start des Simulators = Power-on (Maschine am Hauptschalter), zählt nicht für den Boot-Schutz
         self.bootschutz.start(self.ms, False, self.regeln)
@@ -187,6 +194,7 @@ class N:
         self.display = {"verbunden": False, "fw": None, "link": None, "seit_ms": None,
                         "letzt_lebt": 0.0, "beruehrung_ms": None, "verworfen": 0}
         self.ntp_ms = self.ms
+        self.uhr = uhr_mod.Uhr()
         self.plan_erledigt: set = set()
         self.tage_synth: dict = {}
         self._journal("system", f"ESP gestartet ({FW}), Daten {vertrag.art} {vertrag.stand}")
@@ -199,11 +207,84 @@ class N:
         self.rezepte = rezepte_mod.Rezepte()
         self.logik.rezepte = self.rezepte
         self.daten.laden(self)
+        self.rezepte.maschine = self
+        self.rezepte.ziel_hand = self._ziel_hand_geladen
         self.rezepte.sichern = lambda stand: self.daten.rezepte_sichern(stand, self.ms)
         self.rezepte.geaendert = self._rezepte_geaendert
 
     def _rezepte_geaendert(self) -> None:
         self.logik.bew_neu = True
+
+    # ------------------------------------------------------------ Rezept anwenden (rezepte.py, wie n_rezepte.c)
+    def rz_bezug(self) -> bool:
+        return bool(self.logik.bezug_aktiv or self.werte.get("bezug.laeuft", {}).get("wert") is True or self.logik.vorbrueht)
+
+    def rz_an(self) -> bool | None:
+        s = self.werte.get("maschine.standby", {}).get("wert")
+        return None if not isinstance(s, bool) or self.verbindung != "ok" else not s
+
+    def rz_platine_da(self) -> bool:
+        return self.regel_sim is None or bool(self.regel_sim.verbunden and self.regel_sim.senden)
+
+    def rz_absicht(self, art: str, wert, quelle: str):
+        try:
+            return True, self.absicht(art, wert, quelle)[1]["id"]
+        except ApiFehler as e:
+            return False, e.text
+
+    def rz_absicht_stand(self, aid: int):
+        e = self.abs.finden(aid)
+        return (e["zustand"], e.get("grund")) if e else ("gescheitert", None)
+
+    def rz_soll_ist(self, art: str, wert) -> bool:
+        ist = self.werte.get("kessel.kaffee.soll" if art == "soll_kaffee" else "kessel.dampf.soll", {}).get("wert")
+        return ist is not None and abs(ist - wert) < 0.01
+
+    def rz_vorbruehen_kann(self) -> bool:
+        return self.regel_sim is not None and "vorbruehen_an" in self.regel_sim.kennt
+
+    def rz_vorbr_jetzt(self) -> dict | None:
+        """Eingestelltes Vorbrühen wie nrz_vorbr_jetzt; None = die Hauptplatine kann es nicht."""
+        if not self.rz_vorbruehen_kann():
+            return None
+        e = self.regel_sim.einst
+        return {"an": bool(e.get("vorbruehen_an")), "ms": e.get("vorbruehen_ms") or 0,
+                "pause_ms": e.get("vorbruehen_pause_ms") or 0}
+
+    def rz_einst(self, name: str, wert: int):
+        """(ging hinaus, Auftragsnummer oder None, wenn der Wert schon steht)."""
+        from regel import Fehler as RegelFehler
+        r = self.regel_sim
+        if r.einst.get(name) == wert:
+            return True, None
+        try:
+            return True, r._put(name, {"wert": wert})[1]["job"]
+        except RegelFehler:
+            return False, None
+
+    def rz_job(self, nr) -> int:
+        j = self.regel_sim.jobs.get(nr) if nr is not None else None
+        return 1 if not j or j["erg"] == 0 else -1   # der Simulator hat den Wert beim Schreiben schon übernommen
+
+    def rz_ziel(self, von: int, bis: int) -> bool:
+        ids = ("shot.ziel_von_s", "shot.ziel_bis_s", "shot.warn_ab_s")
+        neu = {ids[0]: von, ids[1]: bis}
+        alt_bis, warn = self.regeln.get(ids[1]), self.regeln.get(ids[2])
+        if warn is not None and warn <= bis:   # „zu lang ab“ rückt mit
+            hi = self.v.regel[ids[2]].get("bereich", [None, None])[1]
+            w = bis + (warn - alt_bis if alt_bis is not None and warn > alt_bis else 5)
+            if hi is not None and w > hi:
+                w = hi
+            neu[ids[2]] = int(w) if w > bis else None
+        self.logik.letzter_festhalten(self.regeln)
+        self.rezepte.ziel_hand = False   # das Rezept selbst ist kein Handgriff
+        self.anw_schreibt = True
+        ok = self.api("PUT", "/api/v1/regeln", {}, neu, "lokal")[0] == 200
+        self.anw_schreibt = False
+        return ok
+
+    def rz_journal(self, text: str) -> None:
+        self._journal("system", text)
 
     # ================================================================ Einstellungen
     def _einstellungen_laden(self) -> None:
@@ -254,6 +335,7 @@ class N:
             if isinstance(d.get("plaene"), dict):
                 self.plaene.update({k: d["plaene"][k] for k in ("aktiv", "abwesend_bis", "plaene") if k in d["plaene"]})
             self.sperre = bool(d.get("sperre", False))
+            self._ziel_hand_geladen = d.get("ziel_hand") is True
             self.wartung.laden(d.get("wartung"))
             self.leerlauf.laden(d.get("leerlauf"))
             self.bootschutz.laden(d.get("bootschutz"))
@@ -292,7 +374,8 @@ class N:
             return
         Path(p).parent.mkdir(parents=True, exist_ok=True)
         tmp = Path(str(p) + ".tmp")
-        tmp.write_text(json.dumps({"schema": 3, "regeln": self.regeln, "plaene": self.plaene, "sperre": self.sperre,
+        hand = {"ziel_hand": True} if getattr(getattr(self, "rezepte", None), "ziel_hand", False) else {}
+        tmp.write_text(json.dumps({**hand, "schema": 3, "regeln": self.regeln, "plaene": self.plaene, "sperre": self.sperre,
                                    "wartung": self.wartung.daten(), "leerlauf": self.leerlauf.daten(),
                                    "bootschutz": self.bootschutz.daten(),
                                    "gespeichert": {f"{a:04X}": w for a, w in sorted(self.roh.gs.items())}},
@@ -403,6 +486,11 @@ class N:
                 self.senden(art, daten)
         self.logik.ereignisse.clear()
         self.abs.pruefen(ms, self.werte)
+        self.rezepte.schritt()      # Rezept anwenden und Standardrezept
+        if self.regel_sim is not None and self.modell is not None:
+            if self.waage_live is None:
+                self.waage_live = WaageLive(self)
+            self.waage_live.schritt(ms)
         if aufzeichnen:
             self.verlauf.eintragen(ms, {i: self.werte[i]["wert"] for i in self.verlauf.ids}, gewicht)
         self.daten.schritt(self)
@@ -630,7 +718,7 @@ class N:
         z = self.zustand_web
         sig = (z.get("werte", {}).get("maschine.zustand", {}).get("wert"),
                json.dumps(z.get("laufend")), json.dumps(z.get("meldungen")),
-               json.dumps(z.get("shot_ziel")))
+               json.dumps(z.get("shot_ziel")), z.get("sprache"))
         jetzt = time.time()
         if sig != self.signatur or jetzt - self.letzter_push >= 0.5:
             self.signatur = sig
@@ -691,6 +779,11 @@ class N:
             self._wartung_meldung_ms = None
         return sorted(m, key=lambda x: {"stoerung": 0, "warnung": 1, "hinweis": 2}.get(x["stufe"], 3))
 
+    def _sprache(self) -> str:
+        """Eine Sprache für beide Displays und die App: Einstellung „sprache“ der Hauptplatine (n_sprache.c), sonst Deutsch"""
+        nr = self.regel_sim.einst.get("sprache", 2) if self.regel_sim is not None else 2
+        return ("it", "en", "de", "fr", "sv")[nr] if nr in range(5) else "de"
+
     def _zustand_bauen(self) -> None:
         lr = self.roh.letzter_rahmen_ms
         basis = {
@@ -706,12 +799,15 @@ class N:
             "laufend": self.abs.laufend(self.ms),
             "meldungen": self._meldungen(),
             "shot_ziel": self.logik.ziel_block(self.regeln),
+            "sprache": self._sprache(),
         }
         if self.matter.vorhanden:
             basis["matter"] = self.matter.kurz()
         self._platine_quelle()
         if self.regel_sim is not None:
             basis["regel"] = self.regel_sim.json()
+            if self.waage_live is not None:
+                basis["regel"]["waage"] = self.waage_live.json()
         if self._eigene():
             self.platine_api.zustand_angleichen(basis)
         web = dict(basis)
@@ -837,7 +933,7 @@ class N:
     def matter_info(self) -> dict:
         if not self.matter.vorhanden:
             fehler(404, "Matter ist nicht eingerichtet", "kein_matter")
-        return self.matter.info(self.stufe, self.werte, self._matter_befehl_pruefen, self.simulator)
+        return self.matter.info(self.stufe, self.werte, self._matter_befehl_pruefen, self.simulator, self.muehle.stand())
 
     def matter_befehl(self, eid, an) -> tuple[int, dict]:
         """Ein Controller schaltet einen Ein/Aus-Endpunkt. Das wird eine Absicht mit Quelle matter und
@@ -845,6 +941,11 @@ class N:
         Ein/Aus-Zustand in Matter folgt erst dem beobachteten Wert."""
         if not isinstance(an, bool):
             fehler(400, "„an“ muss true oder false sein", "ungueltig")
+        if eid == matter_mod.MUEHLE and self.muehle.eingerichtet():
+            if self.bootschutz.aktiv:                                      # wie matter_n.cpp: der Stand bleibt, wie er ist
+                self._journal("matter", "Matter: Mühle abgelehnt: sicherer Modus")
+                fehler(423, absichten_mod.SICHER_GRUND, "sicherer_modus")
+            return self.muehle.post({"aktion": "schalten", "an": an})      # derselbe Weg wie die Taste in der App
         e = self.matter.endpunkt(eid) if isinstance(eid, int) and not isinstance(eid, bool) else None
         if e is None:
             fehler(404, f"Matter-Endpunkt {eid} gibt es nicht", "nicht_gefunden")
@@ -960,7 +1061,7 @@ class N:
     def _fenster_jetzt(self, ms: int) -> str | None:
         """Modus des Plan-Fensters, in dem N gerade steht: [Ein-Zeitpunkt, Aus-Zeit). Nur Pläne mit Aus-Zeit
         bilden ein Fenster. None = kein Fenster (Leerlauf-Regel gilt)."""
-        if not self.plaene.get("aktiv") or self._abwesend(ms):
+        if not self.plaene.get("aktiv") or ms < UHR_GESTELLT_MS or self._abwesend(ms):
             return None
         return self._im_fenster(ms)
 
@@ -985,7 +1086,7 @@ class N:
 
     def naechster_eintrag(self, ms: int) -> dict | None:
         """Wert plan.naechster: nächster Eintrag der aktiven Pläne (ohne Prüfung, ob N ihn ausführen kann)."""
-        if not self.plaene.get("aktiv"):
+        if not self.plaene.get("aktiv") or ms < UHR_GESTELLT_MS:
             return None
         ab = self.plaene.get("abwesend_bis")
         ab_ms = None
@@ -1006,6 +1107,8 @@ class N:
 
     def naechste(self) -> dict | None:
         ms = self.ms
+        if ms < UHR_GESTELLT_MS:
+            return None
         ab = self.plaene.get("abwesend_bis")
         ab_ms = None
         if ab:
@@ -1038,7 +1141,7 @@ class N:
         return None
 
     def _plaene_ausfuehren(self, ms: int) -> None:
-        if self._abwesend(ms):
+        if ms < UHR_GESTELLT_MS or self._abwesend(ms):
             return
         for a in self._plan_aktionen(ms, 2):
             schluessel = (a["plan"], a["art"], a["ms"])
@@ -1060,6 +1163,13 @@ class N:
             r = self.v.regel.get(rid)
             if r is None:
                 felder[rid] = "unbekannte Regel"
+                continue
+            if rid == "uhr.zone":
+                kurz = uhr_mod.zone(w)
+                if kurz is None:
+                    felder[rid] = "unbekannte Zeitzone"
+                else:
+                    ergebnis[rid] = kurz
                 continue
             if r.get("nur_lesen"):
                 if w != self.regeln.get(rid):
@@ -1299,7 +1409,8 @@ class N:
             "replay": self.replay.info() if self.replay else None,
             "n": {"fw": FW, "laufzeit_s": int(time.time() - self.start_real), "heap_frei": None,
                   "heap_min": None, "start_stapel_frei": None,
-                  "wlan": {"ssid": "Simulator", "rssi": -58, "ip": "127.0.0.1"},
+                  "wlan": {"ssid": "Simulator", "rssi": -58, "ip": "127.0.0.1", "dauernd": not self._bluetooth() and self.rz_an() is not False},
+                  "bluetooth": self._bluetooth(),
                   "ntp": {"ok": True, "letzte_ms": self.ntp_ms}},
             "b": {"fw": None, "verbunden": self.verbindung != "still"},
             "display": {"verbunden": d["verbunden"], "fw": d["fw"], "link": d["link"], "seit_ms": d["seit_ms"],
@@ -1344,6 +1455,10 @@ class N:
             self.regel_sim = self.platine_regel if ziel == "eigen" else None
         self.platine_api.tick(0.0)
 
+    def _bluetooth(self) -> bool:
+        """Läuft wie am Gerät (n_funk.h) nur für die erste Kopplung"""
+        return not self.matter.gekoppelt and self.regeln.get("funk.bluetooth") != "aus"
+
     def _platine_json(self) -> dict:
         wahl = self._platine_wahl()
         spricht = {"nichts": None, "lader": "eigen"}.get(self.platine, self.platine)
@@ -1362,6 +1477,11 @@ class N:
             o.update(e.extra)
             return e.status, o
 
+    @staticmethod
+    def wlan_netze() -> dict:
+        return {"netze": [{"ssid": "Heimnetz", "rssi": -48, "offen": False},
+                          {"ssid": "Nachbar", "rssi": -77, "offen": False}]}
+
     def _api(self, methode, pfad, q, k, quelle):
         p = pfad.rstrip("/")
         if not p.startswith("/api/v1/"):
@@ -1371,11 +1491,11 @@ class N:
         # POST absicht prüft selbst (§7 Schritt 3a, Beenden des Modus geht immer), sim ist der Testtreiber.
         if (methode != "GET" and self.bootschutz.aktiv and quelle != "lokal"
                 and r not in ("absicht", "sim")
-                and r != "wlan"
+                and r not in ("wlan", "wlan/netze")
                 and not (r == "matter" and isinstance(k, dict) and k.get("aktion") == "kopplung_starten")):
             fehler(423, absichten_mod.SICHER_GRUND, "sicherer_modus")
-        if r in ("muehle", "mqtt"):
-            teil = self.muehle if r == "muehle" else self.mqtt
+        if r in ("muehle", "mqtt", "waage"):
+            teil = getattr(self, r)
             if methode == "GET":
                 return 200, teil.stand()
             if methode == "POST":
@@ -1387,6 +1507,15 @@ class N:
             return self.platine_api.api(methode, r, k, quelle)
         if r == "sim/lagen" and methode == "GET" and self.platine_api is not None:
             return 200, self.platine_api.lagen_json()
+        if r == "regel/waage" and self.waage_live is not None and self.regel_sim is not None:
+            if methode == "GET":
+                return 200, self.waage_live.json()
+            if methode == "POST":
+                st, a = self.waage_live.post(k)
+                if st >= 400:
+                    fehler(st, a["fehler"], "eingabe")
+                self._zustand_bauen()
+                return st, a
         if self.regel_sim is not None and (r == "regel" or r.startswith("regel/")):
             return self.regel_sim.api(methode, r, q, k, quelle, self)
         if self._ersatz() and r in ("mini/mitschnitt", "mini/status") and methode == "GET":
@@ -1394,11 +1523,19 @@ class N:
             return 200, diagnose_muster()[r]
         if self._ersatz() and r == "mini/mitschnitt/loeschen" and methode == "POST":
             return 200, {"ok": True}
-        x = self.rezepte.api(methode, r, q, k)   # Rezepte und Logbuch
+        x = self.rezepte.api(methode, r, q, k, quelle)   # Rezepte und Logbuch
         if x is not None:
             if x[0] >= 400:
                 fehler(x[0], x[1]["fehler"], x[1]["code"], **{a: b for a, b in x[1].items() if a not in ("fehler", "code")})
             return x
+        if r == "uhr":
+            if methode == "GET":
+                return 200, self.uhr.stand(self.regeln, self.ms)
+            if methode == "POST":
+                st, a = self.uhr.post(self.regeln, self.ms, k)
+                if st >= 400:
+                    fehler(st, a["fehler"], a["code"])
+                return st, a
         if methode == "GET":
             if r == "zustand":
                 return 200, self.zustand_web if quelle == "web" else self.zustand_lokal
@@ -1451,8 +1588,7 @@ class N:
             if r == "system":
                 return 200, self.system()
             if r == "wlan/netze":
-                return 200, {"netze": [{"ssid": "Heimnetz", "rssi": -48, "offen": False},
-                                       {"ssid": "Nachbar", "rssi": -77, "offen": False}]}
+                return 200, self.wlan_netze()
             if r == "rohdaten":
                 return 200, self.rohdaten()
             if r == "matter":
@@ -1480,13 +1616,15 @@ class N:
                 if not isinstance(k, dict):
                     fehler(400, "Sicherung muss ein JSON-Objekt sein", "ungueltig")
                 regeln, felder = self.regeln_pruefen({x: y for x, y in (k.get("regeln") or {}).items()
-                                                      if not (self.v.regel.get(x) or {}).get("nur_lesen")})
+                                                      if not (self.v.regel.get(x) or {}).get("nur_lesen")
+                                                      and not (x == "uhr.zone" and uhr_mod.zone(y) is None)})
                 if felder:
                     fehler(400, "Regeln in der Sicherung ungültig", "ungueltig", felder=felder)
                 pl = k.get("plaene") or {}
                 liste = self.plaene_pruefen(pl.get("plaene", self.plaene["plaene"]))
                 geaendert = [x for x in regeln if regeln[x] != self.regeln.get(x)]
                 self.regeln = regeln
+                self.uhr.quelle(regeln.get("uhr.quelle", "internet"))
                 self.plaene["plaene"] = liste
                 if "aktiv" in pl:
                     self.plaene["aktiv"] = bool(pl["aktiv"])
@@ -1503,6 +1641,8 @@ class N:
                 return 200, {"ok": True, "text": "ESP neu gestartet (Simulator: Modell zurückgesetzt)"}
             if r == "admin/ota":
                 fehler(501, "nicht im Simulator", "nicht_im_simulator")
+            if r == "wlan/netze":
+                return 200, self.wlan_netze()   # auf dem Gerät stößt nur POST die Suche an, hier gibt es nichts zu suchen
             if r == "wlan":
                 if not isinstance(k, dict) or not isinstance(k.get("ssid"), str) or not 0 < len(k["ssid"]) <= 32:
                     fehler(400, "WLAN-Name fehlt oder ist länger als 32 Zeichen", "ungueltig")
@@ -1525,7 +1665,11 @@ class N:
                 if felder:
                     fehler(400, "Regeln ungültig: " + "; ".join(f"{a}: {b}" for a, b in felder.items()), "ungueltig", felder=felder)
                 geaendert = [x for x in regeln if regeln[x] != self.regeln.get(x)]
+                if any(regeln.get(x) is not None and regeln.get(x) != self.regeln.get(x)
+                       for x in ("shot.ziel_von_s", "shot.ziel_bis_s")) and not self.anw_schreibt:
+                    self.rezepte.ziel_hand = True      # von Hand: gilt bis zum nächsten Anwenden
                 self.regeln = regeln
+                self.uhr.quelle(regeln.get("uhr.quelle", "internet"))
                 self._einstellungen_speichern()
                 if geaendert:
                     self._journal("regeln", "Regeln geändert: " + ", ".join(geaendert))
@@ -1618,6 +1762,11 @@ class N:
             if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 10:
                 fehler(400, "anzahl 1…10", "ungueltig")
             text = self._absturz(n)
+        elif akt == "waage":
+            text = self.waage_live.sim(k) if self.waage_live is not None else None
+            if text is None:
+                fehler(400, "lage oder grund unbekannt, oder keine eigene Software", "ungueltig")
+            text = "Simulator: " + text
         elif akt == "naechste_absicht_scheitert":
             self.scheitern = True
             text = "Simulator: nächste Absicht scheitert"

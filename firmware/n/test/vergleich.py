@@ -292,6 +292,14 @@ def rezepte_anlegen(n: N, c: Pruefstand, vg: Vergleich) -> None:
         "kaffee_soll": 94, "dampf_soll": 124, "mahlgrad": "12", "notiz": "ä" * 120})
     rz_frage(n, c, vg, "POST", "rezepte", "", {"kurzname": "Zweites", "dosis_g": 17.5})
     rz_frage(n, c, vg, "PUT", "rezepte/2", "", {"notiz": "geändert", "bohne": None})
+    for k in ({"vorbruehen_an": True}, {"vorbruehen_ms": 2000}, {"vorbruehen_an": 1},
+              {"vorbruehen_an": True, "vorbruehen_ms": 2100, "vorbruehen_pause_ms": 500},
+              {"vorbruehen_an": True, "vorbruehen_ms": 3500, "vorbruehen_pause_ms": 10000}, {"vorbruehen_an": False}):
+        rz_frage(n, c, vg, "PUT", "rezepte/2", "", k)
+    for k in ({"ende_art": "halb"}, {"ende_art": 1}, {"ende_s": 2}, {"ende_s": 181}, {"ende_art": "zuerst", "ende_s": 32}, {"ende_art": "aus"}, {"ende_s": None}, {"ende_art": None}):
+        rz_frage(n, c, vg, "PUT", "rezepte/2", "", k)
+    for k in ({"id": 99}, {}, {"id": 2}, {"id": None}):
+        rz_frage(n, c, vg, "PUT", "rezepte/standard", "", k)
     rz_frage(n, c, vg, "PUT", "rezepte/2", "", {"ziel_bis_s": 20})
     rz_frage(n, c, vg, "PUT", "rezepte/9", "", {"notiz": "x"})
     for k in ({"id": 99}, {}, {"id": "1"}, {"id": 1.5}, {"id": 1, "x": 2}, [], {"id": 2}, {"id": None}, {"id": 1}):
@@ -660,6 +668,7 @@ def neustart_mit_daten(programm: str, log: Path, stufe: str, geplant: bool) -> i
     # Stromausfall die Laufzeiten seit der letzten Sicherung der Tageswerte (höchstens 5 min)
     for d in (vorher, nachher):
         d["aufheizungen"].pop("laufend", None)
+        d["rezepte"].pop("anwenden", None)   # Meldung zum letzten Anwenden: flüchtig, nach dem Neustart leer
         if not geplant:
             for t in d["tage"].get("tage", []):
                 for x in ("laufzeit_min", "bereit_min"):

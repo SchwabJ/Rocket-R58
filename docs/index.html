@@ -110,7 +110,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   <h2>Zwei Displays, eine Sprache</h2>
   <p class="matt">Das große Touch-Display behält seinen Platz und bekommt neue Seiten. Das kleine runde zeigt nur, was gerade läuft, und die Shot-Zeit.</p>
   <div class="reihe" id="disp"></div>
-  <img style="margin-top:34px;border-radius:14px" src="readme/2026/oled_kontaktbogen.png" alt="Alle Anzeigen des kleinen Displays: Heizt, Füllt, Shot-Timer, Bereit, Fehler">
+  <img style="margin-top:34px;border-radius:14px" src="readme/2026/oled_kontaktbogen.png" alt="Alle Anzeigen des kleinen Displays: Heizt, Füllt, Shot-Timer, Vorwärmen, Bereit, Fehler">
 </section>
 
 <section>
@@ -215,11 +215,13 @@ const V=[
 ["Heizen","Sollwerte für Kaffee und Dampf","Ein Regler je Kessel, der anlernt und sich nachstellt, ab 1.12 Kaffee bis 100 °C und auf Wunsch beide Heizungen zugleich bis 2.800 W"],
 ["Bereit","Temperatur ablesen","Restzeit bis bereit und frei einstellbares Durchwärmen, danach erscheint die Bohne"],
 ["Vorbrühen","","Pumpe kurz an, Pause, dann der Bezug, Zeiten am Display und in der App (ab 1.12)"],
-["Shot","Zeit am Display","Zeit auf beiden Displays und in der App, mit Zielfenster, Liste und Statistik"],
-["Uhr","Von Hand stellen","Stellt sich über das WLAN"],
+["Shot","Zeit am Display","Zeit auf beiden Displays und in der App, mit einem Shot-Ziel für alle, Verlauf und Statistik"],
+["Rezepte","","Bis zu 20: Dosis, Temperatur, Vorbrühen und Shot-Ziel in einem, Standardrezept, Auswahl am Display, Tauschen per Datei"],
+["Sprache","Am Display","Fünf Sprachen, eine Einstellung für App und beide Displays"],
+["Uhr","Von Hand stellen","Stellt sich über das Internet oder von Hand, am Display und in der App"],
 ["Wartung","","Erinnerungen, geführtes Rückspülen und Tastensperre zum Putzen"],
 ["Stromverbrauch","","Schätzung in der App, mit Kosten"],
-["Mühle","Nicht eingebunden","Smarte Steckdose geht mit der Maschine an oder erst, wenn durchgewärmt ist"],
+["Mühle","Nicht eingebunden","Smarte Steckdose geht mit der Maschine an oder erst, wenn durchgewärmt ist, ohne Cloud"],
 ["Fehler","Meldung am Display","Klartext mit Ursache, Prüfschritten und Messwerten, dazu Diagnose und Journal"],
 ["Updates","Nicht am Display vorgesehen","Hauptplatine, ESP und beide Displays über WLAN, ohne Aufschrauben"]
 ];
@@ -227,10 +229,10 @@ $("vgl").innerHTML=V.map(z=>"<tr>"+z.map(c=>`<td>${c}</td>`).join("")+"</tr>").j
 $("zeig").innerHTML=[["morgen","Warm, wenn du aufstehst"],["shot","Jeder Shot auf die Sekunde"],["regler","Auto-PID: Regler, die selbst lernen"],["beide","Beide Kessel heizen gleichzeitig"],["vorbruehen","Vorbrühen am großen und am kleinen Display"],["kaffee","Rezepte und Logbuch"],["zuhause","Teil deines Zuhauses"],["diagnose","Diagnose im Klartext"],["pflege","Pflege, die sich meldet"],["verlauf","Sehen, was die Kessel tun"],["updates","Updates ohne Aufschrauben"]].map(([d,t])=>`<img loading="lazy" src="readme/2026/zeig_${d}.png" alt="${t}">`).join("");
 const bild=([d,t])=>`<figure><img loading="lazy" src="readme/2026/${d}" alt="${t}"><figcaption>${t}</figcaption></figure>`;
 $("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
-$("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot mit Zielfenster"],["display_kalender.png","Kalender"],["display_muehle.png","Aufheizen und Mühle"],["display_anzeigen.png","Anzeigen"]].map(bild).join("");
+$("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot im Ziel"],["display_rezepte.png","Rezepte"],["display_kalender.png","Kalender"],["display_muehle.png","Aufheizen und Mühle"],["display_anzeigen.png","Anzeigen"]].map(bild).join("");
 const S=[
-["Läuft an der Maschine",["Eigene Regelsoftware auf der Originalplatine, Version 1.9","App mit Verlauf und Stromverbrauch, ESP 0.3.0","Kleines Display mit Shot-Timer, Version 3","Großes Display mit Wartung, Rückspülen und Tastensperre","Updates über WLAN, auch für das große Display"]],
-["Gebaut und am Rechner geprüft",["Hauptplatine 1.12 mit Vorbrühen und ruhigerem Regler","Home Assistant über MQTT","Plugin für Homebridge","Apple Home über Matter","Mühle über smarte Steckdose"]],
+["Läuft an der Maschine",["Eigene Regelsoftware auf der Originalplatine, Version 1.14: Vorbrühen, und die Dampfheizung läuft beim Milchschäumen durch","App mit Rezepten, Verlauf und Stromverbrauch, ESP 0.3.5","Kleines Display mit Shot-Timer und Restzeit beim Vorwärmen, Version 6","Großes Display mit Shots, Uhrzeit, Wartung, Rückspülen und Tastensperre","Updates über WLAN, auch für das große Display"]],
+["Gebaut und am Rechner geprüft",["Home Assistant über MQTT","Plugin für Homebridge","Apple Home über Matter","Mühle über smarte Steckdose"]],
 ["Kommt als Nächstes",["Shelly in der Mühle","ESP32 mit äußerer Antenne für besseres WLAN"]]
 ];
 $("stand").innerHTML=S.map(([t,l])=>`<div><h3>${t}</h3><ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");

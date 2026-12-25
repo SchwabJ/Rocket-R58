@@ -127,7 +127,10 @@
    }
   },
   "regel/waage": {
+   "quelle": "platine",
+   "stand": "an",
    "da": true,
+   "gewicht_g": 0,
    "bezug": false,
    "netto_g": null,
    "ziel_g": null,
@@ -136,8 +139,20 @@
    "verhaeltnis": null,
    "ziel_verhaeltnis": null,
    "fluss_gs": null,
+   "stopp_in_s": null,
+   "ende": {
+    "art": "gewicht",
+    "quelle": "regel",
+    "zeit_s": 35,
+    "ab": "hebel",
+    "tropfen_braucht_notgrenze": false,
+    "notgrenze_s": null
+   },
    "beenden": true,
-   "vorlauf_g": 2,
+   "von_hand": false,
+   "gewicht_zaehlt_nicht": null,
+   "vorlauf_g": 1.8,
+   "gelernt_aus": 0,
    "stopp_gesendet": false,
    "stopp_abgelehnt": false,
    "ziel_erreicht": false,

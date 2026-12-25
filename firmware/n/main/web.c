@@ -5,6 +5,7 @@
 #include <string.h>
 #include "esp_http_server.h"
 #include "esp_app_format.h"
+#include "cJSON.h"
 #include "esp_ota_ops.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -12,11 +13,13 @@
 #include "esp_system.h"
 #include "lwip/sockets.h"
 #include "esp_timer.h"
+#include "n_zugang.h"
 #include "n_frist.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "anlern_funk.h"
 #include "board.h"
 #include "n_abbild.h"
 #include "n_api_flash.h"
@@ -54,6 +57,7 @@ typedef struct {
 } ereignis_t;
 
 static httpd_handle_t s_server;
+static bool s_laeuft;
 static QueueHandle_t s_ereignisse;
 static httpd_req_t *s_sse[MAX_SSE];
 static SemaphoreHandle_t s_sse_sperre;
@@ -147,10 +151,21 @@ static bool aus_eigenem_wlan(httpd_req_t *req)
     return ipv4(&hier) == ip.ip.addr && (ipv4(&dort) & ip.netmask.addr) == (ip.ip.addr & ip.netmask.addr);
 }
 
+// Flashmodus (n_kern.h): Es geht nur der Stand dieses Updates. Schon das Verschicken einer Antwort reißt Lücken in die Pakete, deshalb kurz
+static bool gesperrt_im_flashmodus(httpd_req_t *req)
+{
+    static const char FREI[] = "/api/v1/platine/mini";
+    return n_kern_flashmodus(g_kern) && (strncmp(req->uri, FREI, sizeof FREI - 1) || (req->uri[sizeof FREI - 1] && req->uri[sizeof FREI - 1] != '?'));
+}
+
 // Fremde Webseiten abweisen, auch beim Lesen (Regel in n_kern.h): Sonst könnte eine Seite, deren Name auf die Adresse der Maschine
 // umgelenkt wird, alles mitlesen. Zu lange Kopfzeilen gelten als fremd. Danach das Kennwort, wenn eines gesetzt ist
 bool web_erlaubt(httpd_req_t *req, web_recht_t recht)
 {
+    if (gesperrt_im_flashmodus(req)) {
+        fehler_senden(req, 503, N_MINI_BELEGT_GRUND, "laeuft");
+        return false;
+    }
     char host[96] = "", origin[112] = "", pfad[160];
     const esp_err_t h = httpd_req_get_hdr_value_str(req, "Host", host, sizeof host);
     const esp_err_t o = httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof origin);
@@ -217,6 +232,16 @@ static esp_err_t api(httpd_req_t *req)
         }
         koerper[kl] = 0;
     }
+    // POST absicht ist für jeden frei, die Automatiken darin nicht (n_zugang.c)
+    if (req->method == HTTP_POST && nz_ist_absicht(pfad) && koerper) {
+        cJSON *b = cJSON_ParseWithLength(koerper, kl);   // liest wie der Kern, auch hinter einem NUL-Byte weiter
+        const bool frei = nz_absicht_frei(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "art")));
+        cJSON_Delete(b);
+        if (!frei && !web_erlaubt(req, WEB_EINRICHTEN)) {
+            free(koerper);
+            return ESP_OK;
+        }
+    }
 
     n_json_t aus;
     nj_init(&aus, 2048);
@@ -256,6 +281,11 @@ static esp_err_t api(httpd_req_t *req)
 // ------------------------------------------------------------------ Oberfläche
 static esp_err_t statisch(httpd_req_t *req)
 {
+    if (gesperrt_im_flashmodus(req)) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        httpd_resp_set_type(req, "text/html; charset=utf-8");
+        return httpd_resp_sendstr(req, "<!doctype html><meta name=viewport content=\"width=device-width\"><meta http-equiv=refresh content=30><body style=\"font:17px system-ui;text-align:center;padding:30vh 24px\">Das kleine Display bekommt gerade seine neue Software.");
+    }
     char pfad[128];
     size_t l = strcspn(req->uri, "?#");
     if (l == 0 || l >= sizeof pfad) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Nicht gefunden");
@@ -357,7 +387,7 @@ static void sse_aufgabe(void *arg)
             free(e);
         }
         int64_t jetzt = esp_timer_get_time() / 1000;
-        if (jetzt - letzter_ping >= PING_MS) {
+        if (jetzt - letzter_ping >= PING_MS && !n_kern_flashmodus(g_kern)) {
             an_alle(": ping\n\n", 8);
             letzter_ping = jetzt;
         }
@@ -439,6 +469,7 @@ static int empfangen_befristet(httpd_handle_t hd, int fd, char *buf, size_t len,
 
 static esp_err_t sitzung_offen(httpd_handle_t hd, int fd)
 {
+    if (anlern_funk_unterwegs()) return ESP_FAIL;   // im offenen Netz der Mühlen-Steckdose bedient uns niemand
     if (WEB_SENDE_GEDULD_MS > 0) httpd_sess_set_send_override(hd, fd, senden_geduldig);
     const int platz = fd - LWIP_SOCKET_OFFSET;
     if (platz >= 0 && platz < CONFIG_LWIP_MAX_SOCKETS) nfr_neu(&s_frist[platz], esp_timer_get_time());
@@ -470,7 +501,12 @@ static esp_err_t ota(httpd_req_t *req)
 {
     const esp_partition_t *ziel = esp_ota_get_next_update_partition(NULL);
     if (!web_erlaubt(req, WEB_EINRICHTEN)) return ESP_OK;
-    if (web_platine_belegt()) return ota_antwort(req, "409 Conflict", "{\"fehler\":\"" N_FLASH_BELEGT_GRUND "\",\"code\":\"laeuft\"}");
+    const char *belegt = muehle_anlernen_laeuft() ? "Die Steckdose der Mühle wird gerade angelernt" : web_belegt_grund();
+    if (belegt) {
+        char t[200];
+        snprintf(t, sizeof t, "{\"fehler\":\"%s\",\"code\":\"laeuft\"}", belegt);
+        return ota_antwort(req, "409 Conflict", t);
+    }
     if (!ziel) return ota_antwort(req, "501 Not Implemented", "{\"fehler\":\"Dieses Gerät hat keinen zweiten Firmware-Bereich\"}");
     if (req->content_len < 1024 || req->content_len > ziel->size)
         return ota_antwort(req, "400 Bad Request", "{\"fehler\":\"Datei passt nicht\"}");
@@ -525,10 +561,11 @@ static esp_err_t ota(httpd_req_t *req)
 
 // ------------------------------------------------------------------ Start
 // Zusätzliche Seiten einer anderen Plattform.
-// Werden vor der API und der Oberfläche registriert, damit sie Vorrang haben. Ebenso /api/v1/muehle (muehle.c) und
-// /api/v1/mqtt (mqtt_n.c).
+// Werden vor der API und der Oberfläche registriert, damit sie Vorrang haben. Ebenso /api/v1/muehle (muehle.c),
+// /api/v1/waage (waage_ws.c) und /api/v1/mqtt (mqtt_n.c).
 __attribute__((weak)) void web_zusatz(httpd_handle_t server) { (void)server; }
 __attribute__((weak)) void muehle_web(httpd_handle_t server) { (void)server; }
+__attribute__((weak)) void waage_web(httpd_handle_t server) { (void)server; }
 __attribute__((weak)) void mqtt_web(httpd_handle_t server) { (void)server; }
 
 void web_start(void)
@@ -553,6 +590,7 @@ void web_start(void)
     zugang_web(s_server);
     web_zusatz(s_server);
     muehle_web(s_server);
+    waage_web(s_server);
     mqtt_web(s_server);
     // Reihenfolge zählt: zuerst Ereignisse, dann die übrige API, zuletzt die Oberfläche
     const httpd_uri_t liste[] = {
@@ -566,5 +604,8 @@ void web_start(void)
     };
     for (size_t i = 0; i < sizeof liste / sizeof liste[0]; i++) httpd_register_uri_handler(s_server, &liste[i]);
     xTaskCreate(sse_aufgabe, "n_sse", 4096, NULL, 4, NULL);
+    s_laeuft = true;
     ESP_LOGI(TAG, "Web läuft (%u Dateien)", (unsigned)web_anzahl);
 }
+
+bool web_laeuft(void) { return s_laeuft; }

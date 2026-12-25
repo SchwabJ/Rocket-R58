@@ -1,5 +1,7 @@
 // REST für die Software der Originalplatine und Ablage eines hochgeladenen Abbilds, siehe include/n_api_flash.h
 #include "n_api_flash.h"
+#include "n_display_roh.h"
+#include "n_mini.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -99,6 +101,14 @@ static bool cnp_laeuft(const n_flash_t *f) { return f->cnp.laeuft && f->cnp.laeu
 
 bool n_flash_belegt(const n_flash_t *f) { return f && ((f->lader && nla_laeuft(f->lader)) || cnp_laeuft(f)); }
 
+const char *n_kern_belegt(const n_kern_t *k)
+{
+    if (!k) return NULL;
+    if (n_flash_belegt(k->fl)) return N_FLASH_BELEGT_GRUND;
+    if (ndp_laeuft(k->display_roh)) return N_ROH_BELEGT_GRUND;
+    return nmi_update(k->mini) ? N_MINI_BELEGT_GRUND : NULL;
+}
+
 // wunsch_da folgt dem Speicher: Ließ er sich nicht löschen, versucht es das nächste Ende noch einmal
 static bool wunsch(n_flash_t *f, const nfl_wunsch_t *w)
 {
@@ -177,6 +187,8 @@ static const char *hindernis(const n_kern_t *k)
     if (cnp_laeuft(f)) return "Über CNP läuft gerade etwas";
     if (nla_laeuft(f->lader)) return "Es läuft schon ein Update";
     if (f->legt_ab) return "Eine Datei wird gerade gespeichert";
+    const char *belegt = n_kern_belegt(k);   // Roh-Modus und kleines Display, das Update über CN4 ist oben
+    if (belegt) return belegt;
     return nla_sperre(f->lader);
 }
 

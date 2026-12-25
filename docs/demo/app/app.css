@@ -145,6 +145,9 @@ main#inhalt { display: block; padding: 8px 16px calc(var(--pille-abstand) + var(
   main#inhalt { margin-left: var(--leiste); max-width: 1100px; padding: 18px 36px 40px; }
   #baender { margin-left: var(--leiste); max-width: 1100px; padding: 12px 36px 0; }
   .zwei { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  /* Startseite: der Titel steht über beiden Spalten, so beginnen Karten und Knöpfe auf einer Höhe */
+  .zwei > div:has(> [data-teil=kopf]) { display: contents; }
+  .zwei > div > [data-teil=kopf] { grid-column: 1 / -1; }
 }
 
 /* ------------------------------------------------------------ Typografie */
@@ -219,11 +222,11 @@ a.zeile { color: var(--text); }
 .segment a.an { background: var(--spur); color: var(--text); box-shadow: 0 1px 3px var(--schatten); }
 .segment button:disabled { opacity: .45; }
 /* Reiter „Kaffee“: halten und ziehen ordnet um (reihenfolge.js). Kein Markieren, keine Link-Vorschau, senkrecht rollt die Seite. */
-nav.segment[aria-label="Kaffee"] > a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+nav.segment[data-leiste="verlauf"] > a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
 /* Beim Ziehen steht die Linse still: sie verschwindet, beide Hälften tragen ihre Schrift selbst */
 nav.segment.ordnet > .linse { visibility: hidden; }
-nav.segment[aria-label="Kaffee"].ordnet > a { position: relative; background: var(--spur); color: var(--text); }
-nav.segment[aria-label="Kaffee"].ordnet > a.zieht { z-index: 2; box-shadow: 0 6px 16px var(--schatten); }
+nav.segment[data-leiste="verlauf"].ordnet > a { position: relative; background: var(--spur); color: var(--text); }
+nav.segment[data-leiste="verlauf"].ordnet > a.zieht { z-index: 2; box-shadow: 0 6px 16px var(--schatten); }
 .karte.zuerst { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .karte.zuerst .segment { margin: 0; }
 .segment.umbruch { flex-wrap: wrap; }   /* so viele Beschriftungen, wie es Arten gibt: zweite Reihe statt Rollen */
@@ -231,6 +234,9 @@ nav.segment[aria-label="Kaffee"].ordnet > a.zieht { z-index: 2; box-shadow: 0 6p
 .segment.eng button:first-child { padding: 0 10px; }   /* vier Beschriftungen nebeneinander, ohne dass die Leiste rollt */
 .segment button, .segment a { min-width: max-content; }   /* nie schmaler als die Beschriftung; sonst scrollt die Leiste */
 .segment.einheit-wahl button { min-width: 76px; }
+/* Zweite Wahl unter „Bezüge | Heizung“: klein und leise, damit nicht zwei gleich laute Leisten übereinanderstehen */
+.segment.zeitraum { width: max-content; min-height: 0; margin: 0 0 12px auto; }
+.segment.zeitraum button { flex: none; min-height: 44px; padding: 0 16px; font-size: 14px; }
 .liste .segment, .karte .segment, .kachel .segment, .blatt .segment { background: var(--druck); }
 
 input[type=time], input[type=date], input[type=datetime-local], input[type=text], input[type=password], input[type=number], input[type=search], select, textarea {
@@ -259,6 +265,7 @@ input[type=file] { font-size: 15px; min-height: 48px; }
 .blatt-platz { min-width: 48px; }
 .blatt-kopf:has(.blatt-titel) { display: grid; grid-template-columns: 1fr auto 1fr; }
 .blatt-kopf .blatt-titel { text-align: center; }
+.blatt-kopf:has(.blatt-titel) > :first-child { justify-self: start; }
 .blatt-kopf:has(.blatt-titel) > :last-child { justify-self: end; }
 .geschaetzt { font-size: .7em; color: var(--leise); margin-left: .35em; font-weight: 400; }
 .temp { min-width: 0; }
@@ -317,6 +324,20 @@ input[type=file] { font-size: 15px; min-height: 48px; }
 .kennzahlen span { font-size: 14px; color: var(--leise); }
 .kennzahlen.drei { grid-template-columns: repeat(3, 1fr); }
 .kennzahlen.zwei-sp { grid-template-columns: 1fr 1fr; }
+/* Shot mit Waage (waage.js): Sekunden und Gramm gleich groß nebeneinander, darunter die Kurve */
+.shot-paar { display: grid; grid-template-columns: auto auto; justify-content: space-evenly; column-gap: 16px; justify-items: center; align-items: end; margin: 4px 0 16px; }
+.shot-paar b { display: block; font-family: var(--schrift-ziffern); font-size: min(84px, 20.5vw); line-height: 1.05; font-weight: var(--ziffern-gewicht); letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shot-paar b.wort { font-size: min(30px, 7.6vw); line-height: min(88px, 21.5vw); letter-spacing: 0; }
+.shot-paar span { font-size: 19px; color: var(--leise); }
+.shot-paar + .urteil { margin: 0 0 12px; }
+.shot-kurve { margin: 8px 0 12px; }
+.shot-legende { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; color: var(--leise); margin: 4px 0 0; }
+.shot-legende span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.shot-legende i { width: 20px; border-top: 3px solid var(--kupfer); border-radius: 2px; }
+.shot-legende i.strich { border-top: 3px dashed var(--text); border-radius: 0; }
+.shot-ende { margin: 10px 0 0; }
+.waage-ziel .wert-tipp { color: var(--text); padding: 0; }   /* wie die Zeit daneben */
+.waage-zahl { font-family: var(--schrift-ziffern); font-size: 24px; font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .timer { font-family: var(--schrift-ziffern); font-size: 150px; font-weight: var(--ziffern-gewicht); line-height: 1; text-align: center; letter-spacing: -.05em; margin: 8px 0 0; }
 .urteil { text-align: center; font-size: 20px; margin: 16px 0 16px; }
@@ -360,7 +381,7 @@ input[type=file] { font-size: 15px; min-height: 48px; }
 .tage { display: flex; gap: 6px; }
 .tage button { flex: 1; min-height: 48px; border-radius: 24px; border: 0; background: var(--druck); cursor: pointer; font-size: 15px; padding: 0; min-width: 0; }
 .tage button.an { background: var(--kupfer); color: var(--haupt-text); }
-.blatt .hinweis { color: var(--rot); font-size: 15px; margin: 8px 16px 0; min-height: 20px; }
+.blatt .hinweis, .form-hinweis { color: var(--rot); font-size: 15px; margin: 8px 16px 0; min-height: 20px; }
 
 /* ------------------------------------------------------------ Bänder und Meldung */
 .band { display: flex; align-items: center; gap: 10px; background: var(--flaeche); border-radius: var(--rund-band); padding: 12px 16px; margin: 8px 0 0; font-size: 16px; }
@@ -458,6 +479,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .zeile .r .zahlfeld { field-sizing: content; flex: none; min-width: 72px; max-width: 120px; }
 .zeile .r .einheit-text { min-width: 0; }
 .zeile .r .segment { flex-wrap: nowrap; }
+.zeile .r .segment.umbruch { flex-wrap: wrap; }
 .zeile:not(.gestapelt) .r .segment button { flex: 1 0 auto; min-width: 48px; }   /* „an“ und „aus“ sind schmaler als eine Tastfläche */
 .zeile.gewaehlt .titel { color: var(--kupfer); }
 .hinweiskarte b { color: var(--kupfer); }
@@ -553,6 +575,7 @@ button.zeile { width: 100%; border: 0; background: none; text-align: left; color
 .zeile.gestapelt .r { max-width: none; width: 100%; margin-left: 0; justify-content: stretch; }
 .zeile.gestapelt .r .segment { width: 100%; }
 .zeile.gestapelt .r .segment button { flex: 1 1 auto; padding-left: 8px; padding-right: 8px; }
+.zeile .r .segment.umbruch.je3 button { flex: 1 0 30%; }   /* 3 + 2 statt 4 + 1 */
 .zeile.gestapelt .r .knopf.klein { flex: 1; }
 .nw { white-space: nowrap; }
 /* Im Knopf (Flexbox mit Abstand) keine eigene Box, sonst käme der Abstand zwischen Zahl und Wort */
@@ -604,6 +627,14 @@ ol.schritte li { margin: 6px 0; }   /* letztes Wort und „?“ bleiben zusammen
 .zeile.rezept .titel { font-size: 19px; font-weight: 600; line-height: 24px; }
 .zeile.rezept .sub { font-size: 15px; margin-top: 4px; }
 .zeile.rezept.offen .chev { transform: rotate(90deg); }
+.angaben { margin: 0; }
+.angaben > div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.angaben dt { color: var(--leise); }
+.angaben dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.notiz { margin: 6px 0 0; color: var(--leise); font-size: 15px; line-height: 20px; }
+.tasten-paar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.tasten-paar .knopf { width: 100%; padding: 0 8px; }
+.rezept-mehr { margin-top: 12px; }
 .marke-aktiv { font-size: 13px; font-weight: 700; color: var(--haupt-text); background: var(--kupfer); border-radius: 10px; padding: 4px 10px; }
 .neues-rezept { margin-top: 12px; font-weight: 700; }
 
@@ -822,6 +853,12 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
   nav#reiter, .blatt, .blatt-kopf { background: var(--nav-deckend); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
+/* Rezepte: Knöpfe untereinander mit Abstand; leeres Fehlerfeld unter der Vorbrüh-Wahl nimmt keinen Platz */
+.knopfstapel { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.knopfstapel > .knopf { margin: 0; }
+#f-vorbr .f-fehler:empty { display: none; }
+#f-vorbr .segment { margin: 0; }
+
 /* ============================================================ Aussehen B „Crema“ (Konzept §4 B, Entwürfe B_app_*.png)
    Nur Regeln unter [data-aussehen=B]; A und C bleiben davon unberührt. Farben ausschließlich über die Variablen oben. */
 /* Flächen: warmer Verlauf von oben, 1 px warmer Rand (als Innenschatten, ändert keine Maße) */
@@ -845,7 +882,10 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
 [data-aussehen=B] .segment :is(button.an, button.aktiv, a.an) { background: var(--kupfer); color: var(--haupt-text); box-shadow: none; }
 [data-aussehen=B] .soll-wahl.dampf button.an { background: var(--dampf); }
 /* Linse (P14): Bernstein mit Glanzkante oben, bei Dampf Milchschaum */
+[data-aussehen=B] .segment.zeitraum { background: var(--flaeche); box-shadow: none; }
+[data-aussehen=B] .segment.zeitraum button.an { background: var(--spur); color: var(--text); }
 [data-aussehen=B] .segment > .linse { background: var(--kupfer); box-shadow: inset 0 1px 0 var(--linse-licht); }
+[data-aussehen=B] .segment.zeitraum > .linse { background: var(--spur); }
 [data-aussehen=B] .soll-wahl.dampf > .linse { background: var(--dampf); }
 /* Kennzahlen und große Zahlen in den kräftigen Ziffern */
 [data-aussehen=B] :is(.kennzahlen b, .kz .k-wert) { font-family: var(--schrift-ziffern); font-weight: 700; letter-spacing: -.01em; }
@@ -909,8 +949,11 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
 /* Zeitplan und Ein/Standby als zwei Pillen nebeneinander; ohne Bedienung (Fehler) nimmt der Zeitplan die ganze Breite */
 [data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) { display: flex; flex-wrap: wrap; column-gap: 12px; align-items: stretch; }
 [data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil] { flex: 1 1 100%; min-width: 0; }
-[data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { flex: 1 1 0; }
+[data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { flex: 1 1 0; min-width: max-content; }
 [data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil]:empty { display: none; }
+@media (min-width: 900px) {   /* schmale rechte Spalte: was nebeneinander nicht passt, steht untereinander */
+  [data-aussehen=B] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { min-width: max-content; margin-bottom: 10px; }
+}
 [data-aussehen=B] .pille { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 58px; height: 100%; padding: 0 14px; border-radius: 29px;
   background: linear-gradient(180deg, var(--karte-oben), var(--flaeche)); box-shadow: inset 0 0 0 1px var(--linie); color: var(--text); font-size: 17px; font-weight: 700; }
 [data-aussehen=B] .pille svg { width: 22px; height: 22px; flex: none; }
@@ -1012,10 +1055,11 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
 [data-aussehen=C] .zeile.tipp:active { background: var(--druck); }
 [data-aussehen=C] .karten .karte { background: none; border-top: 0; box-shadow: inset 0 0 0 1px var(--linie); border-radius: var(--rund-karte); padding: 12px; }
 [data-aussehen=C] .band { background: none; box-shadow: inset 0 0 0 1px var(--linie); }
+[data-aussehen=C] .band.gefahr { background: var(--rot); box-shadow: none; }   /* sonst schwarze Schrift auf schwarzem Grund */
 [data-aussehen=C] .diagrammflaeche { overflow: visible; }
 [data-aussehen=C] :is(.feld, th, td, .hb-tabelle th, .hb-tabelle td) { border-bottom-width: 1px; }
 [data-aussehen=C] .liste-wert, [data-aussehen=C] .leer-satz { margin-left: 0; margin-right: 0; }
-[data-aussehen=C] .blatt .hinweis { margin-left: 0; margin-right: 0; }
+[data-aussehen=C] .blatt .hinweis, [data-aussehen=C] .form-hinweis { margin-left: 0; margin-right: 0; }
 /* Tasten: dünne Rahmen, 6 px Rundung, Beschriftung schmal in Versalien; die Haupttaste leuchtet leicht */
 [data-aussehen=C] .knopf { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rahmen); color: var(--kupfer); font-family: var(--schrift-ziffern);
   font-weight: 600; font-size: 18px; letter-spacing: .14em; text-transform: uppercase; }
@@ -1041,7 +1085,7 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
 [data-aussehen=C] .zeile .segment { box-shadow: none; }
 [data-aussehen=C] .segment :is(button, a) { border-radius: 0; color: var(--leise); padding: 0 10px; }
 /* Versalien nur, wo keine Einheit drinsteht (Kaffee, Soll, Zeitraum); sonst bliebe aus „60 s“ ein „60 S“ */
-[data-aussehen=C] :is(nav.segment[aria-label=Kaffee], .soll-wahl, .segment[aria-label=Zeitraum]) :is(button, a) { font-family: var(--schrift-ziffern); font-size: 17px;
+[data-aussehen=C] :is(nav.segment[data-leiste=verlauf], .soll-wahl, .segment[data-leiste=zeitraum]) :is(button, a) { font-family: var(--schrift-ziffern); font-size: 17px;
   letter-spacing: .14em; text-transform: uppercase; }
 [data-aussehen=C] .segment :is(button.an, button.aktiv, a.an) { background: none; color: var(--kupfer); box-shadow: inset 0 -3px 0 var(--kupfer);
   text-shadow: 0 0 10px color-mix(in srgb, var(--kupfer) 55%, transparent); }
@@ -1053,9 +1097,9 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
   box-shadow: inset 0 -3px 0 var(--kupfer), 0 4px 10px -4px color-mix(in srgb, var(--kupfer) 70%, transparent); }
 [data-aussehen=C] .soll-wahl.dampf > .linse { background: linear-gradient(to top, color-mix(in srgb, var(--dampf) 14%, transparent), transparent 75%);
   box-shadow: inset 0 -3px 0 var(--dampf), 0 4px 10px -4px color-mix(in srgb, var(--dampf) 60%, transparent); }
-[data-aussehen=C] nav.segment[aria-label=Kaffee] { justify-content: flex-start; gap: 28px; margin-bottom: 0; }
-[data-aussehen=C] nav.segment[aria-label=Kaffee] a { flex: none; padding: 0; font-size: 19px; letter-spacing: .2em; }
-[data-aussehen=C] nav.segment[aria-label=Kaffee] + .liste { border-top: 0; }
+[data-aussehen=C] nav.segment[data-leiste=verlauf] { justify-content: flex-start; gap: 28px; margin-bottom: 0; }
+[data-aussehen=C] nav.segment[data-leiste=verlauf] a { flex: none; padding: 0; font-size: 19px; letter-spacing: .2em; }
+[data-aussehen=C] nav.segment[data-leiste=verlauf] + .liste { border-top: 0; }
 /* Eingaben: dunkles Glas mit dünnem Rahmen; Zahl und Einheit bleiben ein Feld */
 [data-aussehen=C] .stepper { background: none; box-shadow: inset 0 0 0 1px var(--rahmen); }
 [data-aussehen=C] .stepper button { color: var(--kupfer); }
@@ -1145,7 +1189,7 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
 /* Zeitplan und Ein/Standby als zwei Rahmen-Tasten nebeneinander; ohne Bedienung (Fehler) nimmt der Zeitplan die ganze Breite */
 [data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) { display: flex; flex-wrap: wrap; column-gap: 12px; align-items: stretch; }
 [data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil] { flex: 1 1 100%; min-width: 0; }
-[data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { flex: 1 1 0; }
+[data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { flex: 1 1 0; min-width: max-content; margin-bottom: 10px; }   /* zu lang für nebeneinander: untereinander */
 [data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > [data-teil]:empty { display: none; }
 [data-aussehen=C] .pille { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; height: 100%; padding: 0 12px; border-radius: var(--rund-knopf);
   box-shadow: inset 0 0 0 1.5px var(--rahmen); color: var(--kupfer); font-family: var(--schrift-ziffern); font-size: 17px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
@@ -1154,6 +1198,12 @@ body:has(.blatt-grund) nav#reiter { -webkit-backdrop-filter: none; backdrop-filt
 @media (max-width: 360px) { [data-aussehen=C] .pille { gap: 7px; padding: 0 8px; font-size: 15px; letter-spacing: .02em; } }   /* „Morgen 10:08“ passt auch bei 320 px */
 [data-aussehen=C] .bedienung .knopf { min-height: 52px; height: 100%; font-size: 17px; padding: 0 12px; gap: 10px; line-height: 1.15; text-align: center; }
 [data-aussehen=C] .bedienung .knopf svg { width: 20px; height: 20px; }
+/* Startseite zweispaltig: beide Spalten beginnen bündig (Außenränder der ersten Teile weg), und was nebeneinander nicht passt, steht untereinander */
+@media (min-width: 900px) {
+  [data-aussehen=C] .zwei > div:has(> [data-teil=zeitplan]) > :is([data-teil=zeitplan], [data-teil=bedienung]) { min-width: max-content; margin-bottom: 10px; }
+  [data-aussehen=C] .glimm-kaffee :is(.zahl, .aus) { margin-top: 0; }
+  [data-aussehen=C] [data-teil=muehle]:empty + [data-teil=heute] > .letzter { margin-top: 0; }
+}
 /* Aufheizen und Shot: Fortschritt als Leuchtbalken (Maske aus Segmenten), Shot-Zeit als große Leuchtziffern */
 [data-aussehen=C] .balken2 { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--heizt) 55%, transparent)); }
 [data-aussehen=C] .balken2 > div { height: 18px; border-radius: 0; background: var(--led-aus);

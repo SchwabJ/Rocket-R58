@@ -40,6 +40,7 @@ def argumente(argv=None):
     p.add_argument("--link-port", type=int, default=7658, help="Display-Leitung (TCP); 0 = aus")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--vorlauf", type=float, default=48.0, help="Stunden Vergangenheit, die beim Start gerechnet werden")
+    p.add_argument("--an", action="store_true", help="nach dem Vorlauf ist die Maschine an, egal wie spät es ist (der nachgestellte Tag endet 20:30)")
     p.add_argument("--einstellungen", default=str(HIER / "daten" / "einstellungen.json"),
                    help="Datei für Regeln und Pläne")
     p.add_argument("--daten", default=None,
@@ -105,6 +106,8 @@ def main(argv=None) -> int:
     t0 = time.time()
     if not a.replay and not a.daten:
         n.vorlauf(a.vorlauf)
+        if a.an and n.modell:
+            n.modell.ein(n.ms)
     else:
         n.vorlauf(0)
     n._zustand_bauen()

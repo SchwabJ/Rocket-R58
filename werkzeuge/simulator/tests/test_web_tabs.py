@@ -92,7 +92,7 @@ class ImBrowser(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             shutil.copy(SIM / "daten/einstellungen.json", t)
             port = frei()
-            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--demo", "--stufe", "3", "--port", str(port), "--link-port", "0",
+            sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--demo", "--stufe", "3", "--an", "--port", str(port), "--link-port", "0",
                                     "--einstellungen", t + "/einstellungen.json"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 for _ in range(150):
@@ -129,7 +129,7 @@ class ImBrowser(unittest.TestCase):
             self.sofort(self.a["wieder"][t], t, self.a["y"][t])
 
     def test_frische_daten_im_hintergrund(self):
-        for t, pfad in (("maschine", "/api/v1/bezuege"), ("kaffee", "/api/v1/rezepte"), ("verlauf", "/api/v1/verlauf"),
+        for t, pfad in (("maschine", "/api/v1/bezuege"), ("kaffee", "/api/v1/rezepte"), ("verlauf", "/api/v1/bezuege"),
                         ("verlauf", "/api/v1/tage"), ("einstellungen", "/api/v1/regeln")):
             self.assertIn(pfad, self.a["wieder"][t]["anfragen"], t)
 

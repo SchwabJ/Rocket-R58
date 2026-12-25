@@ -18,7 +18,7 @@
 #define ANSTIEG_STELL 80          // F06/F07: ≥ 80 % (F_ANSTIEG_STELL)
 #define ANSTIEG_S 120             // F06/F07 (F_ANSTIEG_MS) bei voller Leistung; im Wechsel mit halber Leistung doppelt so lang
 #define ANSTIEG_K 200             // F06/F07: 2,0 K (F_ANSTIEG_K)
-// F08/F09: So viel darf der Fühler dem dreifachen Anstieg vorauseilen. Gemessen am 23.12.2026: Der volle Kessel wird neben der Heizung
+// F08/F09: So viel darf der Fühler dem dreifachen Anstieg vorauseilen. Gemessen an der Maschine: Der volle Kessel wird neben der Heizung
 // erst nach 8 s wärmer, dann bis 1,4 K/s, gemischt bleiben 0,55 K/s. 5 s über der Schwelle (F_SCHNELL_MS) war darum ein Fehlalarm
 #define SCHNELL_VOR 1000          // 10 K
 #define SCHNELL_SPRUNG 200        // 2 K: Mehr zählt je Sekunde nicht. Ein Wackelkontakt springt, ein leerer Kessel steigt länger als 5 s
@@ -51,17 +51,17 @@
 #define HALTEN_D 45
 #define STEHT_K 20                // 0,2 K
 #define STEIGT_K 100              // 1,0 K in der ersten Minute: So warm macht das Nachlaufen der Heizung. Langsamer steigt auch ein loser Fühler im warmen Gehäuse
-#define FOLGT_K 30                // 0,3 K in höchstens 220 s: Wärmt der Dampfkessel stark mit, fällt der Kaffeekessel nur 2 mK/s. Gemessen am 09.12.2026: Kaffee 12 mK/s (der Dampfkessel wärmt mit), Dampf 25 mK/s
+#define FOLGT_K 30                // 0,3 K in höchstens 220 s: Wärmt der Dampfkessel stark mit, fällt der Kaffeekessel nur 2 mK/s. Gemessen an der Maschine: Kaffee 12 mK/s (der Dampfkessel wärmt mit), Dampf 25 mK/s
 #define STELL_NICHTS 3            // %: Weniger überhitzt keinen Kessel, zählt also nicht
 #define STEHT_STELL 20            // %: Auch wenig Heizen zählt mindestens so viel, sonst dauerte es kurz unter dem Soll zu lange
 #define STEHT_KA 900              // % × s: 9 s volle Leistung, 45 s wenig
 #define STEHT_D 2400              // 24 s und 120 s
 // Beweis, dass ein Fühler am Kessel sitzt: Ohne Heizung (oder mit kaltem Wasser) fällt er schneller als vorher. Ein gelöster kann das
-// nicht, er kühlt immer langsamer ab. Damit endet eine Pause sofort. Gemessen am 24.12.2026 am Dampfkessel mit offenem Hahn: Nach 6 s war
+// nicht, er kühlt immer langsamer ab. Damit endet eine Pause sofort. Gemessen an der Maschine am Dampfkessel mit offenem Hahn: Nach 6 s war
 // er 0,3 K gefallen, und 40 s Pause kosteten 3,8 K.
 // Am Kaffeekessel kommt kurz vor einer fälligen Pause ein Kontrollpuls: ein paar Sekunden ohne Heizung, dann heizt er weiter und wartet auf
-// die Antwort. Bis dahin zählt die Wärme weiter, ohne Antwort kommt die Pause nach höchstens so viel Wärme wie ohne den Puls. Gemessen am
-// 24.12.2026: Beim Durchwärmen braucht der Kessel 24 bis 33 % zum Halten, und 24 s Pause kosteten 2,9 K
+// die Antwort. Bis dahin zählt die Wärme weiter, ohne Antwort kommt die Pause nach höchstens so viel Wärme wie ohne den Puls. Gemessen an der
+// Maschine: Beim Durchwärmen braucht der Kessel 24 bis 33 % zum Halten, und 24 s Pause kosteten 2,9 K
 #define PULS_W 130                // % × s Wärme, die fehlt: 4 s bei 30 %
 #define PULS_H 200                // unter 16 %, beim ruhigen Halten: 20 s bei 10 %, höchstens 25 s. Der Beweis beendet ihn früher
 #define PULS_S 32                 // s, so lange darf die Antwort dauern
@@ -70,6 +70,24 @@
 #define PULS_FRUEH 8              // % mehr eingerechnet: Fällt er im Puls unter das Soll, zählt die Wärme schneller
 #define PULS_AB 150               // % × s, sonst käme er bei viel Leistung gleich, während sich der Wert noch bewegt
 #define PULS_MEHR 5               // %: So viel mehr als beim letzten Beweis gilt noch als Halten
+// Wer Dampf oder Kaffee zieht, dem setzt keine Heizung aus. Beim Schäumen nimmt der Dampf so viel Wärme mit, wie die volle Heizung bringt:
+// Die Temperatur fällt beim Öffnen rasch, dann steht sie 2 bis 3 K unter dem Soll. Gemessen an der Maschine: Nach 24 s galt das als stehender
+// Fühler, die Heizung ging 6 s aus, und der Kessel fiel mitten in der Milch von 120,5 auf 118,6 °C. Darum gilt ein rascher Fall als Zapfen:
+// Stehen zählt danach nicht, es urteilt nur die Wärme. Ein gelöster Fühler fällt langsamer oder immer weiter, einer, der springt, schneller.
+// Im Bezug beweist das kalte Wasser den Kaffeefühler. Die Wärme zählt weiter, das Urteil fällt erst 15 s nach dem Bezug
+#define ZAPF_AB 20                // 0,2 K/s. Gemessen: 0,4 bis 0,8 K/s beim Öffnen
+#define ZAPF_BIS 120              // 1,2 K/s: schneller fällt der Dampfkessel nicht (gemessen höchstens 0,9)
+#define ZAPF_S 70                 // s, so lange gilt es
+#define SPRUNG_S 127              // s, so lange gilt nach einem Sprung kein Zapfen
+#define ZAPF_K 1000               // höchstens 10 K unter dem Soll, und seit dem letzten Beweis noch kein vergeblicher Versuch
+#define WIRK_ZAPF 1000            // % × s mehr, bis er urteilt: Bei Soll 123 °C sind das 62 s volle Leistung
+// Mehrere Milchkannen hintereinander: Ist der Hahn nur 3 bis 4 s zu, steigt der Kessel keine WIRK_K, und die Wärme aller Kannen zählte
+// zusammen. Während des Zapfens beweist darum auch das Zudrehen den Fühler: Nach mindestens 3 ruhigen Sekunden steigt er zweimal nacheinander
+// um 0,12 K. Gemessen an der Maschine: 0,18 bis 0,31 K/s, vorher unter 0,1 K/s. Einzelne Ausreißer und ein verrauschter, loser Fühler erfüllen das kaum
+#define HAHN_K 12                 // 0,12 K in 1 s
+#define HAHN_RUHE 3               // steigt: bis hier zählt es die ruhigen Sekunden,
+#define HAHN_ZU 5                 // ab hier war der Hahn zu. Jede Sekunde ohne Anstieg zählt es wieder herunter: So reicht der Beweis bis kurz nach
+#define HAHN_MAX 9                // dem Öffnen der nächsten Kanne, höchstens 5 s
 #define HAELT_AB_S 120            // K2: so lange darf die Heizung nachlaufen, dann muss der Dampfkessel in 2 min 0,2 K verlieren. Das
 #define HAELT_S 240               // sind 1,7 mK/s, bei 1,4 l Wasser rund 10 W. So gut ist kein Kessel isoliert (abgeleitet)
 #define HAELT_K 20
@@ -97,18 +115,21 @@ typedef struct {                  // je Kessel
     int16_t hoch_t0, t_vor, aus_t0;
     int16_t probe_t;
 } kessel_t;
-static uint8_t puls_s;            // so lange gilt ein Abfall noch als Antwort auf den Kontrollpuls am Kaffeekessel, 0 = keiner läuft
+static OR_NULL uint8_t puls_s;    // so lange gilt ein Abfall noch als Antwort auf den Kontrollpuls am Kaffeekessel, 0 = keiner läuft
 static int16_t puls_t;            // so tief muss der Fühler dafür fallen
 static uint8_t puls_stell;        // Stellgröße an seinem Anfang
 static int32_t puls_i;            // und der I-Anteil: Was der Regler im Puls aufsummiert, gehört nicht zum Halten
 static uint8_t kalt;              // 1 = das kalte Wasser des letzten Bezugs hat den Kaffeefühler bewiesen, seither kein Puls und keine Pause
+static uint8_t frisch;            // 1 = das des laufenden Bezugs
+static OR_NULL int8_t zapf;       // Dampf: über 0 = fiel eben rasch, unter 0 = sprang, zählt je Sekunde gegen 0
+static uint8_t steig;             // Dampf: ruhige Sekunden, dann Anstiege nacheinander (HAHN_RUHE, HAHN_ZU)
 static uint8_t gehalten;          // bis zu dieser Stellgröße hielt der Kaffeekessel sein Soll mit heilem Fühler
 static kessel_t kessel[2];
 // Arbeitskopie im 1-s-Lauf: Der S08 rechnet Felder über einen Zeiger teuer, an fester Adresse billig (spart 400 Byte)
 static kessel_t arbeit;
 #define k (&arbeit)
 static int16_t erreicht;          // Kaffee-Soll, an das er zuletzt herankam: Wer es mitten im Bezug um 30 K erhöht, macht keinen Fühler lose
-static uint8_t haelt_s;
+static OR_NULL uint8_t haelt_s;
 static int16_t haelt_t0;
 uint8_t or_klebt[2];
 static uint8_t sonde_ds;
@@ -136,11 +157,12 @@ void or_waechter_init(void) OR_STAPEL
     uint8_t i, *p = (uint8_t *)kessel;
     for (i = 0; i < sizeof(kessel); i++) p[i] = 0;
     kessel[KAFFEE].t_vor = kessel[DAMPF].t_vor = RR_T_UNGUELTIG;
-    kessel[KAFFEE].alt = kessel[KAFFEE].fiel16 = kessel[DAMPF].alt = kessel[DAMPF].fiel16 = 15000;    // kein Beweis, bevor 32 s gemessen sind
+    kessel[KAFFEE].alt = kessel[KAFFEE].fiel16 = kessel[DAMPF].alt = kessel[DAMPF].fiel16 = 0x3A3A;   // 149 °C: kein Beweis, bevor 32 s gemessen sind. Zwei gleiche Bytes sparen 12 Byte Flash
     erreicht = OR_SOLL_KAFFEE_MAX;                // nach dem Start gilt das heutige Soll
     or_klebt[KAFFEE] = or_klebt[DAMPF] = 0;
     haelt_s = 0;
-    puls_s = kalt = 0;
+    puls_s = kalt = frisch = 0;
+    zapf = steig = 0;
     sonde_ds = 0;
     crc_s = 0;
     heiss_s = HEISS_S;
@@ -230,9 +252,10 @@ static OR_NULL uint8_t stell;     // seine Stellgröße
 static OR_NULL int16_t temp;      // seine Temperatur
 static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spart 180 Byte
 {
-    int16_t d, soll;
+    int16_t d;
+    static OR_NULL int16_t soll;
     uint16_t genug, lange;        // % × s
-    uint8_t zu, fiel, folgt, bezug = nr ? or_fuellt : or_bezug && (or_vorbr_pause || or_aus & OR_A_PUMPE);
+    uint8_t zu, fiel, folgt;
     stell = or_stell[nr];
     fiel = !(++k->takt & 15);
     d = k->alt - temp;            // so weit fiel er in den letzten höchstens 16 s
@@ -245,14 +268,16 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
         k->fiel16 = d < 0 ? 0 : d;
         k->alt = temp;
     }
-    if (bezug) {                  // Hebel oben ohne laufende Pumpe (F25) bringt kein kaltes Wasser
-        k->ruhe = RUHE_S;
-        if (!nr) or_puls = 0;
-        else {
+    if (nr ? or_fuellt : or_bezug && (or_vorbr_pause || or_aus & OR_A_PUMPE)) {                  // Hebel oben ohne laufende Pumpe (F25) bringt kein kaltes Wasser
+        if (!nr) {
+            or_puls = 0;
+            if (k->ruhe < RUHE_S) frisch = 0;    // ein neuer Bezug
+        } else {
             if (or_ausgesetzt[nr]) k->wirk = 0;    // sonst folgte gleich nach dem Füllen die nächste Pause
             or_ausgesetzt[nr] = 0;
             k->versuche = 0;
         }
+        k->ruhe = RUHE_S;
     } else if (k->ruhe) k->ruhe--;
     d = temp - k->steht_t;
     if (or_ausgesetzt[nr]) {
@@ -261,9 +286,10 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
             gehalten = HALTEN_K;
         } else if (!k->flach && temp < T_DAMPF_MIN) goto fehler;
         if (folgt) {
-            k->versuche = 0;
             if (nr) k->steht_n = 0;
             else if (k->steht_n) k->steht_n--;    // ein halber Beweis, den Rest bringt der Anstieg danach
+        folgte:
+            k->versuche = 0;
             goto weiter;
         }
         if (k->flach > 1 && d > STEIGT_K && or_ausgesetzt[nr] <= 1 + 3 * AUSSETZEN_S) {     // steigt vom Nachlaufen der Heizung: Der Fühler sitzt am Kessel
@@ -271,8 +297,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
             goto weiter;
         }
         if (k->flach < 2 && temp - k->wirk_tief >= WIRK_K && (!nr || temp - k->alt > STEIGT_K / 2)) {   // Die Wärme kam nur spät an. Dampf: schneller, als ein loser im Gehäuse steigt
-            k->versuche = 0;
-            goto weiter;
+            goto folgte;
         }
         if (or_ausgesetzt[nr] == 1 + AUSSETZEN_S) k->aussetz_t = temp;
         d = k->aussetz_t - temp;
@@ -296,7 +321,21 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
     if (nr) {
         lange = STEHT_D;
         soll = OR_W(SOLL_DAMPF);
-        genug = k->versuche ? WIRK_NOCHMAL_D : WIRK_DAMPF(soll < 11000 ? 11000 : soll);   // darunter wächst nur der Abstand zum Ventil
+        genug = WIRK_NOCHMAL_D;
+        if (!k->versuche) {
+            genug = WIRK_DAMPF(11000);            // darunter wächst nur der Abstand zum Ventil
+            if (soll >= 11000) {
+                genug = WIRK_DAMPF(soll);
+                if (zapf > 0 && !k->steht_n && soll - temp <= ZAPF_K) {
+                    genug += WIRK_ZAPF;
+                    k->steht_w = 0;
+                    if (steig >= HAHN_ZU) {       // Hahn war zu: Der Fühler sitzt am Kessel, und die nächste Kanne beginnt
+                        k->wirk = k->hoch_s = 0;
+                        zapf = ZAPF_S;
+                    }
+                }
+            }
+        }
     } else {
         // Fiel er zuletzt wie ein heiler, dann einmal mehr Geduld. Nach einem Bezug halb so viel: So hat der Regler den Kessel am Soll, bevor der Puls kommt
         lange = k->steht_n == 1 ? 2 * STEHT_KA : kalt ? STEHT_KA + STEHT_KA / 2 : STEHT_KA;
@@ -321,17 +360,17 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
         k->steht_t = temp;
         if (nr || k->ruhe || stell < HALTEN_K || !k->steht_w) k->steht_w = 1;    // Kaffee ohne Bezug: Fällt er beim Heizen, zählt das wie Stehen
     } else if (k->steht_w <= lange || (k->ruhe && k->steht_w <= 3 * lange)) k->steht_w += zu;
+    else if (!nr && frisch && k->ruhe) ;                          // Das kalte Wasser dieses Bezugs hat ihn bewiesen: Urteil erst danach
     else if (OR_WACHT(OR_P_STEHT)) {
         k->steht_w = 0;
         if ((k->steht_n += 2) + 2 * k->versuche >= 2 * VERSUCHE) goto fehler;
         k->flach = 2;
-        or_ausgesetzt[nr] = 1;
-        return;
+        goto aussetzen;
     }
     if (!nr) {
         if (k->ruhe) {
             gehalten = HALTEN_K;
-            if (folgt) kalt = 1;
+            if (folgt) kalt = frisch = 1;
         }
         if (puls_s > 1) {
             puls_s--;
@@ -374,14 +413,13 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
     }
     if (k->ruhe) {
         k->wirk_t0 = temp;                           // Was das kalte Wasser gekühlt hat, zählt nicht als Fallen
-        if (nr || (k->wirk < (k->versuche ? WIRK_BEZUG_NOCHMAL : WIRK_BEZUG) && (k->wirk < genug || erreicht - temp < BEZUG_K))) return;    // Füllen: höchstens 60 s je Stunde (F12), das Urteil kommt danach
+        if (nr || frisch || (k->wirk < (k->versuche ? WIRK_BEZUG_NOCHMAL : WIRK_BEZUG) && (k->wirk < genug || erreicht - temp < BEZUG_K))) return;    // Füllen: höchstens 60 s je Stunde (F12), das Urteil kommt danach
     } else if (k->wirk < genug) return;
     k->flach = k->wirk_t0 - temp < WIRK_K;
-    if (!nr) {
-        if (!k->flach) goto fehler;
-    } else if (!k->flach && temp < T_DAMPF_MIN) goto fehler;
+    if (!k->flach && (!nr || temp < T_DAMPF_MIN)) goto fehler;
     if (!OR_WACHT(OR_P_LOSE_K + nr)) return;
     if (2 * ++k->versuche + k->steht_n < 2 * VERSUCHE && (!nr || OR_WACHT(OR_P_AUSGESETZT))) {
+    aussetzen:
         or_ausgesetzt[nr] = 1;
         return;
     }
@@ -447,6 +485,24 @@ static void sekunde(void) OR_STAPEL
     d = k->t_vor == RR_T_UNGUELTIG ? 0 : (int16_t)(temp - k->t_vor);
     k->t_vor = temp;
     k->schnell_aktiv = d > schnell && !k->ruhe && !(nr && or_probe);   // K4: steigt dann mit dem Kaffeekessel
+    if (nr) {
+        if (zapf > 0) zapf--;
+        else if (zapf) zapf++;
+        stell = steig;                            // in der Zero Page, spart Flash
+        if (d >= HAHN_K) {
+            if (stell < HAHN_RUHE) stell = 0;
+            else if (stell < HAHN_MAX) stell++;
+        } else {
+            if (stell >= HAHN_ZU) stell--;
+            else if (stell != HAHN_RUHE && ++stell > HAHN_RUHE) stell = HAHN_RUHE;
+            if (d <= -ZAPF_AB) {
+                if (stell < HAHN_ZU) stell = 0;
+                if (d < -ZAPF_BIS) zapf = -SPRUNG_S;
+                else if (zapf >= 0) zapf = ZAPF_S;
+            }
+        }
+        steig = stell;
+    }
     if ((d -= schnell) > SCHNELL_SPRUNG) d = SCHNELL_SPRUNG;
     k->vor += d;
     if (k->vor < 0 || k->ruhe || (nr && or_probe)) k->vor = 0;
@@ -468,21 +524,21 @@ static void sekunde(void) OR_STAPEL
             k->aus_s = KLEBT_TOT_S;
         }
         // K2: Bei 1,8 bar hält das Sicherheitsventil die Temperatur, bei offenem Hahn der Siedepunkt. Dann steigt nichts, der Kessel
-        // kocht aber leer. Ohne Heizung müsste er abkühlen, auch neben einem heißeren Kaffeekessel: Gemessen am 23.12.2026 mit Kaffee
+        // kocht aber leer. Ohne Heizung müsste er abkühlen, auch neben einem heißeren Kaffeekessel: Gemessen an der Maschine mit Kaffee
         // 96 °C und Dampf aus 82 auf 78 °C in 460 s, also 1 K in 2 min, das Fünffache der Grenze. Beim Kaffeekessel gibt es das nicht:
         // Nichts hält ihn unter F04, dafür wärmt ihn der Dampfkessel mit
         if (nr && temp >= T_DAMPF_MIN) {
             if (++haelt_s == HAELT_AB_S) haelt_t0 = temp;
             else if (haelt_s >= HAELT_S) {
-                if (haelt_t0 - temp < HAELT_K && OR_WACHT(OR_P_HAELT)) klebt(DAMPF, temp - haelt_t0);
+                d = temp - haelt_t0;
+                if (d > -HAELT_K && OR_WACHT(OR_P_HAELT)) klebt(DAMPF, d);
                 haelt_s = HAELT_AB_S;
                 haelt_t0 = temp;
             }
-        } else if (nr) haelt_s = 0;
-    } else {
-        k->aus_s = 0;
-        if (nr) haelt_s = 0;
-    }
+            return;
+        }
+    } else k->aus_s = 0;
+    if (nr) haelt_s = 0;
 }
 #undef k
 

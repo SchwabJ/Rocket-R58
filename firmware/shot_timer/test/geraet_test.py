@@ -113,6 +113,115 @@ def bezug():
     schluss(p, 'Bezug')
 
 
+def gewicht():
+    p = neu()
+    p.laufe(300)
+    rahmen(p, 5, k.BEZUG, 0, k.PUMPE | k.KAFFEE)
+    # Das Gewicht wächst auch innerhalb einer Sekunde, 100 ms nach dem Rahmen steht es da
+    for ds in range(0, 300, 4):
+        g = ds * 194 // 296
+        rahmen(p, 1, k.BEZUG, ds, k.PUMPE | k.KAFFEE, halten_s=k.GEWICHT + g)
+        pruefe(zeigt(p, k.A_BEZUG, 0, 0, ds // 10, gramm=g), 'Gewicht %d g bei %d' % (g, ds))
+    # Waage weg: Symbole. ESP ohne Waage: ebenso, die Haltezeit ist kein Gewicht
+    for halten in (0, 1, 20, 60):
+        rahmen(p, 2, k.BEZUG, 300, k.PUMPE, halten_s=halten)
+        pruefe(zeigt(p, k.A_BEZUG, 0, k.PUMPE | k.KAFFEE, 30), 'Bezug ohne Gewicht, Haltezeit %d' % halten)
+    rahmen(p, 2, k.BEZUG, 301, k.PUMPE, halten_s=k.GEWICHT + 26)
+    rahmen(p, 19, k.BEREIT, 312, halten_s=2)
+    pruefe(zeigt(p, k.A_ENDE, 0, 0, 31), 'danach nur die Zeit')
+    rahmen(p, 60, k.BEREIT, 312, halten_s=2)
+    pruefe(zeigt(p, k.A_BEREIT), 'danach Ruheanzeige')
+    schluss(p, 'Gewicht')
+
+
+def gewicht_takt():
+    # Der Takt der Hauptplatine: ein Byte je 10 ms, alle 200 ms ein Rahmen, jeder mit neuer Zeit und neuem Gewicht
+    p = neu()
+    p.laufe(300)
+    for i in range(65):
+        for b in k.rahmen(k.BEZUG, i * 23, k.PUMPE, halten_s=k.GEWICHT + (194 - 3 * i)):
+            p.sende(bytes([b]))
+            p.laufe(10)
+        p.laufe(80)
+        if i > 2:
+            pruefe(zeigt(p, k.A_BEZUG, 0, 0, i * 23 // 10, gramm=194 - 3 * i), 'Gewicht im Takt der Hauptplatine, Rahmen %d' % i)
+    pruefe(p.empfangen == 65 * 12, 'Gewicht im Takt der Hauptplatine: %d Zeichen angekommen' % p.empfangen)
+    schluss(p, 'Gewicht im Takt der Hauptplatine')
+
+
+def gewicht_flut():
+    # Rahmen ganz ohne Pause: Drei Ziffern Zeit und drei Ziffern Gewicht zeichnen dauert länger, als der Puffer reicht. Kein Zeichen bleibt am
+    # Empfänger liegen, und der nächste Rahmen nach der Flut stimmt
+    p = neu()
+    p.laufe(190)
+    for i in range(6 * 80):
+        p.sende(k.rahmen(k.BEZUG, i * 5, k.PUMPE, halten_s=k.GEWICHT + i % 195))
+    p.laufe(6300)
+    pruefe(p.empfangen == 6 * 80 * 12, 'Gewicht im Dauerstrom: %d Zeichen angekommen' % p.empfangen)
+    rahmen(p, 1, k.BEZUG, 2400, k.PUMPE, halten_s=k.GEWICHT + 90)
+    pruefe(zeigt(p, k.A_BEZUG, 0, 0, 240, gramm=90), 'Gewicht nach dem Dauerstrom: Bild')
+    schluss(p, 'Gewicht im Dauerstrom')
+
+
+def sprachen():
+    p = neu()
+    p.laufe(300)
+    rahmen(p, 25, k.HEIZT, laeuft=k.KAFFEE)
+    pruefe(zeigt(p, k.A_ZUSTAND, k.W_HEIZT, k.KAFFEE), 'ohne Sprache: Deutsch')
+    for nr in (*k.SPRACHEN, k.DEUTSCH):
+        # Das Wort wechselt mit dem Rahmen der Sprache, ohne dass sich am Zustand etwas ändert
+        p.sende(k.sprache(nr))
+        p.laufe(100)
+        pruefe(zeigt(p, k.A_ZUSTAND, k.W_HEIZT, k.KAFFEE, sprache=nr), 'Sprache %d' % nr)
+        rahmen(p, 3, k.HEIZT, laeuft=k.KAFFEE)
+        pruefe(zeigt(p, k.A_ZUSTAND, k.W_HEIZT, k.KAFFEE, sprache=nr), 'Sprache %d bleibt' % nr)
+        for lage, wort in ((k.SPUELT, k.W_SPUELT), (k.ENTKALKT, k.W_ENTKALKT), (k.VORBRUEHEN, k.W_VORBRUEHEN)):
+            rahmen(p, 2, lage, laeuft=k.PUMPE)
+            pruefe(p.glas.bild() in [k.glas(k.zeichne(k.A_ZUSTAND, wort, k.PUMPE | h, sprache=nr)) for h in (0, k.KAFFEE)], 'Sprache %d, Lage %d' % (nr, lage))
+        rahmen(p, 2, k.HEIZT, laeuft=k.KAFFEE)
+    # Ein Rahmen mit der Sprache ist kein Lebenszeichen
+    for _ in range(25):
+        p.sende(k.sprache(k.ENGLISH))
+        p.laufe(100)
+    pruefe(zeigt(p, k.A_KEINE, sprache=k.ENGLISH), 'nur Sprache: Keine Daten')
+    schluss(p, 'Sprachen')
+
+
+def vorwaermen():
+    p = neu()
+    p.laufe(300)
+    rahmen(p, 25, k.HEIZT, laeuft=k.KAFFEE | k.DAMPF)
+    # Beim Vorwärmen läuft die Restzeit herunter, das Nachheizen eines Kessels ändert daran nichts
+    for i, s in enumerate(range(3600, 0, -211)):
+        rahmen(p, 2, k.HEIZT, k.REST | s, laeuft=(0, k.KAFFEE, k.DAMPF)[i % 3])
+        pruefe(zeigt(p, k.A_VORWAERMEN, k.W_VORWAERMEN, 0, s), 'Vorwärmen, noch %d s' % s)
+    for nr in k.SPRACHEN:
+        p.sende(k.sprache(nr))
+        p.laufe(100)
+        for s in (338, k.OHNE_REST):
+            rahmen(p, 2, k.HEIZT, k.REST | s)
+            pruefe(zeigt(p, k.A_VORWAERMEN, k.W_VORWAERMEN, 0, s, sprache=nr), 'Vorwärmen, Sprache %d, %d s' % (nr, s))
+    p.sende(k.sprache(k.DEUTSCH))
+    rahmen(p, 60, k.HEIZT, k.REST | 9)
+    rahmen(p, 2, k.HEIZT, laeuft=k.KAFFEE)
+    pruefe(zeigt(p, k.A_ZUSTAND, k.W_HEIZT, k.KAFFEE), 'Rückfall: Heizt')
+    rahmen(p, 5, k.BEZUG, 270, k.PUMPE)
+    rahmen(p, 5, k.HEIZT, k.REST | 90, halten_s=1)
+    pruefe(zeigt(p, k.A_ENDE, 0, 0, 27), 'nach dem Bezug steht die Zeit')
+    rahmen(p, 8, k.HEIZT, k.REST | 89, halten_s=1)
+    pruefe(zeigt(p, k.A_VORWAERMEN, k.W_VORWAERMEN, 0, 89), 'dann wieder die Restzeit')
+    schluss(p, 'Vorwärmen')
+    # Rahmen ohne Pause, jeder mit einer anderen Restzeit: das größte Bild, und kein Zeichen geht verloren
+    p = neu()
+    p.laufe(190)
+    for i in range(6 * 80):
+        p.sende(k.rahmen(k.HEIZT, k.REST | 3600 - i * 7))
+    p.laufe(6300)
+    pruefe(p.empfangen == 6 * 80 * 12, 'Vorwärmen im Dauerstrom: %d Zeichen angekommen' % p.empfangen)
+    pruefe(zeigt(p, k.A_VORWAERMEN, k.W_VORWAERMEN, 0, 3600 - (6 * 80 - 1) * 7), 'Vorwärmen im Dauerstrom: Bild')
+    schluss(p, 'Vorwärmen im Dauerstrom')
+
+
 def dauerstrom():
     # Rahmen ohne jede Pause, 80 je Sekunde: Geht beim Zeichnen oder Senden ein Zeichen verloren, ist irgendwo zu lange nicht abgeholt worden
     p = neu()
@@ -438,13 +547,13 @@ def lauf(auftrag):
 
 
 if __name__ == '__main__':
-    namen = ('kaputtes_programm', 'update', 'update_gestoert', 'falsche_nummer', 'abbild', 'start_ohne_daten', 'bezug', 'dauerstrom', 'leitung_ab', 'baud', 'einstellungen',
+    namen = ('kaputtes_programm', 'update', 'update_gestoert', 'falsche_nummer', 'abbild', 'start_ohne_daten', 'bezug', 'gewicht', 'gewicht_takt', 'gewicht_flut', 'sprachen', 'vorwaermen', 'dauerstrom', 'leitung_ab', 'baud', 'einstellungen',
              'oled_weg', 'haenger', 'frage')
     auftraege = [('stromausfall', (b,)) for b in STROM_WEG] + [('update_blind', (f,)) for f in BLIND] + [(n, ()) for n in namen]
     if sys.argv[1:]:
         auftraege = [a for a in auftraege if a[0] in sys.argv[1:]]
     alle, zahl = [], 0
-    with multiprocessing.get_context('fork').Pool(min(6, os.cpu_count() or 1)) as pool:
+    with multiprocessing.get_context('fork').Pool(int(os.environ.get('GLEICHZEITIG', min(6, os.cpu_count() or 1)))) as pool:
         for name, f, n, sp, wd, dauer in pool.imap_unordered(lauf, auftraege):
             print('%s  %-20s %5.1f s' % ('ROT ' if f else 'gut ', name, dauer), flush=True)
             alle, zahl, tiefster, laengster = alle + f, zahl + n, min(tiefster, sp), max(laengster, wd)

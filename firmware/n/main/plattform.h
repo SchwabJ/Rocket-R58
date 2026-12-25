@@ -39,6 +39,9 @@ void leitung_platine_wahl(int wahl);
 // Trägerplatine an CN4: Update der Hauptplatine über den Lader im Chip, nur unter der Kern-Sperre benutzen. NULL = anderes Board
 struct nla *leitung_lader(void);
 struct ndp *leitung_display_roh(void);    // großes Display bespielen, NULL = nicht an CN4 (main/anzeige_roh.c)
+struct nspr *leitung_sprache(void);       // Sprache am großen Display, NULL = nicht an CN4 (n_sprache.h)
+struct n_regel;
+struct nspr *sprache_starten(struct n_kern *k, struct n_regel *r, struct ndp *d);   // main/sprache.c, unter der Kern-Sperre
 void dwin_start(void);                    // Brücke: UART2 zum eigenen DWIN (dwin.c, Logik in n_dwin.c)
 uint32_t dwin_bytes(void);                // vom DWIN empfangene Bytes
 
@@ -77,12 +80,20 @@ void zugang_web(void *server);
 bool zugang_frei(const char *methode, const char *pfad);
 bool zugang_angemeldet(struct httpd_req *req);
 bool zugang_hebel(bool standby, bool oben);   // aus dem Takt; true = Kennwort über den Brühhebel gelöscht
-bool web_platine_belegt(void);   // der ESP beschreibt gerade die Hauptplatine: jetzt nicht neu starten
+bool web_platine_belegt(void);   // Hauptplatine oder ein Display werden gerade bespielt: jetzt nicht neu starten
+const char *web_belegt_grund(void);   // dasselbe mit dem Vorgang als Text, NULL = frei
+bool web_laeuft(void);           // der Webserver ist gestartet
 
 // ------------------------------------------------------------------ Kaffeemühle an einer Steckdose (muehle.c, Automat n_muehle.c)
 void muehle_start(void);                      // nach matter_n_start, vor web_start (meldet dort /api/v1/muehle an)
 uint8_t muehle_anzeige_stand(void *ctx);      // für das Display (nanz_kern_muehle), warten nie auf das Netz
 void muehle_anzeige_taste(void *ctx);
+uint8_t muehle_matter_stand(void);            // nmu_matter
+bool muehle_matter_schalten(bool an);         // aus Apple Home und anderen, wie ein Tipp in der App. false = keine Steckdose eingerichtet
+bool muehle_anlernen_laeuft(void);            // der ESP verlässt gleich das WLAN oder ist gerade fort (muehle_anlernen.c)
+
+// ------------------------------------------------------------------ Funkwaage (waage_ws.c, Verbindung n_waage_ws.c, Rechnung n_waage.c)
+void waage_start(void);                       // nach matter_n_start, vor web_start (meldet dort /api/v1/waage an)
 
 // ------------------------------------------------------------------ Selbstüberwachung (wache.c, Rechnung n_wache.c)
 typedef enum { WACHE_SPEICHER, WACHE_EINSTELLUNGEN, WACHE_LEITUNG, WACHE_ABLAGE, WACHE_AUFSPIELEN, WACHE_MATTER, WACHE_WEB, WACHE_BETRIEB,
@@ -90,6 +101,7 @@ typedef enum { WACHE_SPEICHER, WACHE_EINSTELLUNGEN, WACHE_LEITUNG, WACHE_ABLAGE,
 void wache_start(void);                  // als Erstes in app_main
 void wache_schritt(wache_schritt_t s);   // was gerade läuft, übersteht den Reset
 const char *wache_hing(void);            // letzter Schritt vor dem Reset, NULL nach dem Einschalten
+bool absturz_text(char *grund, size_t gp, char *kette, size_t kp);   // absturz.c: einmal beim Start, true = der letzte Lauf endete mit einem Absturz
 void wache_puls(int teil);               // NWA_LEITUNG, NWA_MATTER: aus der Aufgabe selbst
 void wache_takt(void);                   // aus der Taktaufgabe, höchstens 30 s auseinander
 
@@ -98,7 +110,12 @@ char *geraet_einstellungen_lesen(void);             // malloc, NULL = keine
 void geraet_einstellungen_speichern(void *ctx, const char *json);
 void geraet_system_info(void *ctx, n_system_info_t *info);
 bool geraet_wlan_ok(void);                          // im WLAN mit IP (ohne Kern-Sperre, für das DWIN)
-bool geraet_ntp_ok(void);                           // Uhr per NTP gestellt
+bool geraet_ntp_ok(void);                           // Uhr gestellt (Netz, von Hand oder Handy)
+bool geraet_sntp_ok(void);                          // Uhr aus dem Netz: nur die darf an fremde Geräte
+// Uhr für den Kern (n_plattform_t, n_uhr.h)
+void geraet_uhr_quelle(void *ctx, bool manuell);
+void geraet_uhr_stellen(void *ctx, int64_t ms);
+void geraet_uhr_zone(void *ctx, const char *posix);
 void geraet_start(void);                            // LED und Taste
 void geraet_sntp_start(void);
 // Ersatzplatine: Unterbodenlicht, Summer, Mini-Display (geraete_hw.c, Logik n_geraete.c); nach dem Kern aufrufen, auf anderen Boards leer
@@ -116,12 +133,14 @@ bool geraet_codes_frei(void);
 // ------------------------------------------------------------------ Matter
 void matter_n_start(void);
 void matter_n_werte_lesen(void);      // unter der Kern-Sperre
+void matter_n_muehle(void);           // Endpunkt „Mühle“ an die Steckdose angleichen, zuerst gleich nach muehle_start
 void matter_n_werte_melden(void);     // ohne Kern-Sperre (nimmt die CHIP-Sperre)
 int matter_n_zuruecksetzen(void *ctx);
 int matter_n_kopplung_starten(void *ctx); // Kopplungsfenster aus der Oberfläche, auch gekoppelt
 int matter_n_wlan_setzen(void *ctx, const char *ssid, const char *passwort); // Heim-WLAN aus der Oberfläche
-int matter_n_wlan_netze(void *ctx, n_json_t *aus);                          // WLAN-Suche für die Oberfläche
-void matter_n_hotspot_takt(void);                                           // Hotspot nachführen (alle 5 s)
+int matter_n_wlan_netze(void *ctx, bool suchen, n_json_t *aus);             // WLAN-Suche für die Oberfläche
+void matter_n_hotspot_takt(void);                                           // Hotspot, Bluetooth und Stromsparen nachführen (alle 5 s)
+bool matter_n_funk(bool bt_soll_aus, bool ruhe);                            // Regel funk.bluetooth und Standby. true = braucht einen Neustart
 void matter_n_wlan_oeffnen(void *ctx);                                      // eigenes WLAN 15 min öffnen (n_kern_wlan_oeffnen)
 bool matter_n_wlan_schluessel(void *ctx, char *puffer, size_t n);           // nur, solange es mit Schlüssel läuft
 bool web_ueber_eigenes_wlan(void);                                          // die laufende Anfrage kam über das eigene WLAN

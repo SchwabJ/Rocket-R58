@@ -12,6 +12,8 @@
 
 #include "cJSON.h"
 #include "n_intern.h"
+#include "n_waage.h"
+#include "n_shots.h"
 
 #ifndef GROESSE
 #define GROESSE 0xDA000u            // Bereich auf dem S3 (218 Sektoren)
@@ -586,6 +588,40 @@ static void logbuch_voll_verdraengung(void)
     n_kern_frei(k);
 }
 
+// 20 Speicherplätze, am Display die 10 neuesten Shots. Im Logbuch der App stehen alle
+static void grenzen(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    nl_bezug_t bz = {.start_ms = UHR, .dauer_s = 25.0, .klasse = NLK_BEZUG};
+    nsh_zeile_t z[NSH_ZEILEN];
+    for (int nr = 1; nr <= 9; nr++) bz.nr = nr, nrz_bezug_fertig(k, &bz, 0, 94);
+    PRUEFE(nrz_shots_liste(k, true, 5, z) == 9 && z[3].id == 1, "weniger als zehn: alle");
+    for (int nr = 10; nr <= 23; nr++) bz.nr = nr, nrz_bezug_fertig(k, &bz, 0, 94);
+    memset(z, 0, sizeof z);
+    PRUEFE(nrz_shots_liste(k, true, 0, z) == 10 && z[0].id == 23, "zehn, neuester zuerst: %u", (unsigned)z[0].id);
+    PRUEFE(nrz_shots_liste(k, true, 5, z) == 10 && z[4].id == 14, "zweites Blatt bis 14: %u", (unsigned)z[4].id);
+    memset(z, 0, sizeof z);
+    PRUEFE(nrz_shots_liste(k, true, 10, z) == 10 && !z[0].id, "kein drittes Blatt");
+    cJSON *o = logbuch(k);
+    PRUEFE(hat_nr(o, 1) && hat_nr(o, 23), "im Logbuch bleiben alle");
+    cJSON_Delete(o);
+
+    for (int i = 0; i < 20; i++) anlegen(k, "{\"kurzname\":\"x\"}");
+    PRUEFE(api_frei(k, "POST", "rezepte", "{\"kurzname\":\"21\"}") == 409, "21. Rezept");
+    // Stand älterer Software mit mehr Rezepten: Keins geht verloren, ändern geht, nur neue nicht
+    k->rz.n_r = 0;
+    anlegen(k, "{\"kurzname\":\"alt 21\"}");
+    anlegen(k, "{\"kurzname\":\"alt 22\"}");
+    n_kern_frei(k);
+    k = starten(true, UHR);
+    PRUEFE(api_frei(k, "GET", "rezepte", NULL) == 200, "lesen");
+    PRUEFE(k->rz.n_r == 22, "22 alte Rezepte: %d", k->rz.n_r);
+    PRUEFE(api_frei(k, "PUT", "rezepte/22", "{\"kurzname\":\"neu\"}") == 200, "altes ändern");
+    PRUEFE(api_frei(k, "POST", "rezepte", "{\"kurzname\":\"23\"}") == 409, "kein neues");
+    n_kern_frei(k);
+}
+
 // ------------------------------------------------------------------ Task 3: Logbuch
 static n_kern_t *mit_bezug(bool aktiv, double soll, int64_t t0, int *id)
 {
@@ -800,6 +836,482 @@ static char *datei(const char *pfad, size_t *len)
     return p;
 }
 
+// ------------------------------------------------------------------ Altbestand und Vorbrühen
+// Rezept-Bank (Bank 0), geschrieben vom Stand vor den Vorbrüh-Feldern: Rezept 1 mit allen Feldern und
+// Umlauten, Rezept 3 nur mit Name, Rezept 2 gelöscht, aktiv = 1. Nie neu erzeugen: genau das liegt auf der Maschine.
+static const uint8_t ALTBESTAND[] = {
+    0x4e,0x52,0x5a,0x31,0x00,0x01,0xff,0xff,0x01,0x00,0x00,0x00,0xe5,0x04,0x42,0x25,
+    0x52,0x5a,0x01,0x01,0x08,0x00,0x00,0x00,0xb7,0x30,0x0b,0xd5,0x02,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x52,0x5a,0x02,0x01,0x77,0x00,0x00,0x00,0x28,0x68,0x29,0x6b,
+    0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xb9,0x00,0x68,0x01,0x1b,0x00,0x20,0x00,
+    0x5e,0x7c,0x0b,0x00,0x4b,0x61,0x66,0x66,0x65,0x65,0x63,0x72,0x65,0x6d,0x61,0x0c,
+    0x00,0x43,0x72,0x65,0x6d,0x61,0x20,0x64,0x65,0x20,0x53,0x6f,0x6c,0x0e,0x00,0x52,
+    0xc3,0xb6,0x73,0x74,0x77,0x65,0x72,0x6b,0x20,0x53,0xc3,0xbc,0x64,0x0a,0x00,0x32,
+    0x30,0x32,0x36,0x2d,0x31,0x31,0x2d,0x33,0x30,0x0c,0x00,0x43,0x61,0x66,0xc3,0xa9,
+    0x20,0x43,0x72,0xc3,0xa8,0x6d,0x65,0x04,0x00,0x31,0x32,0x2c,0x35,0x18,0x00,0x6e,
+    0x75,0x73,0x73,0x69,0x67,0x2c,0x20,0x77,0x65,0x69,0x63,0x68,0x20,0xe2,0x80,0x93,
+    0x20,0x73,0x63,0x68,0xc3,0xb6,0x6e,0x00,0x52,0x5a,0x01,0x01,0x08,0x00,0x00,0x00,
+    0x29,0x30,0xa1,0x19,0x03,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x52,0x5a,0x02,0x01,
+    0x23,0x00,0x00,0x00,0x06,0xd3,0xd0,0x07,0x02,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x03,0x00,0x57,0x65,0x67,0x00,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x52,0x5a,0x01,0x01,
+    0x08,0x00,0x00,0x00,0x30,0x39,0x64,0x13,0x04,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x52,0x5a,0x02,0x01,0x28,0x00,0x00,0x00,0x76,0x59,0x7c,0x56,0x03,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x08,0x00,
+    0x4e,0x75,0x72,0x20,0x4e,0x61,0x6d,0x65,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x52,0x5a,0x03,0x01,0x04,0x00,0x00,0x00,0x47,0x01,0x85,0x31,
+    0x02,0x00,0x00,0x00,0x52,0x5a,0x01,0x01,0x08,0x00,0x00,0x00,0x55,0x5e,0xd8,0xab,
+    0x04,0x00,0x00,0x00,0x01,0x00,0x00,0x00,
+};
+
+static void altbestand_bleibt_lesbar_und_erhalten(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    const uint32_t ab = k->sp.b[NSP_REZEPTE].start;
+    n_kern_frei(k);
+    flash_leeren();
+    memcpy(flash + ab, ALTBESTAND, sizeof ALTBESTAND);
+    k = starten(true, UHR);
+    cJSON *o;
+    PRUEFE(api(k, "GET", "rezepte", NULL, NULL, &o) == 200 && zahl(o, "aktiv") == 1 && ist_null(o, "standard"),
+           "Altbestand: aktiv/standard");
+    const cJSON *l = cJSON_GetObjectItem(o, "rezepte"), *a = cJSON_GetArrayItem(l, 0), *b = cJSON_GetArrayItem(l, 1);
+    PRUEFE(cJSON_GetArraySize(l) == 2 && zahl(a, "id") == 1 && zahl(b, "id") == 3, "Altbestand: zwei Rezepte");
+    PRUEFE(strcmp(text(a, "kurzname"), "Kaffeecrema") == 0 && strcmp(text(a, "roester"), "Röstwerk Süd") == 0 &&
+               strcmp(text(a, "getraenk"), "Café Crème") == 0 && strcmp(text(a, "notiz"), "nussig, weich – schön") == 0 &&
+               zahl(a, "dosis_g") == 18.5 && zahl(a, "ausbeute_g") == 36 && zahl(a, "ziel_von_s") == 27 &&
+               zahl(a, "ziel_bis_s") == 32 && zahl(a, "kaffee_soll") == 94 && zahl(a, "dampf_soll") == 124,
+           "Altbestand: Felder");
+    PRUEFE(ist_null(a, "vorbruehen_an") && ist_null(a, "vorbruehen_ms") && ist_null(a, "vorbruehen_pause_ms"),
+           "Altbestand: Vorbrühen nicht gesetzt");
+    char *a_vor = cJSON_PrintUnformatted(a), *b_vor = cJSON_PrintUnformatted(b);
+    cJSON_Delete(o);
+    for (int i = 0; i < 400; i++) {   // die Bank läuft voll und kopiert um, Rezept 1 wird nie angefasst
+        char t[200];
+        snprintf(t, sizeof t, "{\"notiz\":\"Fassung %d mit etwas Text, damit der Satz größer wird: ............\"}", i);
+        api_frei(k, "PUT", "rezepte/3", t);
+    }
+    PRUEFE(k->sp.b[NSP_REZEPTE].loeschungen > 0, "nie umkopiert");
+    n_kern_frei(k);
+    k = starten(true, UHR);
+    PRUEFE(api(k, "GET", "rezepte", NULL, NULL, &o) == 200 && zahl(o, "aktiv") == 1, "nach Umkopieren: aktiv");
+    l = cJSON_GetObjectItem(o, "rezepte");
+    char *a_nach = cJSON_PrintUnformatted(cJSON_GetArrayItem(l, 0));
+    PRUEFE(cJSON_GetArraySize(l) == 2 && a_nach && strcmp(a_vor, a_nach) == 0, "Rezept 1 verändert: %s", a_nach);
+    cJSON_Delete(o);
+    free(a_vor);
+    free(b_vor);
+    free(a_nach);
+    n_kern_frei(k);
+}
+
+static void vorbruehen_im_rezept(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    static const char *const schlecht[] = {
+        "\"vorbruehen_an\":1", "\"vorbruehen_an\":true", "\"vorbruehen_an\":true,\"vorbruehen_ms\":2000",
+        "\"vorbruehen_ms\":2000", "\"vorbruehen_an\":false,\"vorbruehen_pause_ms\":2000",
+        "\"vorbruehen_an\":true,\"vorbruehen_ms\":400,\"vorbruehen_pause_ms\":2000",
+        "\"vorbruehen_an\":true,\"vorbruehen_ms\":8500,\"vorbruehen_pause_ms\":2000",
+        "\"vorbruehen_an\":true,\"vorbruehen_ms\":2000,\"vorbruehen_pause_ms\":10500"};
+    char t[200];
+    for (size_t i = 0; i < sizeof schlecht / sizeof *schlecht; i++) {
+        snprintf(t, sizeof t, "{\"kurzname\":\"a\",%s}", schlecht[i]);
+        PRUEFE(anlegen(k, t) == -400, "%s angenommen", schlecht[i]);
+    }
+    int id = anlegen(k, "{\"kurzname\":\"v\",\"vorbruehen_an\":true,\"vorbruehen_ms\":8000,\"vorbruehen_pause_ms\":10000}");
+    int aus = anlegen(k, "{\"kurzname\":\"aus\",\"vorbruehen_an\":false}");
+    PRUEFE(id > 0 && aus > 0, "gültiges Vorbrühen abgelehnt");
+    char p[32];
+    snprintf(p, sizeof p, "rezepte/%d", id);
+    PRUEFE(api_frei(k, "PUT", p, "{\"notiz\":\"x\"}") == 200, "Teiländerung");
+    n_kern_frei(k);
+    k = starten(true, UHR);
+    cJSON *o;
+    api(k, "GET", "rezepte", NULL, NULL, &o);
+    const cJSON *l = cJSON_GetObjectItem(o, "rezepte"), *a = cJSON_GetArrayItem(l, 0), *b = cJSON_GetArrayItem(l, 1);
+    PRUEFE(cJSON_IsTrue(cJSON_GetObjectItem(a, "vorbruehen_an")) && zahl(a, "vorbruehen_ms") == 8000 &&
+               zahl(a, "vorbruehen_pause_ms") == 10000, "an nach Neustart");
+    PRUEFE(cJSON_IsFalse(cJSON_GetObjectItem(b, "vorbruehen_an")) && ist_null(b, "vorbruehen_ms"), "aus nach Neustart");
+    cJSON_Delete(o);
+    PRUEFE(api(k, "PUT", p, NULL, "{\"vorbruehen_an\":false}", &o) == 200 && ist_null(o, "vorbruehen_ms"),
+           "ausschalten löscht die Zeiten");
+    cJSON_Delete(o);
+    PRUEFE(api(k, "PUT", p, NULL, "{\"vorbruehen_an\":null}", &o) == 200 && ist_null(o, "vorbruehen_an"), "nicht gesetzt");
+    cJSON_Delete(o);
+    n_kern_frei(k);
+}
+
+static void standard_merken(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    int a = anlegen(k, "{\"kurzname\":\"a\"}");
+    anlegen(k, "{\"kurzname\":\"b\"}");
+    cJSON *o;
+    PRUEFE(api_frei(k, "PUT", "rezepte/standard", "{\"id\":99}") == 400, "unbekanntes Standardrezept");
+    PRUEFE(api_frei(k, "PUT", "rezepte/standard", "{}") == 400, "id fehlt");
+    char t[32];
+    snprintf(t, sizeof t, "{\"id\":%d}", a);
+    PRUEFE(api(k, "PUT", "rezepte/standard", NULL, t, &o) == 200 && zahl(o, "standard") == a, "Standard setzen");
+    cJSON_Delete(o);
+    n_kern_frei(k);
+    k = starten(true, UHR);
+    api(k, "GET", "rezepte", NULL, NULL, &o);
+    PRUEFE(zahl(o, "standard") == a, "Standard nach Neustart");
+    cJSON_Delete(o);
+    snprintf(t, sizeof t, "rezepte/%d/loeschen", a);
+    api_frei(k, "POST", t, NULL);
+    api(k, "GET", "rezepte", NULL, NULL, &o);
+    PRUEFE(ist_null(o, "standard"), "gelöschtes Standardrezept bleibt Standard");
+    cJSON_Delete(o);
+    n_kern_frei(k);
+}
+
+// ------------------------------------------------------------------ „Als Rezept speichern“ (App und großes Display)
+static void rezept_aus_eintrag(void)
+{
+    n_kern_t *k = starten(false, UHR);
+    nl_bezug_t bz = {.nr = 7, .start_ms = UHR, .dauer_s = 27.4, .klasse = NLK_BEZUG};
+    nrz_bezug_fertig(k, &bz, 0, 93);
+    api_frei(k, "PUT", "logbuch/7", "{\"dosis_g\":18,\"ausbeute_g\":38}");
+    cJSON *o;
+    int st = api(k, "POST", "logbuch/7/rezept", NULL, NULL, &o);
+    int id = st == 201 ? (int)zahl(o, "id") : -st;
+    PRUEFE(st == 201 && zahl(o, "kaffee_soll") == 93 && zahl(o, "ziel_von_s") == 25 && zahl(o, "ziel_bis_s") == 29 &&
+               zahl(o, "dosis_g") == 18 && zahl(o, "ausbeute_g") == 38 && zahl(o, "bestes_nr") == 7 && ist_null(o, "vorbruehen_an"),
+           "aus Eintrag: %d %g %g", st, zahl(o, "ziel_von_s"), zahl(o, "ziel_bis_s"));
+    PRUEFE(!strncmp(text(o, "kurzname"), "Shot 10.12 ", 11) && strlen(text(o, "kurzname")) == 16, "Name „%s“", text(o, "kurzname"));
+    cJSON_Delete(o);
+    st = api(k, "POST", "logbuch/7/rezept", NULL, NULL, &o);   // zweiter Tipp: kein zweites Rezept
+    PRUEFE(st == 200 && zahl(o, "id") == id, "zweimal gespeichert: %d", st);
+    cJSON_Delete(o);
+    api(k, "GET", "rezepte", NULL, NULL, &o);
+    PRUEFE(cJSON_GetArraySize(cJSON_GetObjectItem(o, "rezepte")) == 1 && ist_null(o, "aktiv"), "nicht aktiv, nur eines");
+    cJSON_Delete(o);
+
+    // Fenster des aktiven Rezepts, wenn die Dauer hineinpasst, sonst Dauer ± 2 s; Menge aus dem aktiven Rezept
+    int a = anlegen(k, "{\"kurzname\":\"akt\",\"ziel_von_s\":22,\"ziel_bis_s\":35,\"dosis_g\":17}");
+    char b[32];
+    snprintf(b, sizeof b, "{\"id\":%d}", a);
+    api_frei(k, "PUT", "rezepte/aktiv", b);
+    bz.nr = 8;
+    bz.dauer_s = 30;
+    nrz_bezug_fertig(k, &bz, (uint32_t)a, NAN);
+    st = api(k, "POST", "logbuch/8/rezept", NULL, NULL, &o);
+    PRUEFE(st == 201 && zahl(o, "ziel_von_s") == 22 && zahl(o, "ziel_bis_s") == 35 && zahl(o, "dosis_g") == 17 &&
+               ist_null(o, "kaffee_soll"),
+           "Fenster des aktiven Rezepts: %d %g %g", st, zahl(o, "ziel_von_s"), zahl(o, "ziel_bis_s"));
+    cJSON_Delete(o);
+    bz.nr = 9;
+    bz.dauer_s = 11;
+    nrz_bezug_fertig(k, &bz, 0, 93);
+    st = api(k, "POST", "logbuch/9/rezept", NULL, NULL, &o);
+    PRUEFE(st == 201 && zahl(o, "ziel_von_s") == 10 && zahl(o, "ziel_bis_s") == 13, "begrenzt: %g %g", zahl(o, "ziel_von_s"),
+           zahl(o, "ziel_bis_s"));
+    cJSON_Delete(o);
+    PRUEFE(api_frei(k, "POST", "logbuch/99/rezept", NULL) == 404, "Eintrag fehlt");
+    n_kern_frei(k);
+
+    k = starten(false, OHNE_UHR);
+    bz.nr = 4;
+    bz.start_ms = OHNE_UHR;
+    bz.dauer_s = 28;
+    nrz_bezug_fertig(k, &bz, 0, 93);
+    st = api(k, "POST", "logbuch/4/rezept", NULL, NULL, &o);
+    PRUEFE(st == 201 && !strcmp(text(o, "kurzname"), "Shot 4"), "ohne Uhr: „%s“", text(o, "kurzname"));
+    cJSON_Delete(o);
+    for (int i = 1; i < NRZ_REZEPTE_MAX; i++) anlegen(k, "{\"kurzname\":\"x\"}");
+    bz.nr = 5;
+    nrz_bezug_fertig(k, &bz, 0, 93);
+    PRUEFE(api_frei(k, "POST", "logbuch/5/rezept", NULL) == 409, "voll");
+    n_kern_frei(k);
+
+    // Speicher voll, obwohl die Anzahl noch ginge (viele lange Rezepte aus älterer Software): auch das ist „voll“, kein Schreibfehler
+    k = starten(false, UHR);
+    anlegen(k, "{\"kurzname\":\"x\"}");
+    k->rz.r_bytes = 1u << 20;
+    bz.nr = 6;
+    nrz_bezug_fertig(k, &bz, 0, 93);
+    st = api(k, "POST", "logbuch/6/rezept", NULL, NULL, &o);
+    PRUEFE(st == 409 && !strcmp(text(o, "code"), "voll"), "Speicher voll: %d %s", st, text(o, "code"));
+    cJSON_Delete(o);
+    n_kern_frei(k);
+}
+
+// ------------------------------------------------------------------ Kaputtes UTF-8: Lose Folgebytes zählen nicht als Zeichen, füllen aber Speicher
+static void kaputte_texte(void)
+{
+    n_kern_t *k = starten(false, UHR);
+    static const char *const feld[] = {"kurzname", "bohne", "roester", "getraenk", "mahlgrad", "notiz"};
+    char muell[481], koerper[4000];
+    memset(muell, 0x80, 480);
+    muell[480] = 0;
+    size_t n = (size_t)snprintf(koerper, sizeof koerper, "{\"dosis_g\":18");
+    for (int i = 0; i < 6; i++) n += (size_t)snprintf(koerper + n, sizeof koerper - n, ",\"%s\":\"%s\"", feld[i], muell);
+    snprintf(koerper + n, sizeof koerper - n, "}");
+    PRUEFE(api_frei(k, "POST", "rezepte", koerper) == 400, "alle Felder voller Folgebytes");
+    static const char *const falsch[] = {"\x80", "a\xC3", "\xC3\x28", "\xC0\xAF", "\xED\xA0\x80", "\xF5\x80\x80\x80", "\xE2\x98", "\xF0\x80\x80\x80", "\xFF"};
+    for (size_t i = 0; i < sizeof falsch / sizeof *falsch; i++) {
+        snprintf(koerper, sizeof koerper, "{\"kurzname\":\"%s\"}", falsch[i]);
+        PRUEFE(api_frei(k, "POST", "rezepte", koerper) == 400, "kaputter Text %d angenommen", (int)i);
+    }
+    PRUEFE(api_frei(k, "POST", "rezepte", "{\"kurzname\":\"Ä–☕\xF0\x9F\x98\x80\"}") == 201, "richtiger Text abgelehnt");
+    nl_bezug_t bz = {.nr = 3, .start_ms = UHR, .dauer_s = 27, .klasse = NLK_BEZUG};
+    nrz_bezug_fertig(k, &bz, 0, 93);
+    snprintf(koerper, sizeof koerper, "{\"notiz\":\"%s\"}", muell);
+    PRUEFE(api_frei(k, "PUT", "logbuch/3", koerper) == 400, "Notiz voller Folgebytes");
+    n_kern_frei(k);
+}
+
+// Erste NTP-Zeit, während das Standardrezept auf die Hauptplatine wartet: Fristen und Zeitpunkte gehen mit
+static void uhr_springt(void)
+{
+    n_kern_t *k = starten(false, OHNE_UHR);
+    k->rz.anw = (nrz_anw_t){.id = 1, .stand = NRZ_A_WARTET, .abwarten = true, .frist_ms = k->ms + 60000, .fertig_ms = k->ms - 1000};
+    k->rz.neu_nr = 4;
+    k->rz.neu_ms = k->ms - 5000;
+    n_kern_zeitsprung(k, k->ms, UHR);
+    PRUEFE(k->ms == UHR && k->rz.anw.frist_ms == UHR + 60000 && k->rz.anw.fertig_ms == UHR - 1000 && k->rz.neu_ms == UHR - 5000,
+           "Fristen der Rezepte springen nicht mit");
+    n_kern_frei(k);
+}
+
+// Schreiben scheitert: Es gilt weiter, was vorher galt. Sonst stünde auf der Taste am Display „✓ Aktiv“ oder „✓ Standard“, ohne dass es
+// gemerkt ist
+static void schreibfehler_nimmt_aktiv_und_standard_zurueck(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    PRUEFE(anlegen(k, "{\"kurzname\":\"eins\",\"kaffee_soll\":93}") == 1 && anlegen(k, "{\"kurzname\":\"zwei\",\"kaffee_soll\":94}") == 2, "zwei Rezepte");
+    PRUEFE(api_frei(k, "PUT", "rezepte/aktiv", "{\"id\":1}") == 200 && api_frei(k, "PUT", "rezepte/standard", "{\"id\":1}") == 200, "eins gilt");
+    const nrz_anw_t vorher = k->rz.anw;
+    rest = 0;
+    PRUEFE(api_frei(k, "PUT", "rezepte/aktiv", "{\"id\":2}") == 500 && k->rz.aktiv == 1, "aktiv nach Schreibfehler: %u", (unsigned)k->rz.aktiv);
+    PRUEFE(api_frei(k, "PUT", "rezepte/aktiv", "{\"id\":null}") == 500 && k->rz.aktiv == 1, "aktiv nach „keins“: %u", (unsigned)k->rz.aktiv);
+    PRUEFE(k->rz.anw.id == vorher.id && k->rz.anw.stand == vorher.stand, "Stand des Stellens bleibt");
+    PRUEFE(api_frei(k, "PUT", "rezepte/standard", "{\"id\":2}") == 500 && k->rz.standard == 1, "Standard (App) nach Schreibfehler: %u", (unsigned)k->rz.standard);
+    PRUEFE(!nrz_shots_standard(k, 2) && k->rz.standard == 1, "Standard (Display) nach Schreibfehler: %u", (unsigned)k->rz.standard);
+    rest = -1;
+    PRUEFE(nrz_shots_standard(k, 2) && k->rz.standard == 2, "danach geht es wieder");
+    n_kern_frei(k);
+}
+
+// ------------------------------------------------------------------ Waage: Gewicht, Kurve, Ende im Rezept
+static nrz_wiegung_t wiegung(int nr, int punkte)
+{
+    nrz_wiegung_t w = {.nr = (uint32_t)nr, .end_cg = 3612, .stopp_cg = 3390, .ziel_dg = 360, .dosis_dg = 180, .art = 1, .stopp = 1, .hinweis = 1,
+                       .gelernt = true, .neustart = -1, .rest_s = -1, .shot_ds = 268, .tropf_ds = 71, .hebel_ds = 24, .fluss_cgs = 187,
+                       .kurve_ms = 500, .kurve_n = (uint8_t)punkte};
+    for (int i = 0; i < punkte; i++) w.kurve[i] = (int16_t)(i == 3 ? INT16_MIN : i * 3 + nr % 7);
+    return w;
+}
+
+static const cJSON *eintrag_nr(const cJSON *o, int nr)
+{
+    const cJSON *e;
+    cJSON_ArrayForEach(e, eintraege(o)) if ((int)zahl(e, "nr") == nr) return e;
+    return NULL;
+}
+
+static bool kurve_da(n_kern_t *k, int nr, int punkte)
+{
+    char p[40];
+    snprintf(p, sizeof p, "logbuch/%d/kurve", nr);
+    cJSON *o;
+    const int st = api(k, "GET", p, NULL, NULL, &o);
+    const cJSON *g = cJSON_GetObjectItem(o, "gewicht_g");
+    bool ok = st == 200 && cJSON_GetArraySize(g) == punkte && zahl(o, "abstand_s") == 0.5 && cJSON_IsNull(cJSON_GetArrayItem(g, 3)) &&
+              fabs(cJSON_GetArrayItem(g, punkte - 1)->valuedouble - ((punkte - 1) * 3 + nr % 7) / 10.0) < 0.001;
+    cJSON_Delete(o);
+    return ok;
+}
+
+static void wiegung_neben_dem_eintrag(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    nl_bezug_t bz = {.start_ms = UHR, .dauer_s = 25.0, .klasse = NLK_BEZUG};
+    for (int nr = 1; nr <= 3; nr++) bz.nr = nr, nrz_bezug_fertig(k, &bz, 0, 94);
+    const uint32_t bytes = k->rz.e_bytes;
+    nrz_wiegung_t w = wiegung(2, 60);
+    PRUEFE(nrz_wiegung(k, &w), "Wiegung");
+    w = wiegung(9, 60);
+    PRUEFE(!nrz_wiegung(k, &w), "Wiegung ohne Eintrag angenommen");
+    PRUEFE(k->rz.n_e == 3 && k->rz.e_bytes > bytes + 120 && k->rz.e_bytes < bytes + 220, "Bytes %u nach %u", (unsigned)k->rz.e_bytes, (unsigned)bytes);
+    for (int lauf = 0; lauf < 2; lauf++) {   // vor und nach dem Neustart
+        cJSON *o = logbuch(k);
+        const cJSON *g = cJSON_GetObjectItem(eintrag_nr(o, 2), "waage");
+        PRUEFE(zahl(g, "gewicht_g") == 36.12 && zahl(g, "ziel_g") == 36 && zahl(g, "verhaeltnis") == 2.01 && zahl(g, "bezug_s") == 26.8 &&
+                   zahl(g, "tropfen_s") == 7.1 && zahl(g, "fluss_gs") == 1.87 && zahl(g, "stopp_g") == 33.9, "Felder");
+        PRUEFE(strcmp(text(g, "ende_art"), "gewicht") == 0 && strcmp(text(g, "beendet"), "gewicht") == 0 && strcmp(text(g, "hinweis"), "feiner") == 0 &&
+                   ist_null(g, "gewicht_zaehlt_nicht") && ist_null(g, "waage_neu") && ist_null(g, "waage_rest_s"), "Wörter");
+        PRUEFE(!cJSON_GetObjectItem(eintrag_nr(o, 1), "waage") && !cJSON_GetObjectItem(eintrag_nr(o, 3), "waage"), "Waage bei anderen Einträgen");
+        cJSON_Delete(o);
+        PRUEFE(kurve_da(k, 2, 60), "Kurve, Lauf %d", lauf);
+        PRUEFE(api_frei(k, "GET", "logbuch/1/kurve", NULL) == 404 && api_frei(k, "GET", "logbuch/77/kurve", NULL) == 404, "Kurve ohne Wiegung");
+        const uint32_t vor = k->rz.e_bytes;
+        n_kern_frei(k);
+        k = starten(true, UHR);
+        nrz_laden(k);
+        PRUEFE(k->rz.e_bytes == vor && k->rz.n_e == 3, "Bytes nach Neustart %u statt %u", (unsigned)k->rz.e_bytes, (unsigned)vor);
+    }
+    // Von Hand Ergänztes lässt Gewicht und Kurve stehen, die eigene Dosis zählt fürs Verhältnis
+    // Großes Display: „29 g“ im Verlauf, Gewicht und Verhältnis auf „Shot“
+    nsh_zeile_t z[NSH_ZEILEN];
+    nsh_shot_t shot;
+    memset(z, 0, sizeof z), memset(&shot, 0, sizeof shot);
+    PRUEFE(nrz_shots_liste(k, true, 0, z) == 3 && z[1].id == 2 && z[1].dg == 361, "Verlauf: %u dg", z[1].dg);
+    PRUEFE(nrz_shots_shot(k, 2, &shot) && shot.dg == 361 && shot.dosis_dg == 180, "Shot: %u dg, Dosis %u", shot.dg, shot.dosis_dg);
+    cJSON *o;
+    PRUEFE(api(k, "PUT", "logbuch/2", NULL, "{\"dosis_g\":20,\"notiz\":\"x\"}", &o) == 200, "ergänzen");
+    PRUEFE(zahl(cJSON_GetObjectItem(o, "waage"), "verhaeltnis") == 1.81 && zahl(cJSON_GetObjectItem(o, "waage"), "dosis_g") == 20 && kurve_da(k, 2, 60), "nach dem Ergänzen");
+    cJSON_Delete(o);
+    PRUEFE(api_frei(k, "PUT", "logbuch/2", "{\"dosis_g\":null,\"notiz\":null}") == 200, "zurück");
+    // Eintrag umgedeutet (Reinigung): beides geht mit
+    nrz_bezug_umgedeutet(k, 2);
+    PRUEFE(k->rz.n_e == 2 && api_frei(k, "GET", "logbuch/2/kurve", NULL) == 404, "gelöscht");
+    n_kern_frei(k);
+    k = starten(true, UHR);
+    nrz_laden(k);
+    PRUEFE(k->rz.n_e == 2 && k->rz.e_bytes == bytes / 3 * 2, "nach Löschen und Neustart: %u Byte", (unsigned)k->rz.e_bytes);
+    n_kern_frei(k);
+}
+
+// Volle Bank: Kurven fallen zuerst weg, die ältesten zuerst, die des „bestes“ zuletzt. Einträge und Gewichte bleiben
+static void kurven_weichen_zuerst(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    const int id = anlegen(k, "{\"kurzname\":\"a\"}");
+    nl_bezug_t bz = {.start_ms = UHR, .dauer_s = 25.0, .klasse = NLK_BEZUG};
+    const int menge = NSP_S_LOGBUCH > 8 ? 300 : 120;
+    for (int nr = 1; nr <= menge; nr++) {
+        bz.nr = nr;
+        nrz_bezug_fertig(k, &bz, (uint32_t)id, 94);
+        const nrz_wiegung_t w = wiegung(nr, 80);
+        PRUEFE(nrz_wiegung(k, &w), "Wiegung %d", nr);
+        if (nr == 2) api_frei(k, "POST", "logbuch/2/bestes", NULL);
+    }
+    for (int lauf = 0; lauf < 2; lauf++) {
+        cJSON *o = logbuch(k);
+        int gewogen = 0, kurven = 0, erste = 0;
+        const cJSON *e;
+        cJSON_ArrayForEach(e, eintraege(o))
+        {
+            const cJSON *g = cJSON_GetObjectItem(e, "waage");
+            const int nr = (int)zahl(e, "nr");
+            gewogen += zahl(g, "gewicht_g") == 36.12;
+            if (cJSON_IsTrue(cJSON_GetObjectItem(g, "kurve"))) {
+                kurven++;
+                PRUEFE(kurve_da(k, nr, 80), "Kurve %d", nr);
+                if (nr != 2 && (!erste || nr < erste)) erste = nr;
+            }
+        }
+        cJSON_Delete(o);
+        PRUEFE(k->rz.n_e == menge && gewogen == menge, "%d Einträge, %d gewogen", k->rz.n_e, gewogen);
+        PRUEFE(kurven > 15 && kurven < menge && kurve_da(k, 2, 80) && kurven == menge - erste + 2, "%d Kurven, ab %d", kurven, erste);
+        if (!lauf) printf("Logbuch voll: %d Einträge gewogen, %d davon mit Kurve\n", menge, kurven);
+        PRUEFE(k->rz.e_bytes <= (uint32_t)(NSP_S_LOGBUCH / 2 * 4096 - 16), "Grenze");
+        n_kern_frei(k);
+        k = starten(true, UHR);
+        nrz_laden(k);
+    }
+    // Wenig Umkopieren: Der Platz reicht danach für einige Bezüge
+    const uint32_t l0 = k->sp.b[NSP_LOGBUCH].loeschungen;
+    for (int nr = menge + 1; nr <= menge + 40; nr++) {
+        bz.nr = nr;
+        nrz_bezug_fertig(k, &bz, (uint32_t)id, 94);
+        const nrz_wiegung_t w = wiegung(nr, 80);
+        nrz_wiegung(k, &w);
+    }
+    const uint32_t mal = (k->sp.b[NSP_LOGBUCH].loeschungen - l0) / (NSP_S_LOGBUCH / 2);
+    printf("40 Bezüge: %u-mal umkopiert\n", (unsigned)mal);
+    PRUEFE(mal <= 12, "zu oft umkopiert");
+    n_kern_frei(k);
+}
+
+// Strom weg an jeder Stelle, auch beim Umkopieren: Der Eintrag bleibt, das Gewicht ist ganz da oder gar nicht
+static void wiegung_stromausfall(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    nl_bezug_t bz = {.start_ms = UHR, .dauer_s = 25.0, .klasse = NLK_BEZUG};
+    const uint32_t bank = NSP_S_LOGBUCH / 2 * 4096;
+    int nr = 1;
+    static uint8_t sicher[2][GROESSE];
+    int nummer[2];
+    bz.nr = nr;
+    nrz_bezug_fertig(k, &bz, 0, 94);
+    memcpy(sicher[0], flash, sizeof flash);
+    nummer[0] = nr;
+    while (bank - k->rz.a[1].pos >= 200) {    // die nächste Wiegung passt nicht mehr dahinter
+        const nrz_wiegung_t w = wiegung(nr, 60);
+        nrz_wiegung(k, &w);
+        bz.nr = ++nr;
+        nrz_bezug_fertig(k, &bz, 0, 94);
+    }
+    memcpy(sicher[1], flash, sizeof flash);
+    nummer[1] = nr;
+    n_kern_frei(k);
+    for (int voll = 0; voll < 2; voll++) {
+        int alt = 0, neu = 0;
+        for (long r = 0; r < (voll ? (long)bank + 400 : 400); r += voll ? 211 : 1) {
+            memcpy(flash, sicher[voll], sizeof flash);
+            k = starten(true, UHR);
+            nrz_laden(k);
+            const int n_e = k->rz.n_e;
+            const nrz_wiegung_t w = wiegung(nummer[voll], 60);
+            rest = r;
+            const bool ok = nrz_wiegung(k, &w);
+            rest = -1;
+            n_kern_frei(k);
+            k = starten(true, UHR);
+            cJSON *o = logbuch(k);
+            const cJSON *e = eintrag_nr(o, nummer[voll]), *g = cJSON_GetObjectItem(e, "waage");
+            PRUEFE(e && k->rz.n_e == n_e, "Stromausfall nach %ld Byte: %d statt %d Einträge", r, k->rz.n_e, n_e);
+            PRUEFE(!g || zahl(g, "gewicht_g") == 36.12, "halbes Gewicht nach %ld Byte", r);
+            PRUEFE(!ok || (g && kurve_da(k, nummer[voll], 60)), "gemeldet, aber nicht da (%ld)", r);
+            if (g && cJSON_IsTrue(cJSON_GetObjectItem(g, "kurve"))) PRUEFE(kurve_da(k, nummer[voll], 60), "halbe Kurve nach %ld Byte", r);
+            alt += !g;
+            neu += g != NULL;
+            cJSON_Delete(o);
+            n_kern_frei(k);
+        }
+        PRUEFE(alt > 0 && neu > 0, "Stromausfall: ohne %d, mit %d", alt, neu);
+    }
+}
+
+static void ende_im_rezept(void)
+{
+    flash_leeren();
+    n_kern_t *k = starten(true, UHR);
+    const int a = anlegen(k, "{\"kurzname\":\"alt\"}");
+    const uint32_t ohne = k->rz.r[0].groesse;
+    PRUEFE(anlegen(k, "{\"kurzname\":\"a\",\"ende_art\":\"halb\"}") == -400 && anlegen(k, "{\"kurzname\":\"a\",\"ende_art\":1}") == -400 &&
+               anlegen(k, "{\"kurzname\":\"a\",\"ende_s\":2}") == -400 && anlegen(k, "{\"kurzname\":\"a\",\"ende_s\":181}") == -400, "Unsinn angenommen");
+    const int b = anlegen(k, "{\"kurzname\":\"b\",\"ende_art\":\"zuerst\",\"ende_s\":32}");
+    const int c = anlegen(k, "{\"kurzname\":\"c\",\"ende_art\":\"aus\",\"vorbruehen_an\":true,\"vorbruehen_ms\":3000,\"vorbruehen_pause_ms\":4000}");
+    PRUEFE(a > 0 && b > 0 && c > 0, "anlegen");
+    n_kern_frei(k);
+    k = starten(true, UHR);
+    cJSON *o;
+    api(k, "GET", "rezepte", NULL, NULL, &o);
+    const cJSON *l = cJSON_GetObjectItem(o, "rezepte"), *x = cJSON_GetArrayItem(l, 0), *y = cJSON_GetArrayItem(l, 1), *z = cJSON_GetArrayItem(l, 2);
+    PRUEFE(ist_null(x, "ende_art") && ist_null(x, "ende_s"), "Rezept ohne Ende");
+    PRUEFE(strcmp(text(y, "ende_art"), "zuerst") == 0 && zahl(y, "ende_s") == 32 && ist_null(y, "vorbruehen_an"), "zuerst nach Neustart");
+    PRUEFE(strcmp(text(z, "ende_art"), "aus") == 0 && ist_null(z, "ende_s") && zahl(z, "vorbruehen_ms") == 3000 && zahl(z, "vorbruehen_pause_ms") == 4000, "aus mit Vorbrühen");
+    PRUEFE(nrz_rezept(k, (uint32_t)b)->ende_art == NWG_ART_ZUERST + 1 && nrz_rezept(k, (uint32_t)b)->ende_s == 32, "im RAM");
+    cJSON_Delete(o);
+    char p[32];
+    snprintf(p, sizeof p, "rezepte/%d", b);
+    PRUEFE(api_frei(k, "PUT", p, "{\"ende_art\":null,\"ende_s\":null,\"kurzname\":\"alt\"}") == 200, "wieder wie allgemein");
+    PRUEFE(nrz_rezept(k, (uint32_t)b)->groesse == ohne, "Satz ohne Ende %u statt %u Byte", (unsigned)nrz_rezept(k, (uint32_t)b)->groesse, (unsigned)ohne);
+    n_kern_frei(k);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2 || !(vertrag = datei(argv[1], &vertrag_len))) {
@@ -821,11 +1333,23 @@ int main(int argc, char **argv)
     ablauf_wie_am_geraet();
     umkopieren_und_stromausfall();
     logbuch_voll_verdraengung();
+    grenzen();
     bezug_erzeugt_eintrag();
     nur_klasse_bezug();
     ergaenzen_und_bestes();
     bewertung_und_gramm();
     pfade();
+    altbestand_bleibt_lesbar_und_erhalten();
+    vorbruehen_im_rezept();
+    standard_merken();
+    schreibfehler_nimmt_aktiv_und_standard_zurueck();
+    rezept_aus_eintrag();
+    kaputte_texte();
+    uhr_springt();
+    wiegung_neben_dem_eintrag();
+    kurven_weichen_zuerst();
+    wiegung_stromausfall();
+    ende_im_rezept();
     free(vertrag);
     printf("rezepte_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler ? 1 : 0;

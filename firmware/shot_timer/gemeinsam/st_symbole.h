@@ -1,10 +1,10 @@
 // ESP-Seite: Welche Symbole gehören in das Byte „läuft gerade“ (st_rahmen_t.laeuft)? Keine Hardware, kein Puffer.
 //
-// „Heizung an“ taugt dafür nicht: Zum Warmhalten heizt der Dampfkessel dauernd mit 6 bis 8 % (gemessen 23.12.2026), es stünden fast immer beide da.
+// „Heizung an“ taugt dafür nicht: Zum Warmhalten heizt der Dampfkessel dauernd mit 6 bis 8 % (gemessen), es stünden fast immer beide da.
 //   Kaffee   Bezug, oder der Kaffeekessel heizt spürbar unter seinem Soll
 //   Dampf    es wird Dampf (oder heißes Wasser) gezogen, oder der Dampfkessel heizt spürbar unter seinem Soll. Im Bezug zählt nur das Ziehen
 // Ist die Maschine eben bereit geworden, zählt nur noch ein neuer Einbruch: Die letzten Zehntel vom Aufheizen sind keiner mehr.
-// Ziehen erkennt man daran, dass die Temperatur viel schneller fällt als beim Abkühlen (höchstens 0,043 K/s, gemessen 23.12.2026).
+// Ziehen erkennt man daran, dass die Temperatur viel schneller fällt als beim Abkühlen (höchstens 0,043 K/s, gemessen).
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

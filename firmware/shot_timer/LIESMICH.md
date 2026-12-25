@@ -34,13 +34,20 @@ Entwurf: `docs/plans/2026-12-23-shot-timer-oled/anzeige_live.png`. Keine Tempera
 
 | Lage | Glas |
 |---|---|
-| Einschalten, Wechsel von dunkel auf ein | Tasse, 2 s |
+| Einschalten, Wechsel von dunkel auf ein | Tasse mit zwei kurzen Strichen, 2 s (ab Version 5; dieselbe Form wie bei „Heizt“ und auf dem Startbild des großen Displays) |
 | Vorbrühen (ab Version 4) | „Vorbrühen“ mit Pumpe, in der Pause mit Tropfen; keine alte Zeit |
-| Bezug | Sekunden groß, beim Vorbrühen erst ab dem Ende der Pause |
+| Vorwärmen (ab Version 6): Die Kessel haben ihr Soll, die Durchwärmzeit läuft noch | Stoppuhr wie am großen Display, Restzeit M:SS und „Vorwärmen“; ohne bekannte Restzeit keine Zahl. „Heizt“ steht nur beim Aufheizen |
+| Bezug | Sekunden groß, beim Vorbrühen erst ab dem Ende der Pause. Darunter klein, was läuft, oder mit Waage das Gewicht in ganzen Gramm (ab Version 7) |
 | danach (`halten_s`, Vorschlag 20 s) | letzte Zeit |
 | sonst | Symbol und Wort des höchsten Zustands, dazu kleine Symbole für alles, was läuft |
 | Maschine aus, Eco, abgeschaltet | dunkel |
 | 2 s kein gültiger Rahmen | „Keine Daten“, auch mitten im Bezug; nach 10 min dunkel |
+
+Die Wörter gibt es ab Version 5 in Deutsch, Englisch, Italienisch, Französisch und Schwedisch. Welche Sprache gilt, sagt ein eigener Rahmen (`ST_SPRACHE`), beim Start, bei einer Änderung und alle 5 s, nie im Bezug. Ältere Versionen verwerfen ihn und bleiben deutsch. Neue Wörter: `WORTE` in `werkzeuge/schrift.py`, dann `make schrift` und `make test`. Aus Platzgründen setzt der Chip sie aus einzelnen Buchstaben zusammen; alle Wörter in allen Sprachen zeigt `docs/shot_timer/anzeigen_sprachen.png` (neu mit `make bilder` nach `bau/`).
+
+„Vorwärmen“ ist keine eigene Lage, sondern `ST_HEIZT` mit `ST_REST` in der Dauer (`gemeinsam/st_protokoll.h`): Ältere Versionen zeigen dabei weiter „Heizt“, und Version 6 zeigt mit einem älteren ESP ebenfalls „Heizt“. Der ESP muss die Version des Displays also nicht kennen, über die Hauptplatine erfährt er sie nicht. Ob vorgewärmt wird, entscheidet allein der Kern des ESP (Phase „gruppe“), kurzes Nachheizen ändert nichts. Die Ziffern sind die der laufenden Zeit in halber Größe, für eigene fehlt im Flash der Platz.
+
+Das Gewicht steht im Bezug an der Stelle der Haltezeit: `halten_s` trägt dann `ST_GEWICHT` + Gramm, 0 bis 194 g. Der ESP schickt es nur, solange die Waage misst. Ältere Versionen lesen das Feld im Bezug nicht und zeigen weiter die Symbole, und Version 7 zeigt sie mit einem älteren ESP ebenfalls. Die Hauptplatine reicht den Rahmen unverändert durch.
 
 Version 3 kennt die Lage „Vorbrühen“ nicht und verwirft diese Rahmen: Dauert das Vorbrühen länger als 2 s, zeigt sie so lange „Keine Daten“ und fängt sich mit dem nächsten Rahmen von selbst.
 

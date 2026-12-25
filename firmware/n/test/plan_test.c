@@ -193,6 +193,71 @@ static void volle_liste(void)
     PRUEFE(naechster(dez(24, 0, 0), dez(31, 6, 0), true), "volle Liste: nächster in sieben Tagen");
 }
 
+// Vor der ersten NTP-Zeit steht die Uhr auf 1970: Kein Plan schaltet, es gibt keinen nächsten Eintrag und kein Fenster
+static void uhr_ungestellt(void)
+{
+    leeren();
+    plan(ALLE, "07:00", "10:00", "bereit", false);
+    const int64_t ms = nz_ms_aus_lokal(1970, 1, 2, 7, 0, 0);
+    PRUEFE(!schaltet(ms, "p1", true), "ungestellte Uhr: Plan schaltet");
+    np_naechster_rechnen(K, ms);
+    PRUEFE(!K->plan_naechster.da, "ungestellte Uhr: nächster Eintrag");
+    np_naechster_rechnen(K, dez(24, 0, 0));
+    np_naechster_rechnen(K, ms);
+    PRUEFE(!K->plan_naechster.da, "ungestellte Uhr: alter Eintrag bleibt stehen");
+    PRUEFE(fenster(ms + 3600000, NULL), "ungestellte Uhr: Fenster");
+    n_json_t j;
+    nj_init(&j, 1024);
+    K->ms = ms;
+    n_kern_api(K, "GET", "/api/v1/plaene", NULL, NULL, 0, "web", &j);
+    PRUEFE(strstr(j.p, "\"naechste\":null") || strstr(j.p, "\"naechste\": null"), "ungestellte Uhr: naechste in %s", j.p);
+    nj_frei(&j);
+}
+
+// Interne Einstellungen (Sperre, Zeitplan, Abwesend …) kommen gebündelt ins NVS: höchstens 3 s nach der ersten
+// Änderung, vor einem geplanten Neustart sofort
+static int gespeichert;
+static char letzter[1 << 14];
+static void speichern(void *ctx, const char *json)
+{
+    (void)ctx;
+    gespeichert++;
+    snprintf(letzter, sizeof letzter, "%s", json);
+}
+
+static int post(const char *pfad, const char *koerper)
+{
+    n_json_t j;
+    nj_init(&j, 512);
+    const int s = n_kern_api(K, "POST", pfad, NULL, koerper, strlen(koerper), "lokal", &j);
+    nj_frei(&j);
+    return s;
+}
+
+static void gebuendelt(void)
+{
+    leeren();
+    int64_t t = dez(24, 12, 0);
+    for (int i = 0; i < 20; i++) n_kern_schritt(K, t += 200);   // Anlauf: alles Fällige ist geschrieben
+    const int vor = gespeichert;
+    PRUEFE(post("/api/v1/absicht", "{\"art\":\"sperre\",\"wert\":true}") == 202, "sperre");
+    PRUEFE(gespeichert == vor, "Sperre sofort geschrieben");
+    const int64_t ab = K->ms;
+    for (int i = 0; i < 9; i++) n_kern_schritt(K, t += 200);
+    PRUEFE(post("/api/v1/absicht", "{\"art\":\"sperre\",\"wert\":false}") == 202, "sperre aus");
+    PRUEFE(post("/api/v1/absicht", "{\"art\":\"sperre\",\"wert\":true}") == 202, "sperre wieder ein");
+    while (gespeichert == vor && t - ab < 10000) n_kern_schritt(K, t += 200);
+    PRUEFE(gespeichert == vor + 1 && t - ab <= 3000, "gebündelt: %d Mal nach %lld ms", gespeichert - vor, (long long)(t - ab));
+    PRUEFE(strstr(letzter, "\"sperre\":true"), "letzter Stand");
+    for (int i = 0; i < 30; i++) n_kern_schritt(K, t += 200);
+    PRUEFE(gespeichert == vor + 1, "nur einmal");
+
+    PRUEFE(post("/api/v1/absicht", "{\"art\":\"sperre\",\"wert\":false}") == 202, "sperre aus");
+    PRUEFE(post("/api/v1/admin/neustart", "{}") == 200 && gespeichert == vor + 2 && strstr(letzter, "\"sperre\":false"),
+           "vor dem Neustart sofort: %d", gespeichert - vor);
+    n_kern_neustart_angefordert(K);
+}
+
 static void info(void *c, n_system_info_t *i)
 {
     (void)c;
@@ -216,6 +281,7 @@ int main(int argc, char **argv)
     tzset();
     static n_plattform_t pf;
     pf.system_info = info;
+    pf.einstellungen_speichern = speichern;
     char t[200] = "";
     K = n_kern_neu(vertrag, len, "1a", &pf, dez(24, 0, 0), t, sizeof t);
     if (!K) {
@@ -226,6 +292,8 @@ int main(int argc, char **argv)
     sommerzeit();
     beruehren();
     volle_liste();
+    uhr_ungestellt();
+    gebuendelt();
     n_kern_frei(K);
     printf("plan_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler ? 1 : 0;

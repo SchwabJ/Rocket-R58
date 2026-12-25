@@ -25,6 +25,7 @@
 #include "mqtt_client.h"
 #include "nvs.h"
 
+#include "anlern_funk.h"
 #include "mqtt_n.h"
 #include "n_muehle.h"
 #include "plattform.h"
@@ -122,13 +123,21 @@ static bool speichern(nmq_konfig_t *k)
 {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return false;
-    esp_err_t f = nvs_erase_all(h);
+    // Erst schreiben, gelöscht wird nur, was wegfällt: Scheitert etwas, bleibt die alte Einrichtung lesbar
+    esp_err_t f = ESP_OK;
     const eintrag_t e[] = {TEXTE(k)};
-    for (size_t i = 0; f == ESP_OK && i < sizeof e / sizeof *e; i++)
-        if (k->server[0]) f = nvs_set_str(h, e[i].name, e[i].wert);
-    if (f == ESP_OK && k->server[0]) f = nvs_set_u16(h, "port", k->port);
-    if (f == ESP_OK && k->server[0]) f = nvs_set_u8(h, "tls", k->tls);
-    if (f == ESP_OK && k->server[0]) f = nvs_set_u8(h, "disc", k->discovery);
+    if (k->server[0]) {
+        for (size_t i = 0; f == ESP_OK && i < sizeof e / sizeof *e; i++) f = nvs_set_str(h, e[i].name, e[i].wert);
+        if (f == ESP_OK) f = nvs_set_u16(h, "port", k->port);
+        if (f == ESP_OK) f = nvs_set_u8(h, "tls", k->tls);
+        if (f == ESP_OK) f = nvs_set_u8(h, "disc", k->discovery);
+    } else {   // ausgeschaltet: alles ist überzählig, zuerst der Server (ohne ihn gilt MQTT als aus)
+        const char *const zahlen[] = {"port", "tls", "disc"};
+        for (size_t i = 0; f == ESP_OK && i < sizeof e / sizeof *e + 3; i++) {
+            f = nvs_erase_key(h, i < sizeof e / sizeof *e ? e[i].name : zahlen[i - sizeof e / sizeof *e]);
+            if (f == ESP_ERR_NVS_NOT_FOUND) f = ESP_OK;
+        }
+    }
     if (f == ESP_OK) f = nvs_commit(h);
     nvs_close(h);
     if (f != ESP_OK) ESP_LOGE(TAG, "nicht gespeichert: %s", esp_err_to_name(f));
@@ -426,6 +435,7 @@ static void aufgabe(void *arg)
     bool stand_da = false;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(TAKT_MS));
+        if (n_kern_flashmodus(g_kern)) continue;
         sperren();
         const bool neu = s_neu;
         freigeben();
@@ -446,6 +456,8 @@ static void aufgabe(void *arg)
             freigeben();
             vTaskDelete(NULL);
         }
+        // Im offenen Netz der Mühlen-Steckdose darf er sich nicht von selbst neu anmelden: Ohne TLS ginge das Passwort im Klartext hin
+        if (s_client && !s_a->k.tls && anlern_funk_unterwegs()) abbauen(false);
         if (!geraet_wlan_ok()) continue;
         const int64_t ms = jetzt();
         // Das WLAN kann gewechselt haben: Ohne TLS nie über das eigene Netz hinaus

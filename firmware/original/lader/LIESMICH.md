@@ -67,6 +67,6 @@ aus dem Controller zurück, was dieser ausführen würde: Code, Adresse in 0x800
 
 ## Am Chip nicht einzeln geprüft
 
-Stand 24.12.2026: Der Lader sitzt im Chip, die Updates bis 1.9 liefen darüber. Nicht einzeln nachgemessen sind:
+Der Lader sitzt im Chip, die Updates bis 1.9 liefen darüber. Nicht einzeln nachgemessen sind:
 
 Spiegelung des CRC-Bausteins (Rückfall siehe oben), Reihenfolge der Datenworte beim Programmieren (fiele beim Rücklesen auf), Takt bei 5 V.

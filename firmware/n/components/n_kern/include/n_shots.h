@@ -1,0 +1,250 @@
+// „Shots“ am großen Display der Originalplatine: Rezepte und Verlauf (Seite 26), „Rezept“ (31), „Shot“ (33) und das gemeinsame
+// Shot-Ziel (Seiten 2, 3, 4, 99). Plattformneutral wie n_anzeige.c, das diesen Teil ruft; Daten und Taten über die Rückrufe.
+// Texte setzt der ESP Zeichen für Zeichen in der Schrift der Oberfläche: Das Element „Basisgrafik“ (Typ 0x21) zeichnet je Paket
+// (x, y, Icon) ein Zeichen aus 23_glyphen.BIN, Maße in n_glyphen.h, transparent. Ein Paket aus Nullen ist unsichtbar.
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define NSH_ZEILEN 5
+#define NSH_NAME_MAX 65                 // 16 Zeichen in UTF-8
+
+// ------------------------------------------------------------------ VPs
+#define NSH_VP_LISTE 0x3A00             // Seite 26: Befehl, Anzahl, dann Pakete zu drei Worten
+#define NSH_VP_REZEPT 0x3B40            // Seite 31
+#define NSH_VP_SHOT 0x3C40              // Seite 33
+#define NSH_VP_SCHALTER 0x3954          // Strich unter Rezepte (1) oder Verlauf (2), Pfeile (1 zurück, 2 weiter, 3 beide)
+#define NSH_VP_STERNE 0x39B0            // Bewertung auf Seite 33: je Stern 1 voll, 2 leer
+#define NSH_VP_ZIEL 0x39F0              // Shot-Ziel: von − 25, bis − 30 (0 = 25–30, wie ohne ESP)
+#define NSH_VP_LEISTE 0x3D00            // Leiste mit „Shots“, kopiert von Seite NSH_LEISTE_SEITE; alles Null = eingebaute Leiste
+#define NSH_WORTE_LEISTE 10
+#define NSH_VP_KNOEPFE 0x3D60           // Seite 31: Tasten mit ihrem Zustand, kopiert von NSH_KNOPF_SEITE; alles Null = Tasten des Seitenbilds
+#define NSH_WORTE_KNOEPFE 24            // Befehl, Anzahl, drei Pakete zu sieben Worten, Ende
+// Bezug mit Waage auf Seite 3: Kopien (leeres Glas, Füllung, „Automatik“, − und +), darüber Zeit, Gewicht und Ziel. Alles Null = der
+// Bezug wie ohne Waage. Seite 58 „Ende des Bezugs“: die beiden Ziele, dahinter die Wahl (1 aus, 2 Gewicht, 3 Zeit, 4 was zuerst eintritt)
+#define NSH_VP_WAAGE 0x3E00
+#define NSH_WORTE_WAAGE 31              // Befehl, Anzahl, vier Pakete zu sieben Worten, Ende
+#define NSH_VP_WAAGE_TEXT 0x3E40
+#define NSH_BL_WAAGE 4
+#define NSH_VP_ENDE 0x3F00
+#define NSH_WORTE_ENDE 30               // Befehl, Anzahl, neun Zeichen, Wahl
+#define NSH_VP_WERTE 0x3F20             // Seite 99: Name und Werte des aktiven Rezepts
+#define NSH_BL_WERTE 5
+#define NSH_WERTE_AB {0, 6, 12, 15, 18, 23, 29, 33}   // erstes Zeichen je Zeile, danach der Name (16 Zeichen)
+#define NSH_WERTE_NAME 33
+#define NSH_FW_BEZUG_TASTEN 0x0110      // Hauptplatine 1.16: Tasten ab 216 kommen auch im Bezug beim ESP an
+#define NSH_BL_LISTE 10                 // Blöcke zu zehn Paketen; der erste trägt dazu Befehl und Anzahl
+#define NSH_BL_REZEPT 8
+#define NSH_BL_SHOT 6
+#define NSH_G_WORTE(bloecke) (2 + 30 * (bloecke))
+#define NSH_G_VP(vp, i) ((vp) + ((i) ? 2 + 30 * (i) : 0))
+#define NSH_G_BEFEHL 0x1707             // Icons aus Datei 23 setzen, transparent: Sie decken nichts zu
+#define NSH_G_KOPIE 0x0006              // Ausschnitt eines Seitenbilds, deckend
+#define NSH_WORTE_ZIEL 6
+
+typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B_SHOT = NSH_B_REZEPT + NSH_BL_REZEPT,
+               NSH_B_SCHALTER = NSH_B_SHOT + NSH_BL_SHOT, NSH_B_STERNE, NSH_B_ZIEL, NSH_B_LEISTE, NSH_B_KNOEPFE,
+               NSH_B_WAAGE, NSH_B_WAAGE_TEXT, NSH_B_ENDE = NSH_B_WAAGE_TEXT + NSH_BL_WAAGE,
+               NSH_B_WERTE, NSH_B_ANZAHL = NSH_B_WERTE + NSH_BL_WERTE } nsh_block_t;
+
+// ------------------------------------------------------------------ Seiten und Tasten
+#define NSH_S_LISTE 26
+#define NSH_S_REZEPT 31
+#define NSH_S_SHOT 33
+#define NSH_S_BEZUG 3
+#define NSH_S_ZIEL 99
+#define NSH_S_ENDE 58
+#define NSH_T_REZEPTE 176
+#define NSH_T_VERLAUF 177
+#define NSH_T_LEISTE 180                // Hauptseite
+#define NSH_T_MENUE 181                 // Menüzeile
+#define NSH_T_ZEILE 182                 // 182–186
+#define NSH_T_ZURUECK_BLATT 187
+#define NSH_T_WEITER_BLATT 188
+#define NSH_T_STERN 190                 // 190–194
+#define NSH_T_UEBERNEHMEN 195           // Seite 31: „Aktuelle Werte übernehmen“, zweimal
+#define NSH_T_SPEICHERN 196             // Seite 33
+#define NSH_T_TASTE_AN 197              // Seite 32: Taste „Shots“
+#define NSH_T_VERWENDEN 198
+#define NSH_T_STANDARD 199
+// Was der Satz wo zeigt: X(Name, erste VP, Worte, "Seiten"). firmware/dwin/dwin_pruef.py liest das wie NANZ_FELDER
+#define NSH_FELDER(X)                                                                                                        \
+    X(SH_LEISTE,  0x3D00, 10, "2")                                                                                           \
+    X(SH_UHR,     0x3D20, 38, "57")               /* Uhrzeit und Datum (n_anzeige.h › NANZ_VP_UHR) */                       \
+    X(SH_UHR_WAHL, 0x3D46, 2, "57")                                                                                          \
+    X(SH_LISTE,   0x3A00, 302, "26")                                                                                         \
+    X(SH_SCHALTER, 0x3954, 2, "26")                                                                                          \
+    X(SH_KNOEPFE, 0x3D60, 24, "31")                                                                                          \
+    X(SH_REZEPT,  0x3B40, 242, "31")                                                                                         \
+    X(SH_SHOT,    0x3C40, 182, "33")                                                                                         \
+    X(SH_WAAGE,   0x3E00, 31, "3")                /* Bezug mit Waage */                                                      \
+    X(SP_BILD,    0x3130, 24, "36")               /* Rückspülen: Anweisung und Taste (n_anzeige_wartung.c) */               \
+    X(SP_ZAHL,    0x3150, 12, "36")               /* Sekunden der Pause */                                                   \
+    X(SH_WAAGE_TEXT, 0x3E40, 122, "3")                                                                                       \
+    X(SH_ENDE,    0x3F00, 29, "58")                                                                                          \
+    X(SH_ENDE_WAHL, 0x3F1D, 1, "58")                                                                                         \
+    X(SH_WERTE,   0x3F20, 152, "99")              /* „Rezept“: Werte und Name */                                             \
+    X(SH_STERNE,  0x39B0,  5, "33")                                                                                          \
+    X(SH_ZIEL,    0x39F0,  2, "3")                /* Linien und Marken */                                                    \
+    X(SH_ZIFFERN, 0x39F2,  4, "3, 4")             /* die Zahlen, Ziffer für Ziffer */
+
+// Seite 99 „Rezept“, von oben nach unten. Tasten 228–241: je Zeile − und +
+typedef enum { NSH_W_DOSIS = 0, NSH_W_AUSBEUTE, NSH_W_VON, NSH_W_BIS, NSH_W_KAFFEE, NSH_W_VORBR, NSH_W_PAUSE, NSH_W_ANZAHL } nsh_wert_t;
+#define NSH_T_WERT 228
+
+#define NSH_T_AUTOMATIK 216             // Seite 3, nur für diesen Bezug: von selbst enden oder nicht
+#define NSH_T_GRAMM 217                 // 217 −, 218 + (Zielgewicht)
+#define NSH_T_ENDE 219                  // Seite 58: 219 aus, 220 Gewicht, 221 Zeit, 222 was zuerst eintritt
+#define NSH_T_ENDE_ZIEL 223             // 223 Gewicht −, 224 +, 225 Zeit −, 226 +
+
+#define NSH_NOCHMAL_MS 500              // nach einem Lesefehler
+#define NSH_FRAGE_MS 6000
+#define NSH_OK_MS 5000                  // „✓ Werte übernommen“
+#define NSH_NEU_S 600                   // so lange gilt ein Shot als neu: „Shots“ öffnet den Verlauf
+
+typedef enum { NSH_TEXT = 0, NSH_GOLD, NSH_GRAU } nsh_stil_t;    // Reihenfolge wie STILE in firmware/dwin/glyphen.py
+
+typedef struct {                        // eine Zeile der Liste
+    uint32_t id;                        // Rezept-ID bzw. Bezug-Nummer
+    char name[NSH_NAME_MAX];            // nur Rezepte
+    bool aktiv, standard;
+    bool uhr;                           // Shot: Zeitpunkt bekannt
+    uint8_t tag, monat, stunde, minute;
+    uint16_t dauer_s;
+    uint8_t sterne;                     // 0–5
+    uint16_t dg;                        // in der Tasse in 0,1 g, 0 = nicht gewogen
+} nsh_zeile_t;
+
+typedef struct {
+    char name[NSH_NAME_MAX];
+    uint8_t kaffee;                     // °C, 0 = nicht gesetzt
+    uint8_t vorbr;                      // 0 nicht gesetzt, 1 aus, 2 an
+    uint16_t vorbr_ms, pause_ms;
+    uint8_t von, bis;                   // 0 = nicht gesetzt
+    uint16_t dosis, ausbeute;           // 0,1 g
+    bool aktiv, standard;
+} nsh_rezept_t;
+
+typedef struct {
+    bool uhr;
+    uint8_t tag, monat, stunde, minute;
+    uint16_t dauer_s;
+    uint8_t kaffee;                     // Soll beim Bezug, 0 = unbekannt
+    uint8_t sterne;
+    uint16_t dg, dosis_dg;              // in der Tasse und Kaffeemehl in 0,1 g, 0 = nicht gewogen bzw. unbekannt
+    char gespeichert[NSH_NAME_MAX];     // Name des Rezepts aus diesem Shot, "" = noch nicht
+} nsh_shot_t;
+
+typedef enum { NSH_A_KEINS = 0, NSH_A_LAEUFT, NSH_A_WARTET, NSH_A_OK, NSH_A_FEHLER } nsh_anw_t;
+
+typedef struct {                        // Waage und Ende des Bezugs
+    bool bezug;                         // er läuft
+    bool da;                            // verbunden, vielleicht noch aus: Der nächste Bezug zeigt die Fassung mit Waage
+    bool bereit;                        // die Waage meldet sich, und ihr Nullwert gilt noch oder kommt noch
+    bool weg;                           // in diesem Bezug kommt kein Gewicht mehr
+    bool misst;                         // netto_dg gilt
+    bool hand;                          // dieser Bezug endet von Hand
+    bool tasten;                        // „Automatik“ und − + kommen im Bezug an
+    uint8_t art;                        // wie dieser Bezug endet: 0 aus, 1 Gewicht, 2 Zeit, 3 was zuerst eintritt (nwg_art_t)
+    uint16_t zeit_s, netto_dg, ziel_dg, dosis_dg;   // 0 = kein Ziel, Kaffeemehl unbekannt
+    uint8_t ende_art;                   // Seite 58, allgemein eingestellt: wie art
+    uint16_t ende_dg, ende_s;           // 0 = kein Zielgewicht
+} nsh_waage_t;
+
+typedef struct {                        // Seite 99: was gerade gilt, aus dem aktiven Rezept, sonst allgemein
+    uint16_t w[NSH_W_ANZAHL];           // 0,1 g, 0,1 g, s, s, °C, ms, ms; 0 = nicht gesetzt, bei Vorbrühen aus
+    char name[NSH_NAME_MAX];            // "" = kein Rezept aktiv
+} nsh_stellen_t;
+
+typedef struct {                        // Teil der Lage, billig zu lesen (kein Flash)
+    bool da;                    // Rezepte und Logbuch gibt es
+    bool echt;                  // von einem Kern gefüllt: dann gehen auch die Nullen hinaus
+    uint32_t stand;                     // ändert sich mit jeder Änderung an Rezepten oder Logbuch
+    uint32_t shot_nr;                   // neuester Shot, 0 = keiner
+    int32_t shot_alter_s;               // −1 = unbekannt
+    uint32_t anw_id;                    // Rezept, das gerade bzw. zuletzt angewendet wurde
+    uint8_t anw;                        // nsh_anw_t
+    uint8_t ziel_von, ziel_bis;         // gemeinsames Shot-Ziel in s, 0 = unbekannt
+    uint8_t sprache;                    // 0 it, 1 en, 2 de, 3 fr, 4 sv
+    bool fahrenheit;
+    bool taste;                         // Taste „Shots“ an
+    nsh_waage_t waage;
+    nsh_stellen_t stellen;
+} nsh_lage_t;
+
+typedef struct {                        // NULL = dieser Teil fehlt
+    void *ctx;
+    int (*liste)(void *ctx, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN]);   // Rückgabe: Anzahl insgesamt
+    bool (*rezept)(void *ctx, uint32_t id, nsh_rezept_t *r);
+    bool (*shot)(void *ctx, uint32_t nr, nsh_shot_t *s);
+    bool (*verwenden)(void *ctx, uint32_t id);
+    bool (*standard)(void *ctx, uint32_t id);
+    bool (*uebernehmen)(void *ctx, uint32_t id);
+    bool (*bewerten)(void *ctx, uint32_t nr, int sterne);
+    int (*speichern)(void *ctx, uint32_t nr);            // 201 neu, 200 schon da, 409 voll, sonst Fehler
+    void (*wert)(void *ctx, nsh_wert_t was, int richtung);   // − / + auf „Rezept“ (99)
+    void (*von_hand)(void *ctx);                         // „Automatik“ für diesen Bezug umschalten
+    void (*gramm)(void *ctx, int richtung);              // Zielgewicht dieses Bezugs
+    void (*ende_art)(void *ctx, int art);                // Seite 58: 0–3 wie nsh_waage_t.art
+    void (*ende_ziel)(void *ctx, bool zeit, int richtung);
+} nsh_anbindung_t;
+
+typedef struct {                        // Zustand, liegt in nanz_t
+    bool verlauf;
+    uint8_t blatt;                      // Seite der Liste, ab 0
+    uint32_t rezept, shot;              // gewählter Eintrag
+    uint32_t zeile[NSH_ZEILEN];         // IDs der gezeigten Zeilen, 0 = leer
+    uint32_t gesehen;                   // neuester Shot, den der Verlauf schon gezeigt hat
+    int64_t frage_ms;                   // „Sicher?“ seit, 0 = keine Frage
+    uint8_t meldung;                    // nach einer Taste, siehe n_shots.c
+    int64_t meldung_ms;                 // seit
+    // fertig gerechnete Worte (Flash wird nur beim Neuaufbau gelesen)
+    int64_t fehler_ms;                  // Liste nicht gelesen seit, 0 = gut
+    bool gueltig;
+    nsh_lage_t stand;                   // womit gerechnet wurde
+    uint16_t liste[NSH_G_WORTE(NSH_BL_LISTE)];
+    uint16_t rezept_g[NSH_G_WORTE(NSH_BL_REZEPT)];
+    uint16_t shot_g[NSH_G_WORTE(NSH_BL_SHOT)];
+    uint16_t schalter[2], sterne[5], knoepfe[NSH_WORTE_KNOEPFE];
+    // Bezug mit Waage: ändert sich im Bezug laufend, braucht aber kein Flash
+    bool lief;                          // seit Seite 3 steht, läuft oder lief ein Bezug
+    bool mit;                           // Fassung mit Waage, steht ab dem Hebel fest
+    bool w_gueltig;
+    uint8_t w_sprache, w_von, w_bis;
+    nsh_waage_t waage;                  // womit gerechnet wurde
+    uint16_t w_kopie[NSH_WORTE_WAAGE], w_text[NSH_G_WORTE(NSH_BL_WAAGE)], ende[NSH_WORTE_ENDE];
+    bool st_gueltig, st_fahrenheit;     // Seite 99
+    uint8_t st_sprache;
+    nsh_stellen_t stellen;
+    uint16_t werte[NSH_G_WORTE(NSH_BL_WERTE)];
+} nsh_t;
+
+struct nsh_umgebung {                   // was n_shots von n_anzeige.c braucht
+    const nsh_anbindung_t *a;
+    const nsh_lage_t *l;
+    int64_t jetzt_ms;
+    uint8_t seite;
+};
+
+// Taste verarbeiten. Rückgabe: verlangte Seite, 0 = keine. wahr in *erledigt, wenn der Code zu „Shots“ gehört
+uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *erledigt);
+// Vor dem Schreiben: Inhalte neu rechnen, falls sich etwas geändert hat
+void nsh_takt(nsh_t *s, const struct nsh_umgebung *u);
+// Soll-Worte eines Blocks
+// Seite 57 „Uhrzeit“: Stunde, Minute, Tag, Monat, Jahr als Ziffern in w (38 Worte); von Hand weiß und mittig zwischen − und +,
+// sonst grau und rechtsbündig. Ohne Uhrzeit ein Strich je Zeile
+void nsh_uhr(uint16_t *w, bool manuell, bool gueltig, const uint16_t feld[5]);
+// Für die Anleitung zum Rückspülen: einen Ausschnitt an die Reihe w hängen, eine Zahl mit „s“ in großen Ziffern mittig setzen
+void nsh_kopie(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_y);
+void nsh_kopie_nach(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_x, int nach_y);
+void nsh_sekunden(uint16_t *w, unsigned zahl, int mitte, int y);
+void nsh_werte(const nsh_t *s, const nsh_lage_t *l, nsh_block_t b, uint16_t *w);
+
+#ifdef __cplusplus
+}
+#endif

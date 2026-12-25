@@ -867,7 +867,7 @@ static bool trocken_d(void)
     sim_start(1);
     return SIM_BIS(alles_aus(RR_F_TROCKEN_DAMPF), 75) && S.m.tmax[1] < 60;   // erst nach der Probe am Kaffeekessel (K4)
 }
-// Gemessen am 23.12.2026: Der volle Kaffeekessel steigt allein mit 0,55 K/s, das ist im Modell Leistung 1,5. Weniger gibt es nicht
+// Gemessen an der Maschine: Der volle Kaffeekessel steigt allein mit 0,55 K/s, das ist im Modell Leistung 1,5. Weniger gibt es nicht
 static bool mit_echter_leistung(bool (*f)(void))
 {
     const double merk = sim_leistung;
@@ -878,7 +878,7 @@ static bool mit_echter_leistung(bool (*f)(void))
 }
 static bool w_trocken_k(void) { return mit_echter_leistung(trocken_k); }
 static bool w_trocken_d(void) { return mit_echter_leistung(trocken_d); }
-// 23.12.2026 an der Maschine: 10 s Kaffeeheizung in der Einrichtung, der Kessel war voll, trotzdem F08. Danach auch das Aufheizen
+// an der Maschine: 10 s Kaffeeheizung in der Einrichtung, der Kessel war voll, trotzdem F08. Danach auch das Aufheizen
 static void test_nah_an_der_heizung(void)
 {
     const double merk = sim_leistung;
@@ -1230,6 +1230,10 @@ static bool w_einst(void)
         if (i) S.ee_stumm = true;
         else S.ee_defekt = true;
         if (einst(RR_E_SOLL_KAFFEE, 9400) != RR_OK || !SIM_BIS(alles_aus(RR_F_EINSTELLUNGEN), 10)) return false;
+        // Solange F22 steht, schreibt der Kern nicht weiter (bis 1.12 alle 2 s, das verschleißt die Zelle)
+        const uint32_t folge = or_einst.folge;
+        sim(60);
+        if (or_einst.folge != folge || !alles_aus(RR_F_EINSTELLUNGEN)) return false;
         // Quittieren versucht es erneut: Der Fehler kommt wieder, solange das EEPROM defekt ist, danach steht der neue Wert
         sim(0.2);
         if (befehl(RR_B_QUITTIEREN, 0) != RR_OK || !SIM_BIS(alles_aus(RR_F_EINSTELLUNGEN), 70)) return false;

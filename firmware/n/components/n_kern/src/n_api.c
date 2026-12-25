@@ -20,6 +20,7 @@
 #include "n_api_platine.h"
 #include "n_cnp.h"
 #include "n_intern.h"
+#include "n_uhr.h"
 
 #define PLAN_TAGE_NAECHSTE 8
 #define VERLAUF_MAX_REIHEN 8
@@ -354,6 +355,10 @@ static bool abwesend_ms(const n_kern_t *k, int64_t *ms)
 static void naechste_json(n_kern_t *k, n_json_t *j)
 {
     int64_t ms = k->ms, ab_ms = 0;
+    if (ms < UHR_GESTELLT) {
+        nj_null(j);
+        return;
+    }
     bool ab = abwesend_ms(k, &ab_ms) && ab_ms != 0;
     int max = NP_MAX * (PLAN_TAGE_NAECHSTE + 1) * 2;   // + 1: gestern
     np_aktion_t *a = (np_aktion_t *)malloc(sizeof(np_aktion_t) * (size_t)max);
@@ -414,7 +419,7 @@ void np_naechster_rechnen(n_kern_t *k, int64_t ms)
 {
     np_naechster_t *n = &k->plan_naechster;
     n->da = false;
-    if (!k->plaene_aktiv) return;
+    if (!k->plaene_aktiv || ms < UHR_GESTELLT) return;
     int64_t ab_ms = 0;
     bool ab = abwesend_ms(k, &ab_ms) && ab_ms != 0;
     int erw = nl_erwartet_s(&k->l, true);
@@ -490,7 +495,7 @@ void np_naechster_json(const n_kern_t *k, n_json_t *j)
 const char *np_fenster_jetzt(n_kern_t *k, int64_t ms)
 {
     int64_t ab_ms;
-    if (!k->plaene_aktiv || (abwesend_ms(k, &ab_ms) && ab_ms > ms))
+    if (!k->plaene_aktiv || ms < UHR_GESTELLT || (abwesend_ms(k, &ab_ms) && ab_ms > ms))
         return NULL;
     int erw = nl_erwartet_s(&k->l, true);
     if (erw <= 0) erw = 1980;
@@ -526,7 +531,7 @@ static void erledigt_merken(n_kern_t *k, const char *plan, bool ein, int64_t ms)
 void np_plaene_ausfuehren(n_kern_t *k, int64_t ms)
 {
     int64_t ab_ms;
-    if (abwesend_ms(k, &ab_ms) && ab_ms > ms) return;
+    if (ms < UHR_GESTELLT || (abwesend_ms(k, &ab_ms) && ab_ms > ms)) return;
     static np_aktion_t a[NP_MAX * 3 * 2];   // gestern, heute, morgen; static: zu groß für den Stapel, der Kern läuft in einem Task
     int n = plan_aktionen(k, ms, 2, a, NP_MAX * 3 * 2);
     for (int i = 0; i < n; i++) {
@@ -743,6 +748,10 @@ static int regeln_pruefen(n_kern_t *k, const cJSON *o, bool ohne_nur_lesen, n_re
         if (r && r->nur_lesen && ohne_nur_lesen) continue;
         if (!r) {
             n_kopieren(text, sizeof text, "unbekannte Regel");
+        } else if (!strcmp(x->string, "uhr.zone")) {
+            // Unbekannte Zone: Die bisherige bleibt. Eine Sicherung scheitert daran nicht
+            if (!(cJSON_IsString(x) && n_uhr_zone(x->valuestring, neu[i].t, sizeof neu[i].t, NULL)) && !ohne_nur_lesen)
+                n_kopieren(text, sizeof text, "unbekannte Zeitzone");
         } else if (r->nur_lesen) {
             bool gleich = r->art == NR_ZAHL ? cJSON_IsNumber(x) && x->valuedouble == k->regel[i].z
                                             : cJSON_IsString(x) && strcmp(x->valuestring, k->regel[i].t) == 0;
@@ -1270,6 +1279,7 @@ static void system_json(n_kern_t *k, n_json_t *j)
     n_system_info_t si;
     memset(&si, 0, sizeof si);
     si.heap_frei = si.psram_frei = si.heap_min = si.start_stapel_frei = -1;
+    si.wlan_dauernd = si.bluetooth = -1;
     si.ntp_letzte_ms = N_KEINE;
     if (k->pf.system_info) k->pf.system_info(k->pf.ctx, &si);
     nj_obj(j);
@@ -1305,7 +1315,13 @@ static void system_json(n_kern_t *k, n_json_t *j)
     if (si.wlan_ssid) nj_int(j, si.wlan_rssi);
     else nj_null(j);
     nj_ks(j, "ip", si.wlan_ip);
+    nj_key(j, "dauernd");
+    if (si.wlan_dauernd < 0) nj_null(j);
+    else nj_bool(j, si.wlan_dauernd);
     nj_obj_ende(j);
+    nj_key(j, "bluetooth");
+    if (si.bluetooth < 0) nj_null(j);
+    else nj_bool(j, si.bluetooth);
     nj_key(j, "ntp");
     nj_obj(j);
     nj_kb(j, "ok", si.ntp_ok);
@@ -1643,6 +1659,7 @@ static int post_sicherung(n_kern_t *k, const cJSON *b, n_json_t *aus)
     memcpy(k->regel, neu->regel, sizeof neu->regel);
     memcpy(k->plan, neu->plan, sizeof neu->plan);
     free(neu);
+    nuhr_anwenden(k);
     k->n_plaene = n_plaene;
     if (pl) {
         const cJSON *a = cJSON_GetObjectItemCaseSensitive(pl, "aktiv");
@@ -1693,7 +1710,7 @@ static int post_wlan(n_kern_t *k, const cJSON *b, n_json_t *aus)
 // Kopplung starten und WLAN einrichten bleiben auch im sicheren Modus erlaubt: Beides steuert die Maschine nicht.
 static bool ist_kopplung_starten(const char *r, const cJSON *b)
 {
-    if (strcmp(r, "wlan") == 0) return true;
+    if (strcmp(r, "wlan") == 0 || strcmp(r, "wlan/netze") == 0) return true;
     if (strcmp(r, "matter") != 0 || !cJSON_IsObject(b)) return false;
     const cJSON *a = cJSON_GetObjectItemCaseSensitive(b, "aktion");
     return cJSON_IsString(a) && strcmp(a->valuestring, "kopplung_starten") == 0;
@@ -1706,7 +1723,8 @@ static int post_matter(n_kern_t *k, const cJSON *b, n_json_t *aus)
     const cJSON *akt = cJSON_GetObjectItemCaseSensitive(b, "aktion");
     const char *a = cJSON_IsString(akt) ? akt->valuestring : "";
     if (strcmp(a, "zuruecksetzen") == 0) {
-        if (n_flash_belegt(k->fl)) return fehler(aus, 409, N_FLASH_BELEGT_GRUND, "laeuft");
+        const char *belegt = n_kern_belegt(k);
+        if (belegt) return fehler(aus, 409, belegt, "laeuft");
         n_kern_daten_sichern(k);   // die Plattform startet danach neu
         int n = k->pf.matter_zuruecksetzen ? k->pf.matter_zuruecksetzen(k->pf.ctx) : -1;
         if (n < 0) return fehler(aus, 500, "Matter-Kopplung ließ sich nicht zurücksetzen", "matter");
@@ -1765,8 +1783,13 @@ static int put_regeln(n_kern_t *k, const cJSON *b, n_json_t *aus)
     nj_frei(&liste);
     char geaendert[400];
     regeln_vergleichen(k, neu, geaendert, sizeof geaendert);
+    for (int i = 0; i < 2; i++) {   // Zielzeit von oder bis von Hand: gilt bis zum nächsten Anwenden eines Rezepts
+        int z;
+        if (nv_regel(&k->v, NL_ZIEL_ID[i], &z) && !isnan(neu[z].z) && neu[z].z != k->regel[z].z && !k->rz.anw_schreibt) k->rz.ziel_hand = true;
+    }
     memcpy(k->regel, neu, sizeof k->regel);
     free(neu);
+    nuhr_anwenden(k);
     nk_einstellungen_speichern(k);
     regeln_melden(k, geaendert);
     nk_regeln_json(k, aus);
@@ -1872,7 +1895,7 @@ int n_kern_api(n_kern_t *k, const char *methode, const char *pfad, const char *q
                strcmp(r, "sim") != 0 && !ist_kopplung_starten(r, b) && !npl_nur_aus(r, b)) {
         // Sicherer Modus: Web und Matter nur lesend (wie kern.py). POST absicht prüft selbst (§7 3a).
         status = fehler(aus, 423, NA_SICHER_GRUND, "sicherer_modus");
-    } else if ((status = nrz_api(k, r, get, post, put, query, b, aus)) >= 0) {
+    } else if ((status = nrz_api(k, r, get, post, put, query, b, quelle, aus)) >= 0) {
         // Rezepte und Logbuch (n_rezepte.c)
     } else if ((status = nfl_api(k, r, get, post, put, quelle, b, aus)) >= 0) {
         // Software der Originalplatine (n_api_flash.c)
@@ -1948,11 +1971,13 @@ int n_kern_api(n_kern_t *k, const char *methode, const char *pfad, const char *q
         } else if (strcmp(r, "regeln") == 0) {
             nk_regeln_json(k, aus);
             status = 200;
+        } else if (strcmp(r, "uhr") == 0) {
+            status = nuhr_api(k, false, NULL, aus);
         } else if (strcmp(r, "system") == 0) {
             system_json(k, aus);
             status = 200;
         } else if (strcmp(r, "wlan/netze") == 0) {
-            status = k->pf.wlan_netze ? k->pf.wlan_netze(k->pf.ctx, aus)
+            status = k->pf.wlan_netze ? k->pf.wlan_netze(k->pf.ctx, false, aus)
                                       : fehler(aus, 501, "WLAN-Suche gibt es auf diesem Gerät nicht", "nicht_verfuegbar");
         } else if (strcmp(r, "rohdaten") == 0) {
             rohdaten_json(k, aus);
@@ -1974,6 +1999,8 @@ int n_kern_api(n_kern_t *k, const char *methode, const char *pfad, const char *q
     } else if (post) {
         if (strcmp(r, "absicht") == 0) {
             status = post_absicht(k, b, quelle, aus);
+        } else if (strcmp(r, "uhr") == 0) {
+            status = nuhr_api(k, true, b, aus);
         } else if (strcmp(r, "marke") == 0) {
             status = post_marke(k, b, aus);
         } else if (strcmp(r, "mini/mitschnitt/loeschen") == 0 && nrk_ersatz(k)) {
@@ -1984,8 +2011,8 @@ int n_kern_api(n_kern_t *k, const char *methode, const char *pfad, const char *q
             status = 200;
         } else if (strcmp(r, "admin/sicherung") == 0) {
             status = post_sicherung(k, b, aus);
-        } else if (strcmp(r, "admin/neustart") == 0 && n_flash_belegt(k->fl)) {
-            status = fehler(aus, 409, N_FLASH_BELEGT_GRUND, "laeuft");
+        } else if (strcmp(r, "admin/neustart") == 0 && n_kern_belegt(k)) {
+            status = fehler(aus, 409, n_kern_belegt(k), "laeuft");
         } else if (strcmp(r, "admin/neustart") == 0) {
             nk_journal(k, "system", "Neustart des ESP angefordert");
             n_kern_daten_sichern(k);   // Bezüge, Tage, Verlauf und Diagnosezähler vor dem Neustart sichern
@@ -2001,6 +2028,9 @@ int n_kern_api(n_kern_t *k, const char *methode, const char *pfad, const char *q
             status = post_matter(k, b, aus);
         } else if (strcmp(r, "wlan") == 0) {
             status = post_wlan(k, b, aus);
+        } else if (strcmp(r, "wlan/netze") == 0) {
+            status = k->pf.wlan_netze ? k->pf.wlan_netze(k->pf.ctx, true, aus)
+                                      : fehler(aus, 501, "WLAN-Suche gibt es auf diesem Gerät nicht", "nicht_verfuegbar");
         } else if (strcmp(r, "sim") == 0) {
             status = fehler(aus, 501, "nur im Simulator", "nur_simulator");
         } else {

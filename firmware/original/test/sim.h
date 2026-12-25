@@ -94,7 +94,7 @@ extern void (*sim_kessel)(uint8_t a, double dt);   // eigenes Kesselmodell (bezu
 
 void sim_neu(double t_kaffee, double t_dampf, double pegel);        // Modell und EEPROM neu, Kern noch nicht gestartet
 void sim_nah(double g);                                             // wie an der Maschine: vor sim_start(), siehe nah_g
-void sim_gemessen(void);            // die Kessel, wie sie am 24.12.2026 an der Maschine liefen, nach sim_neu() aufrufen
+void sim_gemessen(void);            // die Kessel, wie sie an der Maschine liefen, nach sim_neu() aufrufen
 void sim_start(uint8_t ursache);                                    // or_init() mit dem vorhandenen EEPROM
 void sim_schritt(void);
 void sim(double s);

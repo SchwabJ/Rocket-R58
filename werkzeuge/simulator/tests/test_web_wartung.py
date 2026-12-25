@@ -82,7 +82,7 @@ class ErledigtObwohlNichtFaellig(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         port = freier_port()
         self.basis = f"http://127.0.0.1:{port}"
-        sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--demo", "--stufe", "3", "--port", str(port),
+        sim = subprocess.Popen([sys.executable, "-B", str(SIM / "sim.py"), "--demo", "--stufe", "3", "--an", "--port", str(port),
                                 "--link-port", str(freier_port()), "--einstellungen", f"{self.tmp.name}/einst.json"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(sim.wait, 10)

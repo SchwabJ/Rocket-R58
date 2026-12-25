@@ -8,6 +8,8 @@
 #include "n_api_platine.h"
 #include "n_lernen_ablauf.h"
 #include "n_intern.h"
+#include "n_mini.h"
+#include "n_sprache.h"
 
 #define TASTEN_ADR 0x1000
 #define TAKT_ADR 0x1010
@@ -29,6 +31,14 @@ const char *nk_regel_text(const n_kern_t *k, const char *id, const char *standar
 {
     int i = regel_index(k, id);
     return i >= 0 && k->v.regeln[i].art == NR_TEXT ? k->regel[i].t : standard;
+}
+
+bool nk_regel_text_setzen(n_kern_t *k, const char *id, const char *wert)
+{
+    int i = regel_index(k, id);
+    if (i < 0 || k->v.regeln[i].art != NR_TEXT) return false;
+    n_kopieren(k->regel[i].t, sizeof k->regel[i].t, wert);
+    return true;
 }
 
 static void regeln_standard(n_kern_t *k)
@@ -157,9 +167,14 @@ void nk_plaene_kern_json(const n_kern_t *k, n_json_t *j, bool offen)
     if (!offen) nj_obj_ende(j);
 }
 
-void nk_einstellungen_speichern(n_kern_t *k)
+bool nk_einstellungen_speichern(n_kern_t *k)
 {
-    if (!k->pf.einstellungen_speichern) return;
+    if (n_kern_flashmodus(k)) {      // Schreiben im Flash hält alles an: gleich nach dem Update
+        k->einst_nachholen = true;
+        return false;
+    }
+    k->einst_offen_ms = N_KEINE;   // gleich steht alles im Flash, ein Fehlschlag meldet sich (einst_fehler_ms)
+    if (!k->pf.einstellungen_speichern) return false;
     n_json_t j;
     nj_init(&j, 2048);
     nj_obj(&j);
@@ -169,11 +184,15 @@ void nk_einstellungen_speichern(n_kern_t *k)
     nj_key(&j, "plaene");
     nk_plaene_kern_json(k, &j, false);
     nj_kb(&j, "sperre", k->sperre);
+    if (k->rz.ziel_hand) nj_kb(&j, "ziel_hand", true);   // Zielzeit von Hand über das aktive Rezept
+    if (k->sv.merker >= 0) nj_ki(&j, "vorbruehen_zurueck", k->sv.merker);   // nach dem Rückspülen zurückstellen
     nau_daten_json(k, &j);
     ndg_json_speichern(k, &j);
     nj_obj_ende(&j);
-    if (!j.fehler) k->pf.einstellungen_speichern(k->pf.ctx, j.p);
+    const bool ganz = !j.fehler;
+    if (ganz) k->pf.einstellungen_speichern(k->pf.ctx, j.p);
     nj_frei(&j);
+    return ganz && k->einst_fehler_ms == N_KEINE;
 }
 
 // Bis Schema 2 waren das die Werkswerte der Helligkeit, ohne dass die Originalplatine sie anwandte: Ihr Display lief voll. Seit
@@ -223,6 +242,11 @@ void n_kern_einstellungen_laden(n_kern_t *k, const char *json)
         else if (k->v.regeln[i].art == NR_TEXT && cJSON_IsString(x))
             n_kopieren(k->regel[i].t, sizeof k->regel[i].t, x->valuestring);
     }
+    // Bis 0.3.7 hieß die Automatik der Waage shot.bei_ziel_beenden, ab Werk aus. Der feste Vorlauf shot.vorlauf_g entfällt, er wird gelernt
+    const cJSON *ziel_alt = cJSON_GetObjectItemCaseSensitive(r, "shot.bei_ziel_beenden");
+    if (cJSON_IsNumber(ziel_alt) && ziel_alt->valuedouble >= 0.5 && !cJSON_GetObjectItemCaseSensitive(r, "shot.ende_art") &&
+        nk_regel_text_setzen(k, "shot.ende_art", "gewicht"))
+        k->einst_nachholen = true;
     const cJSON *schema = cJSON_GetObjectItemCaseSensitive(d, "schema");
     int alt = 0;
     if (!cJSON_IsNumber(schema) || schema->valuedouble < 2) {
@@ -275,6 +299,9 @@ void n_kern_einstellungen_laden(n_kern_t *k, const char *json)
         free(neu);
     }
     k->sperre = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(d, "sperre"));
+    k->rz.ziel_hand = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(d, "ziel_hand"));
+    const cJSON *vz = cJSON_GetObjectItemCaseSensitive(d, "vorbruehen_zurueck");
+    k->sv.merker = cJSON_IsNumber(vz) && (vz->valuedouble == 0 || vz->valuedouble == 1) ? (int8_t)vz->valuedouble : -1;
     nau_laden(k, d);
     ndg_laden(k, d);
     cJSON_Delete(d);
@@ -294,6 +321,7 @@ void n_kern_einstellungen_laden(n_kern_t *k, const char *json)
         nk_journal(k, "system", ziel_text);
         k->einst_nachholen = true;
     }
+    nuhr_anwenden(k);   // vor dem SNTP-Start
 }
 
 // ------------------------------------------------------------------ Leben
@@ -323,7 +351,8 @@ n_kern_t *n_kern_neu(const char *vertrag_json, size_t len, const char *stufe, co
     n_kopieren(k->stufe, sizeof k->stufe, stufe);
     k->ms = k->start_ms = ms;
     k->bs_boot_ms = ms;             // Start von N; unerwartete Starts meldet die Plattform (n_kern_bootschutz_start)
-    k->bs_seit_ms = k->w_meldung_ms = k->sperre_seit_ms = k->einst_fehler_ms = N_KEINE;
+    k->sv.merker = k->sv.sicher = -1;
+    k->bs_seit_ms = k->w_meldung_ms = k->sperre_seit_ms = k->einst_fehler_ms = k->einst_offen_ms = N_KEINE;
     nau_leerlauf_neustart(k);
     k->gs_geaendert_ms = N_KEINE;
     k->roh.prot = (nr_prot_t *)calloc(NR_PROTOKOLL, sizeof(nr_prot_t));
@@ -673,13 +702,14 @@ static void zustand_bauen(n_kern_t *k);
 void n_kern_schritt(n_kern_t *k, int64_t ms)
 {
     k->ms = ms;
-    if (k->einst_nachholen) {
+    if (k->einst_nachholen && !n_kern_flashmodus(k)) {
         k->einst_nachholen = false;
         nk_einstellungen_speichern(k);
     }
     // Verbindung: still ohne Rahmen der Maschine (M→D), start nach dem Aufwachen bis zum ersten
     // Normaltakt (VP 1010), sonst ok
     if (k->rg) nrk_schritt(k, ms);
+    nsv_schritt(k);                 // Rückspülen ohne Vorbrühen (n_spuelen.c)
     nla_schritt(k, ms);             // … und ihr selbstlernender Regler (n_lernen_ablauf.c)
     npl_schritt(k, ms);             // Originalplatine: Fehler, Service, Einrichtung (n_api_platine.c)
     if (k->verbindung_vorgabe) {
@@ -712,17 +742,21 @@ void n_kern_schritt(n_kern_t *k, int64_t ms)
     zusammensetzen(k, ms);
     nau_lokal_erkennen(k);
     na_pruefen(k, ms);
+    nrz_schritt(k);                 // Rezept anwenden und Standardrezept (n_rezepte.c)
     nvl_eintragen(&k->verlauf, ms, k->wert, 1.0);
-    nsp_schritt(k);                 // Daten über Neustarts: laden (sobald die Uhr steht), Ereignisse, fällige Sicherungen
+    if (!n_kern_flashmodus(k)) nsp_schritt(k);   // Daten über Neustarts: laden (sobald die Uhr steht), Ereignisse, fällige Sicherungen
     np_plaene_ausfuehren(k, ms);
     nau_leerlauf_schritt(k, ms);
     // Anker und Zähler vor dem Senden sichern. Nach einem Schreibfehler höchstens einmal je Minute erneut (Flash schonen)
     const bool nochmal = k->einst_fehler_ms != N_KEINE && ms - k->einst_fehler_ms >= 60000;
     if (nochmal) k->einst_fehler_ms = ms;
     // Solange der Fehler steht, zählen die Diagnosezähler nicht: Ohne Regelrechner bleiben sie „ungesichert“ (jeder Takt)
-    if (nochmal || nau_speichern_noetig(k) || (k->einst_fehler_ms == N_KEINE && ndg_speichern_noetig(k)))
+    // 2,8 s: der Takt kommt alle 200 ms
+    const bool gebuendelt = k->einst_offen_ms != N_KEINE && ms - k->einst_offen_ms >= 2800;
+    if (nochmal || gebuendelt || nau_speichern_noetig(k) || (k->einst_fehler_ms == N_KEINE && ndg_speichern_noetig(k)))
         nk_einstellungen_speichern(k);
     zustand_bauen(k);
+    nuhr_schritt(k, ms);
 }
 
 // Quellenwechsel: Alles, was die bisherige Software gemeldet hat, gilt nicht mehr. Zähler der Leitung (CRC-Fehler, Rahmen)
@@ -756,6 +790,7 @@ void n_kern_daten_sichern(n_kern_t *k)
 {
     if (k) nsp_sichern(k);
     if (k) ndg_sichern(k);
+    if (k && k->einst_offen_ms != N_KEINE) nk_einstellungen_speichern(k);
 }
 
 void n_kern_zeitsprung(n_kern_t *k, int64_t alt_ms, int64_t neu_ms)
@@ -780,8 +815,10 @@ void n_kern_zeitsprung(n_kern_t *k, int64_t alt_ms, int64_t neu_ms)
     memset(k->rate_eimer, 0, sizeof k->rate_eimer);
     k->letzter_push_ms = INT64_MIN;
     nau_zeitsprung(k, d);
+    nuhr_zeitsprung(k, d);
     if (k->sperre_seit_ms != N_KEINE) k->sperre_seit_ms += d;
     if (k->einst_fehler_ms != N_KEINE) k->einst_fehler_ms += d;
+    if (k->einst_offen_ms != N_KEINE) k->einst_offen_ms += d;
     for (int i = 0; i < k->a_n; i++) {
         na_eintrag_t *e = &k->archiv[(k->a_kopf + i) % NA_ARCHIV];
         if (e->zustand == NA_AUSSTEHEND) {
@@ -791,6 +828,9 @@ void n_kern_zeitsprung(n_kern_t *k, int64_t alt_ms, int64_t neu_ms)
     }
     for (int i = 0; i < RP_W_ANZAHL; i++)
         if (k->ex_slot[i] != 0xFF && k->extern_ms[k->ex_slot[i]] != N_KEINE) k->extern_ms[k->ex_slot[i]] += d;
+    k->rz.neu_ms += d;
+    k->rz.anw.frist_ms += d;
+    k->rz.anw.fertig_ms += d;
     k->plan_erledigt_n = 0;
     k->ms = neu_ms;
     char text[128], z[40];
@@ -924,6 +964,8 @@ void n_kern_zustand(n_kern_t *k, const char *quelle, n_json_t *j)
     nk_meldungen_json(k, j);
     nj_key(j, "shot_ziel");   // ein neues Ziel geht wie eine Meldung sofort hinaus (Signatur unten), auch im Bezug
     nl_ziel_json(k, j);
+    nj_ks(j, "sprache", nspr_kuerzel(nspr_sprache(k->rg)));   // eine Sprache für beide Displays und die App
+    if (k->sprache) nj_ks(j, "sprache_display", nspr_lage_text(nspr_lage(k->sprache, NULL)));
     size_t a2 = j->n;
     if (k->v.matter) {
         nj_key(j, "matter");
@@ -959,8 +1001,11 @@ const char *n_kern_zustand_web(n_kern_t *k)
     return k->zustand_web.fehler ? "{}" : k->zustand_web.p;
 }
 
+bool n_kern_flashmodus(const n_kern_t *k) { return k && nmi_update(k->mini); }
+
 bool n_kern_push_faellig(n_kern_t *k, int64_t jetzt_ms)
 {
+    if (n_kern_flashmodus(k)) return false;   // Das Senden reißt Lücken in die Pakete des kleinen Displays. Gleich danach geht der Stand hinaus
     if (k->letzter_push_ms == INT64_MIN || jetzt_ms - k->letzter_push_ms >= 500) {
         k->letzter_push_ms = jetzt_ms;
         return true;

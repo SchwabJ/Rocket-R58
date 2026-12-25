@@ -20,7 +20,7 @@ KERN = os.path.join(HIER, '..', 'kern', 'or_ntc_tabelle.h')
 FW = os.path.join(HIER, '..', '..')
 
 
-GEMESSEN = {'Kaffee': [(25, 50800), (94.5, 2190), (93.5, 2320)], 'Dampf': [(29, 43800), (119, 1990)]}     # 22.12.2026
+GEMESSEN = {'Kaffee': [(25, 50800), (94.5, 2190), (93.5, 2320)], 'Dampf': [(29, 43800), (119, 1990)]}
 
 
 class Kennlinie(unittest.TestCase):

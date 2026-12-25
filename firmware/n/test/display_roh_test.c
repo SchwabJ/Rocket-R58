@@ -163,6 +163,14 @@ int main(int argc, char **argv)
     PRUEFE(portion(block, 10, rein, sizeof rein, 1) && ndp_laeuft(D), "wieder an");
     warte(5100);
     PRUEFE(!ndp_laeuft(D), "von selbst zu Ende");
+    // Solange das große Display bespielt wird, startet der ESP nicht neu
+    PRUEFE(portion(block, 10, rein, sizeof rein, 1) && ndp_laeuft(D), "Roh an");
+    n_json_t j;
+    nj_init(&j, 256);
+    PRUEFE(n_kern_api(K, "POST", "/api/v1/admin/neustart", NULL, "{}", 2, "web", &j) == 409 && strstr(j.p, "große"), "Neustart im Roh-Modus: %s", j.p);
+    nj_frei(&j);
+    PRUEFE(ndp_beenden(D), "beenden");
+    warte(50);
     // Die Hauptplatine lehnt ab
     g_ergebnis = RR_FALSCHER_ZUSTAND;
     PRUEFE(!portion(block, 2480, rein, sizeof rein, 1) && ndp_lage(D) == NDP_NICHT_STANDBY && g_nachrichten == 1, "abgelehnt: %d", g_nachrichten);

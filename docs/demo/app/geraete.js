@@ -1,9 +1,10 @@
-// Einstellungen der Ersatzplatine unter Einstellungen (An der Maschine, Erinnerungen, Zielfenster): Unterbodenlicht, Summer, Mini-Display, Bezug mit Waage, Pflege nach Litern.
+// Einstellungen der Ersatzplatine unter Einstellungen (An der Maschine, Erinnerungen, Shot-Ziel): Unterbodenlicht, Summer, Mini-Display, Pflege nach Litern.
 // Alles sind Regeln (PUT /api/v1/regeln); Texte, Einheiten und Grenzen kommen aus dem Vertrag (S.rdef).
 import { S, esc, api, toast, zahl } from "./app.js";
 import { regelZeile } from "./komma.js";
 import { I, schalter, regelFehler, feldBreite, kopfInfo, mitInfo } from "./ui.js";
 import { originalDa } from "./regel.js";
+import { t as tr } from "./sprache.js";
 
 const rd = id => S.rdef[id];
 const titelVon = (id, t) => t || rd(id)?.label || id;
@@ -41,7 +42,7 @@ const hex = n => Math.max(0, Math.min(255, Math.round(n ?? 0))).toString(16).pad
 function farbZeile(regeln) {
   if (!rd("licht.rot")) return "";
   const c = "#" + hex(regeln?.["licht.rot"] ?? rd("licht.rot").standard) + hex(regeln?.["licht.gruen"] ?? rd("licht.gruen").standard) + hex(regeln?.["licht.blau"] ?? rd("licht.blau").standard);
-  return `<div class="zeile"><span class="links"><span class="titel">Farbe</span><span class="sub">gilt im Modus „fest“ und als Grundfarbe</span></span><span class="r"><input type="color" data-farbe value="${c}" aria-label="Farbe des Unterbodenlichts"></span></div>`;
+  return `<div class="zeile"><span class="links"><span class="titel">${tr("Farbe")}</span><span class="sub">${tr("gilt im Modus „fest“ und als Grundfarbe")}</span></span><span class="r"><input type="color" data-farbe value="${c}" aria-label="${tr("Farbe des Unterbodenlichts")}"></span></div>`;
 }
 
 const liste = z => z.filter(Boolean).join("");
@@ -51,56 +52,54 @@ const abschnitt = (titel, zeilen) => zeilen ? `<h2>${esc(titel)}</h2><div class=
 export function warnungsAbschnitt(regeln, strom = true) {
   if (!regeln || !rd("diagnose.warn_heizstrom")) return "";
   const gruppe = (an, titel, sub, felder) => schalterZeile(regeln, an, titel, sub) + felder.map(([id, t]) => regelZeile(regeln, id, t)).join("");
-  return `${kopfInfo("Warnungen einstellen", "Die Warnungen zeigen nur an (Meldung, Ton, Journal) und schalten nichts ab; den Schutz übernimmt allein der Regelrechner.\nFüllventil, Nachfüllen und Wasserzufuhr sind aus gemessenen Werten berechnet. Die übrigen Startwerte haben keine Quelle: nach den ersten Wochen an der Maschine nachstellen.\nNachts bleibt der Ton aus, solange die Lautstärke Nacht (An der Maschine › Töne) auf 0 steht.")}<div class="liste">
-    ${strom ? gruppe("diagnose.warn_heizstrom", "Heizstrom weicht ab", "gegen den gelernten Heizstrom, Kaffee und Dampf getrennt", [["diagnose.warn_heizstrom_prozent", "Abweichung ab"], ["diagnose.warn_heizstrom_messungen", "Messungen in Folge"]])
-      + gruppe("diagnose.warn_nullpunkt", "Nullpunkt Stromsensor", "Drift gegen die erste Messung", [["diagnose.warn_nullpunkt_mv", "Drift ab"]]) : ""}
-    ${gruppe("diagnose.warn_fuellventil", "Füllventil undicht", "Dampfkessel verliert im Bezug Wärme", [["diagnose.warn_fuellventil_k_min", "Wärmeverlust ab"], ["diagnose.warn_fuellventil_bezuege", "in Folge"]])}
-    ${gruppe("diagnose.warn_nachfuellen", "Kein Nachfüllen", "Dampf ohne Nachfüllen", [["diagnose.warn_nachfuellen_ml", "Verdampft ab"]])}
-    ${gruppe("diagnose.warn_zulauf", "Wasserzufuhr", "Kaffee wird im Bezug nicht kälter", [])}
-    ${gruppe("diagnose.warn_neustarts", "Gehäufte Neustarts", "unerwartete Neustarts je Rechner", [["diagnose.warn_neustarts_anzahl", "Mehr als"], ["diagnose.warn_neustarts_stunden", "in"]])}
-    ${gruppe("diagnose.warn_fehler", "Gehäufte Fehler", "derselbe Fehler mehrfach", [["diagnose.warn_fehler_anzahl", "Mehr als"], ["diagnose.warn_fehler_stunden", "in"]])}</div>`;
+  return `${kopfInfo(tr("Warnungen einstellen"), tr("Die Warnungen zeigen nur an (Meldung, Ton, Journal) und schalten nichts ab; den Schutz übernimmt allein der Regelrechner.\nFüllventil, Nachfüllen und Wasserzufuhr sind aus gemessenen Werten berechnet. Die übrigen Startwerte haben keine Quelle: nach den ersten Wochen an der Maschine nachstellen.\nNachts bleibt der Ton aus, solange die Lautstärke Nacht (An der Maschine › Töne) auf 0 steht."))}<div class="liste">
+    ${strom ? gruppe("diagnose.warn_heizstrom", tr("Heizstrom weicht ab"), tr("gegen den gelernten Heizstrom, Kaffee und Dampf getrennt"), [["diagnose.warn_heizstrom_prozent", tr("Abweichung ab")], ["diagnose.warn_heizstrom_messungen", tr("Messungen in Folge")]])
+      + gruppe("diagnose.warn_nullpunkt", tr("Nullpunkt Stromsensor"), tr("Drift gegen die erste Messung"), [["diagnose.warn_nullpunkt_mv", tr("Drift ab")]]) : ""}
+    ${gruppe("diagnose.warn_fuellventil", tr("Füllventil undicht"), tr("Dampfkessel verliert im Bezug Wärme"), [["diagnose.warn_fuellventil_k_min", tr("Wärmeverlust ab")], ["diagnose.warn_fuellventil_bezuege", tr("in Folge")]])}
+    ${gruppe("diagnose.warn_nachfuellen", tr("Kein Nachfüllen"), tr("Dampf ohne Nachfüllen"), [["diagnose.warn_nachfuellen_ml", tr("Verdampft ab")]])}
+    ${gruppe("diagnose.warn_zulauf", tr("Wasserzufuhr"), tr("Kaffee wird im Bezug nicht kälter"), [])}
+    ${gruppe("diagnose.warn_neustarts", tr("Gehäufte Neustarts"), tr("unerwartete Neustarts je Rechner"), [["diagnose.warn_neustarts_anzahl", tr("Mehr als")], ["diagnose.warn_neustarts_stunden", "in"]])}
+    ${gruppe("diagnose.warn_fehler", tr("Gehäufte Fehler"), tr("derselbe Fehler mehrfach"), [["diagnose.warn_fehler_anzahl", tr("Mehr als")], ["diagnose.warn_fehler_stunden", "in"]])}</div>`;
 }
 
 /** Software des kleinen Displays (GET platine/mini): Stand und Knopf. Eine Antwort vom Display gibt es nicht, ob es geklappt hat, sieht man am Glas. */
 export function miniSoftware(m, sendet, standby) {
   if (!m?.version) return "";
-  const sub = m.laeuft ? `${m.prozent}\u00a0%` : m.ergebnis === "gesendet" ? "Gesendet" : m.ergebnis === "abgebrochen" ? "Abgebrochen, bitte neu starten" : standby ? "" : "Nur im Standby";
-  return kopfInfo("Software", "Das Update läuft über die Hauptplatine und dauert rund 6 Minuten. So lange zeigt das kleine Display nichts an und die Maschine bleibt am besten im Standby.\nDas kleine Display kann nicht antworten: Ob es geklappt hat, siehst du am Glas. Bleibt es dunkel, starte das Update noch einmal.")
-    + `<div class="liste"><div class="zeile"><span class="links"><span class="titel">Version ${m.version}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span>
-      ${m.laeuft ? "" : `<span class="r"><button class="knopf klein" data-mini-start ${sendet || !standby ? "disabled" : ""}>Aufspielen</button></span>`}</div>
-      ${m.laeuft ? `<div class="fuellung" style="margin:0 16px 14px" role="progressbar" aria-label="Update kleines Display" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${m.prozent}"><i style="display:block;height:100%;width:${m.prozent}%;background:var(--heizt)"></i></div>` : ""}</div>`;
+  const sub = m.laeuft ? `${m.prozent}\u00a0%` : m.ergebnis === "gesendet" ? tr("Gesendet") : m.ergebnis === "abgebrochen" ? tr("Abgebrochen, bitte neu starten") : standby ? "" : tr("Nur im Standby");
+  return kopfInfo(tr("Software"), tr("Das Update läuft über die Hauptplatine und dauert rund 6 Minuten. So lange zeigt das kleine Display nichts an und die Maschine bleibt am besten im Standby.\nDas kleine Display kann nicht antworten: Ob es geklappt hat, siehst du am Glas. Bleibt es dunkel, starte das Update noch einmal."))
+    + `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${tr("Version {version}", { version: m.version })}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span>
+      ${m.laeuft ? "" : `<span class="r"><button class="knopf klein" data-mini-start ${sendet || !standby ? "disabled" : ""}>${tr("Aufspielen")}</button></span>`}</div>
+      ${m.laeuft ? `<div class="fuellung" style="margin:0 16px 14px" role="progressbar" aria-label="${tr("Update kleines Display")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${m.prozent}"><i style="display:block;height:100%;width:${m.prozent}%;background:var(--heizt)"></i></div>` : ""}</div>`;
 }
 
-/** Ein Abschnitt der Geräte-Einstellungen mit Überschrift: art = waage, licht, summer oder mini. */
+/** Ein Abschnitt der Geräte-Einstellungen mit Überschrift: art = licht, summer oder mini. */
 export function geraeteAbschnitt(art, regeln) {
   if (!regeln) return "";
-  if (art === "licht") return abschnitt("Unterbodenlicht", liste([wahlZeile(regeln, "licht.modus", "Modus", "", { aus: "aus", fest: "fest", zustand: "nach Zustand" }), farbZeile(regeln),
-    regelZeile(regeln, "licht.helligkeit_tag", "Helligkeit Tag"), regelZeile(regeln, "licht.helligkeit_nacht", "Helligkeit Nacht"),
-    regelZeile(regeln, "licht.bezug_plus", "Im Bezug heller um"), regelZeile(regeln, "licht.anzahl", "Anzahl LEDs")]));
-  if (art === "summer") return abschnitt("Summer", liste([wahlZeile(regeln, "summer.modus", "Summer"), regelZeile(regeln, "summer.lautstaerke", "Lautstärke Tag"),
-    regelZeile(regeln, "summer.lautstaerke_nacht", "Lautstärke Nacht")])) +
-    abschnitt("Töne bei", liste(["bereit", "ziel_erreicht", "bezug_ende", "fehler", "erinnerung", "taste"].map(a => schalterZeile(regeln, "summer." + a, TON[a]))));
+  if (art === "licht") return abschnitt(tr("Unterbodenlicht"), liste([wahlZeile(regeln, "licht.modus", tr("Modus"), "", { aus: tr("aus"), fest: tr("fest"), zustand: tr("nach Zustand") }), farbZeile(regeln),
+    regelZeile(regeln, "licht.helligkeit_tag", tr("Helligkeit Tag")), regelZeile(regeln, "licht.helligkeit_nacht", tr("Helligkeit Nacht")),
+    regelZeile(regeln, "licht.bezug_plus", tr("Im Bezug heller um")), regelZeile(regeln, "licht.anzahl", tr("Anzahl LEDs"))]));
+  if (art === "summer") return abschnitt(tr("Summer"), liste([wahlZeile(regeln, "summer.modus", tr("Summer")), regelZeile(regeln, "summer.lautstaerke", tr("Lautstärke Tag")),
+    regelZeile(regeln, "summer.lautstaerke_nacht", tr("Lautstärke Nacht"))])) +
+    abschnitt(tr("Töne bei"), liste(["bereit", "ziel_erreicht", "bezug_ende", "fehler", "erinnerung", "taste"].map(a => schalterZeile(regeln, "summer." + a, TON[a]))));
   if (art === "mini" && originalDa()) {   // Shot-Timer an CN9 mit eigener Software
     const an = (regeln["mini.an"] ?? "an") === "an";
-    return `<div class="liste">${schalterZeile(regeln, "mini.an", "Kleines Display")}</div>` + (an ?
-      abschnitt("Zeigt", liste([schalterZeile(regeln, "mini.timer", "Shot-Timer"), schalterZeile(regeln, "mini.heizen", "Heizen"),
-        schalterZeile(regeln, "mini.pumpe", "Pumpe und Füllen"), schalterZeile(regeln, "mini.bereit", "Bereit"),
-        (regeln["mini.timer"] ?? "an") === "an" && regelZeile(regeln, "mini.halten_s", "Letzte Zeit bleibt")])) +
-      abschnitt("Helligkeit", liste([regelZeile(regeln, "mini.helligkeit_tag", "Tag"), regelZeile(regeln, "mini.helligkeit_nacht", "Nacht")])) : "");
+    return `<div class="liste">${schalterZeile(regeln, "mini.an", tr("Kleines Display"))}</div>` + (an ?
+      abschnitt(tr("Zeigt"), liste([schalterZeile(regeln, "mini.timer", tr("Shot-Timer")), schalterZeile(regeln, "mini.heizen", tr("Heizen")),
+        schalterZeile(regeln, "mini.pumpe", tr("Pumpe und Füllen")), schalterZeile(regeln, "mini.bereit", tr("Bereit")),
+        (regeln["mini.timer"] ?? "an") === "an" && regelZeile(regeln, "mini.halten_s", tr("Letzte Zeit bleibt"))])) +
+      abschnitt(tr("Helligkeit"), liste([regelZeile(regeln, "mini.helligkeit_tag", tr("Tag")), regelZeile(regeln, "mini.helligkeit_nacht", tr("Nacht"))])) : "");
   }
-  if (art === "mini") return abschnitt("Mini-Display", liste([wahlZeile(regeln, "mini.protokoll", "Protokoll", "Original-Protokoll unbekannt"),
-    regelZeile(regeln, "mini.helligkeit_tag", "Helligkeit Tag"), regelZeile(regeln, "mini.helligkeit_nacht", "Helligkeit Nacht")])) +
-    abschnitt("Mitschnitt", liste([schalterZeile(regeln, "mini.mitschnitt", "Mitschnitt"), feldZeile(regeln, "mini.baud", "Baudrate"),
-      rd("mini.baud") ? `<a class="zeile tipp" href="#/service"><span class="links"><span class="titel">Mitschnitt ansehen</span><span class="sub">unter Service</span></span><span class="r">${I.chev}</span></a>` : ""]));
-  if (art === "waage") return abschnitt("Bezug mit Waage", liste([regelZeile(regeln, "shot.ausbeute_g", "Zielgewicht", "gilt, wenn das aktive Rezept keins hat"), schalterZeile(regeln, "shot.bei_ziel_beenden", "Bei Zielgewicht beenden", "die Pumpe geht vor dem Ziel aus"),
-    regelZeile(regeln, "shot.vorlauf_g", "Vorlauf", "Gramm vor dem Ziel, wegen des Nachtropfens")]));
+  if (art === "mini") return abschnitt(tr("Mini-Display"), liste([wahlZeile(regeln, "mini.protokoll", tr("Protokoll"), tr("Original-Protokoll unbekannt")),
+    regelZeile(regeln, "mini.helligkeit_tag", tr("Helligkeit Tag")), regelZeile(regeln, "mini.helligkeit_nacht", tr("Helligkeit Nacht"))])) +
+    abschnitt(tr("Mitschnitt"), liste([schalterZeile(regeln, "mini.mitschnitt", tr("Mitschnitt")), feldZeile(regeln, "mini.baud", tr("Baudrate")),
+      rd("mini.baud") ? `<a class="zeile tipp" href="#/service"><span class="links"><span class="titel">${tr("Mitschnitt ansehen")}</span><span class="sub">${tr("unter Service")}</span></span><span class="r">${I.chev}</span></a>` : ""]));
   return "";
 }
 // Klartext der Ton-Schalter (Regeln summer.*); fehlt einer, gilt das Label aus dem Protokoll
-const TON = { bereit: "Maschine bereit", ziel_erreicht: "Zielgewicht erreicht", bezug_ende: "Bezug zu Ende", fehler: "Fehler", erinnerung: "Erinnerung", taste: "Tastenklick" };
+const TON = { bereit: tr("Maschine bereit"), ziel_erreicht: tr("Zielgewicht erreicht"), bezug_ende: tr("Bezug zu Ende"), fehler: tr("Fehler"), erinnerung: tr("Erinnerung"), taste: tr("Tastenklick") };
 
 export function geraeteAbschnitte(regeln) {
-  return ["waage", "licht", "summer", "mini"].map(a => geraeteAbschnitt(a, regeln)).join("");
+  return ["licht", "summer", "mini"].map(a => geraeteAbschnitt(a, regeln)).join("");
 }
 
 async function schreiben(id, wert) {
@@ -127,7 +126,7 @@ export function geraeteBinden(el, neu) {
     const id = t.dataset?.regelFeld;
     if (!id) return;
     const n = Number(t.value), d = rd(id);
-    if (!Number.isFinite(n) || n < d.bereich[0] || n > d.bereich[1]) { toast(`Möglich: ${zahl(d.bereich[0])} bis ${zahl(d.bereich[1])}`, true); return; }
+    if (!Number.isFinite(n) || n < d.bereich[0] || n > d.bereich[1]) { toast(tr("Möglich: {a} bis {b}", { a: zahl(d.bereich[0]), b: zahl(d.bereich[1]) }), true); return; }
     const r = await schreiben(id, Math.round(n));
     if (r) neu(r);
   });

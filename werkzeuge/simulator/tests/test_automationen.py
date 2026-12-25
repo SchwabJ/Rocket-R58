@@ -279,10 +279,9 @@ class KernWartung(unittest.TestCase):
         self.assertTrue(ticken_bis(n, lambda: wert(n, "wartung.rueckspuelen.faellig") is True))
         self.assertTrue(wert(n, "wartung.faellig"))
         self.assertTrue(any(m["id"] == "wartung" and m["stufe"] == "hinweis" for m in n.zustand_web["meldungen"]))
-        # Matter-Endpunkt 7: offen (StateValue false) = fällig
+        # Kein Matter-Gerät mehr: Die Meldung steht in App und Displays, nicht in Apple Home
         n.tick(0.25)
-        ep = {e["id"]: e for e in n.matter_info()["endpunkte"]}[7]
-        self.assertEqual((ep["typ"], ep["wert"], ep["matter_wert"], ep["zustand"]), ("kontaktsensor", True, False, "aktiv"))
+        self.assertNotIn(7, [e["id"] for e in n.matter_info()["endpunkte"]])
         # erledigt (lokal und web erlaubt, intern → sofort erledigt, auch unter Stufe 3)
         st, r = n.api("POST", "/api/v1/absicht", {}, {"art": "wartung_erledigt", "wert": "rueckspuelen"}, "web")
         self.assertEqual((st, r["zustand"]), (202, "erledigt"))
@@ -337,7 +336,7 @@ class KernLeerlauf(unittest.TestCase):
             ll = d["leerlauf"]
             self.assertTrue(ll["verfuegbar"], stufe)
             self.assertIsNone(ll["grund"], stufe)
-        # echter Vertrag: seit 09.12. sind die Wege beider Sollwerte belegt (wahrscheinlich), also auch hier verfügbar
+        # echtes Protokoll: Hier sind die Wege beider Sollwerte belegt (wahrscheinlich), also auch hier verfügbar
         for stufe in ("1a", "3"):
             n = kern(stufe, demo=False)
             st, d = n.api("GET", "/api/v1/plaene", {}, None, "web")

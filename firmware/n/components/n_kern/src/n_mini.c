@@ -1,5 +1,6 @@
 // Siehe include/n_mini.h
 #include "n_mini.h"
+#include "n_api_flash.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,20 +9,26 @@
 #include "n_intern.h"
 #include "cJSON.h"
 #include "n_regel.h"
+#include "n_sprache.h"
 #include "st_protokoll.h"
 #include "st_sender.h"
 #include "st_symbole.h"
 
 #define ABSTAND_MS 200         // Ein Rahmen dauert rund 120 ms: Die Hauptplatine nimmt je Takt von 10 ms ein Byte
 #define SPAETESTENS_MS 1000    // auch ohne Änderung; nach 2 s Ruhe meldet das Display „Keine Daten“
+#define SPRACHE_MS 5000        // so oft die Sprache der Wörter, denn das Display merkt sie sich nicht
 #define QUITTUNG_US 12000      // Steht die Quittung hinter einem STATUS an, kommt sie später als der nächste Takt: nicht darauf warten.
                                // Gezählt ab dem Ende des Bytes auf der Leitung, sonst lägen im selben Takt der Hauptplatine zwei
 #define ARBEIT_US 3000         // Update: So kurz nach einem Byte ist noch Zeit für anderes, die Quittung kommt frühestens zum nächsten Takt
 #define RUNDEN 2               // Was in der ersten verloren geht, bringt die zweite
+#define UPDATE_HOECHSTENS_MS (20 * 60000)   // üblich sind 6 min. Danach endet der Flashmodus in jedem Fall, sonst käme die App nie wieder
 #define LEITUNG_WEG_MS 10000   // so lange darf die Hauptplatine beim Update schweigen
 #define DREHUNG 1              // So sitzt das Glas in der R58 (ST_EINBAU in firmware/shot_timer/kern/st_logik.h)
 #define NACHLEUCHTEN_MS 5500   // So lange zeigt das Display ein Heizsymbol weiter (ST_HEIZT_DS in st_logik.h), samt Übertragung
 #define HEIZSYMBOLE (ST_L_KAFFEE | ST_L_DAMPF)
+#define ZEIT_WEG_MS 2200       // So lange nach einem Bezug mindestens die echte Dauer: Bis dahin kam ein Rahmen an, oder das Display hat den
+                               // Bezug mangels Daten beendet (ST_STILLE_DS). Eine Restzeit davor hielte Version 5 für die Bezugszeit
+#define VORLAUF_MS 400         // Bei 1 oder 2 s Haltezeit so viel vor ihrem Ende, damit der Rahmen rechtzeitig da ist
 
 enum { L_RUHT, L_LAEUFT, L_STOPP, L_FERTIG };   // STOPP: Abbruch verlangt. FERTIG: alles hinaus oder aufgegeben
 static int lies(const int *p) { return __atomic_load_n(p, __ATOMIC_ACQUIRE); }
@@ -41,12 +48,16 @@ struct nmi {
     uint32_t status_n;
     uint8_t laeuft;
     bool bohne;                    // Die Bohne durfte schon kommen, gilt bis die Maschine nicht mehr durchgewärmt ist
+    bool vorwaermt;                // Durchwärmzeit lief zuletzt, gilt bis zur Bohne oder zum Rückfall
     int64_t heiz_ms;               // zuletzt ein Heizsymbol gesendet, 0 = nie
     bool im_bezug;
     int64_t bezug_ende_ms;
+    int sprache;                   // zuletzt gesendet
+    int64_t sprache_ms;            // wann, 0 = noch nie
     // Update
     const uint8_t *datei;          // NULL = keine
     uint32_t datei_n;
+    int64_t start_ms;              // Anfang des Updates
     int64_t weg_ms;                // seit wann die Hauptplatine schweigt, 0 = da
     enum { U_NIE, U_LAEUFT, U_GESENDET, U_ABGEBROCHEN } update;
     int lauf;                      // L_*, nur über lies() und setze()
@@ -58,6 +69,8 @@ struct nmi {
     bool u_offen;
     uint8_t u_folge;
     int64_t u_us;                  // Ende des letzten Bytes auf der Leitung
+    int64_t raus_us;               // wann das letzte Byte hinausging
+    int pause_ms, kern_ms;         // längste Pause mitten in einem Paket, längste Zeit beim Kern. Nur zur Ansicht, ebenfalls über lies()
 };
 
 static bool an(const n_kern_t *k, const char *id) { return strcmp(nk_regel_text(k, id, "an"), "aus") != 0; }
@@ -96,6 +109,20 @@ static void status(nmi_t *m, int64_t ms)
     m->laeuft = st_symbole(&m->symbole, &w, (uint32_t)ms);
 }
 
+// Vorwärmen statt „Heizt“: Die Kessel haben ihr Soll, die Durchwärmzeit läuft noch (Phase „gruppe“). Allein der Kern entscheidet, auch über den
+// Rückfall, dass ein Kessel kurz nachheizt, ändert nichts. Wartet die Bohne danach noch auf das letzte Heizsymbol, bleibt es dabei, mit 0:00
+static uint16_t dauer(const nmi_t *m, const st_rahmen_t *a, int64_t ms)
+{
+    const int32_t rest = m->k->l.rest_s;
+    if (a->lage != ST_HEIZT) return a->dauer_ds;
+    // Danach schon, während die letzte Zeit noch steht: Sonst käme zwischen ihr und dem Vorwärmen kurz „Heizt“
+    const int echt_ms = a->halten_s < 3 ? a->halten_s * 1000 - VORLAUF_MS : ZEIT_WEG_MS;
+    const bool eben_bezug = a->halten_s && m->bezug_ende_ms && ms - m->bezug_ende_ms < echt_ms;
+    if (!m->vorwaermt || eben_bezug) return a->dauer_ds < ST_REST ? a->dauer_ds : ST_REST - 1u;
+    if (rest == INT32_MIN || rest > (int32_t)ST_REST_MAX) return ST_REST | ST_REST_UNBEKANNT;
+    return (uint16_t)(ST_REST | (rest > 0 ? (unsigned)rest : 0u));
+}
+
 static void stand(nmi_t *m, int64_t ms, st_rahmen_t *a)
 {
     const n_kern_t *k = m->k;
@@ -127,6 +154,8 @@ static void stand(nmi_t *m, int64_t ms, st_rahmen_t *a)
         if (!durch || a->laeuft & HEIZSYMBOLE || (m->heiz_ms && ms - m->heiz_ms < NACHLEUCHTEN_MS)) a->lage = ST_HEIZT;
         else m->bohne = true;
     }
+    if (k->l.phase && !strcmp(k->l.phase, "gruppe")) m->vorwaermt = true;
+    else if (!durch || m->bohne) m->vorwaermt = false;
     // Beim Abkühlen weder „Heizt“ noch Bohne: Das Display hat dafür nichts und bleibt dunkel. Pumpe, Füllen und Bezug gehen vor
     if (nk_kuehlt(k) && !haelt && (a->lage == ST_HEIZT || a->lage == ST_BEREIT) && !(a->laeuft & (ST_L_PUMPE | ST_L_FUELLT))) {
         a->lage = ST_DUNKEL;
@@ -138,6 +167,26 @@ static void stand(nmi_t *m, int64_t ms, st_rahmen_t *a)
                    (a->lage == ST_HEIZT && !an(k, "mini.heizen") && !a->laeuft)))
         a->lage = ST_DUNKEL;
     if (!an(k, "mini.an")) a->lage = ST_DUNKEL;
+    a->dauer_ds = dauer(m, a, ms);
+    // Ganz am Schluss: Alles darüber rechnet mit der echten Haltezeit
+    if (a->lage != ST_BEZUG) return;
+    nwk_anzeige_t w;
+    nwk_anzeige(k, &w);
+    const int32_t g = w.netto_cg > 0 ? (w.netto_cg + 50) / 100 : 0;
+    if (w.misst && g <= (int32_t)ST_GEWICHT_MAX) a->halten_s = (uint8_t)(ST_GEWICHT + (uint32_t)g);
+}
+
+// Ein Rahmen mit der Sprache, wenn sie neu ist oder wieder fällig. Nicht im Bezug, dort zählt die Zeit
+static bool sprache(nmi_t *m, uint8_t lage, int64_t ms)
+{
+    const int s = nspr_sprache(m->r);
+    if (s < 0 || lage == ST_BEZUG || lage == ST_VORBRUEHEN) return false;
+    if (m->sprache_ms && s == m->sprache && ms - m->sprache_ms < SPRACHE_MS) return false;
+    if (!st_kodieren_sprache((uint8_t)s, m->rahmen)) return false;
+    m->sprache = s;
+    m->sprache_ms = ms;
+    memset(m->alt, 0, sizeof m->alt);   // Der Stand kommt gleich danach, ein Rahmen mit der Sprache gilt am Display nicht als Lebenszeichen
+    return true;
 }
 
 static void antwort(void *ctx, uint8_t typ, const uint8_t *nutz, size_t n, int64_t ms)
@@ -186,6 +235,7 @@ static void update_ende(nmi_t *m, bool gesendet, int64_t ms)
     m->update = gesendet ? U_GESENDET : U_ABGEBROCHEN;
     m->n = ST_LAENGE;
     m->rahmen_ms = ms;             // Der Stand kommt erst nach ABSTAND_MS, sonst hängt er ohne Pause am letzten Befehl
+    m->sprache_ms = 0;             // Das Display startet neu
     memset(m->alt, 0, sizeof m->alt);
     char t[120];
     snprintf(t, sizeof t, "Kleines Display: Update %s, %u Rahmen wiederholt", gesendet ? "gesendet" : "abgebrochen", (unsigned)m->blind.wiederholt);
@@ -210,7 +260,9 @@ bool nmi_schnell(nmi_t *m, const uint8_t *rein, size_t n, int64_t us, int64_t st
             a.auf_typ == RR_MINI && a.auf_folge == m->u_folge)
             m->u_offen = false;
     if (lies(&m->tor) && (!m->u_offen || us - m->u_us >= QUITTUNG_US)) {
+        const bool mitten = m->blind.stelle > 0;
         if (m->wartet < 0) m->wartet = st_blind_byte(&m->blind, (uint32_t)(us / 1000));
+        if (mitten && us - m->raus_us > (int64_t)lies(&m->pause_ms) * 1000) setze(&m->pause_ms, (int)((us - m->raus_us) / 1000));
         if (m->wartet >= 0) {
             const uint8_t b = (uint8_t)m->wartet;
             uint8_t aus[RR_LEITUNG_MAX];
@@ -218,6 +270,7 @@ bool nmi_schnell(nmi_t *m, const uint8_t *rein, size_t n, int64_t us, int64_t st
             if (raus(ctx, aus, laenge)) {
                 m->u_folge++;
                 m->u_offen = true;
+                m->raus_us = us;
                 m->u_us = us + stau_us + (int64_t)laenge * 87;   // 10 Bit je Byte bei 115200 Baud
                 m->wartet = -1;
             }
@@ -243,10 +296,11 @@ void nmi_takt(nmi_t *m, int64_t ms)
             else if (ms - m->weg_ms > LEITUNG_WEG_MS) update_abbrechen(m, ms);
         }
         m->n = ST_LAENGE;
-        m->rahmen_ms = 0;
+        m->rahmen_ms = m->sprache_ms = 0;
         return;
     }
     m->weg_ms = 0;
+    if (m->update == U_LAEUFT && ms - m->start_ms > UPDATE_HOECHSTENS_MS) update_abbrechen(m, ms);
     if (m->status_n != r->status_n) {
         m->status_n = r->status_n;
         status(m, ms);
@@ -264,13 +318,20 @@ void nmi_takt(nmi_t *m, int64_t ms)
         uint8_t neu[ST_LAENGE];
         stand(m, ms, &a);
         if (!st_kodieren(&a, neu)) return;
-        if (m->rahmen_ms && ms - m->rahmen_ms < SPAETESTENS_MS && !memcmp(neu, m->alt, sizeof neu)) return;
-        memcpy(m->rahmen, neu, sizeof neu);
-        memcpy(m->alt, neu, sizeof neu);
+        if (!sprache(m, a.lage, ms)) {
+            if (m->rahmen_ms && ms - m->rahmen_ms < SPAETESTENS_MS && !memcmp(neu, m->alt, sizeof neu)) return;
+            memcpy(m->rahmen, neu, sizeof neu);
+            memcpy(m->alt, neu, sizeof neu);
+        }
         m->n = 0;
         m->rahmen_ms = ms;
     }
     if (frei(m, ms) && schicken(m, m->rahmen[m->n])) m->n++;
+}
+
+void nmi_kern_dauer(nmi_t *m, int64_t us)
+{
+    if (nmi_update(m) && us > (int64_t)lies(&m->kern_ms) * 1000) setze(&m->kern_ms, (int)(us / 1000));
 }
 
 int nmi_wecken(const nmi_t *m, int64_t us)
@@ -312,6 +373,8 @@ int nmi_get(const nmi_t *m, n_json_t *aus)
     nj_kb(aus, "laeuft", m->update == U_LAEUFT);
     nj_ki(aus, "prozent", m->blind.fortschritt);
     nj_ki(aus, "wiederholt", m->blind.wiederholt);
+    nj_ki(aus, "pause_ms", lies(&m->pause_ms));
+    nj_ki(aus, "kern_ms", lies(&m->kern_ms));
     nj_ks(aus, "ergebnis", ERGEBNIS[m->update]);
     nj_obj_ende(aus);
     return 200;
@@ -327,6 +390,8 @@ int nmi_post(nmi_t *m, const cJSON *b, n_json_t *aus)
     }
     if (!cJSON_IsString(a) || strcmp(a->valuestring, "starten")) return fehler(aus, 400, "aktion: starten oder abbrechen", "aktion");
     if (m->update == U_LAEUFT || lies(&m->lauf) != L_RUHT) return fehler(aus, 409, "Das Update läuft schon", "laeuft");
+    const char *belegt = n_kern_belegt(m->k);   // Hauptplatine oder großes Display werden gerade bespielt
+    if (belegt) return fehler(aus, 409, belegt, "laeuft");
     if (!m->datei) return fehler(aus, 409, "Für das kleine Display liegt keine Software bereit", "keine_datei");
     if (!erreichbar(m)) return fehler(aus, 409, "Die Hauptplatine antwortet nicht oder ist älter als 1.5", "leitung");
     if (m->r->status.zustand != RR_Z_STANDBY) return fehler(aus, 409, "Erst die Maschine in Standby schalten", "nicht_standby");
@@ -335,6 +400,8 @@ int nmi_post(nmi_t *m, const cJSON *b, n_json_t *aus)
     m->u_offen = false;
     m->wartet = -1;
     m->update = U_LAEUFT;
+    m->start_ms = m->r->jetzt_ms;
+    m->pause_ms = m->kern_ms = 0;
     setze(&m->lauf, L_LAEUFT);     // als Letztes: ab jetzt arbeitet nmi_schnell()
     m->weg_ms = 0;
     nk_journal(m->k, "platine", "Kleines Display: Update gestartet");

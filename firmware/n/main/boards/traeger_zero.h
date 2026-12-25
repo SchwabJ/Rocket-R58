@@ -1,4 +1,4 @@
-// Trägerplatine Z1 für das Waveshare ESP32-S3-Zero N8R8-M, Quelle: hardware/traegerplatine_zero/pins.md (Stand 10.12.2026).
+// Trägerplatine Z1 für das Waveshare ESP32-S3-Zero N8R8-M, Quelle: hardware/traegerplatine_zero/pins.md (Stand).
 // ESP32-S3-PICO-1-N8R8: 8 MB Flash, 8 MB Octal-PSRAM → mit sdkconfig.defaults.oktal und sdkconfig.defaults.traeger bauen.
 // Konsole und Flashen über die USB-C-Buchse des Zero (USB-Serial-JTAG, GPIO19/20).
 // Ändert sich ein Pin, steht das in pins.md unter „Änderungen“: hier nachziehen.

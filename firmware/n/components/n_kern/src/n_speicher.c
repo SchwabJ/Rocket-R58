@@ -727,6 +727,8 @@ static void satz_verlauf(n_kern_t *k, uint8_t typ, uint8_t ver, const uint8_t *p
     }
     for (uint16_t t = 0; t < cnt; t++) {
         int64_t m = m0 + t, pos = pmod(m, NVL_MIN);
+        // Minuten aus der Zukunft (die Uhr wurde zurückgestellt, n_uhr.c) verdrängen nicht, was wirklich war
+        if (m > k->ms / 60000) continue;
         for (int i = 0; i < v->n; i++) {
             if (!v->r[i].m) continue;
             float f = NAN;

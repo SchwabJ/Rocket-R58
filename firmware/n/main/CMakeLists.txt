@@ -4,9 +4,15 @@ set(N_PROTOKOLL "${CMAKE_CURRENT_LIST_DIR}/../../../protokoll/erzeugt")
 set(N_WEB_C "${CMAKE_CURRENT_BINARY_DIR}/web_daten.c")
 
 idf_component_register(
-    SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "cnp.c" "cnp_funk.cpp" "wache.c" "muehle.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
+    SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "wache.c" "absturz.c" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
     INCLUDE_DIRS "."
     EMBED_TXTFILES "${N_PROTOKOLL}/protokoll.json")
+
+# Absturz merken (absturz.c)
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
+
+# Suche nach Matter-Steckdosen per mDNS (matter_n.cpp)
+target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=mdns_query_async_new" "-Wl,--wrap=mdns_query_async_get_results")
 
 # Probe-Abbild, das beim Start stehen bleibt: idf.py -D N_PROBE_HAENGER=1 … (nie ausliefern, flashen_platine.sh lehnt es ab)
 if(N_PROBE_HAENGER)
@@ -61,6 +67,17 @@ else()
     message(STATUS "Software des kleinen Displays fehlt (${N_MINI_BIN}): kein Update möglich")
 endif()
 
+# Feste Seiten des großen Displays in fünf Sprachen (firmware/dwin/seitenbild.py, sprache.c). Sie gehören zum Satz auf dem Display: Nach jedem
+# „dwin_bau.py --quelle protokoll/dwin_rocket_eigen.yaml“ auch den ESP neu bauen
+set(N_SEITENBILDER "${N_PROTOKOLL}/seitenbilder.bin")
+if(EXISTS "${N_SEITENBILDER}")
+    target_add_binary_data(${COMPONENT_LIB} "${N_SEITENBILDER}" BINARY)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_SEITENBILDER=1)
+    message(STATUS "Seitenbilder des großen Displays eingebettet: ${N_SEITENBILDER}")
+else()
+    message(STATUS "Seitenbilder fehlen (${N_SEITENBILDER}): feste Seiten bleiben deutsch")
+endif()
+
 # Dieselbe Software für das erste Aufspielen über CNP (cnp.c): alle drei Dateien des Freigabe-Baus, beim Konfigurieren geprüft und
 # gepackt. Ohne sie kann das Webinterface den Chip nur ansehen.
 set(N_CNP_BIN "${CMAKE_CURRENT_BINARY_DIR}/cnp_abbild.bin")
@@ -75,7 +92,7 @@ endif()
 
 target_compile_options(${COMPONENT_LIB} PRIVATE "-DCHIP_HAVE_CONFIG_H")
 # Eigener Code ohne Warnungen (der erzeugte Web-Datensatz ist reine Daten)
-set_source_files_properties("main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "cnp.c" "cnp_funk.cpp" "muehle.c" "mqtt_n.c" "zugang.c"
+set_source_files_properties("main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "mqtt_n.c" "zugang.c"
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wframe-larger-than=1700;-Wno-unused-parameter;-Wno-missing-field-initializers")
 
 # Vertrag und sdkconfig müssen dieselben Matter-IDs haben (protokoll.yaml, matter.geraet)

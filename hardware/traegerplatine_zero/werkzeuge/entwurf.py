@@ -2,18 +2,18 @@
 """Rocket-R58-Traegerplatine fuer das Waveshare ESP32-S3-Zero N8R8-M -- zentrale Entwurfsdaten.
 
 Eine Quelle fuer Schaltplan, Platine, BOM, CPL und pins.md. Werkzeugkette uebernommen aus
-hardware/brueckenplatine/werkzeuge (Rev. A, Stand 09.12.2026) und angepasst.
+hardware/brueckenplatine/werkzeuge (Rev. A, Stand) und angepasst.
 
 Aufgabe wie Rev. A: Die Platine sitzt in der aufgetrennten TFT-Leitung zwischen Maschine (Rocket R58, MC9S08 an 5 V)
 und Display. J1 Maschine und J2 Display sind je ein unbestueckter Footprint JST XH 4-polig (2,50 mm, THT, Bohrung
 1,2 mm): selbst zu loeten: wahlweise eine XH-Buchse oder die Litzen direkt ein (5V, GND, TX, RX). J3 ist der gleiche
-Footprint fuer einen weiteren Sensor (5V, 3V3, GND, Signal an GPIO4 = ADC1_CH3). J4 (JST XH 2-polig, unbestueckt,
-10.12.2026) ist der Anschluss fuer einen Lecksensor (zwei blanke Kontakte am Boden der Maschine): SIG ueber 10k an
+Footprint fuer einen weiteren Sensor (5V, 3V3, GND, Signal an GPIO4 = ADC1_CH3). J4 (JST XH 2-polig, unbestueckt)
+ ist der Anschluss fuer einen Lecksensor (zwei blanke Kontakte am Boden der Maschine): SIG ueber 10k an
 GPIO5 (ADC1_CH4), Pull-up 100k von GPIO8 (Erregerpin, nur zum Messen kurz high, sonst low) an GPIO5. Statt eines aufgeloeteten
 WROOM-Moduls loetet der Betreiber ein fertiges Waveshare ESP32-S3-Zero N8R8-M (Stiftleisten ab Werk) in zwei Lochreihen (Z1).
 Z1, J1-J4 und die Loetbruecken JP1-JP4 sind keine JLC-Teile (nicht in BOM und CPL); alles andere bestueckt JLC.
 
-Quelle Zero (Waveshare, abgerufen 09.12.2026):
+Quelle Zero (Waveshare, abgerufen):
   * Wiki https://www.waveshare.com/wiki/ESP32-S3-Zero und docs.waveshare.com/ESP32-S3-Zero
   * Schaltplan https://files.waveshare.com/wiki/ESP32-S3-Zero/ESP32-S3-Zero-Sch.pdf (Stecker P15, 18 Pins)
   * Masszeichnung ESP32-S3-Zero-2D-size.jpg (18 x 23,5 mm, Raster 2,54 mm, Reihenabstand 15,24 mm, erster Pin
@@ -23,7 +23,7 @@ Quelle Zero (Waveshare, abgerufen 09.12.2026):
 
 Versorgung: Der 5V-Pin des Zero ist laut Schaltplan direkt VBUS der USB-C-Buchse. Eine Versorgungsweiche ist deshalb
 nicht moeglich. V5_MASCH -> U2 TPS2553-1 (Strombegrenzer mit Selbsthaltung) -> V5_LIM -> D1 B5819W -> V5_ZERO.
-Fuer Strombegrenzung gibt es bei JLC kein Basic-Teil (weder Lastschalter noch PTC, Suche 09.12.2026): U2 bleibt das
+Fuer Strombegrenzung gibt es bei JLC kein Basic-Teil (weder Lastschalter noch PTC, Suche): U2 bleibt das
 einzige Extended-Teil. V5_LIM versorgt auch den Sensor an J3 (Kurzschluss im Sensorkabel loest U2 aus, nicht die
 5 V der Maschine).
 
@@ -90,7 +90,7 @@ def C(ref, wert, a, b, lcsc, mpn, sch, beschreibung="", fp=C0402, hersteller="Sa
                 beschreibung=beschreibung or "Keramikkondensator")
 
 
-# JLC Basic (09.12.2026 ueber die JLC-Teilesuche geprueft, siehe fertigung/lcsc_pruefung.csv, jlc_pcba_typ.csv)
+# JLC Basic (ueber die JLC-Teilesuche geprueft, siehe fertigung/lcsc_pruefung.csv, jlc_pcba_typ.csv)
 R10K = ("C25744", "0402WGF1002TCE")
 R1K = ("C11702", "0402WGF1001TCE")
 R100K = ("C25741", "0402WGF1003TCE")

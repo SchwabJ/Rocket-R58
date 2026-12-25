@@ -2,7 +2,7 @@
 
 Bricht das Löschen durch einen Stromausfall ab, kann der Chip ganz geschützt hochkommen. Ob er dann noch zu löschen ist, sagt das Handbuch widersprüchlich. Die Probe klärt das vorab am **gesperrten** Chip, Rockets Software bleibt unberührt. Ohne Ergebnis „aufhebbar“ wird nicht gelöscht.
 
-Stand 23.12.2026: am echten Chip gelaufen, Ergebnis „aufhebbar“. Ablauf: [Anleitung](../../docs/anleitung/aufsetzen.md#75-schutzprobe), Schritt 7.5.
+am echten Chip gelaufen, Ergebnis „aufhebbar“. Ablauf: [Anleitung](../../docs/anleitung/aufsetzen.md#75-schutzprobe), Schritt 7.5.
 
 ## Bedienung
 

@@ -51,7 +51,7 @@ typedef struct {
 } nwa_t;
 
 void nwa_neu(nwa_t *w);                // nur das Flüchtige: neue Verbindung, Lücke
-// Jeder STATUS. m = Modell des Dampfkessels (gelernt), NULL = Messung vom 23.12.2026. kalt_ks = Schwelle für H7 in K/s
+// Jeder STATUS. m = Modell des Dampfkessels (gelernt), NULL = Messung. kalt_ks = Schwelle für H7 in K/s
 void nwa_status(nwa_t *w, const rr_status_t *s, int64_t ms, const nln_modell_t *m, float kalt_ks);
 
 // Wasserzufuhr: Fließt im Bezug Wasser, fällt die Kaffeetemperatur. Läuft die Pumpe lange und sie fällt

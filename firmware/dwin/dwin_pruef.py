@@ -37,9 +37,12 @@ import itertools
 import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 from PIL import Image, ImageChops
+
+import glyphen
 
 SEKTOR = 256 * 1024
 FLASH_SEKTOREN = 64          # 16 MB
@@ -245,6 +248,9 @@ def show_lesen(pfad: Path, p: Pruefung, laenge: int = 10) -> dict[int, list[dict
                 el["einheit"] = struct.unpack(">H", e[12:14])[0]
                 if laenge != 4 or not 1 <= el["einheit"] <= 7 or any(e[14:32]):
                     p.f(f"14ShowFile.bin: Seite {s} Element {k}: QR-Code nicht wie im Leitfaden")
+            elif typ == 0x21:                      # Basisgrafik (T5L V2.8 §7.22), Aufbau in glyphen.element
+                if laenge != 8 or struct.unpack(">4H", e[8:16]) != (0, 0, 319, 479) or any(e[16:32]) or sp != 0xFFFF:
+                    p.f(f"14ShowFile.bin: Seite {s} Element {k}: Basisgrafik nicht wie im Leitfaden")
             else:
                 p.f(f"14ShowFile.bin: Seite {s} Element {k}: unerwarteter Typ {typ:#x}")
             seiten.setdefault(s, []).append(el)
@@ -359,7 +365,8 @@ def _vereinigt(bereiche: set) -> set:
 def _anzeige_pruefen(seiten: dict, icon_groesse, n_seiten: int, breite: int, hoehe: int, c22: bytes,
                      p: Pruefung, vereinigen: bool = False, system_vps: tuple = (),
                      darueber: dict | None = None, verschoben: bool = False, esp: frozenset = frozenset(),
-                     ketten: frozenset = frozenset(), abdeckung: dict | None = None, wechsel: frozenset = frozenset()) -> dict[int, set]:
+                     ketten: frozenset = frozenset(), abdeckung: dict | None = None, wechsel: frozenset = frozenset(),
+                     zeichen: bool = False, zeichen_worte: dict = {}) -> dict[int, set]:   # noqa: B006
     """Variable Icons aller Seiten: Datei und Icons da, gleich groß, auf dem Bildschirm, keine Überlappung, je VP
     überall dieselben Bereiche, Anfangswert in einem Bereich. icon_groesse(lib, id) → (w, h) oder Fehlertext.
     darueber: {obere VP: untere VP}, nur dieses Paar darf sich überdecken, und nur wenn das obere später in der Datei
@@ -387,6 +394,17 @@ def _anzeige_pruefen(seiten: dict, icon_groesse, n_seiten: int, breite: int, hoe
                 je_vp.setdefault(el["vp"], set()).add((0, 0xFFFF))
                 starts[el["vp"]] = struct.unpack(">H", c22[el["vp"] * 2:el["vp"] * 2 + 2])[0]
                 continue
+            if el["typ"] == 0x21:                  # Texte des ESP: liegen über allem, Orte prüft der ESP selbst (shots_test.c)
+                if not zeichen:
+                    p.f(f"Seite {sid} VP {el['vp']:#06x}: 23_glyphen.BIN fehlt im Satz")
+                if any(e["typ"] != 0x21 for e in elemente[elemente.index(el):]):
+                    p.f(f"Seite {sid} VP {el['vp']:#06x}: hinter der Basisgrafik steht noch ein Element")
+                if not {el["vp"], el["vp"] + zeichen_worte.get(el["vp"], 0) - 1} <= esp:
+                    p.f(f"Seite {sid} VP {el['vp']:#06x}: verlässt den Bereich des ESP (eigen › esp_vps)")
+                if any(c22[el["vp"] * 2:(el["vp"] + zeichen_worte.get(el["vp"], 2)) * 2]):
+                    p.f(f"Seite {sid} VP {el['vp']:#06x}: Anfangswerte nicht 0, ohne ESP stünde dort etwas")
+                vps.setdefault(el["vp"], set()).add((0, 0xFFFF))
+                continue
             if el["typ"] != 0x00:
                 continue
             groessen = {icon_groesse(el["lib"], i) for i in range(el["icon_min"], el["icon_max"] + 1)}
@@ -407,7 +425,8 @@ def _anzeige_pruefen(seiten: dict, icon_groesse, n_seiten: int, breite: int, hoe
                 getrennt = andere_vp == el["vp"] and (verschoben or ar == r) and (bereich[1] < ab[0] or ab[1] < bereich[0])
                 erlaubt = (darueber or {}).get(el["vp"]) == andere_vp
                 for oben, unter in (abdeckung or {}).get(sid) or ():
-                    if el["vp"] == oben and el["v_min"] == el["v_max"]:
+                    ganz = r[0] <= ar[0] and r[1] <= ar[1] and r[2] >= ar[2] and r[3] >= ar[3]
+                    if el["vp"] == oben and (el["v_min"] == el["v_max"] or ganz):
                         erlaubt = erlaubt or andere_vp in unter
                 kette = (el["vp"] in ketten and andere_vp in ketten
                          or el["vp"] in wechsel and andere_vp in ketten or andere_vp in wechsel and el["vp"] in ketten)
@@ -428,7 +447,7 @@ def _anzeige_pruefen(seiten: dict, icon_groesse, n_seiten: int, breite: int, hoe
             if vps.setdefault(vp, bereiche) != bereiche and vp not in wechsel:
                 p.f(f"VP {vp:#06x}: auf verschiedenen Seiten verschiedene Wertebereiche")
     for vp, bereiche in vps.items():
-        if vp in esp and starts[vp] == 0:
+        if vp in esp and starts.get(vp, 0) == 0:
             continue
         if not any(a <= starts[vp] <= b for a, b in bereiche):
             p.f(f"VP {vp:#06x}: Anfangswert {starts[vp]} außerhalb {sorted(bereiche)}")
@@ -633,16 +652,16 @@ def _speicher_pruefen(pfad: Path, dateien: dict[str, tuple[int, int]], gesamt: i
 # Formate nach DWIN „T5UID2 Development Guide“ V2.2 (SD-Dateien, Font-Bereich in Blöcken à 256 KB, BMP 24 Bit, ICO im
 # Font-Bereich) und byteweise am öffentlichen T5UID1-Satz juliandroid/DWIN_CR_10s_Pro (firmware/dwin/LIESMICH.md).
 
-T5_NAMEN = re.compile(r"^(13TouchFile\.bin|14ShowFile\.bin|22_Config\.bin|(\d+)_[A-Za-z0-9_]+\.(bmp|ICO))$")
+T5_NAMEN = re.compile(r"^(13TouchFile\.bin|14ShowFile\.bin|22_Config\.bin|23_glyphen\.BIN|(\d+)_[A-Za-z0-9_]+\.(bmp|ICO))$")
 T5_GESCHUETZT = range(0, 23)      # 0–11 Schriften, 12 Eingabe, 13 Touch, 14–17 Anzeige, 22 Anfangswerte
 T5_AUDIO_AB = 128                 # hintere Hälfte des Font-Bereichs teilt sich mit dem Audio-Speicher
 T5_BMP = {(320, 480), (480, 320)}
 T5_SYSTEM_VPS = (0x0082,)         # Helligkeit (LED-Register), die Maschine schreibt 3F00/0A00 dorthin
-T5_DARUEBER = {0x6000: 0x101E, 0x6001: 0x101E}    # Linien des Shot-Ziels liegen über der Tasse (Füllung nach VP 101E)
+T5_DARUEBER = {0x6000: 0x101E, 0x6001: 0x101E, 0x39F0: 0x101E, 0x39F1: 0x101E}    # Linien des Shot-Ziels liegen über der Tasse (Füllung nach VP 101E)
 # Dampf aus auf der Hauptseite: Abdeckungen an VP 1105 (je ein einziger Wert) liegen über „Soll“, der Soll-Zahl und „Aus“.
 # Nur dort, nur diese VPs, und nur, weil sie in der Datei dahinter stehen: {Seite: ((VP der Abdeckung, VPs darunter), …)}
-# Mit ESP deckt VP 3041 ebenso die Flamme im Kopf (VP 1016) zu
-T5_ABDECKUNG = {2: ((0x1105, (0x1100, 0x1104, 0x1010)), (0x3041, (0x1016,)))}
+# Mit ESP deckt VP 3041 ebenso die Flamme im Kopf (VP 1016) zu, und darüber liegt die Taste der Waage (VP 305A)
+T5_ABDECKUNG = {2: ((0x1105, (0x1100, 0x1104, 0x1010)), (0x3041, (0x1016,)), (0x305A, (0x1016, 0x3041)))}
 T5_ELEMENTE_MAX = 64              # Anzeige-Elemente je Seite; 128 erst mit PAGE128 in der CFG (die bleibt im Display)
 T5_ELEMENTE_ESP = 60              # ESP-Satz: vier Plätze bleiben frei
 T5_TIPP_MIN = 44                  # Tippfläche mindestens so breit und hoch (Pixel), iPhone-Maß
@@ -752,6 +771,16 @@ def pruefen_t5(dset: Path, yaml_pfad: Path | None = None, wurzel: Path = WURZEL)
             else:
                 p.f(f"{datei.name}: keine Projektdatei des T5-Satzes (nie Kern-, OS-, Schrift- oder Audiodateien)")
             continue
+        if datei.name == "23_glyphen.BIN":
+            try:
+                glyphen.lesen(datei.read_bytes())
+            except ValueError as e:
+                p.f(str(e))
+            if datei.stat().st_size > SEKTOR:
+                p.f(f"{datei.name}: {datei.stat().st_size} Byte, vor Datei 24 ist nur ein Block frei")
+            if 23 in bloecke:
+                p.f(f"{datei.name}: Block 23 gehört schon {bloecke[23]}")
+            bloecke[23] = datei.name
         if not m.group(2):
             continue
         nr = int(m.group(2))
@@ -807,7 +836,14 @@ def pruefen_t5(dset: Path, yaml_pfad: Path | None = None, wurzel: Path = WURZEL)
                            system_vps=T5_SYSTEM_VPS, darueber=T5_DARUEBER, verschoben=art != "rocket_direkt",
                            abdeckung=T5_ABDECKUNG if art == "rocket_direkt" else None,
                            esp=_esp_vps(eigen), ketten=frozenset(_ketten_vps(eigen)),
-                           wechsel=frozenset(eigen.get("wechsel") or []))
+                           wechsel=frozenset(eigen.get("wechsel") or []),
+                           zeichen=(dset / "23_glyphen.BIN").exists(),
+                           zeichen_worte={g["vp"]: g["worte"] for g in eigen.get("grafiken") or []})
+    if eigen.get("grafiken"):
+        ziele = {z for t in touch_lesen(dset / "13TouchFile.bin", Pruefung(), direkt=True, schritt=True)
+                 for z in (t["folgeseite"], t["code"] if t["vp"] == 0x1001 else None)}
+        for sid in sorted(ziele & set(glyphen.QUELLSEITEN), key=str):
+            p.f(f"13TouchFile.bin: eine Taste führt auf Seite {sid}, die trägt nur Bilder zum Kopieren")
     for sid, els in seiten.items():
         if len(els) > T5_ELEMENTE_MAX:
             p.f(f"14ShowFile.bin: Seite {sid} hat {len(els)} Elemente, höchstens {T5_ELEMENTE_MAX}")
@@ -826,11 +862,12 @@ def pruefen_t5(dset: Path, yaml_pfad: Path | None = None, wurzel: Path = WURZEL)
     _tasten_pruefen(tasten, len(bmp), breite, hoehe, vps, True, p)
     if art == "rocket_direkt":
         _gegen_rocket_t5(yaml_pfad, vps, tasten, len(bmp), p)
-        nur_icons = {s: [e for e in els if e["typ"] == 0x00] for s, els in seiten.items()}     # ohne QR-Codes
+        nur_icons = {s: [e for e in els if e["typ"] == 0x00] for s, els in seiten.items()}     # ohne QR-Codes und Textfelder
         _quittieren_pruefen(y, nur_icons, tasten, icon_groesse, p, None if gedreht else _tinte_t5(dset, ico))
         if eigen:
             _ketten_pruefen(eigen, nur_icons, icon_groesse, p)
             _gegen_kern(y, seiten, tasten, wurzel, p)
+            _sprachbilder_pruefen(dset, wurzel, p)
             if max(bloecke) > eigen["belegt"]["block"] or gesamt > eigen["belegt"]["byte"]:
                 p.f(f"ICO bis Block {max(bloecke)}, {gesamt} Byte: am Gerät belegt sind Block {eigen['belegt']['block']} und "
                     f"{eigen['belegt']['byte']} Byte")
@@ -952,7 +989,7 @@ def _gegen_rocket_t5(pfad: Path, vps: dict, tasten: list, n_seiten: int, p: Prue
     mit_ort |= {f["vp"] for f in galerie["felder"] if f["orte"]}    # ohne Ort: nur der Anfangswert in 22_Config
     gedeutet = {**y["gedeutet"], **(galerie.get("gedeutet") or {})}
     esp = y.get("eigen") or {}
-    mit_ort |= {q["vp"] for q in esp.get("qr_variablen") or []}
+    mit_ort |= {q["vp"] for q in (esp.get("qr_variablen") or []) + (esp.get("grafiken") or [])}
     zeigen = {vp for vp, g in gedeutet.items() if g["anzeigen"] and vp in mit_ort} | _ketten_vps(esp)
     if set(vps) != zeigen:
         p.f(f"Angezeigte VPs weichen ab: fehlen {sorted(map(hex, zeigen - set(vps)))}, "
@@ -993,6 +1030,33 @@ def _eigene_pruefen(y: dict, galerie: dict, vps: dict, tasten: list, p: Pruefung
             return
         if hoch >= tief:
             p.f(f"Shot-Ziel: von reicht bis {hoch} s, bis beginnt bei {tief} s, sie können sich kreuzen")
+
+
+def _sprachbilder_pruefen(dset: Path, wurzel: Path, p: Pruefung):
+    """Der ESP trägt die Seiten mit festem Text in fünf Sprachen (protokoll/erzeugt/seitenbilder.bin, Aufbau in n_seitenbild.h). Er schreibt
+    sie nur in einen Satz mit derselben Kennung und hält das deutsche Bild für das, was der Satz mitbringt. Beides muss also stimmen"""
+    datei = wurzel / "protokoll/erzeugt/seitenbilder.bin"
+    if not datei.is_file():                              # nachgestellter Baum in den Tests: ohne diese Datei
+        datei = WURZEL / "protokoll/erzeugt/seitenbilder.bin"
+    d = datei.read_bytes() if datei.is_file() else b""
+    if d[:4] != b"RSB1" or len(d) < 20 or struct.unpack_from("<II", d, 4) != (len(d), zlib.crc32(d[12:])):
+        p.f(f"{datei.name} fehlt oder ist beschädigt: Der ESP kann die Seiten mit festem Text nicht übersetzen")
+        return
+    kennung, seiten, sprachen, kopf = struct.unpack_from("<IBBH", d, 12)
+    satz = (dset / "22_Config.bin").read_bytes()[0x317E * 2:0x317E * 2 + 4]
+    if int.from_bytes(satz, "big") != kennung:
+        p.f(f"Kennung im Satz {satz.hex()}, in {datei.name} {kennung:08x}: Der ESP würde die Seiten nicht übersetzen")
+    if sprachen != 5:
+        p.f(f"{datei.name}: {sprachen} Sprachen statt 5")
+        return
+    sys.path.insert(0, str(WURZEL / "werkzeuge/display_update"))
+    from display_update import jpeg                      # dasselbe JPEG, das auch das Update ins Display schreibt
+    for i in range(seiten):
+        e = struct.unpack_from("<BBH16I", d, 20 + kopf + 68 * i)
+        bmp = [f for f in dset.glob("*.bmp") if int(f.name.split("_")[0]) == e[0]]
+        deutsch = jpeg(bmp[0].read_bytes()) if bmp else b""
+        if (len(deutsch), zlib.crc32(deutsch)) != (e[9 + 2], e[14 + 2]):
+            p.f(f"Seite {e[0]}: das deutsche Bild in {datei.name} ist nicht das im Satz")
 
 
 def _tinte_t5(dset: Path, ico: dict):
@@ -1241,12 +1305,14 @@ def esp_felder_lesen(wurzel: Path) -> dict | None:
     if not pfad.is_file():
         return None
     felder = {}
-    for vp, worte, seiten in re.findall(r"X\(\w+,\s*(0x[0-9A-Fa-f]+),\s*(\d+),[^\"]*\"([^\"]*)\"\)", _c_lesen(pfad)):
-        liste = set()
-        for teil in seiten.split(","):
-            a, _, b = teil.strip().partition("–")
-            liste |= set(range(int(a), int(b or a) + 1))
-        felder[int(vp, 0)] = (int(worte), liste)
+    shots = pfad.with_name("n_shots.h")           # NSH_FELDER: die Seiten von „Shots“ und das Shot-Ziel
+    for quelle in [pfad, *([shots] if shots.is_file() else [])]:
+        for vp, worte, seiten in re.findall(r"X\(\w+,\s*(0x[0-9A-Fa-f]+),\s*(\d+),[^\"]*\"([^\"]*)\"\)", _c_lesen(quelle)):
+            liste = set()
+            for teil in seiten.split(","):
+                a, _, b = teil.strip().partition("–")
+                liste |= set(range(int(a), int(b or a) + 1))
+            felder[int(vp, 0)] = (int(worte), liste)
     return felder
 
 
@@ -1271,15 +1337,21 @@ def _gegen_kern(y: dict, seiten: dict, tasten: list, wurzel: Path, p: Pruefung):
     for sid, els in seiten.items():
         for el in els:
             gezeigt.setdefault(el["vp"], set()).add(sid)
+    taste_vp, seite_vp, menue = y["vp"]["taste"], y["vp"]["seite"], k["seiten"]["S_MENUE"]
+    # Seiten des Kerns, die das Display selbst aus dem Menü öffnet und dorthin zurück (99 „Rezept“). Der Kern hält 99 dabei für das
+    # Menü (Code 4). Auch von dort geht es weiter, und auf denen aus esp_vorab schreibt der ESP schon, solange das Menü steht
+    hin = {t["folgeseite"] for t in tasten if t["vp"] == seite_vp and t["seite"] == menue and t["folgeseite"]}
+    vom_menue = {s for s in hin - set(eigen.get("esp_selbst") or [])
+                 if any(t["vp"] == seite_vp and t["seite"] == s and t["code"] == menue for t in tasten)}
+    vorab = vom_menue & set(eigen.get("esp_vorab") or [])
     for vp, wo in sorted(gezeigt.items()):
         if vp not in k["vps"] and not k["vp_esp"](vp, 1) and not von <= vp <= bis:
             p.f(f"Seite {min(wo)}: VP {vp:#06x} schreibt weder der Kern noch der ESP")
         if k["vp_esp"](vp, 1):
             fremd = sorted(s for s in wo if not k["seite_esp"](s))
-            fremd = [s for s in fremd if s not in (eigen.get("esp_selbst") or [])]
+            fremd = [s for s in fremd if s not in (eigen.get("esp_selbst") or []) and s not in vorab]
             if fremd and vp not in (eigen.get("esp_haupt") or []):
                 p.f(f"VP {vp:#06x}: Feld des ESP auf den Seiten {fremd}, die er nicht zeigen darf")
-    taste_vp, seite_vp = y["vp"]["taste"], y["vp"]["seite"]
     laufend = {vp for vp, a in k["vps"].items() if a - {"A_LISTE", "A_HELL"}}      # Liste nur nach dem Start, Helligkeit nur bei Standby
     for t in tasten:
         wo = f"Taste auf Seite {t['seite']}"
@@ -1293,12 +1365,22 @@ def _gegen_kern(y: dict, seiten: dict, tasten: list, wurzel: Path, p: Pruefung):
                 p.f(f"{wo}: Ziel {t['code']} ist keine eigene Seite")
         elif t["vp"] in laufend and k["vp_ausser"].get(t["vp"]) != t["seite"]:
             p.f(f"{wo}: VP {t['vp']:#06x} überschreibt der Kern laufend")
-    for s in eigen.get("esp_selbst") or []:       # der ESP kann sie nicht verlangen: Menü hin und Pfeil zurück wechseln selbst
-        menue = k["seiten"]["S_MENUE"]
-        hin = any(t["vp"] == seite_vp and t["seite"] == menue and t["code"] == s for t in tasten)
-        zurueck = any(t["vp"] == seite_vp and t["seite"] == s and t["code"] == menue for t in tasten)
-        if not (hin and zurueck):
-            p.f(f"Seite {s}: das Display wechselt nicht selbst aus dem Menü hin und zurück")
+    erreicht = set(vom_menue)  # selbst gewechselte Seiten, deren Weg belegt ist (auch über eine solche: Menü → Anzeigen → Region)
+    offen = list(eigen.get("esp_selbst") or [])   # der ESP kann sie nicht verlangen: Zeile hin und Pfeil zurück wechseln selbst
+    while True:
+        neu = []
+        for s in offen:
+            # Von wo aus: aus dem Menü, von einer Seite des ESP oder von einer schon belegten, und genau dorthin führt der Pfeil zurück
+            eltern = {t["seite"] for t in tasten if t["vp"] == seite_vp and t["code"] == s
+                      and (t["seite"] == menue or k["seite_esp"](t["seite"]) or t["seite"] in erreicht)}
+            if any(t["vp"] == seite_vp and t["seite"] == s and t["code"] in eltern for t in tasten):
+                neu.append(s)
+        if not neu:
+            break
+        erreicht.update(neu)
+        offen = [s for s in offen if s not in erreicht]
+    for s in offen:
+        p.f(f"Seite {s}: das Display wechselt nicht selbst aus dem Menü oder von einer Seite des ESP hin und zurück")
     if any(t["seite"] == k["fest"]["RR_SEITE_UPDATE"] for t in tasten):
         p.f(f"Seite {k['fest']['RR_SEITE_UPDATE']}: während des Updates antwortet niemand, keine Taste")
     fuell = k["nummern"]["RR_F_FUELLZEIT"]

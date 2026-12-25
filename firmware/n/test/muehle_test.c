@@ -364,6 +364,28 @@ static void start_des_esp(void)
     warte(MIN(30));
     PRUEFE(g_set == 0);
 
+    // Was Apple Home über den Endpunkt „Mühle“ sieht: nie den Wunsch, nur Bestätigtes
+    g_fall = "Matter";
+    nmu_init(&M);
+    PRUEFE(nmu_matter(&M, 1000, false) == 0 && nmu_matter(&M, 1000, true) == 4);   // noch nie gelesen: nicht „aus“ melden
+    start("Matter", NMU_B_JA, NMU_P_AUFHEIZEN, NMU_EIN_HAND, 1);
+    PRUEFE(nmu_matter(&M, T, true) == 2 && nmu_matter(&M, T, false) == 0);
+    nmu_hand(&M, T, false, NMU_Q_MATTER);
+    PRUEFE(nmu_anzeige(&M, T, true) == 1 && nmu_matter(&M, T, true) == 4);
+    warte(1000);
+    PRUEFE(g_dose == 0 && nmu_matter(&M, T, true) == 1);
+    bool an = true;
+    nmu_quelle_t q;
+    PRUEFE(nmu_geschaltet(&M, &an, &q) && !an && q == NMU_Q_MATTER && !strcmp(nmu_quelle_text(q), "von Hand über Matter"));
+    g_da = false;
+    nmu_hand(&M, T, true, NMU_Q_MATTER);
+    warte(NMU_ANZEIGE_MS + 1000);
+    PRUEFE(nmu_matter(&M, T, true) == 3);
+    warte(NMU_HAND_MS + 60000);
+    g_da = true;
+    warte(60000);
+    PRUEFE(g_dose == 0 && nmu_matter(&M, T, true) == 1);   // verfallen: wieder der wirkliche Zustand
+
     g_fall = "Merken";
     start("Merken", NMU_B_NEIN, NMU_P_UNBEKANNT, NMU_EIN_AUFGEHEIZT, 0);
     PRUEFE(nmu_merken(&M) == NMU_G_NICHTS);
@@ -521,7 +543,7 @@ static nmu_ergebnis_t fuehre(const nmu_dose_t *d, int an)
 }
 static bool erkenne(nmu_typ_t *t, char *k)
 {
-    return nmu_dose_erkennen("192.168.178.40", hole, NULL, &Q, PUFFER, sizeof PUFFER, "00112233445566778899aabbccddeeff", 1700000000, t, k, NAME);
+    return nmu_dose_erkennen("192.168.178.40", "", true, hole, NULL, &Q, PUFFER, sizeof PUFFER, "00112233445566778899aabbccddeeff", 1700000000, t, k, NAME);
 }
 
 // shelly-homekit 2.14.3 (github.com/mongoose-os-apps/shelly-homekit, src/shelly_rpc_service.cpp): Antworten ohne WLAN-Felder
@@ -679,6 +701,18 @@ static void dosen(void)
     for (int i = 0; i < NMU_TYPEN; i++) PRUEFE(nmu_typ_aus_text(nmu_typ_text((nmu_typ_t)i), &t) && t == (nmu_typ_t)i);
     PRUEFE(!nmu_typ_aus_text("http", &t) && !nmu_typ_aus_text("hue", &t) && !nmu_typ_aus_text(NULL, &t) && !strcmp(nmu_typ_text(NMU_T_MEROSS), "meross"));
 
+    g_fall = "Matter";
+    nmu_dose_t m = {.typ = NMU_T_MATTER, .ip = "192.168.178.40"};
+    PRUEFE(!nmu_dose_eingerichtet(&m));                     // eine Adresse zählt nicht, erst die Kopplung
+    m = (nmu_dose_t){.typ = NMU_T_MATTER, .kennung = "0123456789ABCDEF-2"};
+    PRUEFE(nmu_dose_eingerichtet(&m));
+    geraet(SHELLY1, 200, RELAIS_AN, 200);
+    PRUEFE(fuehre(&m, 1) == NMU_E_NETZ && fuehre(&m, -1) == NMU_E_NETZ && N.n == 0);   // keine einzige HTTP-Anfrage
+    PRUEFE(!strcmp(entwirf("{\"typ\":\"matter\"}", &(nmu_dose_t){.typ = NMU_T_SHELLY}, NULL, 0), "typ"));
+    PRUEFE(!strcmp(entwirf("{\"adresse\":\"192.168.178.40\"}", &(nmu_dose_t){.typ = NMU_T_MATTER, .kennung = "x"}, NULL, 0), "typ"));
+    nmu_dose_t weiter = m;                                  // andere Art: von vorn, von der Kopplung bleibt nichts
+    PRUEFE(!entwirf("{\"typ\":\"shelly\",\"adresse\":\"192.168.178.40\"}", &weiter, NULL, 0) && !weiter.kennung[0]);
+
     g_fall = "Shelly Gen1";
     nmu_dose_t d = {.typ = NMU_T_SHELLY, .ip = "192.168.178.40", .kennung = "5ECF7F1632E8"};
     PRUEFE(nmu_dose_eingerichtet(&d));
@@ -729,6 +763,15 @@ static void dosen(void)
     PRUEFE(fuehre(&d, 0) == NMU_E_OK && !strcmp(N.url[1], "http://192.168.178.40/cm?cmnd=Power%20Off"));
     geraet(TNET, 200, TAUS, 200);
     PRUEFE(fuehre(&d, 1) == NMU_E_UNVERSTAENDLICH);
+    {   // Die Pause der Suche (n_muehle.h, nmu_fragen) gilt nur für Meross: Tasmota wird jedes Mal neu erkannt
+        nmu_typ_t art;
+        char kennung[40];
+        geraet("", 404, "", 404);
+        N.antwort[2] = TNET;
+        N.status[2] = 200;
+        PRUEFE(nmu_dose_erkennen("192.168.178.40", "", false, hole, NULL, &Q, PUFFER, sizeof PUFFER, "00112233445566778899aabbccddeeff", 1700000000,
+                                 &art, kennung, NAME) && art == NMU_T_TASMOTA);
+    }
     snprintf(d.passwort, sizeof d.passwort, "a b&c#%%");
     // Das Passwort steht bei Tasmota lesbar in der Adresse: Es geht erst hinaus, wenn das Gerät wie Tasmota danach fragt
     for (int i = 0; i < 2; i++) {

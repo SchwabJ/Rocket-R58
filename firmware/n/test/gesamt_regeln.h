@@ -230,6 +230,7 @@ static void regeln_anzeige(int64_t ms)
     Q.zustand_vor = L.zustand;
     Q.verriegelt_vor = L.verriegelt;
     if (DA.strom && DA.seite < DA_SEITEN) Q.seiten[DA.seite] = true;
+    if (DA.e && DA.e->z.tabelle_voll) verstoss("Nachgebautes Display: Speicher voll, Werte gehen verloren", DA.e->z.tabelle_voll, ne_belegt(DA.e));
     if (DA.falsch) {
         verstoss(DA.falsch_text, (double)DA.falsch, 0);
         DA.falsch = 0;
@@ -275,8 +276,8 @@ static void regeln_anzeige(int64_t ms)
         if (Q.wert[i] == 11) verstoss(i ? "Display zeigt falsche Dampftemperatur (VP, °C)" : "Display zeigt falsche Kaffeetemperatur (VP, °C)", z, L.t_ok[i] ? t : -1);
         if (i) Q.t_n++;
         const int s = da_vp((uint16_t)(0x1103 + i));
-        // Auf das Grad genau (°F abgeschnitten, or_anzeige.c grad). Dampfkessel aus: genau 0, ab Hauptplatine 1.7
-        const int g = i && !L.dampf_an ? 0 : f ? L.soll[i] / 10 * 9 / 50 + 32 : (L.soll[i] + 50) / 100;
+        // Auf das Grad genau (°F gerundet wie in der App, ab Hauptplatine 1.12, or_anzeige.c grad). Dampfkessel aus: genau 0, ab 1.7
+        const int g = i && !L.dampf_an ? 0 : f ? (L.soll[i] / 10 * 9 + 25) / 50 + 32 : (L.soll[i] + 50) / 100;
         Q.wert[2 + i] = s == g ? 0 : Q.wert[2 + i] + 1;
         if (Q.wert[2 + i] == 11) verstoss(i ? "Display zeigt falschen Dampf-Soll (VP, richtig)" : "Display zeigt falschen Kaffee-Soll (VP, richtig)", s, g);
     }

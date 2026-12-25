@@ -114,7 +114,7 @@ PLATZ = {
     "R41": (11.5, 20.05, 180, "F"),
 }
 
-# JLC-Teile ausserhalb des Zero (keine mehr; bis 10.12.2026 R31 links unter J1)
+# JLC-Teile ausserhalb des Zero (keine mehr; R31 links unter J1)
 LINKS = ()
 
 
@@ -614,7 +614,7 @@ def schreiben(board, fps, netzobj, r, tracks, vias, ziel, fehler):
     # Massevias: Raster 2 mm, wo frei (nicht in Sperrflaechen ausser unter dem Modul)
     n = 0
     y = 1.0
-    # nicht in ein GND-Pad setzen (via_frei erlaubt dasselbe Netz; 10.12.2026 lagen zwei Vias im Pad J4.1)
+    # nicht in ein GND-Pad setzen (via_frei erlaubt dasselbe Netz; einmal lagen zwei Vias im Pad J4.1)
     gnd_pads = [p for f in fps.values() for p in f.Pads() if p.GetNetname() == "GND"]
 
     def auf_pad(x, y):

@@ -423,19 +423,38 @@ bool nl_ziel(const n_kern_t *k, uint32_t rezept, nl_ziel_t *z)
     return !isnan(r[0]) && !isnan(r[1]);
 }
 
+uint32_t nl_rezept_jetzt(const n_kern_t *k, uint32_t rezept) { return k->rz.ziel_hand && rezept == k->rz.aktiv ? 0 : rezept; }
+
+void nl_letzter_festhalten(n_kern_t *k)
+{
+    nl_t *l = &k->l;
+    if (!l->letzter_da || l->letzter_fest) return;
+    nl_ziel_t z;
+    l->fest_gilt = nl_ziel(k, l->letzter_rezept, &z);
+    l->fest_von = z.von;
+    l->fest_bis = z.bis;
+    l->fest_warn = z.warn;
+    l->fest_rezept = z.rezept;
+    l->letzter_fest = true;
+}
+
+long nl_sekunden(double dauer_s) { return (long)(dauer_s + 1e-6); }   // wie beide Displays: abgeschnitten
+
 uint8_t nl_bewertung(const n_kern_t *k, uint32_t rezept, double d)
 {
     nl_ziel_t z;
     if (!nl_ziel(k, rezept, &z)) return NLB_KEINE;
+    d = (double)nl_sekunden(d);          // das Urteil gilt für die Zahl, die die Displays zeigen
     if (d < z.von) return NLB_KURZ;
     if (d <= z.bis) return NLB_ZIEL;
     return d < z.warn ? NLB_LANG : NLB_WARNUNG;
 }
 
-static void ziel_objekt(const n_kern_t *k, bool da, uint32_t rezept, n_json_t *j)
+static void ziel_objekt(const n_kern_t *k, bool da, uint32_t rezept, const nl_ziel_t *fest, n_json_t *j)
 {
     nl_ziel_t z;
-    if (!da || !nl_ziel(k, rezept, &z)) {
+    if (fest) z = *fest;
+    if (!da || (!fest && !nl_ziel(k, rezept, &z))) {
         nj_null(j);
         return;
     }
@@ -457,9 +476,10 @@ void nl_ziel_json(const n_kern_t *k, n_json_t *j)
     const nl_t *l = &k->l;
     nj_obj(j);
     nj_key(j, "jetzt");
-    ziel_objekt(k, true, l->bezug_aktiv ? l->lauf_rezept : k->rz.aktiv, j);
+    ziel_objekt(k, true, nl_rezept_jetzt(k, l->bezug_aktiv ? l->lauf_rezept : k->rz.aktiv), NULL, j);
     nj_key(j, "letzter");
-    ziel_objekt(k, l->letzter_da, l->letzter_rezept, j);
+    const nl_ziel_t fest = {.von = l->fest_von, .bis = l->fest_bis, .warn = l->fest_warn, .rezept = l->fest_rezept};
+    ziel_objekt(k, l->letzter_da && (!l->letzter_fest || l->fest_gilt), l->letzter_rezept, l->letzter_fest ? &fest : NULL, j);
     nj_obj_ende(j);
 }
 
@@ -787,6 +807,7 @@ static void bezug_schritt(n_kern_t *k, int64_t ms, const n_wert_t *laeuft, const
         const nrz_rezept_t *rz = nrz_aktiv(k);
         l->lauf_rezept = rz ? rz->id : 0;
         l->lauf_soll = h_sk ? sk : NAN;
+        l->lauf_vorbr = nrz_vorbr_jetzt(k);
         l->lauf_dauer_max = h_dauer ? dz : NAN;
         l->lauf_naechste_ms = ms + 1000;
         n_json_t j;
@@ -836,7 +857,15 @@ static void bezug_schritt(n_kern_t *k, int64_t ms, const n_wert_t *laeuft, const
         b.dauer_s = d;
         // Von der Anleitung gekennzeichnet; ganz kurz oder lang ist es kein Durchgang und zählt wie sonst
         if (b.klasse != NLK_REINIGUNG || d < 5.0 || d > 20.0) b.klasse = klasse_von(k, d);
-        b.bewertung = b.klasse == NLK_BEZUG ? nl_bewertung(k, l->lauf_rezept, d) : NLB_KEINE;
+        b.bewertung = b.klasse == NLK_BEZUG ? nl_bewertung(k, nl_rezept_jetzt(k, l->lauf_rezept), d) : NLB_KEINE;
+        if (b.klasse == NLK_BEZUG) {
+            l->letzter_fest = false;
+            if (nl_rezept_jetzt(k, l->lauf_rezept) != l->lauf_rezept) {   // Fenster von Hand: danach bewertet, so bleibt es
+                l->letzter_da = true;
+                l->letzter_rezept = 0;
+                nl_letzter_festhalten(k);
+            }
+        }
         b.erholung_s = -1;
         if (!l->bezuege) l->bezuege = (nl_bezug_t *)calloc(NL_BEZUEGE, sizeof(nl_bezug_t));
         nl_bezug_t *e = NULL;
@@ -865,7 +894,10 @@ static void bezug_schritt(n_kern_t *k, int64_t ms, const n_wert_t *laeuft, const
         l->geaendert |= NL_GEAENDERT_BEZUEGE;
         const nl_bezug_t *x = e ? e : &b;
         // Logbuch: jeder Bezug (Klasse bezug, auch nach der Reinigungserkennung) mit Rezept und Soll vom Start
-        if (x->klasse == NLK_BEZUG) nrz_bezug_fertig(k, x, l->lauf_rezept, l->lauf_soll);
+        if (x->klasse == NLK_BEZUG) {
+            nrz_vorbr_merken(k, (uint32_t)x->nr, l->lauf_vorbr);
+            nrz_bezug_fertig(k, x, l->lauf_rezept, l->lauf_soll);
+        }
         l->bew_neu = true;
         n_json_t j;
         nj_init(&j, 1024);

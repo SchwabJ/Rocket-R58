@@ -57,7 +57,7 @@ python3 werkzeuge/display_update/display_update.py probe --esp <IP-des-ESP>
 python3 werkzeuge/display_update/display_update.py flashen <Satz auf dem Display> <neuer Satz> --esp <IP-des-ESP>
 ```
 
-`lesen` und `abgleich` lesen nur. `probe` schreibt einen Block in unbenutzten Speicher. Ein großes Update dauert rund 22 Minuten. Auf der erprobten Maschine lief dieser Weg am 24.12.2026. Notweg bleibt die SD-Karte.
+`lesen` und `abgleich` lesen nur. `probe` schreibt einen Block in unbenutzten Speicher. Ein großes Update dauert rund 22 Minuten. Auf der erprobten Maschine lief dieser Weg. Notweg bleibt die SD-Karte.
 
 **Bei Abbruch** läuft der alte Satz weiter, bis die letzten Tabellen übertragen sind. Denselben Befehl erneut starten, er macht an der Stelle weiter.
 
@@ -65,4 +65,4 @@ python3 werkzeuge/display_update/display_update.py flashen <Satz auf dem Display
 
 ## Kleines Display (Shot-Timer)
 
-Erstes Mal nur über CN3, siehe [Flashen und einrichten](aufsetzen.md#12-fertig-machen). Danach in der App: Einstellungen › An der Maschine › Kleines Display › Software. Nur im Standby. Dauer etwa 18 Sekunden, auf dem Umweg „blind“ über die Hauptplatine etwa 5,5 Minuten. Das Display meldet nichts zurück, ob es geklappt hat, sieht man nur am Glas.
+Erstes Mal nur über CN3, siehe [Flashen und einrichten](aufsetzen.md#12-fertig-machen). Danach in der App: Einstellungen › An der Maschine › Kleines Display › Software. Nur im Standby. Dauer etwa 6 Minuten. So lange nicht ausschalten und die App am besten schließen: Jede Abfrage kann ein Paket stören, zu viele davon brechen das Update ab. Dann einfach noch einmal starten. Das Display meldet nichts zurück, ob es geklappt hat, sieht man nur am Glas.

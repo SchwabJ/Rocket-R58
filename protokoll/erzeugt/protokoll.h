@@ -162,11 +162,14 @@ rp_absicht_t rp_absicht_suchen(const char *art); /* unbekannt → RP_A_ANZAHL */
 #define RP_REGEL_ENERGIE_GRUNDLAST_W 3
 #define RP_REGEL_ANZEIGE_TEMPERATUR "C"
 #define RP_REGEL_ANZEIGE_DRUCK "bar"
+#define RP_REGEL_UHR_QUELLE "internet"
+#define RP_REGEL_UHR_ZONE "Europe/Berlin"
 #define RP_REGEL_ANZEIGE_HELLIGKEIT_TAG 100
 #define RP_REGEL_ANZEIGE_HELLIGKEIT_NACHT 40
 #define RP_REGEL_ANZEIGE_HELLIGKEIT_STANDBY 15
 #define RP_REGEL_ANZEIGE_NACHT_VON "22:00"
 #define RP_REGEL_ANZEIGE_NACHT_BIS "06:00"
+#define RP_REGEL_ANZEIGE_SHOTS_TASTE "an"
 #define RP_REGEL_ANZEIGE_SCHONER_MIN 10
 #define RP_REGEL_ANZEIGE_BEZUG_RUECKKEHR_S 30
 #define RP_REGEL_LED_AN "aus"
@@ -179,8 +182,14 @@ rp_absicht_t rp_absicht_suchen(const char *art); /* unbekannt → RP_A_ANZAHL */
 #define RP_REGEL_MUEHLE_EINSCHALTEN "aufgeheizt"
 #define RP_REGEL_MUEHLE_AUS_MIT_STANDBY "an"
 #define RP_REGEL_SHOT_AUSBEUTE_G NAN  /* nicht gesetzt */
-#define RP_REGEL_SHOT_BEI_ZIEL_BEENDEN 0
-#define RP_REGEL_SHOT_VORLAUF_G 0
+#define RP_REGEL_SHOT_ENDE_ART "aus"
+#define RP_REGEL_SHOT_ENDE_S 35
+#define RP_REGEL_SHOT_ENDE_AB "hebel"
+#define RP_REGEL_SHOT_ENDE_NOTGRENZE_S 0
+#define RP_REGEL_SHOT_ENDE_LERNEN "an"
+#define RP_REGEL_WAAGE_BEIM_BEZUG "an"
+#define RP_REGEL_WAAGE_AUS_NACH_MIN 2
+#define RP_REGEL_FUNK_BLUETOOTH "bedarf"
 #define RP_REGEL_WARTUNG_ENTKALKEN_LITER NAN  /* nicht gesetzt */
 #define RP_REGEL_WARTUNG_FILTER_LITER NAN  /* nicht gesetzt */
 #define RP_REGEL_DIAGNOSE_WARN_HEIZSTROM "an"

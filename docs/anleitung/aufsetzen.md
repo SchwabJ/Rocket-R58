@@ -447,7 +447,7 @@ Bleib dabei und schau auf die Manometer. Werte der erprobten Maschine bei 96 und
 ## 12. Fertig machen
 
 1. **Kennwort setzen:** Einstellungen › Verbindungen › Kennwort. Ohne Kennwort kann jedes Gerät im Heimnetz die Maschine bedienen und bespielen. Gib sie nie ins Internet frei.
-2. **Deine Werte eintragen:** Temperaturen, Zeitplan, Zielfenster. Die Fotos aus Schritt 5 helfen.
+2. **Deine Werte eintragen:** Temperaturen, Zeitplan, Shot-Ziel. Die Fotos aus Schritt 5 helfen.
 3. **Apple Home, Home Assistant oder Homebridge** verbinden: [Bedienung](bedienung.md).
 4. **Kleines Display.** Es hat einen eigenen Chip und bekommt seine Software einmal vom SuperMini. Auch hier ist Rockets Programm danach weg. Netzstecker gezogen, sein Kabel zur Maschine ab, Brücke 10–G steckt. **CN3 ist anders belegt als CNP:** die Drähte nach diesem Bild neu stecken.
 

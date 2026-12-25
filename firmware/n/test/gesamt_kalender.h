@@ -105,8 +105,8 @@ static void kalender_display(void)
     PRUEFE(!BIS(L.betrieb, 180), "der ausgeschaltete Kalender schaltet ein");
 }
 
-// Der ⓘ im Menü führt auf „Weitere Einstellungen“ (37), von dort geht es zu „Zustand“ (26)
-static bool zum_zustand(void) { return auf(101, 37) && auf(101, 26); }
+// Der ⓘ im Menü führt auf „Weitere Einstellungen“ (37), von dort wechselt das Display selbst zu „Zustand“ (53)
+static bool zum_zustand(void) { return auf(101, 37) && wischen(53); }
 
 static void esp_seiten(void)
 {
@@ -118,7 +118,7 @@ static void esp_seiten(void)
     g_wo = "Seite Zustand";
     PRUEFE(zum_zustand(), "Seite %d", DA.seite);
     PRUEFE(da_vp(0x3020) != 0 && da_vp(0x3028) != 0, "keine Versionen: %d, %d", da_vp(0x3020), da_vp(0x3028));
-    PRUEFE(auf(102, 37) && auf(101, 26), "zurück und wieder hin: Seite %d", DA.seite);
+    PRUEFE(wischen(37) && wischen(53), "zurück und wieder hin: Seite %d", DA.seite);
     hebel(true);
     PRUEFE(BIS(DA.seite == 3 && (L.aus & A_PUMPE), 1), "Bezug von der ESP-Seite: Seite %d", DA.seite);
     laufen(5000);
@@ -136,7 +136,7 @@ static void esp_seiten(void)
     PRUEFE(tippen(48) && !L.verriegelt, "Quittieren: %X", (unsigned)L.verriegelt);
     PRUEFE(tippen(11) && L.betrieb && wischen(4) && zum_zustand(), "Seite %d", DA.seite);
     PRUEFE(da_vp(0x3030) != 0, "Seite Zustand nennt den letzten Fehler nicht");
-    PRUEFE(auf(102, 37) && auf(102, 4), "zurück: Seite %d", DA.seite);
+    PRUEFE(wischen(37) && auf(102, 4), "zurück: Seite %d", DA.seite);
     g_wo = "ohne ESP";
     esp_aus();
     laufen(3000);
@@ -145,22 +145,57 @@ static void esp_seiten(void)
     esp_neu(1000, false, 0);
     laufen(8000);
     PRUEFE(zum_zustand() && da_vp(0x3020) != 0, "ESP wieder da: Seite %d", DA.seite);
-    PRUEFE(auf(102, 37) && auf(102, 4) && wischen(2) && DA.seite == 2, "Seite %d", DA.seite);
+    PRUEFE(wischen(37) && auf(102, 4) && wischen(2) && DA.seite == 2, "Seite %d", DA.seite);
 }
 
-// „Anzeigen“ gegen den echten Kern: Die Sprachwahl wechselt das Display selbst, ihr Pfeil führt ins Menü, der ESP holt Seite 32 zurück
+// „Anzeigen“ gegen den echten Kern. „Anzeigen“ (55) und seine Unterseiten wechselt das Display selbst. „Region“ (34): °C/°F setzen die
+// Regel und gehen an die Hauptplatine; die Sprachwahl wechselt das Display selbst, ihr Pfeil führt ins Menü, der ESP holt 34 zurück
 static void anzeigen_display(void)
 {
     g_wo = "Anzeigen am Display";
     anlage_neu(93, 122);
     PRUEFE(BIS(DA.seite == 2 && web_stimmt() && n_regel_bereit(&R), 30), "Start: Seite %d", DA.seite);
-    PRUEFE(wischen(4) && auf(111, 31), "Anzeigen: Seite %d", DA.seite);
-    PRUEFE(auf(112, 32), "Großes Display: Seite %d", DA.seite);
+    PRUEFE(wischen(4) && wischen(55), "Anzeigen: Seite %d", DA.seite);
+    PRUEFE(wischen(32) && wischen(55), "Großes Display und zurück: Seite %d", DA.seite);
+    g_wo = "Status-LED am Display";
+    PRUEFE(wischen(51), "Zeile Status-LED: Seite %d", DA.seite);
+    laufen(2000);
+    const uint16_t led = da_vp(0x3054);
+    PRUEFE(DA.seite == 51 && tippen(136), "Schalter auf Seite %d", DA.seite);
+    laufen(2000);
+    PRUEFE(DA.seite == 51 && da_vp(0x3054) == !led, "LED %u → %u", led, da_vp(0x3054));
+    PRUEFE(tippen(136), "zurückschalten");
+    laufen(2000);
+    PRUEFE(da_vp(0x3054) == led && wischen(55), "Pfeil zurück: Seite %d", DA.seite);
+    laufen(2000);
+    g_wo = "Region am Display";
+    PRUEFE(wischen(34), "Region: Seite %d", DA.seite);
+    laufen(2000);
+    PRUEFE(da_vp(0x3058) == 1, "Marke %u", da_vp(0x3058));
+    PRUEFE(tippen(143), "°F");
+    laufen(3000);
+    PRUEFE(DA.seite == 34 && da_vp(0x3058) == 2 && da_vp(0x1010) == 1 && !strcmp(nk_regel_text(K, "anzeige.temperatur", ""), "F"),
+           "°F: Seite %d, Marke %u, Platine %u", DA.seite, da_vp(0x3058), da_vp(0x1010));
+    PRUEFE(tippen(142), "°C");
+    laufen(3000);
+    PRUEFE(da_vp(0x3058) == 1 && da_vp(0x1010) == 0 && !strcmp(nk_regel_text(K, "anzeige.temperatur", ""), "C"), "°C: %u %u",
+           da_vp(0x3058), da_vp(0x1010));
+    g_wo = "Sprache am Display";
     PRUEFE(wischen(11), "Sprache: Seite %d", DA.seite);
     laufen(1000);
-    PRUEFE(tippen(12) && seite(32), "zurück von der Sprache: Seite %d", DA.seite);
+    PRUEFE(da_schreiben(0x1100, 1), "English");
     laufen(1000);
-    PRUEFE(auf(102, 31) && auf(102, 4), "Pfeile: Seite %d", DA.seite);
+    PRUEFE(tippen(12) && seite(34), "zurück von der Sprache: Seite %d", DA.seite);
+    laufen(3000);
+    PRUEFE(wischen(55) && wischen(4), "Pfeile: Seite %d", DA.seite);
+    // Gespeichert hat die Hauptplatine: Ein neu gestarteter ESP liest die Sprache von ihr
+    esp_aus();
+    laufen(3000);
+    esp_neu(1000, false, 0);
+    laufen(8000);
+    PRUEFE(n_regel_bereit(&R), "ESP wieder da");
+    const nrg_einst_t *sp = n_regel_einst(&R, RR_E_SPRACHE);
+    PRUEFE(sp && sp->wert == 1 && da_vp(0x1100) == 1, "Sprache gespeichert: %d, Display %u", sp ? (int)sp->wert : -1, da_vp(0x1100));
 }
 
 static void teil_kalender(void)

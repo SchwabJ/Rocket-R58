@@ -652,6 +652,34 @@ static void anz_bezug(void)
     S.m.hebel = false;
     sim(1);
     PRUEF(abs(vp(0x101E) - 1010) <= 1);
+    // Tasten des ESP auf der Bezugsseite, ab 216: jede genau einmal. Alle anderen des ESP und seine Seiten bleiben im Bezug gesperrt
+    PRUEF_GL(einst(RR_E_VORBRUEHEN_AN, 0), RR_OK);
+    sim(6);
+    S.m.hebel = true;
+    PRUEF(auf(3));
+    S.anz_n = 0;
+    PRUEF(tippen(215, 3) && tippen(100, 3) && tippen(26, 3));
+    PRUEF_GL(anz_zaehlen(RR_ANZ_TASTE, -1, -1), 0);
+    PRUEF(tippen(216, 3) && tippen(217, 3) && tippen(218, 3) && tippen(217, 3));
+    PRUEF(anz_zaehlen(RR_ANZ_TASTE, 3, 216) == 1 && anz_zaehlen(RR_ANZ_TASTE, 3, 217) == 2 && anz_zaehlen(RR_ANZ_TASTE, 3, 218) == 1);
+    PRUEF_GL(anz_zaehlen(RR_ANZ_TASTE, -1, -1), 4);
+    PRUEF_GL(befehl(RR_B_ANZEIGE_SEITE, 25), RR_FALSCHER_ZUSTAND);
+    PRUEF(or_zustand == RR_Z_BEZUG && D.seite == 3);
+    S.s3 = false;                                          // ohne ESP: quittiert, sonst nichts, keine Hinweisseite
+    sim(2);
+    PRUEF(!or_verbunden);
+    S.anz_n = 0;
+    PRUEF(tippen(216, 3) && tippen(218, 3) && tippen(100, 3));
+    sim(1);
+    PRUEF(or_zustand == RR_Z_BEZUG && D.seite == 3);
+    S.s3 = true;
+    sim(2);
+    PRUEF_GL(anz_zaehlen(RR_ANZ_TASTE, -1, -1), 0);        // auch nachträglich nicht
+    PRUEF(or_verbunden && or_zustand == RR_Z_BEZUG);
+    taste(10);                                             // Aus bleibt Aus
+    PRUEF(SIM_BIS(or_zustand == RR_Z_STANDBY, 0.5));
+    S.m.hebel = false;
+    sim(1);
     ANZ_SAUBER();
 }
 
@@ -854,6 +882,8 @@ static void anz_weiter_fuellen(void)
     PRUEF(tippen(48, 60 + RR_F_STROM_MASCHINE));
     PRUEF(S.aus == 0);
     PRUEF(tippen(48, 1));
+    PRUEF(tippen(11, 54));                                 // Das Ja bleibt nicht liegen, die Frage kommt wieder (bis 1.12 füllte er)
+    PRUEF(gesperrt(5));
     // Das Wasser kommt an: voll, aufheizen. Danach ist ein Netz-Aus wieder harmlos
     PRUEF(frage_kalt());
     S.sonde_zwang = -1;
@@ -1276,6 +1306,47 @@ static void anz_durchreichen(void)
     ANZ_SAUBER();
 }
 
+// „Shots“, die verschobenen Seiten und „Datum / Uhrzeit“: Seiten und Tasten des großen Satzes, der Kern bleibt wie er ist
+static void anz_shots_wege(void)
+{
+    printf("Anzeige: Wege von „Shots“, „Anzeigen“ und Datum\n");
+    anz_neu(93, 122);
+    sim_start(1);
+    PRUEF(auf(2));
+    sim(1);
+    S.anz_n = 0;
+    // Leiste auf Seite 2 und Menüzeile: Die Taste geht an den ESP, der darf 26 verlangen
+    PRUEF(tippen(180, 2) && anz_zaehlen(RR_ANZ_TASTE, 2, 180) == 1);
+    PRUEF_GL(befehl(RR_B_ANZEIGE_SEITE, 26), RR_OK);
+    PRUEF(auf(26));
+    sim(0.3);
+    uint16_t w[4] = {1, 2, 3, 4};
+    PRUEF_GL(anz_schreiben(0x3900, w, 4), RR_OK);
+    sim(0.3);
+    PRUEF(vp(0x3903) == 4);
+    blaettern(4);
+    sim(0.3);
+    PRUEF(tippen(181, 4) && anz_zaehlen(RR_ANZ_TASTE, 4, 181) == 1);
+    // „Anzeigen“, „Kleines Display“, „Zustand“: Das Display wechselt selbst, der ESP erfährt es. Verlangen darf er von dort nichts
+    static const uint8_t SELBST[3] = {55, 52, 53};
+    for (int i = 0; i < 3; i++) {
+        blaettern(SELBST[i]);
+        sim(0.5);
+        PRUEF(D.seite == SELBST[i] && anz_zaehlen(RR_ANZ_SEITE, SELBST[i], 0) == 1);
+        PRUEF_GL(befehl(RR_B_ANZEIGE_SEITE, 4), RR_FALSCHER_ZUSTAND);
+    }
+    blaettern(99);                                          // Shot-Ziel: − und + gehen an den ESP
+    sim(0.5);
+    PRUEF(tippen(201, 99) && anz_zaehlen(RR_ANZ_TASTE, 99, 201) == 1);
+    // „Datum / Uhrzeit“ ohne ESP: Auf 39 weist der Kern jede Taste ab, deshalb erst die eigene Seite 56 des Displays
+    blaettern(39);
+    sim(0.5);
+    PRUEF(!tippen(13, 12));
+    blaettern(56);
+    sim(0.5);
+    PRUEF(tippen(13, 12));
+}
+
 static void anz_standby_regel(void)
 {
     printf("Anzeige: Standby nach 15 min nur, wenn ESP und Display schweigen\n");
@@ -1321,6 +1392,7 @@ static void test_anzeige(void)
     anz_bezug();
     anz_fehler();
     anz_weiter_fuellen();
+    anz_shots_wege();
     anz_uhr();
     anz_leitung();
     anz_durchreichen();

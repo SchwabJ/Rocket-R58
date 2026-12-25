@@ -538,7 +538,7 @@
    },
    "status": "wahrscheinlich",
    "label": "Temperatureinheit",
-   "text": "gemessen",
+   "text": "Am Gerät belegt",
    "herkunft": "gemessen",
    "quelle_text": "VP 1105 (Abbildung)",
    "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
@@ -590,7 +590,7 @@
    },
    "status": "wahrscheinlich",
    "label": "Kaffee",
-   "text": "Kleiner Kessel für die Brühgruppe (Soll 96 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.kaffee.am_soll",
+   "text": "Kleiner Kessel für die Brühgruppe (Soll 96 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert (springt in derselben Sekunde wie VP 1103, zittert bei „bereit“ nie). Siehe kessel.kaffee.am_soll",
    "herkunft": "gemessen",
    "quelle_text": "VP 1011",
    "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
@@ -634,7 +634,7 @@
    },
    "status": "wahrscheinlich",
    "label": "Dampf",
-   "text": "Großer Kessel für die Milch (bis 126 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert. Siehe kessel.dampf.am_soll",
+   "text": "Großer Kessel für die Milch (bis 126 °C). Nur unter dem Soll eine Messung: Im Band um das Soll sendet die Maschine exakt den Sollwert (springt mit VP 1104). Siehe kessel.dampf.am_soll",
    "herkunft": "gemessen",
    "quelle_text": "VP 1012",
    "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
@@ -684,7 +684,7 @@
    },
    "status": "wahrscheinlich",
    "label": "Dampfkessel an",
-   "text": "gemessen",
+   "text": "Am Gerät belegt",
    "herkunft": "gemessen",
    "quelle_text": "VP 1010 Bit 2",
    "hinweis": "wahrscheinlich, gezielter Beleg fehlt"
@@ -1959,8 +1959,8 @@
     60
    ],
    "einheit": "s",
-   "label": "Zielfenster ab",
-   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Zielfenster keine Bewertung der Shots",
+   "label": "Shot-Ziel ab",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen. Ohne Shot-Ziel keine Bewertung der Shots",
    "nur_lesen": false
   },
   {
@@ -1971,7 +1971,7 @@
     60
    ],
    "einheit": "s",
-   "label": "Zielfenster bis",
+   "label": "Shot-Ziel bis",
    "text": "Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen",
    "nur_lesen": false
   },
@@ -2224,6 +2224,24 @@
    "nur_lesen": false
   },
   {
+   "id": "uhr.quelle",
+   "standard": "internet",
+   "werte": [
+    "internet",
+    "manuell"
+   ],
+   "label": "Uhrzeit",
+   "text": "internet = aus dem Netz (NTP), manuell = von Hand gestellt",
+   "nur_lesen": false
+  },
+  {
+   "id": "uhr.zone",
+   "standard": "Europe/Berlin",
+   "label": "Zeitzone",
+   "text": "IANA-Name, gilt für Zeitpläne, Logbuch und beide Displays",
+   "nur_lesen": false
+  },
+  {
    "id": "anzeige.helligkeit_tag",
    "standard": 100,
    "bereich": [
@@ -2267,6 +2285,17 @@
    "id": "anzeige.nacht_bis",
    "standard": "06:00",
    "label": "Nacht bis",
+   "nur_lesen": false
+  },
+  {
+   "id": "anzeige.shots_taste",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Taste „Shots“",
+   "text": "Vierte Taste auf der Hauptseite des großen Displays: Rezepte und Verlauf",
    "nur_lesen": false
   },
   {
@@ -2403,31 +2432,100 @@
    "einheit": "g",
    "nachkomma": 1,
    "label": "Zielgewicht im Becher",
-   "text": "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Nur Ersatzplatine mit Waage. Gewogen wird, was seit Bezugsbeginn dazukommt",
+   "text": "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Braucht eine Waage. Gewogen wird, was seit Bezugsbeginn dazukommt",
    "nur_lesen": false
   },
   {
-   "id": "shot.bei_ziel_beenden",
-   "standard": 0,
-   "bereich": [
-    0,
-    1
+   "id": "shot.ende_art",
+   "standard": "aus",
+   "werte": [
+    "aus",
+    "gewicht",
+    "zeit",
+    "zuerst"
    ],
-   "label": "Bei Zielgewicht beenden",
-   "text": "0 = aus (Werk), 1 = die Pumpe geht aus, sobald das Zielgewicht abzüglich Vorlauf erreicht ist. Nur Ersatzplatine mit Waage und Zielgewicht",
+   "label": "Bezug beenden",
+   "text": "aus = von Hand; gewicht = beim Zielgewicht; zeit = nach der Bezugszeit, auch ohne Waage; zuerst = Gewicht oder Zeit, was eher eintritt. Fällt die Waage aus, zählt nur noch die Zeit",
    "nur_lesen": false
   },
   {
-   "id": "shot.vorlauf_g",
+   "id": "shot.ende_s",
+   "standard": 35,
+   "bereich": [
+    3,
+    180
+   ],
+   "einheit": "s",
+   "label": "Bezugszeit bis zum Ende",
+   "text": "gilt bei zeit und zuerst",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.ende_ab",
+   "standard": "hebel",
+   "werte": [
+    "hebel",
+    "tropfen"
+   ],
+   "label": "Bezugszeit zählt ab",
+   "text": "hebel = wie auf den Displays, mit Vorbrühen nach dessen Pause; tropfen = ab dem ersten Tropfen auf der Waage, wirkt nur mit Notgrenze",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.ende_notgrenze_s",
    "standard": 0,
    "bereich": [
     0,
-    10
+    180
    ],
-   "einheit": "g",
-   "nachkomma": 1,
-   "label": "Vorlauf vor dem Ziel",
-   "text": "so viele Gramm vor dem Zielgewicht geht die Pumpe aus, damit das Nachtropfen das Ziel trifft. 0 = kein Vorlauf. Das Nachtropfen der Maschine ist nicht gemessen: am Gerät ermitteln",
+   "einheit": "s",
+   "label": "Notgrenze ab Hebel",
+   "text": "spätestens dann endet der Bezug, wenn er überhaupt von selbst endet. 0 = keine",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.ende_lernen",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Nachtropfen lernen",
+   "text": "Der Stopp kommt so viel früher, wie erfahrungsgemäß noch nachläuft. an = jeder saubere Bezug verbessert das",
+   "nur_lesen": false
+  },
+  {
+   "id": "waage.beim_bezug",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Waage beim Bezug nutzen",
+   "text": "aus = Der Bezug endet nicht nach Gewicht, auch wenn Rezept oder shot.ende_art das sagen, und der Hebel schaltet die Waage nicht ein. Ziel und Rezept bleiben gespeichert. Die Taste oben links am großen Display stellt dasselbe",
+   "nur_lesen": false
+  },
+  {
+   "id": "waage.aus_nach_min",
+   "standard": 2,
+   "bereich": [
+    0,
+    60
+   ],
+   "einheit": "min",
+   "label": "Waage: Ausschalten nach dem Bezug",
+   "text": "Der Hebel schaltet die Waage ein, so lange nach dem Bezug schaltet die Maschine sie wieder aus. 0 = nur mit dem Standby. Wer sie sonst von Hand einschaltet, behält sie an",
+   "nur_lesen": false
+  },
+  {
+   "id": "funk.bluetooth",
+   "standard": "bedarf",
+   "werte": [
+    "bedarf",
+    "aus"
+   ],
+   "label": "Bluetooth",
+   "text": "bedarf = läuft nur, solange noch keine Steuerung (Apple Home) gekoppelt ist; aus = nie, gekoppelt wird dann über das WLAN. Ohne Bluetooth läuft das WLAN außer im Standby ohne Stromsparen, die Werte der Waage kommen schneller an",
    "nur_lesen": false
   },
   {
@@ -2733,7 +2831,7 @@
     25
    ],
    "label": "Anzahl LEDs Unterboden",
-   "text": "höchstens 25 (Vorgabe). Die Stromgrenze rechnet mit dieser Zahl: mit weniger LEDs als eingetragen leuchtet der Streifen schwächer als möglich, mit mehr als eingetragen wäre die Grenze zu hoch",
+   "text": "höchstens 25. Die Stromgrenze rechnet mit dieser Zahl: mit weniger LEDs als eingetragen leuchtet der Streifen schwächer als möglich, mit mehr als eingetragen wäre die Grenze zu hoch",
    "nur_lesen": false
   },
   {
@@ -3101,16 +3199,6 @@
     "gleich": true
    },
    {
-    "id": 7,
-    "name": "Wartung fällig",
-    "typ": "kontaktsensor",
-    "wert": "wartung.faellig",
-    "stufe": "1a",
-    "geplant": false,
-    "text": "OFFEN = eine Wartung ist fällig, geschlossen = nichts fällig. Offen, weil Apple Home offene Kontakte hervorhebt und beim Öffnen benachrichtigen kann",
-    "gleich": false
-   },
-   {
     "id": 8,
     "name": "Wasser im Gerät",
     "typ": "wassermelder",
@@ -3128,16 +3216,6 @@
     "stufe": "1a",
     "geplant": false,
     "text": "Electrical Sensor: Leistung (ActivePower, mW) und seit Einbau aufsummierte Energie (CumulativeEnergyImported, mWh). Nur auf der Ersatzplatine (Gesamtstrom von U14); Leistung = Strom × 230 V Nennspannung, die Netzspannung wird nicht gemessen, darum abgeleitet. Ohne Regelrechner gibt es den Endpunkt nicht"
-   },
-   {
-    "id": 10,
-    "name": "Gefahr Heizung",
-    "typ": "kontaktsensor",
-    "wert": "maschine.gefahr",
-    "stufe": "1a",
-    "geplant": false,
-    "text": "OFFEN = Netzstecker ziehen (F04, F05, F10, F11), Apple Home kann beim Öffnen benachrichtigen. Solange die Platine noch nichts gemeldet hat, geschlossen, sonst gäbe jeder Start des ESP einen Fehlalarm",
-    "gleich": false
    }
   ]
  },

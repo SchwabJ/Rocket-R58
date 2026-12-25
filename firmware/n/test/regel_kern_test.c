@@ -40,6 +40,7 @@ static char *datei(const char *pfad)
 static n_regel_t R;
 static n_kern_t *K;
 static int64_t g_mono, g_wand;       // beide laufen gleich schnell
+static int64_t g_netz_ein;   // wann die Hauptplatine gestartet ist (g_mono)
 static rr_empfang_t g_emp;
 static int32_t g_einst[RR_E_ANZAHL];
 static rr_status_t g_st;
@@ -73,7 +74,7 @@ static void einst_antwort(uint16_t k, uint8_t erg)
 static void stm_status(void)
 {
     rr_status_t s = g_st;
-    s.laufzeit_ms = (uint32_t)g_mono;
+    s.laufzeit_ms = (uint32_t)(g_mono - g_netz_ein);
     s.flags = RR_FL_VERBINDUNG | RR_FL_KENNLINIE | RR_FL_SELBSTTEST_OK;
     s.soll_kaffee = (int16_t)g_einst[RR_E_SOLL_KAFFEE];
     s.soll_dampf = (int16_t)g_einst[RR_E_SOLL_DAMPF];
@@ -371,28 +372,25 @@ static void test_absichten(void)
     PRUEFE(wert_zahl("maschine.standby") == 1);   // Einrichtung ohne laufenden Schritt: Heizen gesperrt
 }
 
-// N9: F04, F05, F10, F11 öffnen den Kontakt „Gefahr Heizung“ (Matter-Endpunkt 10), Apple Home meldet das
+// N9: F04, F05, F10, F11 setzen maschine.gefahr. Apple Home bekommt das nicht mehr
 static void test_gefahr(void)
 {
-    // Vor dem ersten STATUS: Wer Schlechtes durch Öffnen meldet, bleibt geschlossen (kein Fehlalarm nach jedem Start des ESP)
-    PRUEFE(n_kern_matter_ruhe(K, 10) && n_kern_matter_ruhe(K, 7));
-    PRUEFE(!n_kern_matter_ruhe(K, 3) && !n_kern_matter_ruhe(K, 1) && !n_kern_matter_ruhe(K, 8) && !n_kern_matter_ruhe(K, 99));
+    for (int e = 1; e <= NV_MAX_ENDPUNKTE; e++) PRUEFE(!n_kern_matter_ruhe(K, e));   // kein Kontakt meldet durch Öffnen
     static const int GEFAHR[] = {RR_F_UEBERTEMP_KAFFEE, RR_F_UEBERTEMP_DAMPF, RR_F_SSR_KLEBT_KAFFEE, RR_F_SSR_KLEBT_DAMPF};
-    int32_t z;
-    bool b = false;
+    const n_wert_t *w = &K->wert[RP_W_MASCHINE_GEFAHR];
     tick(500);
-    PRUEFE(n_kern_matter_wert(K, 10, &z, &b) && b);
+    PRUEFE(w->art == NW_BOOL && !w->b);
     for (int i = 0; i < 8; i++) {
         *(i % 2 ? &g_st.fehler_verriegelt : &g_st.fehler_aktiv) = 1u << GEFAHR[i / 2];
         tick(500);
-        PRUEFE(n_kern_matter_wert(K, 10, &z, &b) && !b);
+        PRUEFE(w->art == NW_BOOL && w->b);
         g_st.fehler_aktiv = g_st.fehler_verriegelt = 0;
         tick(500);
-        PRUEFE(n_kern_matter_wert(K, 10, &z, &b) && b);
+        PRUEFE(w->art == NW_BOOL && !w->b);
     }
-    g_st.fehler_aktiv = 1u << RR_F_NTC_KAFFEE;   // Gegenprobe: ein anderer Fehler öffnet ihn nicht
+    g_st.fehler_aktiv = 1u << RR_F_NTC_KAFFEE;   // Gegenprobe: ein anderer Fehler setzt es nicht
     tick(500);
-    PRUEFE(n_kern_matter_wert(K, 10, &z, &b) && b);
+    PRUEFE(w->art == NW_BOOL && !w->b);
     g_st.fehler_aktiv = 0;
     tick(500);
 }
@@ -529,7 +527,7 @@ static void test_rest(void)
     PRUEFE(rest("POST", "/api/v1/regel/befehl", "{\"befehl\":\"tanzen\"}", &a) == 400);
     cJSON_Delete(a);
     // Fern-Ein „A“: Befehle, die Heizung, Pumpe oder Ausgänge starten, brauchen wie die Absicht „ein“ die
-    // Freigabe am Gerät; Ausschalten, Abbrechen und Quittieren gehen immer (Sicherheitsprüfung 16.12.2026)
+    // Freigabe am Gerät; Ausschalten, Abbrechen und Quittieren gehen immer (Sicherheitsprüfung)
     {
         int ri = -1;
         PRUEFE(nv_regel(&K->v, "fern_ein.modus", &ri) != NULL && ri >= 0);
@@ -823,6 +821,336 @@ static void test_vorbruehen(void)
     tick(600);
 }
 
+// „Als Rezept speichern“ nimmt das Vorbrühen vom Bezugsstart, nicht das gerade eingestellte
+static void test_rezept_aus_shot(void)
+{
+    g_st.zustand = RR_Z_BEREIT;
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 1, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 3500, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_PAUSE, 4500, 0));
+    tick(30000);
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.bezug_ds = 0;
+    tick(2000);
+    for (int ds = 1; ds <= 270; ds++) g_st.bezug_ds = (uint16_t)ds, tick(100);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(600);
+    const nl_bezug_t *b = nl_bezug_nr(&K->l, 0);
+    PRUEFE(b && b->klasse == NLK_BEZUG);
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 0, 0));   // danach verstellt
+    tick(1000);
+    char p[64];
+    snprintf(p, sizeof p, "/api/v1/logbuch/%d/rezept", b ? (int)b->nr : 0);
+    cJSON *o;
+    PRUEFE(rest("POST", p, NULL, &o) == 201);
+    PRUEFE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "vorbruehen_an")) &&
+           cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(o, "vorbruehen_ms")) == 3500 &&
+           cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(o, "vorbruehen_pause_ms")) == 4500);
+    cJSON_Delete(o);
+}
+
+// ---------------------------------------------------------------- Rezept anwenden (n_rezepte.c): „aktiv setzen“ stellt alles um
+static cJSON *g_rz;
+static const cJSON *rz_get(void)
+{
+    cJSON_Delete(g_rz);
+    PRUEFE(rest("GET", "/api/v1/rezepte", NULL, &g_rz) == 200);
+    return g_rz;
+}
+static double rz_zahl(const char *name)
+{
+    const cJSON *x = cJSON_GetObjectItem(rz_get(), name);
+    return cJSON_IsNumber(x) ? x->valuedouble : -1;
+}
+static bool anw_ist(const cJSON *o, const char *stand)
+{
+    const cJSON *a = cJSON_GetObjectItem(o, "anwenden"), *s = cJSON_GetObjectItem(a, "stand");
+    return cJSON_IsString(s) && strcmp(s->valuestring, stand) == 0;
+}
+static bool teil_ist(const cJSON *o, const char *teil, const char *stand)
+{
+    const cJSON *a = cJSON_GetObjectItem(o, "anwenden"), *t;
+    cJSON_ArrayForEach(t, cJSON_GetObjectItem(a, "teile"))
+        if (strcmp(cJSON_GetObjectItem(t, "teil")->valuestring, teil) == 0)
+            return strcmp(cJSON_GetObjectItem(t, "stand")->valuestring, stand) == 0;
+    return false;
+}
+static int rz_neu(const char *koerper)
+{
+    cJSON *o;
+    int st = rest("POST", "/api/v1/rezepte", koerper, &o);
+    PRUEFE(st == 201);
+    int id = st == 201 ? (int)cJSON_GetObjectItem(o, "id")->valuedouble : 0;
+    cJSON_Delete(o);
+    return id;
+}
+static cJSON *rz_put(const char *was, int id)
+{
+    char p[64], t[32];
+    snprintf(p, sizeof p, "/api/v1/rezepte/%s", was);
+    if (id) snprintf(t, sizeof t, "{\"id\":%d}", id);
+    else snprintf(t, sizeof t, "{\"id\":null}");
+    cJSON *o;
+    PRUEFE(rest("PUT", p, t, &o) == 200);
+    return o;
+}
+#define ZIEL(i) nk_regel_zahl(K, NL_ZIEL_ID[i], -1)
+
+static void test_rezept_anwenden(void)
+{
+    g_lebt = true;
+    g_st.zustand = RR_Z_BEREIT;
+    g_st.fehler_verriegelt = g_st.fehler_aktiv = 0;
+    g_st.bezug_ds = 0;
+    g_einst[RR_E_SOLL_KAFFEE] = 9300;
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 0, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 2000, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_PAUSE, 3000, 0));
+    tick(20000);
+    cJSON *o;
+    PRUEFE(rest("PUT", "/api/v1/regeln", "{\"shot.ziel_von_s\":25,\"shot.ziel_bis_s\":30,\"shot.warn_ab_s\":35}", &o) == 200);
+    cJSON_Delete(o);
+    const int a = rz_neu("{\"kurzname\":\"A\",\"kaffee_soll\":94,\"dampf_soll\":122,\"ziel_von_s\":23,\"ziel_bis_s\":28,"
+                         "\"vorbruehen_an\":true,\"vorbruehen_ms\":4000,\"vorbruehen_pause_ms\":6000}");
+    const int b = rz_neu("{\"kurzname\":\"B\",\"kaffee_soll\":91,\"ziel_von_s\":36,\"ziel_bis_s\":40,\"vorbruehen_an\":false}");
+    const int leer = rz_neu("{\"kurzname\":\"leer\"}");
+    // ohne Stellwerte: nichts anzuwenden
+    o = rz_put("aktiv", leer);
+    PRUEFE(!cJSON_GetObjectItem(o, "anwenden"));
+    cJSON_Delete(o);
+    // alles in einem Schritt
+    o = rz_put("aktiv", a);
+    PRUEFE(anw_ist(o, "laeuft") && cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(o, "anwenden"), "teile")) == 4);
+    cJSON_Delete(o);
+    tick(5000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9400 && g_einst[RR_E_SOLL_DAMPF] == 12200);
+    PRUEFE(g_einst[RR_E_VORBRUEHEN_AN] == 1 && g_einst[RR_E_VORBRUEHEN_MS] == 4000 && g_einst[RR_E_VORBRUEHEN_PAUSE] == 6000);
+    PRUEFE(ZIEL(0) == 23 && ZIEL(1) == 28 && ZIEL(2) == 35);
+    const cJSON *g = rz_get();
+    PRUEFE(cJSON_IsNull(cJSON_GetObjectItem(g, "anwenden")));   // alles angekommen: die Liste meldet nichts mehr
+    // während eines Bezugs: nichts ändern, danach nachholen; „zu lang ab“ rückt hinter das neue Fenster
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.bezug_ds = 0;
+    tick(2000);
+    g_st.bezug_ds = 100;
+    tick(1000);
+    const int n0 = g_einst_schreiben;
+    o = rz_put("aktiv", b);
+    PRUEFE(anw_ist(o, "wartet"));
+    cJSON_Delete(o);
+    tick(5000);
+    PRUEFE(g_einst_schreiben == n0 && g_einst[RR_E_VORBRUEHEN_AN] == 1 && ZIEL(0) == 23);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(5000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9100 && g_einst[RR_E_VORBRUEHEN_AN] == 0 && g_einst[RR_E_VORBRUEHEN_MS] == 4000);
+    PRUEFE(ZIEL(0) == 36 && ZIEL(1) == 40 && ZIEL(2) == 47);
+    PRUEFE(cJSON_IsNull(cJSON_GetObjectItem(rz_get(), "anwenden")));
+    // Antwort bleibt aus: nach der Frist als Fehler gemeldet, nicht still
+    o = rz_put("aktiv", a);
+    g_lebt = false;
+    cJSON_Delete(o);
+    tick(60000);
+    g = rz_get();
+    PRUEFE(anw_ist(g, "fehler") && teil_ist(g, "vorbruehen", "fehler") && teil_ist(g, "zielfenster", "ok"));
+    // Hauptplatine nicht erreichbar: sofort gemeldet
+    o = rz_put("aktiv", b);
+    PRUEFE(anw_ist(o, "fehler") && teil_ist(o, "kaffee_soll", "fehler") && teil_ist(o, "vorbruehen", "fehler"));
+    cJSON_Delete(o);
+    g_lebt = true;
+    tick(30000);
+    // Standardrezept: beim Einschalten wieder aktiv, wenn ein anderes gewählt war
+    o = rz_put("standard", a);
+    cJSON_Delete(o);
+    o = rz_put("aktiv", b);
+    cJSON_Delete(o);
+    tick(5000);
+    g_st.zustand = RR_Z_STANDBY;
+    tick(3000);
+    PRUEFE(rz_zahl("aktiv") == b);
+    g_st.zustand = RR_Z_AUFHEIZEN;
+    tick(8000);
+    PRUEFE(rz_zahl("aktiv") == a && rz_zahl("standard") == a);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9400 && g_einst[RR_E_VORBRUEHEN_AN] == 1 && ZIEL(0) == 23);
+    // von Hand geändert: gilt, bis wieder angewendet wird
+    PRUEFE(absicht("soll_kaffee", "96") == 202);
+    tick(3000);
+    g_st.zustand = RR_Z_STANDBY;
+    tick(3000);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(8000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600);
+    // nach Netz-Ein (Kern neu: noch kein bekannter Zustand)
+    o = rz_put("aktiv", b);
+    cJSON_Delete(o);
+    tick(5000);
+    K->rz.war_an = false;
+    tick(8000);
+    PRUEFE(rz_zahl("aktiv") == a && g_einst[RR_E_SOLL_KAFFEE] == 9400);
+    // Nur der ESP startet neu (Update), die Hauptplatine läuft weiter: Das gewählte Rezept bleibt
+    o = rz_put("aktiv", b);
+    cJSON_Delete(o);
+    tick(5000);
+    K->rz.war_an = K->rz.gesehen = false;
+    PRUEFE(g_mono - g_netz_ein > 300000);
+    tick(8000);
+    PRUEFE(rz_zahl("aktiv") == b && g_einst[RR_E_SOLL_KAFFEE] == 9100);
+    // Netz-Ein: beide starten zusammen
+    K->rz.war_an = K->rz.gesehen = false;
+    g_netz_ein = g_mono - 20000;
+    tick(8000);
+    PRUEFE(rz_zahl("aktiv") == a && g_einst[RR_E_SOLL_KAFFEE] == 9400);
+    // ohne Standard bleibt alles wie gewählt
+    o = rz_put("standard", 0);
+    cJSON_Delete(o);
+    o = rz_put("aktiv", b);
+    cJSON_Delete(o);
+    tick(5000);
+    g_st.zustand = RR_Z_STANDBY;
+    tick(3000);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(8000);
+    PRUEFE(rz_zahl("aktiv") == b && g_einst[RR_E_SOLL_KAFFEE] == 9100);
+    cJSON_Delete(g_rz);
+    g_rz = NULL;
+}
+
+// STANDBY und gleich EIN bei Hebel oben, bevor der neue STATUS da ist: EIN wird angenommen und geht danach hinaus
+static void test_ein_gleich_nach_standby(void)
+{
+    g_lebt = true;
+    g_st.zustand = RR_Z_BEREIT;
+    g_st.eingaenge = 1u << RR_I_HEBEL;
+    tick(1000);
+    g_n_befehle = 0;
+    PRUEFE(absicht("standby", NULL) == 202);
+    tick(10);
+    PRUEFE(absicht("ein", NULL) == 202);
+    tick(2000);
+    PRUEFE(g_n_befehle == 2 && g_befehle[0] == RR_B_STANDBY && g_befehle[1] == RR_B_EIN);
+    PRUEFE(g_st.zustand == RR_Z_AUFHEIZEN);
+    g_st.eingaenge = 0;
+    tick(12000);   // über die Frist von 10 s: Keine der beiden meldet nachträglich „keine Bestätigung“
+    PRUEFE(strcmp(absicht_zustand("standby"), "gescheitert") != 0);
+    PRUEFE(strcmp(absicht_zustand("ein"), "erledigt") == 0);
+}
+
+// Neustart aus eigenem Anlass (Bluetooth wieder bei Bedarf): nie im Bezug und nie mit dem Hebel oben
+static void test_neustart_leise(void)
+{
+    g_lebt = true;
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.eingaenge = 1u << RR_I_HEBEL;
+    tick(1000);
+    PRUEFE(!n_kern_neustart_leise(K, "x") && !n_kern_neustart_angefordert(K));
+    g_st.zustand = RR_Z_BEREIT;      // beendet, der Hebel steht noch oben
+    tick(1000);
+    PRUEFE(!n_kern_neustart_leise(K, "x") && !n_kern_neustart_angefordert(K));
+    g_st.zustand = RR_Z_BEZUG;       // Hebel unten, die Maschine meldet noch den Bezug
+    g_st.eingaenge = 0;
+    tick(1000);
+    PRUEFE(!n_kern_neustart_leise(K, "x") && !n_kern_neustart_angefordert(K));
+    g_st.zustand = RR_Z_BEREIT;
+    g_lebt = false;                  // Verbindung weg: Ob jemand bezieht, weiß dann keiner
+    tick(20000);
+    PRUEFE(!n_kern_neustart_leise(K, "x") && !n_kern_neustart_angefordert(K));
+    g_lebt = true;
+    tick(3000);
+    PRUEFE(n_kern_neustart_leise(K, "x") && n_kern_neustart_angefordert(K));
+}
+
+// Shot gleich nach „Verwenden“: Das Vorbrühen wartet auf das Ende, auch wenn der Bezug länger dauert als die Frist
+static void test_rezept_dann_bezug(void)
+{
+    g_lebt = true;
+    g_st.zustand = RR_Z_BEREIT;
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 0, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 2000, 0));
+    tick(3000);
+    const int id = rz_neu("{\"kurzname\":\"C\",\"vorbruehen_an\":true,\"vorbruehen_ms\":4500,\"vorbruehen_pause_ms\":5000}");
+    cJSON *o = rz_put("aktiv", id);
+    cJSON_Delete(o);
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.bezug_ds = 0;
+    stm_status();
+    n_regel_schritt(&R, g_mono);
+    for (int i = 0; i < 40; i++) {
+        g_st.bezug_ds = (uint16_t)(i * 10);
+        tick(1000);
+    }
+    PRUEFE(anw_ist(rz_get(), "laeuft") && g_einst[RR_E_VORBRUEHEN_AN] == 0);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(5000);
+    PRUEFE(g_einst[RR_E_VORBRUEHEN_AN] == 1 && g_einst[RR_E_VORBRUEHEN_MS] == 4500 && g_einst[RR_E_VORBRUEHEN_PAUSE] == 5000);
+    PRUEFE(cJSON_IsNull(cJSON_GetObjectItem(rz_get(), "anwenden")));
+    // Bricht die Verbindung mitten im Bezug ab, bleibt es nicht für immer offen
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 0, 0));
+    tick(3000);
+    PRUEFE(g_einst[RR_E_VORBRUEHEN_AN] == 0);
+    o = rz_put("aktiv", id);
+    cJSON_Delete(o);
+    g_st.zustand = RR_Z_BEZUG;
+    stm_status();
+    tick(2000);
+    g_lebt = false;
+    tick(60000);
+    PRUEFE(anw_ist(rz_get(), "fehler") && teil_ist(rz_get(), "vorbruehen", "fehler"));
+    g_lebt = true;
+    g_st.zustand = RR_Z_BEREIT;
+    tick(30000);
+    cJSON_Delete(g_rz);
+    g_rz = NULL;
+}
+
+// Ein Vorbrühwert wartet noch auf das Ende des Bezugs, danach wird ein Rezept mit dem alten Wert gewählt: Das Rezept gilt.
+// Dazu Zehntelsekunden, wie sie die App an der Maschine einstellt: auch als Rezept
+static void test_rezept_nach_wartendem_wert(void)
+{
+    g_lebt = true;
+    g_st.zustand = RR_Z_BEREIT;
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_AN, 1, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 2300, 0));
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_PAUSE, 3700, 0));
+    tick(5000);
+    const int id = rz_neu("{\"kurzname\":\"D\",\"vorbruehen_an\":true,\"vorbruehen_ms\":3000,\"vorbruehen_pause_ms\":3000}");
+    PRUEFE(nrz_shots_uebernehmen(K, (uint32_t)id));
+    g_st.zustand = RR_Z_BEZUG;
+    g_st.bezug_ds = 50;
+    tick(1000);
+    PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 6000, 0));
+    tick(1000);
+    cJSON *o = rz_put("aktiv", id);
+    cJSON_Delete(o);
+    tick(1000);
+    PRUEFE(g_einst[RR_E_VORBRUEHEN_MS] == 2300);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(8000);
+    PRUEFE(g_einst[RR_E_VORBRUEHEN_MS] == 2300 && g_einst[RR_E_VORBRUEHEN_PAUSE] == 3700 && g_einst[RR_E_VORBRUEHEN_AN] == 1);
+    cJSON_Delete(g_rz);
+    g_rz = NULL;
+}
+
+// Vorbrühwert während eines Bezugs: Die Antwort sagt sofort „angenommen“, sonst meldet die App nach 10 s einen Fehler
+static void test_vorbruehwert_im_bezug(void)
+{
+    g_st.zustand = RR_Z_BEZUG;
+    tick(400);
+    cJSON *a;
+    PRUEFE(rest("PUT", "/api/v1/regel/einstellungen/vorbruehen_ms", "{\"wert\":3500}", &a) == 202);
+    cJSON_Delete(a);
+    const uint32_t job = n_kern_regel_job(K);
+    n_json_t j;
+    nj_init(&j, 512);
+    PRUEFE(job && n_kern_regel_job_antwort(K, job, &j) == 202);
+    cJSON *o = cJSON_Parse(j.p ? j.p : "");
+    PRUEFE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "ok")) && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "nach_bezug")));
+    PRUEFE(cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(o, "wert")) == 3500);
+    cJSON_Delete(o);
+    nj_frei(&j);
+    g_st.zustand = RR_Z_BEREIT;
+    tick(1000);
+    PRUEFE(g_einst[RR_E_VORBRUEHEN_MS] == 3500);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return 2;
@@ -854,6 +1182,13 @@ int main(int argc, char **argv)
     test_tiefe();
     test_strom();
     test_vorbruehen();
+    test_rezept_aus_shot();
+    test_rezept_anwenden();
+    test_rezept_dann_bezug();
+    test_rezept_nach_wartendem_wert();
+    test_ein_gleich_nach_standby();
+    test_neustart_leise();
+    test_vorbruehwert_im_bezug();
     printf("regel_kern_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     n_kern_frei(K);
     free(vt);

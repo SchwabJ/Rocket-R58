@@ -21,7 +21,7 @@ void regler_neu_frisch(double t_kaffee, double t_dampf);   // wie ab Werk: ohne 
 void regler_fuehler_tausch(bool getauscht);
 void regler_heizung_defekt(int kessel, bool defekt);
 void regler_kalt(int kessel, double t);                      // abgekühlt
-// Kessel wie am 23.12.2026 an der Maschine gemessen: Heiztempo in K/s bei voller Leistung, Wärme kommt nach etwa verzug s an
+// Kessel wie an der Maschine gemessen: Heiztempo in K/s bei voller Leistung, Wärme kommt nach etwa verzug s an
 void regler_kessel(int kessel, double tempo, double verzug, double halten);
 void regler_durchfluss(double ml_s);
 uint8_t regler_ausgaenge(void);                             // Stellglieder, OR_A_*

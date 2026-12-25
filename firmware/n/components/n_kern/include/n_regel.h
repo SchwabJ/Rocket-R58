@@ -30,6 +30,7 @@ extern "C" {
 #define NRG_HALLO_MS 500           // HALLO wiederholen, solange keine HALLO_ANTWORT kommt
 #define NRG_NACHLESEN_MS 1000      // danach liest N jede Sekunde eine Einstellung neu (der STM32 ändert manche selbst)
 #define NRG_ENDE_STATUS_MS 3000    // so lange ohne STATUS gilt der STM32 für den Kern als still
+#define NRG_EIN_FRIST_MS 1000      // so lange wartet EIN nach STANDBY bei Hebel oben höchstens auf den neuen STATUS
 
 typedef enum {
     NRG_AUS = 0,        // noch nichts vom STM32 gehört
@@ -93,7 +94,7 @@ typedef struct {
 typedef void (*nrg_senden_fn)(void *ctx, const uint8_t *daten, size_t n);
 // Nachrichten, die nur die Originalplatine schickt (RR_ANZEIGE, RR_DIAG, RR_LADER_ANTWORT), unverändert weitergegeben
 typedef void (*nrg_zusatz_fn)(void *ctx, uint8_t typ, const uint8_t *nutz, size_t n, int64_t ms);
-#define NRG_ZUSATZ 5               // so viele Empfänger (n_anzeige, n_api_platine, n_mini, n_display_roh, Reserve)
+#define NRG_ZUSATZ 6               // so viele Empfänger (n_anzeige, n_api_platine, n_mini, n_display_roh, n_sprache, Reserve)
 #define NRG_DIAG_MS 10000          // so oft fragt n_regel RR_DIAG ab
 #define NRG_LADER_MS 1500          // so lange gilt „im Lader“ nach seiner letzten Meldung (er sendet alle 500 ms)
 #define NRG_STAU_US 25000          // n_regel_roh wartet, solange mehr als das im Sendepuffer steht (rund 290 Byte)
@@ -125,6 +126,7 @@ typedef struct n_regel {
     uint8_t bedien_index;
     bool nach_bedien;              // zuletzt war eine der vier dran, jetzt wieder die volle Runde
     uint8_t lesen_sofort;
+    uint16_t lesen_eine;           // n_regel_nachlesen: Schlüssel + 1, 0 = keiner
     uint8_t fremd;                 // anders als zuletzt bekannt und nicht von N geschrieben; der Kern löscht die Bits
     // Letzter Stand
     bool hallo_da;
@@ -133,6 +135,9 @@ typedef struct n_regel {
     rr_status_t status;
     int64_t status_ms;             // Ankunft, -1 = keiner
     uint32_t status_n;
+    bool standby_offen;            // STANDBY ist bestätigt: EIN wartet bei Hebel oben auf den STATUS danach (NRG_EIN_FRIST_MS)
+    uint32_t standby_status_n;     // status_n bei der Bestätigung
+    int64_t standby_ms;
     bool roh_da;
     rr_roh_t roh;
     int64_t roh_ms;
@@ -165,6 +170,7 @@ typedef struct n_regel {
     uint32_t licht_job;
     int64_t licht_ab_ms;
     int64_t anz_roh_ms;            // letzte RR_ANZ_ROH mit Daten, 0 = kein Roh-Modus: Solange lehnt der Chip Befehle ab
+    bool befehle_halten;           // n_sprache.c hat den Roh-Modus: Befehle warten auf dessen Ende, statt abgelehnt zu werden
     // ---- Ab hier lässt n_regel_neu_beginnen alles stehen (senden ist das erste Feld davon): was von außen gesetzt wird und was
     // weiterzählt. Neue Felder dieser Art gehören hierher, alles andere darüber
     nrg_senden_fn senden;
@@ -181,6 +187,12 @@ typedef struct n_regel {
     int32_t licht_soll;            // arg von RR_B_ANZEIGE_LICHT, -1 = nicht gesetzt
     bool abbild_da;                // ein STM32-Abbild ist in die Firmware eingebettet
     uint32_t abbild_groesse, abbild_crc;   // Größe und CRC32 (IEEE) des eingebetteten Abbilds
+    // Vorbrühen beim geführten Rückspülen (n_spuelen.c): an der Platine aus, nach außen gilt der Wunsch
+    struct {
+        bool an;                   // Platine und Wunsch sind getrennt
+        int32_t wunsch;            // was App, Display und Rezepte lesen und schreiben
+        int32_t ist;               // zuletzt von der Platine gemeldet, -1 = noch nichts
+    } vorbr;
     // Selbstabstimmung: Stand und Reglerwerte VOR dem Start je Kessel (Kp, Ki, Kd ×1000), damit „Alte Werte zurück“
     // nach dem Neuladen der Seite noch geht. Gilt bis zum nächsten Start oder Neustart von N.
     uint8_t at_stand[2];           // nrg_at_t
@@ -222,9 +234,18 @@ bool n_regel_bereit(const n_regel_t *r);       // alle Einstellungen im Cache
 // Aufträge einreihen. Rückgabe: Job-Nummer (> 0) oder 0, wenn die Warteschlange voll ist oder N nicht senden darf (ohne_senden).
 uint32_t n_regel_befehl(n_regel_t *r, uint8_t befehl, int32_t arg, uint32_t absicht);
 uint32_t n_regel_einst_schreiben(n_regel_t *r, uint16_t schluessel, int32_t wert, uint32_t absicht);
+void n_regel_nachlesen(n_regel_t *r, uint16_t schluessel);   // diese Einstellung gleich neu lesen (am Display geändert)
+bool n_regel_job_nach_bezug(const n_regel_t *r, const nrg_job_t *j);   // offen und bis zum Bezugsende zurückgehalten
 const nrg_job_t *n_regel_job(const n_regel_t *r, uint32_t id);   // NULL = unbekannt oder schon verdrängt
 // Der Cache; NULL = unbekannter Schlüssel oder noch nicht gelesen
 const nrg_einst_t *n_regel_einst(const n_regel_t *r, uint16_t schluessel);
+// Schalter „Vorbrühen“ zeitweise anders stellen, als gewünscht ist. Von beginnen bis ende zeigen und ändern n_regel_einst und
+// n_regel_einst_schreiben nur den Wunsch, an die Platine geht allein n_regel_vorbr_stellen. n_regel_vorbr_an: der echte Stand
+void n_regel_vorbr_beginnen(n_regel_t *r, int32_t wunsch, int32_t ist);
+void n_regel_vorbr_ende(n_regel_t *r);
+uint32_t n_regel_vorbr_stellen(n_regel_t *r, int32_t wert);
+bool n_regel_vorbr_offen(const n_regel_t *r);      // ein Auftrag dafür ist noch unterwegs
+bool n_regel_vorbr_an(const n_regel_t *r);
 // Vorbrühen läuft: Zustand Bezug, die Einstellung ist an und die Zeit steht noch auf 0 (Hauptplatine ab 1.12: bezug_ds zählt erst ab
 // dem Ende der Pause; bis 1.11 zählt es ab dem Hebel, dann gilt hier nur der erste Augenblick). Die einzige Stelle dafür, alle anderen fragen sie
 bool n_regel_vorbrueht(const n_regel_t *r);

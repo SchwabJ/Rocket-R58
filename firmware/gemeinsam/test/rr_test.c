@@ -151,7 +151,7 @@ static void test_kleine_nachrichten(void)
     PRUEF(rr_unpack_hallo_antwort(p, n, &hz) && hz.bild_crc == 0xDEADBEEF && hz.reset_ursache == 3);
 }
 
-// Gerätekennung in HALLO_ANTWORT: ohne Kennung bytegleich mit dem Stand vor dem 22.12.2026, mit Kennung 1 Byte mehr
+// Gerätekennung in HALLO_ANTWORT: ohne Kennung bytegleich mit dem Stand, mit Kennung 1 Byte mehr
 static void test_geraetekennung(void)
 {
     uint8_t p[RR_NUTZ_MAX];
