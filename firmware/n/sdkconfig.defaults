@@ -102,3 +102,9 @@ CONFIG_ESP_HTTP_CLIENT_ENABLE_DIGEST_AUTH=y
 
 # JSON höchstens so tief schachteln (eigene Dateien brauchen 5). Mit den üblichen 1000 Ebenen sprengt eine Anfrage voller „[“ den Stapel
 CONFIG_CJSON_NESTING_LIMIT=32
+# Platz im Programmspeicher (vorher 14 KB frei). Zertifikate: nur die verbreiteten Aussteller statt aller (nur MQTT mit TLS
+# braucht sie: Let's Encrypt, DigiCert, Google, Amazon, GlobalSign, Sectigo sind dabei). Fehler von mbedTLS als Zahl statt als Text.
+# Firmen-WLAN mit Benutzeranmeldung (EAP) lässt sich nirgends einrichten.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y
+CONFIG_MBEDTLS_ERROR_STRINGS=n
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n

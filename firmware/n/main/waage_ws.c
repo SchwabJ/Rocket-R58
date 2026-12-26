@@ -22,11 +22,13 @@
 #include "mdns.h"
 #include "nvs.h"
 
+#include "cnp.h"
 #include "muehle_anlernen.h"
 #include "n_muehle.h"
 #include "n_waage_kern.h"
 #include "n_waage_ws.h"
 #include "plattform.h"
+#include "waage_now.h"
 #include "waage_tcp.h"
 
 static const char *TAG = "waage";
@@ -36,13 +38,14 @@ static const char *NVS_NS = "waage";
 #define KOERPER_MAX 256
 #define FUNDE_MAX 6
 #define SUCHE_MS 2500
+#define SUCHE_FUNK_MS 12000           // die Waage geht im Direktfunk alle Kanäle durch und macht dazwischen Pausen. Treffer stehen sofort in der Liste
 #define AUFLOESEN_MS 2000             // endet früher, sobald eine Antwort da ist
 
-typedef enum { ART_WAAGE, ART_HDS, ART_ANZAHL } art_t;
-static const char *const ART[] = {"waage", "hds"}, *const DIENST[] = {"_rocketwaage", "_decentscale"};
+typedef enum { ART_WAAGE, ART_HDS, ART_NETZ, ART_DIREKT = ART_NETZ, ART_ANZAHL } art_t;   // bis ART_NETZ im WLAN, danach Direktfunk
+static const char *const ART[] = {"waage", "hds", "direkt"}, *const DIENST[] = {"_rocketwaage", "_decentscale"};
 typedef struct {
     char name[40];                    // aus mDNS, leer = feste Adresse
-    char host[40];                    // Rechnername dazu, ohne „.local“
+    char host[40];                    // Rechnername dazu, ohne „.local“. Direktfunk: die Funkadresse (die Größe bleibt, sonst gilt Gespeichertes nicht mehr)
     char ip[16];                      // nur bei fester Adresse gespeichert
     uint16_t port;
     uint8_t art;
@@ -56,6 +59,7 @@ static ziel_t s_funde[FUNDE_MAX];
 static int s_funde_n;
 static bool s_suchen, s_sucht;
 static nww_wunsch_t s_wunsch;
+static bool s_messen;                 // Zähler des Direktfunks auf null
 static struct {
     bool verbunden;
     const char *zustand;              // fester Text
@@ -64,6 +68,13 @@ static struct {
     int8_t rssi;
     uint32_t werte, verworfen, abbrueche;
     char ip[16];                      // womit gerade verbunden wird
+    struct {                          // Direktfunk, seit „messen“
+        uint32_t pakete, luecken, doppelt;
+        int32_t pause_ms;
+        int verzug_ms, verzug_max_ms; // −1 = zu wenig Werte
+        int8_t rssi_min;
+        uint8_t kanal;
+    } funk;
 } s_stand = {.zustand = "aus"};
 static TaskHandle_t s_aufgabe;
 
@@ -74,7 +85,9 @@ typedef struct {
     uint32_t nr;
     bool verbunden;                   // und sie hat schon Gewichte geschickt
     nwk_maschine_t m;
-    mdns_search_once_t *frage[ART_ANZAHL];
+    mdns_search_once_t *frage[ART_NETZ];
+    nwn_t n;                          // Direktfunk
+    int64_t funk_bis, funk_ms;        // Ende der Suche, letzte Auswertung
     ziel_t funde[FUNDE_MAX];
     int funde_n;
     char ip[16];                      // aufgelöst, leer = noch keine
@@ -85,6 +98,7 @@ typedef struct {
 static int64_t jetzt(void) { return esp_timer_get_time() / 1000; }
 static int64_t uhr(void *ctx) { return (void)ctx, jetzt(); }
 static bool da_(const ziel_t *z) { return z->name[0] || z->ip[0]; }
+static bool direkt(const ziel_t *z) { return z->art == ART_DIREKT && da_(z); }
 static void sperren(void) { xSemaphoreTake(s_sperre, portMAX_DELAY); }
 static void freigeben(void) { xSemaphoreGive(s_sperre); }
 
@@ -97,6 +111,8 @@ static void laden(void)
     if (nvs_get_blob(h, "ziel", &s_ziel, &n) != ESP_OK || n != sizeof s_ziel || s_ziel.art >= ART_ANZAHL) memset(&s_ziel, 0, sizeof s_ziel);
     s_ziel.name[sizeof s_ziel.name - 1] = s_ziel.host[sizeof s_ziel.host - 1] = s_ziel.ip[sizeof s_ziel.ip - 1] = 0;
     nvs_close(h);
+    uint8_t egal[6];
+    if (s_ziel.art == ART_DIREKT && !nwn_mac_lesen(s_ziel.host, egal)) memset(&s_ziel, 0, sizeof s_ziel);
 }
 
 static bool speichern(const ziel_t *z)
@@ -177,12 +193,15 @@ static void suche_takt(arbeit_t *a)
     freigeben();
     if (los) {
         a->funde_n = 0;
-        for (int i = 0; i < ART_ANZAHL; i++) a->frage[i] = mdns_query_async_new(NULL, DIENST[i], "_tcp", MDNS_TYPE_PTR, SUCHE_MS, FUNDE_MAX, NULL);
+        a->funk_bis = wnow_an() ? jetzt() + SUCHE_FUNK_MS : 0;
+        nwn_suchen(&a->n, a->funk_bis != 0);
+        for (int i = 0; i < ART_NETZ; i++) a->frage[i] = mdns_query_async_new(NULL, DIENST[i], "_tcp", MDNS_TYPE_PTR, SUCHE_MS, FUNDE_MAX, NULL);
         return;
     }
     if (!sucht) return;
-    bool offen = false;
-    for (int i = 0; i < ART_ANZAHL; i++) {
+    wnow_runde(&a->n, &a->w, 0);
+    bool offen = jetzt() < a->funk_bis;
+    for (int i = 0; i < ART_NETZ; i++) {
         if (!a->frage[i]) continue;
         mdns_result_t *r = NULL;
         if (!mdns_query_async_get_results(a->frage[i], 0, &r, NULL)) {
@@ -194,11 +213,23 @@ static void suche_takt(arbeit_t *a)
         mdns_query_async_delete(a->frage[i]);
         a->frage[i] = NULL;
     }
-    if (offen) return;
+    ziel_t alle[FUNDE_MAX];
+    int n = a->funde_n;
+    memcpy(alle, a->funde, sizeof alle);
+    for (int i = 0; i < a->n.funde && n < FUNDE_MAX; i++) {
+        ziel_t *z = &alle[n++];
+        *z = (ziel_t){.art = ART_DIREKT};
+        snprintf(z->name, sizeof z->name, "%s", a->n.fund[i].name[0] ? a->n.fund[i].name : "Waage");
+        nwn_mac_text(z->host, a->n.fund[i].mac);
+    }
+    if (!offen) {
+        nwn_suchen(&a->n, false);
+        if (!direkt(&a->ziel)) wnow_aus();
+    }
     sperren();
-    memcpy(s_funde, a->funde, sizeof s_funde);
-    s_funde_n = a->funde_n;
-    s_sucht = false;
+    memcpy(s_funde, alle, sizeof s_funde);
+    s_funde_n = n;
+    s_sucht = offen;
     freigeben();
 }
 
@@ -226,17 +257,47 @@ static bool kern_takt(arbeit_t *a)     // false = der Kern war gerade belegt
     return frei;
 }
 
+// Zähler für /api/v1/waage, einmal je Sekunde: Die Auswertung geht alle Fächer durch
+static void funk_stand(arbeit_t *a)
+{
+    sperren();
+    const bool neu = s_messen;
+    s_messen = false;
+    freigeben();
+    if (neu) nwn_messen(&a->n);
+    if (!neu && jetzt() - a->funk_ms < 1000) return;
+    a->funk_ms = jetzt();
+    const nwn_messung_t *m = &a->n.mess;
+    int p = -1, h = -1;
+    if (!nfk_verzug(&m->verzug, &p, &h)) p = h = -1;
+    a->w.rssi = m->rssi;
+    sperren();
+    s_stand.funk.pakete = m->pakete;
+    s_stand.funk.luecken = m->luecken;
+    s_stand.funk.doppelt = m->doppelt;
+    s_stand.funk.pause_ms = m->pause_ms;
+    s_stand.funk.verzug_ms = p;
+    s_stand.funk.verzug_max_ms = h;
+    s_stand.funk.rssi_min = m->rssi_min;
+    s_stand.funk.kanal = a->n.kanal;
+    freigeben();
+}
+
 // Der ESP hat Wichtigeres im WLAN: Das kleine Display bekommt Software, oder er ist zum Anlernen der Steckdose fort
 static bool ruht(void) { return n_kern_flashmodus(g_kern) || muehle_anlernen_laeuft(); }
+
+// Der Direktfunk braucht nur ein laufendes WLAN-Teil, weder Router noch Adresse: Fällt das Netz im Bezug aus, wiegt er weiter
+static bool netz_ok(const arbeit_t *a) { return !funk_fremd() && (direkt(&a->ziel) || geraet_wlan_ok()); }
 
 static bool takt(void *ctx)
 {
     arbeit_t *a = ctx;
-    if (ruht() || !geraet_wlan_ok()) return false;
+    if (ruht() || !netz_ok(a)) return false;
     // Schickt eine Gegenstelle ohne Pause, wartet select() nie. Hier kommen auch dann Leerlauf und mDNS an die Reihe
     vTaskDelay(pdMS_TO_TICKS(20));
     suche_takt(a);
     kern_takt(a);
+    if (direkt(&a->ziel)) funk_stand(a);
     sperren();
     const bool gilt = a->nr == s_ziel_nr;
     if (s_wunsch != NWW_W_KEINER && a->w.offen) a->w.wunsch = s_wunsch;
@@ -248,7 +309,7 @@ static bool takt(void *ctx)
     memcpy(s_stand.fassung, a->w.fassung, sizeof s_stand.fassung);
     s_stand.rssi = a->w.rssi;
     s_stand.werte = a->w.werte;
-    s_stand.verworfen = a->w.verworfen;
+    s_stand.verworfen = a->w.verworfen + a->n.verworfen;
     freigeben();
     return gilt;
 }
@@ -262,6 +323,14 @@ static void zustand(const char *z)
     freigeben();
 }
 
+// Beim Suchen wartet die Waage nur rund 60 ms je Kanal auf Antwort: so lange auf den Direktfunk hören statt schlafen
+static void pause(arbeit_t *a)
+{
+    const int64_t bis = jetzt() + 100;
+    if (jetzt() >= a->funk_bis) vTaskDelay(pdMS_TO_TICKS(100));
+    else while (jetzt() < bis) wnow_runde(&a->n, &a->w, 20);
+}
+
 static void aufgabe(void *arg)
 {
     arbeit_t *a = arg;
@@ -269,8 +338,9 @@ static void aufgabe(void *arg)
     int64_t ende = 0;                 // der letzten Verbindung, 0 = gleich verbinden
     int fehlschlaege = 0;
     bool gemeldet = false;
-    for (;; vTaskDelay(pdMS_TO_TICKS(100))) {
+    for (;; pause(a)) {
         if (ruht()) {                 // einmal „getrennt“ melden, danach den Kern ganz in Ruhe lassen
+            wnow_aus();
             if (!gemeldet) gemeldet = kern_takt(a);
             zustand("ruht");
             ende = 0;
@@ -284,7 +354,11 @@ static void aufgabe(void *arg)
             a->ip[0] = 0;
             a->geloest = false;
             a->veraltet = true;
-            nww_neue_waage(&a->w, s_ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_UNBEKANNT);
+            nww_neue_waage(&a->w, direkt(&s_ziel) ? NWW_FORM_FUNK : s_ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_UNBEKANNT);
+            uint8_t mac[6];
+            nwn_koppeln(&a->n, direkt(&s_ziel) && nwn_mac_lesen(s_ziel.host, mac) ? mac : NULL);
+            if (direkt(&s_ziel)) nww_name(a->w.modell, sizeof a->w.modell, s_ziel.name);
+            else if (!s_sucht) wnow_aus();
             ende = 0;
             fehlschlaege = 0;
             s_stand.abbrueche = 0;
@@ -293,13 +367,29 @@ static void aufgabe(void *arg)
         freigeben();
         kern_takt(a);
         const bool da = da_(&a->ziel);
-        if (!geraet_wlan_ok()) {
+        if (!netz_ok(a)) {
+            wnow_aus();
             zustand(da ? "kein_wlan" : "aus");
             ende = 0;
             continue;
         }
         suche_takt(a);
         if (!da) zustand("aus");
+        if (direkt(&a->ziel)) {       // keine Pause: Er hört nur zu, das erste Gewicht verbindet
+            if (!fehlschlaege) zustand("verbindet");
+            const uint32_t vorher = a->w.werte;
+            const char *grund = wnow_lauf(&a->n, &a->w, &u);
+            if (!grund) continue;
+            if (a->w.werte == vorher) vTaskDelay(pdMS_TO_TICKS(900));   // der Funk startet nicht: nicht zehnmal je Sekunde versuchen
+            zustand(grund);
+            fehlschlaege = 1;         // der Grund bleibt stehen, bis sie wieder da ist
+            if (a->w.werte == vorher) continue;
+            sperren();
+            s_stand.abbrueche++;
+            freigeben();
+            ESP_LOGI(TAG, "getrennt: %s", grund);
+            continue;
+        }
         // Die Pause rechnet jede Runde neu: Beginnt ein Bezug, wird sie sofort kürzer
         if (!da || (ende && jetzt() < ende + nww_pause(&a->m, fehlschlaege)) || !aufloesen(a)) continue;
         a->geloest = false;
@@ -334,6 +424,7 @@ static bool aufgabe_anlegen(void)     // unter s_sperre
     arbeit_t *a = heap_caps_calloc(1, sizeof *a, MALLOC_CAP_SPIRAM);
     if (!a) return false;
     nww_init(&a->w, esp_random);
+    nwn_init(&a->n, esp_random());
     a->nr = s_ziel_nr - 1;
     if (xTaskCreateWithCaps(aufgabe, "n_waage", STAPEL, a, 3, &s_aufgabe, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) return true;
     ESP_LOGE(TAG, "Aufgabe nicht angelegt");
@@ -371,10 +462,11 @@ static esp_err_t stand_senden(httpd_req_t *req)
     const bool da = da_(&s_ziel);
     cJSON_AddBoolToObject(j, "eingerichtet", da);
     text_oder_null(j, "name", s_ziel.name);
-    text_oder_null(j, "adresse", s_ziel.name[0] ? da ? s_stand.ip : NULL : s_ziel.ip);
-    if (da) cJSON_AddNumberToObject(j, "port", s_ziel.port);
+    const bool funk = direkt(&s_ziel);
+    text_oder_null(j, "adresse", funk ? s_ziel.host : s_ziel.name[0] ? da ? s_stand.ip : NULL : s_ziel.ip);
+    if (da && !funk) cJSON_AddNumberToObject(j, "port", s_ziel.port);
     else cJSON_AddNullToObject(j, "port");
-    text_oder_null(j, "art", !da ? NULL : s_stand.form == NWW_FORM_UNBEKANNT ? ART[s_ziel.art] : ART[s_stand.form == NWW_FORM_HDS]);
+    text_oder_null(j, "art", !da ? NULL : funk || s_stand.form == NWW_FORM_UNBEKANNT ? ART[s_ziel.art] : ART[s_stand.form == NWW_FORM_HDS]);
     cJSON_AddBoolToObject(j, "fest", da && !s_ziel.name[0]);
     cJSON_AddBoolToObject(j, "verbunden", da && s_stand.verbunden);
     cJSON_AddStringToObject(j, "zustand", da ? s_stand.zustand : "aus");
@@ -386,6 +478,17 @@ static esp_err_t stand_senden(httpd_req_t *req)
     cJSON_AddNumberToObject(j, "verworfen", s_stand.verworfen);
     cJSON_AddNumberToObject(j, "abbrueche", s_stand.abbrueche);
     cJSON_AddBoolToObject(j, "sucht", s_sucht || s_suchen);
+    if (funk) {                       // seit der Einrichtung oder „messen“
+        cJSON *d = cJSON_AddObjectToObject(j, "direktfunk");
+        cJSON_AddNumberToObject(d, "kanal", s_stand.funk.kanal);
+        cJSON_AddNumberToObject(d, "pakete", s_stand.funk.pakete);
+        cJSON_AddNumberToObject(d, "luecken", s_stand.funk.luecken);
+        cJSON_AddNumberToObject(d, "doppelt", s_stand.funk.doppelt);
+        cJSON_AddNumberToObject(d, "laengste_pause_ms", s_stand.funk.pause_ms);
+        cJSON_AddNumberToObject(d, "verzug_ms", s_stand.funk.verzug_ms);
+        cJSON_AddNumberToObject(d, "verzug_max_ms", s_stand.funk.verzug_max_ms);
+        cJSON_AddNumberToObject(d, "rssi_min", s_stand.funk.rssi_min);
+    }
     // Kleinster freier Stapel der Aufgabe seit ihrem Start in Byte, null = sie läuft nicht
     if (s_aufgabe) cJSON_AddNumberToObject(j, "stapel_frei", uxTaskGetStackHighWaterMark(s_aufgabe));
     else cJSON_AddNullToObject(j, "stapel_frei");
@@ -393,7 +496,7 @@ static esp_err_t stand_senden(httpd_req_t *req)
     for (int i = 0; i < s_funde_n; i++) {
         cJSON *e = cJSON_CreateObject();
         cJSON_AddStringToObject(e, "name", s_funde[i].name);
-        text_oder_null(e, "adresse", s_funde[i].ip);
+        text_oder_null(e, "adresse", s_funde[i].art == ART_DIREKT ? s_funde[i].host : s_funde[i].ip);
         cJSON_AddNumberToObject(e, "port", s_funde[i].port);
         cJSON_AddStringToObject(e, "art", ART[s_funde[i].art]);
         cJSON_AddItemToArray(f, e);
@@ -415,11 +518,13 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
     ziel_t z = {.port = 80};
     const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "name"));
     const char *ip = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "adresse"));
+    const char *welche = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "art"));   // dieselbe Waage kann im WLAN und im Direktfunk da sein
     if (name && name[0]) {
         bool da = false;
         sperren();
         for (int i = 0; i < s_funde_n && !da; i++)
-            if (!strcmp(s_funde[i].name, name) && (!ip || !strcmp(s_funde[i].ip, ip))) z = s_funde[i], da = true;
+            if (!strcmp(s_funde[i].name, name) && (!welche || !strcmp(ART[s_funde[i].art], welche)) &&
+                (!ip || !strcmp(s_funde[i].art == ART_DIREKT ? s_funde[i].host : s_funde[i].ip, ip))) z = s_funde[i], da = true;
         freigeben();
         z.ip[0] = 0;                  // die Adresse wird jedes Mal neu erfragt
         if (!da) return ablehnen(req, "422 Unprocessable Entity", "Diese Waage wurde nicht gefunden", "name");
@@ -517,7 +622,12 @@ static esp_err_t api_schreiben(httpd_req_t *req)
     else if (!web_erlaubt(req, WEB_EINRICHTEN)) e = ESP_OK;   // bedienen darf jeder, einrichten nur angemeldet
     else if (!strcmp(aktion, "einrichten")) e = einrichten(req, b);
     else if (!strcmp(aktion, "entfernen")) e = entfernen(req);
-    else if (!strcmp(aktion, "suchen")) {
+    else if (!strcmp(aktion, "messen")) {   // Reichweite des Direktfunks prüfen: Zähler auf null
+        sperren();
+        s_messen = true;
+        freigeben();
+        e = antworten(req, "202 Accepted", "{\"ok\":true}");
+    } else if (!strcmp(aktion, "suchen")) {
         sperren();
         const bool platz = aufgabe_anlegen();
         if (platz) s_suchen = true;

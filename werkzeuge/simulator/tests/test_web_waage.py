@@ -109,8 +109,10 @@ class Oberflaeche(unittest.TestCase):
 
     def test_suchen_und_verbinden(self):
         self.assertIn("Sucht", self.a["sucht"])
-        self.assertEqual(2, len(self.a["funde"]))
+        self.assertEqual(3, len(self.a["funde"]))
         self.assertIn("Kaffeewaage", self.a["funde"][0])
+        self.assertRegex(self.a["funde"][2], r"(?s)Nano.*Direktfunk")
+        self.assertNotIn("02:00", self.a["funde"][2], "die Funkadresse sagt niemandem etwas")
         self.assertIn("Tariert", self.a["tara"])
         self.assertEqual("Festlegen", self.a["ohneZiel"])
         for t in ("Verbunden", "Kaffeewaage", "0,0 g", "Tarieren", "Automatisch ausschalten", "Waage entfernen"):

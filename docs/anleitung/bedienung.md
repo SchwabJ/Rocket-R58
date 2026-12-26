@@ -137,6 +137,7 @@ Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-h
 
 Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › An der Maschine › Waage › Waage suchen**, dann die gefundene antippen. Es gehen eine Half Decent Scale im WLAN und eine umgebaute Timemore mit eigener Software ([Bauplan](https://github.com/SchwabJ/Timemore-Waage)).
 
+- **Direktfunk** (ab ESP 0.4.8, in Erprobung): Eine umgebaute Waage mit passender Software funkt ohne Router direkt zur Maschine. Sie steht nach „Waage suchen“ als „Direktfunk“ in der Liste. Der Weg über das WLAN bleibt.
 - **Das Rezept bestimmt:** Kaffeemenge, Zielgewicht (Ausbeute), Zeit von–bis und das Ende des Bezugs: „Gewicht“, „Zeit“ oder „Was zuerst eintritt“. Die Zeitgrenze ist das „bis“ des Shot-Ziels. Ohne aktives Rezept stellst du dieselben Werte oben im Reiter Kaffee ein, ab Werk ist das Ende „Aus“.
 - **Taste oben links am großen Display** (ab ESP 0.4.5): schaltet die Waage ein und aus. Gefüllt heißt an, „?“ heißt nicht erreichbar. In der App steht derselbe Schalter auf der Startseite.
 - **Von selbst** geht sie mit dem Hebel an, wenn das Rezept nach „Gewicht“ oder „Was zuerst eintritt“ endet.

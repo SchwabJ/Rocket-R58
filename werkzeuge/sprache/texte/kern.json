@@ -1184,6 +1184,7 @@
  "WLAN-Einrichtung gibt es auf diesem Gerät nicht": "n_api.c",
  "WLAN-Name fehlt oder ist länger als {0} Zeichen": "n_api.c",
  "WLAN-Suche gibt es auf diesem Gerät nicht": "n_api.c",
+ "Waage": "waage_ws.c",
  "Waage ging aus": "n_waage_kern.c",
  "Waage neu gestartet": "n_waage_kern.c",
  "Waage nicht zu hören": "n_waage_kern.c",

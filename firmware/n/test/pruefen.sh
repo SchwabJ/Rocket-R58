@@ -37,6 +37,7 @@
 #   32. Matter: Namen für Apple Home, UniqueID, Name der Steuerungen (n_matter.c, matter_test.c)
 #   30. Eingriffe der Hauptplatine im Journal: Kontrollpause, Puls, Startprobe, Pumpenpause (n_eingriff.c, eingriff_test.c)
 #   39. Funk: WLAN ohne Stromsparen, Bluetooth, Verzug der Waage (n_funk.c, funk_test.c)
+#   40. Funkwaage im Direktfunk (n_waage_now.c, waage_now_test.c)
 #   37. Waage: Bezug nach Gewicht und Zeit beenden, Lernen (n_waage.c, waage_test.c)
 #
 # Ablauf: Kernobjekte einmal übersetzen, dann laufen die Teile gleichzeitig (Zahl: GLEICHZEITIG, sonst die halben Kerne).
@@ -127,7 +128,7 @@ teil_test() {
 TEILE="emul dwin dwin_t5 durch speicher rezepte_standard rezepte_c3 weg regel regel_kern geraete diag tasten platine platine_t5 flash
     ziel takt gesamt_original gesamt_eigen gesamt_original_t5 gesamt_eigen_t5 fehler_hilfe lernen api_platine anzeige anzeige_led shots mini display_roh sprache wache lader software cnp
     gesamt_platine_tag gesamt_platine_fehler gesamt_platine_leitung gesamt_platine_start gesamt_platine_kalender
-    gesamt_platine_zufall gesamt_platine_gegen gesamt_platine_update gesamt_platine_wasser gesamt_platine_wartung waage waage_ws muehle meross anlernen mqtt zugang hotspot funk eingriff plan matter uhr"
+    gesamt_platine_zufall gesamt_platine_gegen gesamt_platine_update gesamt_platine_wasser gesamt_platine_wartung waage waage_ws waage_now muehle meross anlernen mqtt zugang hotspot funk eingriff plan matter uhr"
 
 teil() {
     local vertrag="$ERZEUGT/protokoll.json" kopien=() m
@@ -222,6 +223,8 @@ teil() {
         waage_ws)
             uebersetzer standard "$HIER/waage_ws_test.c" "$HIER/../main/waage_tcp.c" "$TMP/obj/standard/n_waage_ws.o" "$TMP/obj/standard/n_waage.o" -lm -o "$TMP/waage_ws_test"
             "$TMP/waage_ws_test" "$WURZEL/werkzeuge/simulator/waage.py" ;;
+        # 40. Funkwaage im Direktfunk: Kopplung, Lücken, Neustart, Befehle, Unsinn (n_waage_now.c)
+        waage_now) teil_test waage_now_test n_waage_now n_waage_ws n_funk; "$TMP/waage_now_test" ;;
         # 25. Mühle an der smarten Steckdose: Automat (Regeln muehle.*), Adressprüfung, Meross, Shelly und Tasmota gegen eine
         #     nachgebaute Steckdose mit den Beispielantworten der Hersteller (n_muehle.c, n_muehle_dose.c)
         muehle) teil_test muehle_test n_muehle n_muehle_dose n_muehle_krypt ../fremd/cJSON; "$TMP/muehle_test" ;;

@@ -25,7 +25,7 @@ export default function seite() {
     const wg = waageJetzt(), schlaeft = verbunden() && waageAus(), bezug = w("bezug.laeuft") === true;
     const g = verbunden() && !schlaeft && wg?.gewicht_g != null ? `${zahl(wg.gewicht_g, 1)}\u00a0g` : "";
     const titel = schlaeft ? ENDE.aus : verbunden() && wg?.stand === "still" ? tr("Schickt kein Gewicht") : platine() ? tr("Eingebaut") : gross(STAND[stand.zustand] || stand.zustand);
-    const unter = platine() ? "" : [stand.name, stand.adresse].filter(Boolean).join(" · ");
+    const unter = platine() ? "" : [stand.name, stand.art === "direkt" ? tr("Direktfunk") : stand.adresse].filter(Boolean).join(" · ");
     return `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${esc(titel)}</span>${unter ? `<span class="sub">${esc(unter)}</span>` : ""}</span><span class="r"><b class="waage-zahl">${g}</b></span></div>
       ${!verbunden() || platine() ? "" : waageZeile() + (schlaeft ? "" : `<div class="zeile"><span class="links"><span class="titel">${tr("Auf null setzen")}</span></span><span class="r"><button type="button" class="knopf klein" data-tara ${bezug ? "disabled" : ""}>${tr("Tarieren")}</button></span></div>`)}</div>`;
   }
@@ -34,7 +34,7 @@ export default function seite() {
     const l = stand.gefunden || [];
     return `${kopfInfo(tr("Waage"), INFO_WAAGE)}<div class="wlan-knoepfe" style="margin-top:0">${stand.sucht ? `<button type="button" class="knopf" disabled>${DREH}${tr("Sucht …")}</button>`
       : `<button type="button" class="knopf" data-suchen>${tr("Waage suchen")}</button>`}</div>
-      ${l.length ? `<div class="liste" style="margin-top:12px">${l.map((f, i) => `<button type="button" class="zeile tipp wlan-netz" data-fund="${i}"><span class="links"><span class="titel">${esc(f.name || tr("Waage"))}</span><span class="sub">${esc([f.adresse, f.art === "hds" && HDS].filter(Boolean).join(" · "))}</span></span><span class="r">${I.chev}</span></button>`).join("")}</div>`
+      ${l.length ? `<div class="liste" style="margin-top:12px">${l.map((f, i) => `<button type="button" class="zeile tipp wlan-netz" data-fund="${i}"><span class="links"><span class="titel">${esc(f.name || tr("Waage"))}</span><span class="sub">${esc([f.art === "direkt" ? tr("Direktfunk") : f.adresse, f.art === "hds" && HDS].filter(Boolean).join(" · "))}</span></span><span class="r">${I.chev}</span></button>`).join("")}</div>`
         : gesucht && !stand.sucht ? `<p class="lesetext" style="text-align:center">${tr("Nichts gefunden")}</p><div class="wlan-knoepfe" style="margin-top:0"><button type="button" class="wlan-textknopf" data-adresse>${tr("Adresse eingeben")}</button></div>` : ""}`;
   }
   function feinZeile() {
@@ -114,7 +114,7 @@ export default function seite() {
     if (st) { const r = await regelKlick(regeln, st); if (r) { regeln = r; zeichnen(); } return; }
     if (fund) {
       const f = stand.gefunden[Number(fund.dataset.fund)];
-      if (f && await senden({ aktion: "einrichten", ...(f.name ? { name: f.name } : { adresse: f.adresse, port: f.port, art: f.art }) }, tr("Waage gespeichert"))) await laden();
+      if (f && await senden({ aktion: "einrichten", ...(f.name ? { name: f.name, art: f.art, ...(f.art === "direkt" ? { adresse: f.adresse } : {}) } : { adresse: f.adresse, port: f.port, art: f.art }) }, tr("Waage gespeichert"))) await laden();
       return;
     }
     if (auf("[data-suchen]")) { if (await senden({ aktion: "suchen" })) { gesucht = true; await laden(); } return; }

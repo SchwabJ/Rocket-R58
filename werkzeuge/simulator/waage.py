@@ -241,7 +241,8 @@ def starten(waage, port=0, adresse="127.0.0.1"):
 
 # ------------------------------------------------------------------ REST wie firmware/n/main/waage_ws.c, ohne Netz
 FUNDE = [{"name": "Kaffeewaage", "adresse": "192.0.2.70", "port": 80, "art": "waage"},
-         {"name": "hds", "adresse": "192.0.2.71", "port": 80, "art": "hds"}]
+         {"name": "hds", "adresse": "192.0.2.71", "port": 80, "art": "hds"},
+         {"name": "Nano", "adresse": "02:00:00:00:00:10", "port": 0, "art": "direkt"}]   # Direktfunk, erfundene Funkadresse
 SUCHE_S = 2.0
 # POST /api/v1/sim {"aktion": "waage", "lage": …}: Zustand der Verbindung wie main/waage_ws.c, None = verbunden
 LAGEN = {"verbindet": "verbindet", "nicht_gefunden": "nicht_gefunden", "nicht_erreichbar": "nicht_erreichbar", "antwortet_nicht": "antwortet_nicht",
@@ -266,11 +267,13 @@ class WaageRest:
         fehler = {"99": "nicht_erreichbar", "98": "keine_waage"}.get(ende)
         fehler = fehler or LAGEN.get(self.lage)
         da = z is not None and not fehler and time.monotonic() - self.seit > 1
-        return {"eingerichtet": z is not None, "name": z["name"] if z else None, "adresse": z["adresse"] if z else None, "port": z["port"] if z else None,
+        return {"eingerichtet": z is not None, "name": z["name"] if z else None, "adresse": z["adresse"] if z else None, "port": z["port"] or None if z else None,
                 "art": z["art"] if z else None, "fest": bool(z and not z["name"]), "verbunden": da,
                 "zustand": "aus" if not z else "verbunden" if da else fehler or "verbindet", "modell": "Nachgemacht" if da else None,
                 "fassung": "1.5" if da else None, "rssi": -61 if da else None, "werte": 0, "verworfen": 0, "abbrueche": 0,
-                "sucht": self.suche_ab is not None, "gefunden": self.funde}
+                "sucht": self.suche_ab is not None, "gefunden": self.funde,
+                **({"direktfunk": {"kanal": 6, "pakete": 0, "luecken": 0, "doppelt": 0, "laengste_pause_ms": 0, "verzug_ms": -1, "verzug_max_ms": -1, "rssi_min": 0}}
+                   if z and z["art"] == "direkt" else {})}
 
     def post(self, b):
         def nein(status, text, code):
@@ -280,7 +283,8 @@ class WaageRest:
             self.suche_ab = time.monotonic()
             return 202, {"ok": True}
         if aktion == "einrichten":
-            fund = next((f for f in FUNDE if b.get("name") and f["name"] == b["name"]), None)
+            fund = next((f for f in FUNDE if b.get("name") and f["name"] == b["name"]
+                         and b.get("art", f["art"]) == f["art"] and b.get("adresse", f["adresse"]) == f["adresse"]), None)
             if b.get("name") and not fund:
                 return nein(422, "Diese Waage wurde nicht gefunden", "name")
             ip = b.get("adresse")
@@ -294,6 +298,8 @@ class WaageRest:
         if aktion == "entfernen":
             self.ziel = None
             return 200, self.stand()
+        if aktion == "messen":
+            return 202, {"ok": True}
         if aktion in ("tara", "an", "aus"):
             if not self.stand()["verbunden"]:
                 return nein(409, "Die Waage ist nicht verbunden", "getrennt")

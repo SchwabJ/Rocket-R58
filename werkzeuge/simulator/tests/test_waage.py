@@ -21,7 +21,7 @@ QUELLE = (pathlib.Path(__file__).resolve().parents[3] / "firmware/n/main/waage_w
 class Rest(unittest.TestCase):
     def test_felder_wie_am_geraet(self):
         am_geraet = set(re.findall(r'(?:Add\w+ToObject|text_oder_null)\(j, "(\w+)"', QUELLE))
-        self.assertEqual(am_geraet - {"stapel_frei"}, set(waage.WaageRest().stand()))
+        self.assertEqual(am_geraet - {"stapel_frei", "direktfunk"}, set(waage.WaageRest().stand()))
 
     def test_ab_werk_aus(self):
         s = waage.WaageRest().stand()
@@ -47,6 +47,17 @@ class Rest(unittest.TestCase):
         w.seit -= 2
         self.assertEqual("nicht_erreichbar", w.stand()["zustand"])
         self.assertFalse(w.post({"aktion": "entfernen"})[1]["eingerichtet"])
+
+    def test_direktfunk(self):
+        """Dieselbe Waage kann im WLAN und im Direktfunk gefunden werden: art und adresse entscheiden"""
+        w = waage.WaageRest()
+        fund = next(f for f in waage.FUNDE if f["art"] == "direkt")
+        falsch = {"aktion": "einrichten", "name": fund["name"], "art": "waage"}
+        self.assertEqual(422, w.post(falsch)[0])
+        self.assertEqual(422, w.post({**falsch, "art": "direkt", "adresse": "02:00:00:00:00:11"})[0])
+        s = w.post({**falsch, "art": "direkt", "adresse": fund["adresse"]})[1]
+        self.assertEqual(("direkt", None, fund["adresse"]), (s["art"], s["port"], s["adresse"]))
+        self.assertEqual(set(re.findall(r'cJSON_Add\w+\(d, "(\w+)"', QUELLE)), set(s["direktfunk"]))
 
 
 def funktion(datei, kopf):

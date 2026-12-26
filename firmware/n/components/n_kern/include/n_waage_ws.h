@@ -35,7 +35,7 @@ typedef struct {
 bool nww_lesen(const char *text, size_t n, nww_satz_t *s);   // false = kein flaches JSON-Objekt oder unmögliche Zahlen
 
 // ------------------------------------------------------------------ Verbindung
-typedef enum { NWW_FORM_UNBEKANNT, NWW_FORM_1, NWW_FORM_HDS } nww_form_t;
+typedef enum { NWW_FORM_UNBEKANNT, NWW_FORM_1, NWW_FORM_HDS, NWW_FORM_FUNK } nww_form_t;   // FUNK: Direktfunk, n_waage_now.h
 typedef enum { NWW_GEWICHT, NWW_TARA, NWW_AN } nww_art_t;
 typedef struct {
     nww_art_t art;
@@ -83,6 +83,9 @@ typedef struct {
     uint16_t text_n;
     uint8_t aus[NWW_AUS_MAX];         // zu sendende Bytes
     uint16_t aus_n;
+    // Direktfunk: Befehl für n_waage_now.c (NWP_TARE, NWP_AN, NWP_AUS), 0 = keiner
+    uint8_t funk_cmd;
+    int64_t tara_bis;                 // „angenommen“ heißt nur Taste gedrückt: bis dahin auf die Null warten, 0 = nicht
 } nww_t;
 
 void nww_init(nww_t *w, uint32_t (*zufall)(void));
@@ -94,6 +97,11 @@ bool nww_takt(nww_t *w, int64_t ms);  // Fristen und Befehle, false = schließen
 void nww_gesendet(nww_t *w, size_t n);   // so viele Bytes aus w->aus sind weg
 bool nww_meldung(nww_t *w, nww_meldung_t *m);   // älteste abholen
 void nww_getrennt(nww_t *w);
+
+// Direktfunk: dieselben Regeln, aber fertige Werte statt Rahmen. Das erste Gewicht stellt die Verbindung her, Stille beendet sie (nww_takt).
+// p->start ist hier die Kennung der Waage. Doppeltes und Überholtes hat n_waage_now.c schon verworfen
+void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p);
+void nww_funk_antwort(nww_t *w, int64_t ms, uint8_t cmd, bool angenommen);
 
 int nww_pause(const nwk_maschine_t *m, int fehlschlaege);   // ms bis zum nächsten Versuch, gibt nie auf
 void nww_name(char *z, size_t max, const char *name);   // Name aus dem Netz: nur gültiges UTF-8 ohne Steuerzeichen, gekürzt

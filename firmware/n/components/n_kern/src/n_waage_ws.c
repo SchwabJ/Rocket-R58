@@ -1,4 +1,5 @@
 #include "n_waage_ws.h"
+#include "n_waage_paket.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -10,6 +11,8 @@
 #define STILL_FRAGEN_MS 4000          // so lange nichts gehört: ping
 #define STILL_WEG_MS 10000
 #define STILL_BEZUG_MS 4000           // im Bezug: Die Waage schickt alle 250 ms, die größte gemessene Lücke war 525 ms
+#define TARA_MS 10000                 // so lange darf das Tarieren im Direktfunk dauern: an der Nano 1,4 bis 4,1 s gemessen
+#define TARA_NULL_CG 50
 #define STUMM_MS 30000                // verbunden, aber kein einziges Gewicht: das ist keine Waage
 #define RAHMEN_MAX 65536u
 #define CG_MAX 1e8
@@ -190,7 +193,13 @@ static bool rahmen(nww_t *w, uint8_t op, const void *d, size_t n)
     return true;
 }
 
-static bool befehl(nww_t *w, const char *t) { return rahmen(w, 1, t, strlen(t)); }
+static bool befehl(nww_t *w, const char *t)
+{
+    if (w->form != NWW_FORM_FUNK) return rahmen(w, 1, t, strlen(t));
+    if (w->funk_cmd) return false;    // der vorige ist noch nicht abgeholt
+    w->funk_cmd = !strcmp(t, "tare") ? NWP_TARE : !strcmp(t, "an") ? NWP_AN : NWP_AUS;
+    return true;
+}
 
 void nww_gesendet(nww_t *w, size_t n)
 {
@@ -243,6 +252,8 @@ void nww_getrennt(nww_t *w)
     w->kopf_n = w->text_n = w->aus_n = 0;
     w->rk_n = w->steuer_n = 0;
     w->rest = 0;
+    w->funk_cmd = 0;
+    w->tara_bis = 0;
     w->wunsch = NWW_W_KEINER;         // ein Tippen von vorhin gilt nach dem Wiederverbinden nicht mehr
 }
 
@@ -316,6 +327,39 @@ static void nachricht(nww_t *w, int64_t ms)
         snprintf(w->fassung, sizeof w->fassung, "%s", s.fassung);
         w->rssi = (int8_t)s.rssi;
     }
+}
+
+void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p)
+{
+    if (!w->offen) {
+        nww_getrennt(w);
+        w->offen = true;
+        w->fehler = NULL;
+        w->seit = ms;
+    }
+    // Neu gestartet, oder ihre Nummern gehen nach einem Abbruch zurück: Der Nullwert ist neu
+    if (w->da && (p->start != w->info_start || (int32_t)(p->nr - w->nr) <= 0)) w->start++;
+    w->da = true;
+    w->info_start = p->start;
+    w->nr = p->nr;
+    w->ms = p->ms;
+    w->gehoert = w->gewicht_ms = ms;
+    w->werte++;
+    if (w->tara_bis && ms > w->tara_bis) w->tara_bis = 0;
+    if (w->tara_bis && p->ok && abs(p->cg) <= TARA_NULL_CG) {
+        w->tara_bis = 0;
+        melden(w, &(nww_meldung_t){.art = NWW_TARA, .ms = ms});
+    }
+    nww_meldung_t m = {.art = NWW_GEWICHT, .ms = ms, .probe = *p};
+    m.probe.start = w->start;
+    melden(w, &m);
+}
+
+void nww_funk_antwort(nww_t *w, int64_t ms, uint8_t cmd, bool angenommen)
+{
+    if (!w->offen || !angenommen) return;   // eine Waage ohne „an“ und „aus“ sagt ab: Das ist kein Fehler
+    if (cmd == NWP_TARE) w->tara_bis = ms + TARA_MS;
+    else if (cmd == NWP_AN) melden(w, &(nww_meldung_t){.art = NWW_AN, .ms = ms, .neustart = -1, .rest_s = -1});
 }
 
 // ------------------------------------------------------------------ Empfang
@@ -469,15 +513,17 @@ static bool ausschalten(nww_t *w)
 bool nww_takt(nww_t *w, int64_t ms)
 {
     if (w->fehler) return false;
+    const bool funk = w->form == NWW_FORM_FUNK;
+    if (!w->offen && funk) return true;   // das erste Gewicht verbindet
     if (!w->offen) return ms - w->seit < HANDSCHLAG_MS ? true : scheitern(w, "antwortet_nicht");
     const int still = w->m_da && w->m.bezug ? STILL_BEZUG_MS : STILL_WEG_MS, fragen = still < STILL_WEG_MS ? still / 2 : STILL_FRAGEN_MS;
     if (ms - w->gehoert >= still) return scheitern(w, "antwortet_nicht");
     if (ms - w->gewicht_ms >= STUMM_MS && w->form == NWW_FORM_UNBEKANNT) return scheitern(w, "keine_waage");
-    if (ms - w->gehoert >= fragen && ms - w->gefragt >= fragen && rahmen(w, 9, "", 0)) w->gefragt = ms;
+    if (!funk && ms - w->gehoert >= fragen && ms - w->gefragt >= fragen && rahmen(w, 9, "", 0)) w->gefragt = ms;
     if (w->form == NWW_FORM_UNBEKANNT) return true;   // erst wissen, welche Sprache sie spricht
     const bool hds = w->form == NWW_FORM_HDS;
     if (hds && !w->rate_gefragt) w->rate_gefragt = befehl(w, "rate 10k");
-    if (!hds && !w->info_gefragt) w->info_gefragt = befehl(w, "info");
+    if (!hds && !funk && !w->info_gefragt) w->info_gefragt = befehl(w, "info");
     if (w->an_offen && einschalten(w)) w->an_offen = false;
     if (w->aus_offen && ausschalten(w)) w->aus_offen = false;
     if (w->wunsch != NWW_W_KEINER && (w->wunsch == NWW_W_TARA ? befehl(w, "tare") : w->wunsch == NWW_W_AN ? einschalten(w) : ausschalten(w))) {
