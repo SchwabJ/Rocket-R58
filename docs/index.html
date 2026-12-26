@@ -101,12 +101,12 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
 
 <section class="neu a" id="kann"><div>
   <div>
-    <h2>Hebel hoch. <b>Sie hört selbst auf.</b></h2>
+    <h2>Hebel hoch. <b>Brew by Weight.</b></h2>
     <p>Eine Waage unter der Tasse, per WLAN verbunden. Bei deinem Zielgewicht stoppt die Pumpe von selbst. Tarieren musst du nichts.</p>
     <ul>
-      <li><b>Geht mit dem Hebel an</b> und zwei Minuten nach dem Bezug wieder aus.</li>
-      <li><b>Kennt das Nachtropfen.</b> Sie stoppt früher und lernt aus jedem Bezug dazu.</li>
-      <li><b>WLAN weg?</b> Dann stoppt sie nach der Zeit aus deinem Rezept. Steht dort nur „Gewicht“, beendest du den Bezug am Hebel.</li>
+      <li><b>Die Waage schaltet sich selbst.</b> Mit dem Hebel geht sie an, nach dem Kaffee wieder aus.</li>
+      <li><b>Kennt das Nachtropfen.</b> Die Pumpe stoppt etwas früher, und die Maschine lernt aus jedem Bezug dazu.</li>
+      <li><b>WLAN weg?</b> Dann stoppt die Pumpe nach der Zeit aus deinem Rezept. Steht dort nur „Gewicht“, beendest du den Bezug am Hebel.</li>
       <li><b>Welche Waage?</b> Eine Half Decent Scale oder eine umgebaute Timemore mit eigener Software. Ihr Bauplan bekommt ein eigenes Repo.</li>
     </ul>
   </div>
@@ -301,8 +301,8 @@ const bild=([d,t])=>`<figure><img loading="lazy" src="readme/2026/${d}" alt="${t
 $("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_waage.png","Bezug mit Waage"],["app_rezepte.png","Rezepte"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
 $("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot im Ziel"],["display_waage.png","Bezug mit Waage"],["display_rezepte.png","Rezepte"],["display_rezept.png","Ein Rezept mit allen Werten"],["display_kalender.png","Kalender"],["display_muehle.png","Aufheizen und Mühle"],["display_spuelen.png","Geführtes Rückspülen"],["display_anzeigen.png","Anzeigen"]].map(bild).join("");
 const S=[
-["Läuft an der Maschine",["Hauptplatine 1.16: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.4: App mit bis zu 20 Rezepten, Verlauf und Stromverbrauch, MQTT, Kennwort","Mühle an einer Matter-Steckdose, Funkwaage verbunden","Großes Display mit Shots, Rezepten, Uhrzeit, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
-["Gerade in der Erprobung",["ESP 0.4.5 mit neuem großen Display: am Rechner geprüft, wird als Nächstes aufgespielt","Stopp nach Gewicht: Der erste Kaffee lief noch über das Ziel hinaus, seitdem stoppt sie früher","Geführtes Rückspülen: aufgespielt, an der Maschine noch nicht durchgespielt"]],
+["Läuft an der Maschine",["Hauptplatine 1.16: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.5: App mit bis zu 20 Rezepten, Verlauf und Stromverbrauch, MQTT, Kennwort","Mühle an einer Matter-Steckdose, Funkwaage verbunden","Großes Display mit Shots, bearbeitbaren Rezepten, Uhrzeit, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
+["Gerade in der Erprobung",["Stopp nach Gewicht: Der erste Kaffee lief noch über das Ziel hinaus, seitdem stoppt die Pumpe früher","Geführtes Rückspülen: aufgespielt, an der Maschine noch nicht durchgespielt"]],
 ["Geplant",["Druck an der Brühgruppe messen und Druckprofile","Rezepte, die aus Bohnenmenge, Ausbeute und Zeit lernen","Zwei Waagen zugleich, eine für die Bohnen","ESP32 mit äußerer Antenne und überarbeitete Trägerplatine"]]
 ];
 $("stand").innerHTML=S.map(([t,l])=>`<div><h3>${t}</h3><ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");

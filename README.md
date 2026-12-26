@@ -33,11 +33,11 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 <img src="docs/readme/2026/zeig_waage.png" alt="Bezug mit Waage: Livekurve in der App, Glas mit Ziellinie am großen Display" width="100%">
 
-**Stopp beim Zielgewicht.** Eine Waage unter der Tasse, per WLAN verbunden. Der Hebel schaltet sie ein, die Pumpe stoppt von selbst beim Zielgewicht aus deinem Rezept, und 2 Minuten später geht die Waage wieder aus. Tarieren musst du nichts.
+**Brew by Weight.** Eine Waage unter der Tasse, per WLAN verbunden. Beim Zielgewicht aus deinem Rezept stoppt die Pumpe von selbst. Die Waage geht mit dem Hebel an und schaltet sich nach dem Kaffee selbst wieder aus. Tarieren musst du nichts.
 
 - **Sie kennt das Nachtropfen.** Nach dem Stopp läuft immer noch etwas in die Tasse. Die Maschine rechnet mit dem Durchfluss voraus, stoppt entsprechend früher und lernt aus jedem Bezug, wie viel wirklich nachkam.
 - **Alles live.** Gewicht, Durchfluss und Verhältnis als Kurve in der App, ein Glas mit Ziellinie auf dem großen Display, die Gramm auf dem kleinen. Das Ziel verstellst du mitten im Bezug.
-- **WLAN weg?** Dann stoppt sie nach der Zeit aus deinem Rezept, ebenso wenn du die Tasse wegnimmst. Steht im Rezept als Ende nur „Gewicht“, beendest du den Bezug am Hebel.
+- **WLAN weg?** Dann stoppt die Pumpe nach der Zeit aus deinem Rezept, ebenso wenn du die Tasse wegnimmst. Steht im Rezept als Ende nur „Gewicht“, beendest du den Bezug am Hebel.
 - **Welche Waage?** Eine Half Decent Scale oder eine umgebaute Timemore mit eigener Software. Ihr Bauplan bekommt ein eigenes Repo.
 
 <img src="docs/readme/2026/zeig_regler.png" alt="App: Anlernen und gemessener Kessel" width="100%">
@@ -237,8 +237,8 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 
 | | |
 |---|---|
-| **Läuft an der Maschine** | Hauptplatine 1.16, ESP 0.4.4, kleines Display Version 7, großes Display mit eigener Oberfläche: Vorbrühen, beide Heizungen zugleich (die Dampfheizung läuft beim Milchschäumen durch), Durchwärmen mit Restzeit auf beiden Displays, „Shots“ mit bis zu 20 Rezepten und den 10 neuesten Shots, Uhrzeit über das Internet oder von Hand, Mühle an einer Matter-Steckdose, Funkwaage verbunden, WLAN ohne Stromsparen, solange die Maschine an ist, Menüs „Anzeigen“ und „Wartung“ mit geführtem Rückspülen, Tastensperre, „Weitere Einstellungen“ mit QR-Code, eigenes WLAN zum Einrichten, Stromverbrauch in der App, MQTT, Kennwort, Updates über WLAN |
-| **Gerade in der Erprobung** | ESP 0.4.5 mit neuem großen Display: am Rechner geprüft, an der Maschine noch nicht aufgespielt. Damit zeigt die Taste der Waage, ob sie an ist, im Menü öffnet „Rezepte“ die Übersicht, und jedes Rezept lässt sich am Display bearbeiten, auch womit der Bezug endet. Stopp nach Gewicht: Der erste Kaffee damit lief von selbst zu Ende, aber noch über das Ziel hinaus. Seitdem stoppt sie früher, der nächste Bezug zeigt, wie genau. Das geführte Rückspülen ist aufgespielt, an der Maschine aber noch nicht durchgespielt |
+| **Läuft an der Maschine** | Hauptplatine 1.16, ESP 0.4.5, kleines Display Version 7, großes Display mit eigener Oberfläche: Vorbrühen, beide Heizungen zugleich (die Dampfheizung läuft beim Milchschäumen durch), Durchwärmen mit Restzeit auf beiden Displays, „Shots“ mit bis zu 20 Rezepten und den 10 neuesten Shots, jedes Rezept am Display bearbeitbar, auch womit der Bezug endet, Uhrzeit über das Internet oder von Hand, Mühle an einer Matter-Steckdose, Funkwaage verbunden, WLAN ohne Stromsparen, solange die Maschine an ist, Menüs „Anzeigen“ und „Wartung“ mit geführtem Rückspülen, Tastensperre, „Weitere Einstellungen“ mit QR-Code, eigenes WLAN zum Einrichten, Stromverbrauch in der App, MQTT, Kennwort, Updates über WLAN |
+| **Gerade in der Erprobung** | Stopp nach Gewicht: Der erste Kaffee damit lief von selbst zu Ende, aber noch über das Ziel hinaus. Seitdem stoppt die Pumpe früher, der nächste Bezug zeigt, wie genau. Das geführte Rückspülen ist aufgespielt, an der Maschine aber noch nicht durchgespielt |
 | **Geplant** | Druck an der Brühgruppe messen und Druckprofile · Rezepte, die aus Bohnenmenge, Ausbeute und Zeit lernen und Mahlgrad oder Menge vorschlagen · zwei Waagen zugleich, eine für die Bohnen, eine unter der Tasse · überarbeitete Trägerplatine · ESP32 mit äußerer Antenne (Seeed XIAO ESP32-S3) |
 | **Bekannter Fehler** | Nach kurzem Aus und Ein bleibt der ESP32-S3-Zero manchmal beim Start hängen: keine App, kleines Display ohne Daten. Kaffee und Dampf laufen weiter. **Abhilfe:** ausschalten, 10 Sekunden warten, einschalten. Er hängt, bevor unsere Software läuft, die Ursache liegt sehr wahrscheinlich an der Beschaltung des Moduls. Eine Trägerplatine mit Entladewiderstand und der XIAO werden als Lösung erprobt |
 
