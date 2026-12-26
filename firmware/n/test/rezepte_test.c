@@ -1293,13 +1293,15 @@ static void ende_im_rezept(void)
     PRUEFE(anlegen(k, "{\"kurzname\":\"a\",\"ende_art\":\"halb\"}") == -400 && anlegen(k, "{\"kurzname\":\"a\",\"ende_art\":1}") == -400 &&
                anlegen(k, "{\"kurzname\":\"a\",\"ende_s\":2}") == -400 && anlegen(k, "{\"kurzname\":\"a\",\"ende_s\":181}") == -400, "Unsinn angenommen");
     const int b = anlegen(k, "{\"kurzname\":\"b\",\"ende_art\":\"zuerst\",\"ende_s\":32}");
+    const int v = anlegen(k, "{\"kurzname\":\"v\",\"ende_art\":\"verhaeltnis\",\"dosis_g\":18.5,\"ausbeute_g\":37}");
     const int c = anlegen(k, "{\"kurzname\":\"c\",\"ende_art\":\"aus\",\"vorbruehen_an\":true,\"vorbruehen_ms\":3000,\"vorbruehen_pause_ms\":4000}");
-    PRUEFE(a > 0 && b > 0 && c > 0, "anlegen");
+    PRUEFE(a > 0 && b > 0 && c > 0 && v > 0, "anlegen");
     n_kern_frei(k);
     k = starten(true, UHR);
     cJSON *o;
     api(k, "GET", "rezepte", NULL, NULL, &o);
-    const cJSON *l = cJSON_GetObjectItem(o, "rezepte"), *x = cJSON_GetArrayItem(l, 0), *y = cJSON_GetArrayItem(l, 1), *z = cJSON_GetArrayItem(l, 2);
+    const cJSON *l = cJSON_GetObjectItem(o, "rezepte"), *x = cJSON_GetArrayItem(l, 0), *y = cJSON_GetArrayItem(l, 1), *z = cJSON_GetArrayItem(l, 3);
+    PRUEFE(strcmp(text(cJSON_GetArrayItem(l, 2), "ende_art"), "verhaeltnis") == 0, "Brew Ratio nach Neustart");
     PRUEFE(ist_null(x, "ende_art") && ist_null(x, "ende_s"), "Rezept ohne Ende");
     PRUEFE(strcmp(text(y, "ende_art"), "zuerst") == 0 && zahl(y, "ende_s") == 32 && ist_null(y, "vorbruehen_an"), "zuerst nach Neustart");
     PRUEFE(strcmp(text(z, "ende_art"), "aus") == 0 && ist_null(z, "ende_s") && zahl(z, "vorbruehen_ms") == 3000 && zahl(z, "vorbruehen_pause_ms") == 4000, "aus mit Vorbrühen");

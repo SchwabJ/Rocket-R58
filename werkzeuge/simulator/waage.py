@@ -1,4 +1,5 @@
-"""Nachgemachte Funkwaage: WebSocket /snapshot in Fassung 1 oder im Format der HDS, dazu die Antworten von GET/POST /api/v1/waage.
+"""Nachgemachte Funkwaage: WebSocket /snapshot in Fassung 1 oder im Format der HDS, dazu die Antworten von GET/POST /api/v1/waage
+und /api/v1/waage/dosis (zweite Waage).
 
     python3 werkzeuge/simulator/waage.py --port 8123                      Waage zum Verbinden, nur auf diesem Rechner
     python3 werkzeuge/simulator/waage.py --port 8123 --adresse 0.0.0.0    auch für den ESP im selben Netz
@@ -308,6 +309,83 @@ class WaageRest:
         return nein(400, "Unbekannte Aktion", "eingabe")
 
 
+NACH_GEWICHT = ("gewicht", "zuerst", "verhaeltnis")
+
+
+class WaageDosis:
+    """Zweite Waage für das Kaffeemehl, /api/v1/waage/dosis (main/waage_zwei.c, n_waage_zwei.c). Verbunden nur, solange die App wiegt"""
+    WIEGEN_S = 6.0
+
+    def __init__(self, kern=None):
+        self.kern = kern
+        self.ziel, self.suche_ab, self.funde, self.bis, self.seit = None, None, [], 0.0, None
+        self.leer = None
+        self.brutto, self.schlaeft, self.ruhig = 0.0, False, True      # stellt POST /sim {"aktion": "waage", "brutto": …}
+
+    def _frei(self):
+        m = self.kern.modell if self.kern else None
+        return m is None or not m.standby and m.bezug_start_ms is None
+
+    def stand(self):
+        if self.suche_ab is not None and time.monotonic() - self.suche_ab >= SUCHE_S:
+            erste = self.kern.waage.ziel if self.kern else None
+            self.suche_ab, self.funde = None, [{k: f[k] for k in ("name", "adresse", "art")} for f in FUNDE if f["art"] != "direkt" and (not erste or f["adresse"] != erste["adresse"])]
+        z, jetzt = self.ziel, time.monotonic()
+        wiegt = z is not None and jetzt < self.bis and self._frei()
+        self.seit = (self.seit or jetzt) if wiegt else None
+        da = wiegt and jetzt - self.seit > 0.5
+        wert = da and not self.schlaeft
+        netto = self.brutto - self.leer if self.leer and self.brutto > self.leer / 2 else self.brutto
+        return {"eingerichtet": z is not None, "name": z["name"] if z else None, "adresse": z["adresse"] if z else None, "art": z["art"] if z else None,
+                "zustand": "aus" if not z else "verbunden" if da else "verbindet" if wiegt else "ruht", "schlaeft": bool(da and self.schlaeft),
+                "brutto_g": round(self.brutto, 1) if wert else None, "netto_g": round(netto, 1) if wert else None, "leer_g": self.leer, "ruhig": wert and self.ruhig,
+                "sucht": self.suche_ab is not None, "gefunden": self.funde}
+
+    def post(self, b):
+        def nein(status, text, code):
+            return status, {"fehler": text, "code": code}
+        b = b if isinstance(b, dict) else {}
+        aktion = b.get("aktion")
+        if aktion in ("wiegen", "an"):
+            if self.ziel:
+                self.bis = time.monotonic() + self.WIEGEN_S
+                self.schlaeft = self.schlaeft and aktion != "an"
+        elif aktion == "suchen":
+            self.suche_ab = time.monotonic()
+        elif aktion == "leer" and "g" in b:      # eingetragen, geht auch ohne Waage
+            g = b["g"]
+            if g is not None and (isinstance(g, bool) or not isinstance(g, (int, float)) or not 50 <= g <= 2000):
+                return nein(422, "Leergewicht zwischen 50 und 2000 g", "g")
+            self.leer = g and round(g, 1)
+        elif aktion == "leer":
+            s = self.stand()
+            if not self.ziel:
+                return nein(409, "Die Waage ist nicht verbunden", "getrennt")
+            if not s["ruhig"]:
+                return nein(409, "Die Waage steht noch nicht still", "unruhig")
+            if s["brutto_g"] < 50:
+                return nein(409, "Es steht nichts auf der Waage", "leer")
+            self.leer = s["brutto_g"]
+        elif aktion == "einrichten":
+            fund = next((f for f in self.funde if f["name"] == b.get("name") and b.get("art", f["art"]) == f["art"]), None)
+            ip = b.get("adresse")
+            if b.get("name") and not fund:
+                return nein(422, "Diese Waage wurde nicht gefunden", "name")
+            if not fund and not (isinstance(ip, str) and re.fullmatch(r"192\.168\.0\.(\d{1,3})", ip) and 1 <= int(ip.rsplit(".", 1)[1]) <= 254):
+                return nein(422, "Keine Adresse im eigenen Netz", "adresse")
+            if not fund and b.get("art", "waage") not in ("waage", "hds"):
+                return nein(422, "Eingabe ungültig", "art")
+            erste = self.kern.waage.ziel if self.kern else None
+            if erste and erste["adresse"] == (fund or b)["adresse"]:
+                return nein(409, "Diese Waage steht schon unter der Tasse", "doppelt")
+            self.ziel = dict(fund) if fund else {"name": None, "adresse": ip, "art": b.get("art", "waage")}
+        elif aktion == "entfernen":
+            self.ziel = None                     # das Leergewicht gehört zum Siebträger und bleibt
+        else:
+            return nein(400, "Unbekannte Aktion", "eingabe")
+        return 200, self.stand()
+
+
 class WaageLive:
     """regel.waage wie n_waage_kern.c, dazu Gewicht und Kurve im Logbuch. Rechnet in ms des Simulators. Der Kaffee ist ausgedacht:
     erster Tropfen nach TROPFEN_S, dann rund 1,7 g/s, nach dem Ende tropfen VORLAUF_G nach"""
@@ -323,23 +401,39 @@ class WaageLive:
         self.mit = False                  # sie ist beim Bezug an, vom Hebel oder von Hand: Danach geht sie wieder aus
         self.shot, self.kurve, self.nr_vor, self.war_da, self.stopp = 0.0, [], 0, False, False
         self.jetzt, self.wach_ab, self.frist, self.null = 0, 0, None, False
+        self.gewogen = None               # Kaffeemehl für den nächsten Kaffee in g
         self.wahl = self._wahl()
 
     # ---------------------------------------------------------------- Einstellungen, gelesen solange kein Bezug läuft
     def _wahl(self):
         r, g = self.k.rezepte.aktiv, self.k.regeln
+        art = ("aus", "gewicht", "zeit", "zuerst", "verhaeltnis")[r["ende_art"] - 1] if r and r["ende_art"] else g.get("shot.ende_art", "aus")
         ziel, quelle = (r["ausbeute"] / 10, "rezept") if r and r["ausbeute"] else (g.get("shot.ausbeute_g"), "regel")
+        dosis = self._dosis_soll()
+        gemessen = self.gewogen is not None and self._dosis_passt(self.gewogen)
+        if gemessen:
+            if art == "verhaeltnis" and ziel and dosis:
+                ziel, quelle = round(ziel * self.gewogen / dosis, 1), "dosis"
+            dosis = self.gewogen
         if self.ziel_hand is not None:
             ziel, quelle = self.ziel_hand, "bezug"
-        art = ("aus", "gewicht", "zeit", "zuerst")[r["ende_art"] - 1] if r and r["ende_art"] else g.get("shot.ende_art", "aus")
         grenze, tropfen = g.get("shot.ende_notgrenze_s") or 0, g.get("shot.ende_ab") == "tropfen"
-        return {"ziel": ziel, "quelle": quelle if ziel else None, "dosis": r["dosis"] / 10 if r and r["dosis"] else g.get("shot.dosis_doppelt_g"),
+        return {"ziel": ziel, "quelle": quelle if ziel else None, "dosis": dosis, "gemessen": gemessen,
                 "art": art, "art_quelle": "rezept" if r and r["ende_art"] else "regel", "zeit": r["ende_s"] if r and r["ende_s"] else r["bis"] if r and r["bis"] else g.get("shot.ende_s", 35),
                 "grenze": grenze, "tropfen": tropfen and grenze > 0, "ersetzt": tropfen and not grenze}
 
+    def _dosis_soll(self):
+        r = self.k.rezepte.aktiv
+        return r["dosis"] / 10 if r and r["dosis"] else self.k.regeln.get("shot.dosis_doppelt_g")
+
+    def _dosis_passt(self, g):
+        """Wie dosis_passt() in n_waage_kern.c"""
+        soll = self._dosis_soll()
+        return abs(g - soll) <= soll * 0.3 if soll else 5 <= g <= 40
+
     def nach_gewicht(self):
         """Wie nwk_beim_bezug() in n_waage_kern.c: Rezept vor Regel"""
-        return self._wahl()["art"] in ("gewicht", "zuerst")
+        return self._wahl()["art"] in NACH_GEWICHT
 
     def _da(self):
         s = self.k.waage.stand()
@@ -371,7 +465,7 @@ class WaageLive:
         if m is not None and m.standby:
             if not self.vor_standby:
                 w.wach = False
-            self.frist = None
+            self.frist = self.gewogen = None
         self.vor_standby = m is not None and m.standby
         nach = self.k.regeln.get("waage.aus_nach_min") or 0
         if self.frist is not None and (not nach or self.beginn is None and ms - self.frist >= nach * 60000):
@@ -418,6 +512,8 @@ class WaageLive:
             if self.ende_ms is None:
                 self.ende_ms, self.am_ende = ms, self.netto
                 self.ziel_hand, self.von_hand = None, False
+                if ms - self.beginn >= self.k.regeln.get("bezugsklassen.spuelen_bis_s", 8) * 1000:
+                    self.gewogen = None       # verbraucht, Spülen braucht keins
             rest = 1 - math.exp(-(ms - self.ende_ms) / 900)
             self.netto = self.am_ende + min(self.VORLAUF_G, self.am_ende / 4) * rest
         while len(self.kurve) * 500 <= ms - self.beginn and len(self.kurve) < 120:
@@ -438,7 +534,7 @@ class WaageLive:
             self.beendet = "zeit"
         elif w["art"] != "aus" and w["grenze"] and ms - self.beginn >= w["grenze"] * 1000:
             self.beendet = "notgrenze"
-        elif w["art"] in ("gewicht", "zuerst") and w["ziel"] and self._misst() and self.netto + self.VORLAUF_G >= w["ziel"]:
+        elif w["art"] in NACH_GEWICHT and w["ziel"] and self._misst() and self.netto + self.VORLAUF_G >= w["ziel"]:
             self.beendet = "gewicht"
         if self.beendet:
             self.stopp, self.stopp_g, m.bezug_ende_ms = True, self.netto, ms
@@ -471,12 +567,12 @@ class WaageLive:
         da, laeuft = self._da(), self.beginn is not None and self.ende_ms is None
         wiegt = self.beginn is not None and self._misst()
         rest = (w["ziel"] - self.VORLAUF_G - self.netto) / self.fluss if laeuft and wiegt and w["ziel"] and self.fluss > 0.1 else 0
-        auto = w["art"] in ("gewicht", "zuerst") and not self.von_hand and self.grund is None
+        auto = w["art"] in NACH_GEWICHT and not self.von_hand and self.grund is None
         verh = lambda g: round(g / w["dosis"], 2) if w["dosis"] else None
         return {"quelle": "funk" if s["eingerichtet"] else None,
                 "stand": None if not s["eingerichtet"] else "getrennt" if not s["verbunden"] else "aus" if lage == "aus" or not self._wach() else "an" if da else "still",
                 "da": da, "beim_bezug": self.nach_gewicht(), "gewicht_g": round(self.netto if wiegt else 0.0, 2) if da else None, "bezug": laeuft, "netto_g": round(self.netto, 2) if wiegt else None,
-                "ziel_g": w["ziel"], "ziel_quelle": w["quelle"], "dosis_g": w["dosis"], "verhaeltnis": verh(self.netto) if wiegt else None,
+                "ziel_g": w["ziel"], "ziel_quelle": w["quelle"], "dosis_g": w["dosis"], "dosis_gemessen": w["gemessen"], "verhaeltnis": verh(self.netto) if wiegt else None,
                 "ziel_verhaeltnis": verh(w["ziel"]) if w["ziel"] else None, "fluss_gs": round(self.fluss, 1) if laeuft and wiegt else None,
                 "stopp_in_s": round(rest, 1) if auto and rest > 0 else None,
                 "ende": {"art": w["art"], "quelle": w["art_quelle"], "zeit_s": w["zeit"], "ab": "tropfen" if w["tropfen"] else "hebel",
@@ -503,12 +599,24 @@ class WaageLive:
             neu = self._wahl()
             self.wahl = {**self.wahl, "ziel": neu["ziel"], "quelle": neu["quelle"]}
             return antwort()
+        if b.get("aktion") == "dosis":
+            g = b.get("g", "")
+            if self.beginn is not None and self.ende_ms is None:
+                return antwort("Nicht während eines Bezugs")
+            if g is not None and (isinstance(g, (bool, str)) or not isinstance(g, (int, float))):
+                return antwort("g: Gramm oder null")
+            if g is not None and not self._dosis_passt(g):
+                return antwort("Passt nicht zur eingestellten Kaffeemenge")
+            self.gewogen = g if g is None else round(g, 1)
+            if self.beginn is None:
+                self.wahl = self._wahl()
+            return antwort()
         if b.get("aktion") == "lernen_loeschen":
             if self.beginn is not None:
                 return antwort("Nicht während eines Bezugs")
             self.gelernt = 0
             return antwort()
-        return antwort("aktion: von_hand, ziel oder lernen_loeschen")
+        return antwort("aktion: von_hand, ziel, dosis oder lernen_loeschen")
 
     def sim(self, k):
         """{"lage": LAGEN oder null, "grund": GRUENDE} – ein Grund gilt für den laufenden Bezug"""
@@ -516,6 +624,8 @@ class WaageLive:
             if k["lage"] is not None and k["lage"] not in LAGEN:
                 return None
             self.k.waage.lage = k["lage"]
+        zwei = self.k.waage_dosis
+        zwei.brutto, zwei.schlaeft, zwei.ruhig = float(k.get("brutto", zwei.brutto)), bool(k.get("schlaeft", zwei.schlaeft)), bool(k.get("ruhig", zwei.ruhig))
         if k.get("grund"):
             if k["grund"] not in GRUENDE:
                 return None

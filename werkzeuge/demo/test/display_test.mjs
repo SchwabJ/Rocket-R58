@@ -17,7 +17,7 @@ import {fileURLToPath} from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const DOCS = path.join(REPO, 'docs'), DEMO = path.join(DOCS, 'demo/display');
-const {Maschine, S, STOERUNGEN} = createRequire(import.meta.url)(path.join(DEMO, 'display.js'));
+const {Maschine, S, STOERUNGEN, kopierbild} = createRequire(import.meta.url)(path.join(DEMO, 'display.js'));
 const daten = JSON.parse(fs.readFileSync(path.join(DEMO, 'daten.json')));
 Maschine.glyphen = daten.glyphen;
 const SEITEN = Object.keys(daten.seiten).map(Number);
@@ -175,11 +175,11 @@ const ZUSTAENDE = (() => {
     fall('verlauf' + spr, S.SHOTS, (m, h) => { s(m); h.verlauf = true; });
     fall('rezept' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 1; });
     fall('shot' + spr, S.SHOT, (m, h) => { s(m); h.shot = 7; });
-    fall('rezept_ende' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.rezepte[1].ende = spr % 4; });
-    fall('rezept_ohne' + spr, S.REZEPT, (m, h) => { s(m); h.aktiv = 0; m.esp.ende.art = (spr + 2) % 4; });
+    fall('rezept_ende' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.rezepte[1].ende = spr; });
+    fall('rezept_ohne' + spr, S.REZEPT, (m, h) => { s(m); h.aktiv = 0; m.esp.ende.art = (spr + 2) % 5; });
     fall('rezepte_ohne' + spr, S.SHOTS, (m, h) => { s(m); h.aktiv = 0; });
-    fall('bearbeiten' + spr, S.ZIEL, (m, h) => { s(m); h.rezept = 2; h.rezepte[1].ende = (spr + 1) % 4; });
-    fall('ende_rezept' + spr, S.ENDE, (m, h) => { s(m); h.rezept = 3; h.rezepte[2].ende = spr % 4; });
+    fall('bearbeiten' + spr, S.ZIEL, (m, h) => { s(m); h.rezept = 2; h.rezepte[1].ende = (spr + 1) % 5; });
+    fall('ende_rezept' + spr, S.ENDE, (m, h) => { s(m); h.rezept = 3; h.rezepte[2].ende = spr; });
     fall('aktiv' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; m.shotsTaste(S.REZEPT, 198); });
     fall('beides' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; m.shotsTaste(S.REZEPT, 198); m.shotsTaste(S.REZEPT, 199); });
     fall('weder' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; });
@@ -189,7 +189,7 @@ const ZUSTAENDE = (() => {
     fall('bezug' + spr, S.BEZUG, m => { s(m); bezug(m, 18); });
     fall('bezug_hand' + spr, S.BEZUG, m => { s(m); bezug(m, 8); m.taste(216); m.taste(218); });
     fall('bezug_ende' + spr, S.BEZUG, m => { s(m); bezug(m, 27); });
-    fall('ende' + spr, S.ENDE, (m, h) => { s(m); h.aktiv = 0; m.esp.ende = {art: spr % 4, g: 28 + spr, s: 30 + spr}; });
+    fall('ende' + spr, S.ENDE, (m, h) => { s(m); h.aktiv = 0; m.esp.ende = {art: spr, g: 28 + spr, s: 30 + spr}; });
     fall('ohne_shots' + spr, S.SHOTS, (m, h) => { s(m); h.shots = []; h.verlauf = true; });
   }
   for (let spr = 0; spr < 5; spr++) {
@@ -429,6 +429,11 @@ test('Rückspülen: führt wie das Modul', () => {
     const seit = m.zeit - (e.sp_zug ? e.sp_seit : e.sp_ende);
     faelle.push([m.zeigt, m.einst.sprache, [0, 2, 3, 4][e.sp], e.sp_n, +e.sp_zug, !e.sp || seit > 60 ? -1 : Math.round(seit * 10)].join(' '));
     ist.push(m.werte());
+    for (const vp of m.zeigt === 3 ? [0x3E00] : [0x3130]) {          // jede Vorlage zum Kopieren liegt der Demo auch bei
+      const w = ist.at(-1), n = w[vp] === 6 ? w[vp + 1] : 0;
+      if (m.zeigt === 3) assert.equal(n, 4, 'Bezugsseite nicht ganz zugedeckt');
+      for (let i = 0; i < n; i++) assert.ok(kopierbild(daten, w[vp + 2 + 7 * i]) >= 0, `Seite ${w[vp + 2 + 7 * i]} fehlt zum Kopieren`);
+    }
   };
   const zug = s => {
     m.hebel(true); lauf(m, 1); blick(); assert.equal(m.vorbr_phase, '', 'kein Vorbrühen');
@@ -535,6 +540,25 @@ test('Ende des Bezugs: nach Gewicht, Zeit oder was zuerst eintritt; „Automatik
   sp.gehe(S.WARTUNG); sp.taste(157); sp.taste(227); sp.hebel(true); lauf(sp, 9); assert.ok(sp.bezug);
 });
 
+test('Brew Ratio: Die Dosis nimmt die Ausbeute mit, gestoppt wird nach Gewicht', () => {
+  const m = warm(), h = m.sh, r = h.rezepte[0];
+  h.aktiv = h.rezept = r.id;
+  Object.assign(r, {dosis: null, ausbeute: null});
+  m.gehe(S.ENDE); m.taste(161);
+  assert.deepEqual([r.ende, r.dosis, r.ausbeute], [4, 180, 360], 'ohne Werte 1 : 2');
+  Object.assign(r, {dosis: 180, ausbeute: 450});
+  for (const soll of [463, 475, 488, 500]) { m.wertTaste(0, 1); assert.equal(r.ausbeute, soll); }
+  for (let i = 0; i < 4; i++) m.wertTaste(0, -1);
+  assert.deepEqual([r.dosis, r.ausbeute], [180, 450], 'hin und zurück ohne Rundungsrest');
+  r.ende = 1;
+  m.wertTaste(0, 1);
+  assert.deepEqual([r.dosis, r.ausbeute], [185, 450], '„Gewicht“ ist ein festes Ziel');
+  Object.assign(r, {ende: 4, ausbeute: 300}); m.esp.waage = true;
+  m.hebel(true);
+  for (let i = 0; i < 600 && m.bezug; i++) m.takt(0.1);
+  assert.equal(m.bezug, false);
+  assert.ok(m.wg.dg < 300 && m.wg.dg > 270, `stoppt kurz vor dem Ziel: ${m.wg.dg}`);
+});
 test('Vorbrühen: die Shot-Zeit läuft erst nach der Pause', () => {
   const m = ohneWaage();
   m.einst.vorbr_an = 1;

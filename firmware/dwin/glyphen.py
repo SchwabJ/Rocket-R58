@@ -65,13 +65,17 @@ EXTRA = {"gross": ("0123456789,.\x80", {"g": 58, "f": "text", "fett": 0.6}), "ei
 WAAGE_SEITE, WAAGE_AB = 46, 80
 GLAS_X, GLAS_B, GLAS_Y, GLAS_LINIE = 50, 220, 206, 239   # schmaler als ohne Waage: Rechts daneben braucht „44,4“ bis zum Rand Luft
 REIHE_Y, REIHE_H, REIHE_TEILUNG = 422, 48, 152  # „Automatik“ links, − und + ab x 152
-# Geführtes Rückspülen (36, und „Hebel runter“ auf 3): Auffangseiten wie oben, aber erst hinter den Fehlerseiten (60 + Nummer, bis 91).
-# SPUEL_SEITE: je Anweisung ein Bild, drei untereinander (das letzte Feld bleibt leer, zum Zudecken). SPUEL_TEXT: je Sprache und Anweisung
-# ein Streifen, zehn untereinander. SPUEL_KNOPF: je Sprache „Start“ und „Weiter“. SPUEL_ZAHL: große Sekunden 1 bis 10, zwei nebeneinander
+# Geführtes Rückspülen (36, und genauso über 3 und 2): Auffangseiten wie oben, aber erst hinter den Fehlerseiten (60 + Nummer, bis 91).
+# SPUEL_SEITE: je Anweisung ein Bild, drei untereinander; wo eine Zahl steht, gibt es keins. SPUEL_TEXT: je Sprache und Anweisung ein
+# Streifen, zehn untereinander. SPUEL_KNOPF: je Sprache „Start“ und „Weiter“. SPUEL_ZAHL: große Sekunden 1 bis 10, zwei nebeneinander.
+# SPUEL_STAND: die beiden Zähler von 36 nach 0 bis 10 Durchgängen, nebeneinander auf SPUEL_SEITE + 1. Eine Kopie der Seite 36 bringt nur ihr
+# Seitenbild mit, nicht die Ziffern darüber. 16 breit und im Raster der 8 × 8 Punkte, damit im JPEG keine Spalte in die nächste läuft
 SPUEL = {"hoch": ("hoch", "Hebel hoch"), "runter": ("runter", "Hebel runter"), "sieb": ("siebtraeger", "Sieb ausspülen"),
-         "fertig": ("check", "Fertig"), "pause": (None, "Pause")}
+         "fertig": ("check", "Fertig"), "pause": (None, "Pause"), "spuelen": (None, "Spülen")}
 SPUEL_SEITE, SPUEL_TEXT, SPUEL_KNOPF, SPUEL_ZAHL = 92, 94, 97, 98
 SPUEL_ZAHL_B, SPUEL_ZAHL_H = 160, 96
+SPUEL_STAND_X, SPUEL_STAND_Y, SPUEL_STAND_B, SPUEL_STAND_H, SPUEL_STAND_AB = 256, 304, 16, 80, 160    # Ort auf 36, Größe, Ort auf der Quellseite
+SPUEL_ZIFFERN = ((260, 309), (260, 357))        # „Mit Reiniger“ und „Klar“, esp_sp_reiniger und esp_sp_klar
 SPUEL_B, SPUEL_H, SPUEL_G, SPUEL_BREIT = 160, 48, 34, 288       # Höhe Bild und Streifen, Schriftgröße und größte Breite
 SPUEL_KNOEPFE = ("Start", "Weiter")
 QUELLSEITEN = (LEISTE_SEITE, GESENKT_SEITE, *range(KNOPF_SEITE, KNOPF_SEITE + len(KNOEPFE)), *range(WAAGE_SEITE, WAAGE_SEITE + 3),
@@ -288,11 +292,22 @@ def spuel_worte(was: str, sprache: str) -> dict[int, int]:
                                                   SPUEL_TEXT + n // 10, 0, t, 319, t + SPUEL_H - 1, 0, 64 + SPUEL_B, 0xFF00))}
 
 
-def spuel_seiten(cfg: dict) -> dict[int, Image.Image]:
-    """Die Seiten ab SPUEL_SEITE"""
+def _spuel_stand(cfg: dict, grund: Image.Image, n: int) -> Image.Image:
+    """Der Ausschnitt mit beiden Zählern nach n Durchgängen. grund: das Seitenbild von 36"""
+    ziffern, index = db.icons_bauen(cfg, ["esp_ziffer"])
+    im = grund.copy()
+    for ort, z in zip(SPUEL_ZIFFERN, (min(n, 5), max(n - 5, 0))):
+        im.paste(ziffern[index["esp_ziffer"]["erstes"] + z], ort)
+    return im.crop((SPUEL_STAND_X, SPUEL_STAND_Y, SPUEL_STAND_X + SPUEL_STAND_B, SPUEL_STAND_Y + SPUEL_STAND_H))
+
+
+def spuel_seiten(cfg: dict, grund: Image.Image) -> dict[int, Image.Image]:
+    """Die Seiten ab SPUEL_SEITE. grund: das Seitenbild von 36"""
     seiten = {s: db.Leinwand(cfg, 320, 480, "grund").bild() for s in range(SPUEL_SEITE, SPUEL_ZAHL + 1)}
     for n in range(1, 11):
         seiten[SPUEL_ZAHL].paste(_spuel_zahl(cfg, n), (SPUEL_ZAHL_B * ((n - 1) % 2), SPUEL_ZAHL_H * ((n - 1) // 2)))
+    for n in range(11):
+        seiten[SPUEL_SEITE + 1].paste(_spuel_stand(cfg, grund, n), (SPUEL_STAND_B * n, SPUEL_STAND_AB))
     for i, (symbol, _) in enumerate(SPUEL.values()):
         if symbol:
             seiten[SPUEL_SEITE + i // 3].paste(_spuel_bild(cfg, symbol), (0, SPUEL_B * (i % 3)))
@@ -308,7 +323,7 @@ def spuel_seiten(cfg: dict) -> dict[int, Image.Image]:
 def quellseiten(cfg: dict, bilder: dict) -> dict[int, Image.Image]:
     """Alle Seiten, von denen das Display nur kopiert. bilder: ihre Bilder als Auffangseiten"""
     return {LEISTE_SEITE: leisten_seite(cfg, bilder[LEISTE_SEITE]), GESENKT_SEITE: gesenkt_seite(cfg, bilder[GESENKT_SEITE]),
-            **{KNOPF_SEITE + i: knopf_seite(cfg, z, bilder[KNOPF_SEITE + i]) for i, z in enumerate(KNOEPFE)}, **waage_seiten(cfg), **spuel_seiten(cfg)}
+            **{KNOPF_SEITE + i: knopf_seite(cfg, z, bilder[KNOPF_SEITE + i]) for i, z in enumerate(KNOEPFE)}, **waage_seiten(cfg), **spuel_seiten(cfg, bilder[36])}
 
 
 def extra(cfg: dict) -> list[tuple]:
@@ -407,11 +422,12 @@ def masse(cfg: dict) -> str:
             f"#define NSH_GLAS_LINIE {GLAS_LINIE}          // so hoch steht das Zielgewicht\n"
             f"#define NSH_REIHE_Y {REIHE_Y}\n#define NSH_REIHE_H {REIHE_H}\n#define NSH_REIHE_TEILUNG {REIHE_TEILUNG}\n\n"
             "// Geführtes Rückspülen: je Anweisung ein Bild (drei je Seite), je Sprache und Anweisung ein Streifen (zehn je Seite), je Sprache\n"
-            "// die Tasten „Start“ und „Weiter“. Das Feld hinter dem letzten Bild ist leer, zum Zudecken\n"
+            "// die Tasten „Start“ und „Weiter“. STAND: beide Zähler von 36 nach 0 bis 10 Durchgängen, nebeneinander ab y STAND_AB auf der zweiten Seite\n"
             f"typedef enum {{ {', '.join('NSH_SP_' + z.upper() for z in SPUEL)}, NSH_SP_N }} nsh_spuel_t;\n"
             f"#define NSH_SPUEL_SEITE {SPUEL_SEITE}\n#define NSH_SPUEL_B {SPUEL_B}\n#define NSH_SPUEL_TEXT {SPUEL_TEXT}\n"
             f"#define NSH_SPUEL_H {SPUEL_H}\n#define NSH_SPUEL_KNOPF {SPUEL_KNOPF}\n"
-            f"#define NSH_SPUEL_ZAHL {SPUEL_ZAHL}\n#define NSH_SPUEL_ZAHL_B {SPUEL_ZAHL_B}\n#define NSH_SPUEL_ZAHL_H {SPUEL_ZAHL_H}\n")
+            f"#define NSH_SPUEL_ZAHL {SPUEL_ZAHL}\n#define NSH_SPUEL_ZAHL_B {SPUEL_ZAHL_B}\n#define NSH_SPUEL_ZAHL_H {SPUEL_ZAHL_H}\n"
+            + "".join(f"#define NSH_SPUEL_STAND_{k} {v}\n" for k, v in (("X", SPUEL_STAND_X), ("Y", SPUEL_STAND_Y), ("B", SPUEL_STAND_B), ("H", SPUEL_STAND_H), ("AB", SPUEL_STAND_AB))))
 
 
 def quelle_cfg() -> dict:

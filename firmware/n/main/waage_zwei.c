@@ -1,0 +1,450 @@
+// Zweite Waage im eigenen Netz: wiegt vor dem Bezug das Kaffeemehl (Regeln n_waage_zwei.h, Verbindung n_waage_ws.h und waage_tcp.c).
+// Die Waage unter der Tasse (waage_ws.c) merkt davon nichts. Aufgabe und Puffer liegen im PSRAM, entstehen beim ersten Wiegen oder Suchen
+// und bleiben bis zum nächsten Start. Ohne offenes Blatt „Dosis“ schläft die Aufgabe, dann gibt es auch keine Verbindung.
+// Weil der Stapel im PSRAM liegt, darf die Aufgabe nie ins Flash schreiben: Gespeichert wird aus dem Webserver.
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cJSON.h"
+#include "esp_heap_caps.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "mdns.h"
+#include "nvs.h"
+
+#include "cnp.h"
+#include "muehle_anlernen.h"
+#include "n_waage_zwei.h"
+#include "plattform.h"
+#include "waage_netz.h"
+#include "waage_tcp.h"
+
+static const char *TAG = "waage2";
+
+#define STAPEL 6144
+#define KOERPER_MAX 256
+#define FUNDE_MAX 6
+#define SUCHE_MS 2500
+#define AUFLOESEN_MS 2000
+#define NOCHMAL_MS 1000
+
+typedef enum { ART_WAAGE, ART_HDS, ART_ANZAHL } art_t;
+static const char *const ART[] = {"waage", "hds"}, *const DIENST[] = {"_rocketwaage", "_decentscale"};
+typedef struct {                      // steht so im NVS („ziel2“)
+    char name[40];                    // aus mDNS, leer = feste Adresse
+    char host[40];
+    char ip[16];                      // nur bei fester Adresse gespeichert
+    uint16_t port;
+    uint8_t art;
+    int32_t leer_cg;                  // Siebträger ohne Kaffee. Gehört zu ihm, nicht zur Waage: bleibt ohne und mit neuer Waage stehen
+} ziel_t;
+
+// s_ablage (NVS) immer vor s_sperre (alles Übrige, nur kurz) nehmen
+static SemaphoreHandle_t s_ablage, s_sperre;
+static struct { ziel_t ziel, funde[FUNDE_MAX]; nwz_t z; } *s;   // im PSRAM: Der interne Speicher ist knapp
+static uint32_t s_ziel_nr;            // zählt Änderungen: Die Aufgabe trennt die alte Verbindung
+static int s_funde_n;
+static bool s_suchen, s_an;           // Wünsche an die Aufgabe
+static const char *s_zustand = "ruht";   // fester Text
+static char s_ip[16];
+static TaskHandle_t s_aufgabe;
+
+typedef struct {
+    nww_t w;
+    ziel_t ziel;
+    uint32_t nr;
+    nwk_maschine_t m;
+    char ip[16];
+} arbeit_t;
+
+static int64_t jetzt(void) { return esp_timer_get_time() / 1000; }
+static int64_t uhr(void *ctx) { return (void)ctx, jetzt(); }
+static bool da_(const ziel_t *z) { return z->name[0] || z->ip[0]; }
+static void sperren(void) { xSemaphoreTake(s_sperre, portMAX_DELAY); }
+static void freigeben(void) { xSemaphoreGive(s_sperre); }
+static bool netz_ok(void) { return !n_kern_flashmodus(g_kern) && !muehle_anlernen_laeuft() && !funk_fremd() && geraet_wlan_ok(); }
+
+static void laden(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("waage", NVS_READONLY, &h) != ESP_OK) return;
+    size_t n = sizeof s->ziel;
+    if (nvs_get_blob(h, "ziel2", &s->ziel, &n) != ESP_OK || n != sizeof s->ziel || s->ziel.art >= ART_ANZAHL || s->ziel.leer_cg < 0 || s->ziel.leer_cg > NWZ_LEER_MAX_CG)
+        memset(&s->ziel, 0, sizeof s->ziel);
+    s->ziel.name[sizeof s->ziel.name - 1] = s->ziel.host[sizeof s->ziel.host - 1] = s->ziel.ip[sizeof s->ziel.ip - 1] = 0;
+    s->z.leer_cg = s->ziel.leer_cg;
+    nvs_close(h);
+}
+
+static bool speichern(const ziel_t *z)
+{
+    nvs_handle_t h;
+    if (nvs_open("waage", NVS_READWRITE, &h) != ESP_OK) return false;
+    esp_err_t f = nvs_set_blob(h, "ziel2", z, sizeof *z);
+    if (f == ESP_OK) f = nvs_commit(h);
+    nvs_close(h);
+    if (f != ESP_OK) ESP_LOGE(TAG, "nicht gespeichert: %s", esp_err_to_name(f));
+    return f == ESP_OK;
+}
+
+// ------------------------------------------------------------------ Aufgabe
+// true = die App wiegt noch und kein Bezug steht an. Der belegte Kern hält nichts auf, dann gilt die letzte bekannte Lage
+static bool gebraucht(arbeit_t *a)
+{
+    if (np_versuchen()) {
+        if (!n_waage_maschine(g_kern, &a->m)) a->m.bekannt = false;
+        np_freigeben();
+    }
+    sperren();
+    const bool ja = da_(&s->ziel) && nwz_gebraucht(&s->z, jetzt(), &a->m);
+    freigeben();
+    return ja && netz_ok();
+}
+
+static void zustand(const char *t)
+{
+    sperren();
+    s_zustand = t;
+    freigeben();
+}
+
+static bool takt(void *ctx)
+{
+    arbeit_t *a = ctx;
+    vTaskDelay(pdMS_TO_TICKS(20));    // eine Gegenstelle ohne Pause lässt select() nie warten
+    if (!gebraucht(a)) return false;
+    nww_meldung_t q;
+    sperren();
+    while (nww_meldung(&a->w, &q)) nwz_meldung(&s->z, &q);
+    if (s_an && a->w.offen) a->w.wunsch = NWW_W_AN;
+    s_an = false;
+    if (a->w.offen && a->w.form != NWW_FORM_UNBEKANNT) s_zustand = "verbunden";
+    const bool gilt = a->nr == s_ziel_nr && !s_suchen;
+    freigeben();
+    return gilt;
+}
+
+static void suchen(void)
+{
+    ziel_t neu[FUNDE_MAX];
+    int n = 0;
+    mdns_search_once_t *frage[ART_ANZAHL];
+    for (int i = 0; i < ART_ANZAHL; i++) frage[i] = mdns_query_async_new(NULL, DIENST[i], "_tcp", MDNS_TYPE_PTR, SUCHE_MS, FUNDE_MAX, NULL);
+    for (int i = 0; i < ART_ANZAHL; i++) {
+        if (!frage[i]) continue;
+        mdns_result_t *r = NULL;
+        while (!mdns_query_async_get_results(frage[i], 100, &r, NULL)) {}   // endet nach SUCHE_MS von selbst
+        for (const mdns_result_t *e = r; e && n < FUNDE_MAX; e = e->next) {
+            if (!e->instance_name || !e->hostname || !e->port || strlen(e->hostname) >= sizeof neu->host) continue;
+            ziel_t z = {.port = e->port, .art = (uint8_t)i};
+            uint8_t egal[4];
+            nww_name(z.name, sizeof z.name, e->instance_name);
+            strcpy(z.host, e->hostname);
+            if (!z.name[0] || !z.host[0] || (waage_v4(e, z.ip) && !waage_adresse_ok(z.ip, egal))) continue;
+            bool schon = waage_unter_der_tasse(z.host, z.ip);
+            for (int k = 0; k < n; k++) schon = schon || (neu[k].art == z.art && !strcmp(neu[k].name, z.name));
+            if (!schon) neu[n++] = z;
+        }
+        mdns_query_results_free(r);
+        mdns_query_async_delete(frage[i]);
+    }
+    sperren();
+    memcpy(s->funde, neu, sizeof *neu * (size_t)n);
+    s_funde_n = n;
+    s_suchen = false;
+    freigeben();
+}
+
+// Bleibt die Antwort aus (Multicast geht im WLAN leicht verloren), gilt die letzte Adresse weiter
+static void aufloesen(arbeit_t *a)
+{
+    if (!a->ziel.name[0]) {
+        memcpy(a->ip, a->ziel.ip, sizeof a->ip);
+        return;
+    }
+    mdns_result_t *r = NULL;
+    mdns_search_once_t *f = mdns_query_async_new(a->ziel.host, NULL, NULL, MDNS_TYPE_A, AUFLOESEN_MS, 1, NULL);
+    if (!f) return;
+    while (!mdns_query_async_get_results(f, 100, &r, NULL)) {}
+    char ip[16];
+    uint8_t egal[4];
+    for (const mdns_result_t *e = r; e; e = e->next)
+        if (waage_v4(e, ip) && waage_adresse_ok(ip, egal)) memcpy(a->ip, ip, sizeof a->ip);
+    mdns_query_results_free(r);
+    mdns_query_async_delete(f);
+}
+
+static void aufgabe(void *arg)
+{
+    arbeit_t *a = arg;
+    const wtcp_umfeld_t u = {uhr, takt, a};
+    for (;;) {
+        sperren();
+        const bool los = s_suchen;
+        if (a->nr != s_ziel_nr) {
+            a->nr = s_ziel_nr;
+            a->ziel = s->ziel;
+            a->ip[0] = 0;
+            nww_neue_waage(&a->w, s->ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_UNBEKANNT);
+        }
+        freigeben();
+        if (los) {
+            suchen();
+            continue;
+        }
+        if (!gebraucht(a)) {
+            zustand("ruht");
+            // Blatt zu: schlafen, bis die App wieder fragt. Blatt offen, aber Bezug oder kein WLAN: in einer halben Sekunde noch einmal sehen
+            sperren();
+            const bool offen = s->z.bis && jetzt() < s->z.bis;
+            s_an = false;
+            nwz_leeren(&s->z);
+            freigeben();
+            ulTaskNotifyTake(pdTRUE, offen ? pdMS_TO_TICKS(500) : portMAX_DELAY);
+            continue;
+        }
+        sperren();
+        if (!strcmp(s_zustand, "ruht")) s_zustand = "verbindet";   // sonst bleibt der letzte Grund stehen
+        nwz_leeren(&s->z);
+        freigeben();
+        aufloesen(a);
+        uint8_t ip[4];
+        const char *grund = a->ip[0] ? "nicht_erreichbar" : "nicht_gefunden";
+        if (a->ip[0] && waage_adresse_ok(a->ip, ip)) {
+            sperren();
+            memcpy(s_ip, a->ip, sizeof s_ip);
+            freigeben();
+            grund = wtcp_lauf(&a->w, ip, a->ziel.port, &u);
+        }
+        if (!grund) continue;         // Blatt zu, Hebel hoch oder andere Waage
+        zustand(grund);
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(NOCHMAL_MS));
+    }
+}
+
+static bool wecken(void)              // unter s_sperre
+{
+    if (s_aufgabe) return xTaskNotifyGive(s_aufgabe), true;
+    arbeit_t *a = heap_caps_calloc(1, sizeof *a, MALLOC_CAP_SPIRAM);
+    if (!a) return false;
+    nww_init(&a->w, esp_random);
+    a->nr = s_ziel_nr - 1;
+    if (xTaskCreateWithCaps(aufgabe, "n_waage2", STAPEL, a, 3, &s_aufgabe, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS) return true;
+    ESP_LOGE(TAG, "Aufgabe nicht angelegt");
+    free(a);
+    s_aufgabe = NULL;
+    return false;
+}
+
+// ------------------------------------------------------------------ Web: /api/v1/waage/dosis
+static void text_oder_null(cJSON *j, const char *name, const char *t)
+{
+    if (t && t[0]) cJSON_AddStringToObject(j, name, t);
+    else cJSON_AddNullToObject(j, name);
+}
+
+static void gramm_oder_null(cJSON *j, const char *name, bool da, int32_t cg)
+{
+    if (da) cJSON_AddNumberToObject(j, name, round(cg / 10.0) / 10);
+    else cJSON_AddNullToObject(j, name);
+}
+
+static esp_err_t stand_senden(httpd_req_t *req)
+{
+    cJSON *j = cJSON_CreateObject();
+    sperren();
+    const bool da = da_(&s->ziel);
+    const int64_t ms = jetzt();
+    int32_t cg = 0;
+    const bool wert = da && nwz_brutto(&s->z, ms, &cg);
+    cJSON_AddBoolToObject(j, "eingerichtet", da);
+    text_oder_null(j, "name", s->ziel.name);
+    text_oder_null(j, "adresse", s->ziel.name[0] ? s_ip : s->ziel.ip);
+    text_oder_null(j, "art", da ? ART[s->ziel.art] : NULL);
+    cJSON_AddStringToObject(j, "zustand", da ? s_zustand : "aus");
+    cJSON_AddBoolToObject(j, "schlaeft", da && s->z.aus);
+    gramm_oder_null(j, "brutto_g", wert, cg);
+    gramm_oder_null(j, "netto_g", wert, nwz_netto(&s->z, cg));
+    gramm_oder_null(j, "leer_g", s->ziel.leer_cg > 0, s->ziel.leer_cg);
+    cJSON_AddBoolToObject(j, "ruhig", wert && nwz_ruhig(&s->z, ms));
+    cJSON_AddBoolToObject(j, "sucht", s_suchen);
+    // Kleinster freier Stapel der Aufgabe seit ihrem Start in Byte, null = sie läuft nicht
+    if (s_aufgabe) cJSON_AddNumberToObject(j, "stapel_frei", uxTaskGetStackHighWaterMark(s_aufgabe));
+    else cJSON_AddNullToObject(j, "stapel_frei");
+    cJSON *f = cJSON_AddArrayToObject(j, "gefunden");
+    for (int i = 0; i < s_funde_n; i++) {
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddStringToObject(e, "name", s->funde[i].name);
+        text_oder_null(e, "adresse", s->funde[i].ip);
+        cJSON_AddStringToObject(e, "art", ART[s->funde[i].art]);
+        cJSON_AddItemToArray(f, e);
+    }
+    freigeben();
+    char *t = cJSON_PrintUnformatted(j);
+    cJSON_Delete(j);
+    if (!t) return waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    const esp_err_t e = waage_antworten(req, "200 OK", t);
+    free(t);
+    return e;
+}
+
+static esp_err_t api_lesen(httpd_req_t *req) { return web_erlaubt(req, WEB_NACH_WEG) ? stand_senden(req) : ESP_OK; }
+
+static esp_err_t uebernehmen(httpd_req_t *req, const ziel_t *z)
+{
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
+    const bool ok = speichern(z);
+    if (ok) {
+        sperren();
+        const bool andere = strcmp(z->name, s->ziel.name) || strcmp(z->ip, s->ziel.ip) || z->art != s->ziel.art || z->port != s->ziel.port;
+        s->ziel = *z;
+        s->z.leer_cg = z->leer_cg;
+        if (andere) {
+            s_ziel_nr++;
+            s_ip[0] = 0;
+            s_zustand = "ruht";
+            nwz_leeren(&s->z);
+        }
+        freigeben();
+    }
+    xSemaphoreGive(s_ablage);
+    return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
+}
+
+// {"name": …} aus der Liste der Gefundenen oder {"adresse": …, "port": …, "art": …}
+static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
+{
+    ziel_t z = {.port = 80};
+    const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "name"));
+    const char *ip = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "adresse"));
+    const char *art = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "art"));
+    if (name && name[0]) {
+        bool da = false;
+        sperren();
+        for (int i = 0; i < s_funde_n && !da; i++)
+            if (!strcmp(s->funde[i].name, name) && (!art || !strcmp(ART[s->funde[i].art], art))) z = s->funde[i], da = true;
+        freigeben();
+        if (!da) return waage_ablehnen(req, "422 Unprocessable Entity", "Diese Waage wurde nicht gefunden", "name");
+        if (waage_unter_der_tasse(z.host, z.ip)) return waage_ablehnen(req, "409 Conflict", "Diese Waage steht schon unter der Tasse", "doppelt");
+        z.ip[0] = 0;                  // die Adresse wird jedes Mal neu erfragt
+    } else {
+        const cJSON *port = cJSON_GetObjectItemCaseSensitive(b, "port");
+        uint8_t roh[4];
+        if (!ip || strlen(ip) >= sizeof z.ip || !waage_adresse_ok(ip, roh)) return waage_ablehnen(req, "422 Unprocessable Entity", "Keine Adresse im eigenen Netz", "adresse");
+        if (port && (!cJSON_IsNumber(port) || port->valuedouble < 1 || port->valuedouble > 65535)) return waage_ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "port");
+        if (art && strcmp(art, ART[ART_WAAGE]) && strcmp(art, ART[ART_HDS])) return waage_ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "art");
+        if (waage_unter_der_tasse("", ip)) return waage_ablehnen(req, "409 Conflict", "Diese Waage steht schon unter der Tasse", "doppelt");
+        if (port) z.port = (uint16_t)port->valuedouble;
+        z.art = art && !strcmp(art, ART[ART_HDS]) ? ART_HDS : ART_WAAGE;
+        strcpy(z.ip, ip);
+    }
+    sperren();
+    z.leer_cg = s->ziel.leer_cg;
+    freigeben();
+    return uebernehmen(req, &z);
+}
+
+// Der leere Siebträger steht auf der Waage. Mit "g" ist sein Gewicht eingetragen, das geht auch ohne Waage; null löscht es
+static esp_err_t leer(httpd_req_t *req, const cJSON *g)
+{
+    int32_t cg = 0;
+    if (g) {
+        if (!cJSON_IsNull(g) && (!cJSON_IsNumber(g) || !nwz_leer_von_hand(g->valuedouble, &cg)))
+            return waage_ablehnen(req, "422 Unprocessable Entity", "Leergewicht zwischen 50 und 2000 g", "g");
+        sperren();
+        ziel_t z = s->ziel;
+        freigeben();
+        z.leer_cg = cg;
+        return uebernehmen(req, &z);
+    }
+    sperren();
+    ziel_t z = s->ziel;
+    const bool da = da_(&z), ruhig = nwz_ruhig(&s->z, jetzt()) && nwz_brutto(&s->z, jetzt(), &cg);
+    freigeben();
+    if (!da) return waage_ablehnen(req, "409 Conflict", "Die Waage ist nicht verbunden", "getrennt");
+    if (!ruhig) return waage_ablehnen(req, "409 Conflict", "Die Waage steht noch nicht still", "unruhig");
+    if (cg < NWZ_LEER_MIN_CG || cg > NWZ_LEER_MAX_CG) return waage_ablehnen(req, "409 Conflict", "Es steht nichts auf der Waage", "leer");
+    z.leer_cg = cg;
+    return uebernehmen(req, &z);
+}
+
+static esp_err_t api_schreiben(httpd_req_t *req)
+{
+    if (!web_erlaubt(req, WEB_BEDIENEN)) return ESP_OK;
+    np_sperren();
+    const bool gesperrt = n_kern_bootschutz_aktiv(g_kern);
+    np_freigeben();
+    if (gesperrt) return waage_ablehnen(req, "423 Locked", "Sicherer Modus: nur lesend", "sicherer_modus");
+    if (!req->content_len || req->content_len >= KOERPER_MAX) return waage_ablehnen(req, "413 Payload Too Large", "Körper zu groß", "zu_gross");
+    char koerper[KOERPER_MAX];
+    size_t n = 0;
+    while (n < req->content_len) {
+        const int r = web_empfangen(req, koerper + n, req->content_len - n);
+        if (r <= 0) return ESP_FAIL;
+        n += (size_t)r;
+    }
+    cJSON *b = cJSON_ParseWithLength(koerper, n);
+    const char *t = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(b, "aktion"));
+    const char *aktion = t ? t : "";
+    const bool wiegen = !strcmp(aktion, "wiegen"), an = !strcmp(aktion, "an");
+    esp_err_t e;
+    if (wiegen || an) {               // hält die Verbindung NWZ_WIEGEN_MS lang
+        sperren();
+        const bool da = da_(&s->ziel);
+        bool platz = true;
+        if (da) {
+            nwz_wiegen(&s->z, jetzt());
+            if (an) s_an = true;
+            platz = wecken();
+        }
+        freigeben();
+        e = platz ? stand_senden(req) : waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    } else if (!strcmp(aktion, "leer")) e = leer(req, cJSON_GetObjectItemCaseSensitive(b, "g"));
+    else if (!web_erlaubt(req, WEB_EINRICHTEN)) e = ESP_OK;   // wiegen darf jeder, einrichten nur angemeldet
+    else if (!strcmp(aktion, "einrichten")) e = einrichten(req, b);
+    else if (!strcmp(aktion, "entfernen")) {
+        sperren();
+        const ziel_t nichts = {.leer_cg = s->ziel.leer_cg};
+        freigeben();
+        e = uebernehmen(req, &nichts);
+    } else if (!strcmp(aktion, "suchen")) {
+        sperren();
+        s_suchen = true;
+        const bool platz = wecken();
+        if (!platz) s_suchen = false;
+        freigeben();
+        e = platz ? stand_senden(req) : waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    } else e = waage_ablehnen(req, "400 Bad Request", "Unbekannte Aktion", "eingabe");
+    cJSON_Delete(b);
+    return e;
+}
+
+void waage_zwei_web(httpd_handle_t server)
+{
+    if (!s_sperre) return;
+    const httpd_uri_t wege[] = {
+        {.uri = "/api/v1/waage/dosis", .method = HTTP_GET, .handler = api_lesen},
+        {.uri = "/api/v1/waage/dosis", .method = HTTP_POST, .handler = api_schreiben},
+    };
+    for (size_t i = 0; i < sizeof wege / sizeof *wege; i++) httpd_register_uri_handler(server, &wege[i]);
+}
+
+void waage_zwei_start(void)
+{
+    s_ablage = xSemaphoreCreateMutex();
+    SemaphoreHandle_t sperre = xSemaphoreCreateMutex();
+    s = heap_caps_calloc(1, sizeof *s, MALLOC_CAP_SPIRAM);
+    if (!s_ablage || !sperre || !s) {
+        ESP_LOGE(TAG, "kein Speicher");
+        return;
+    }
+    laden();
+    s_sperre = sperre;
+}

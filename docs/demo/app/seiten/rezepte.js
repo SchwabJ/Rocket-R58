@@ -5,6 +5,7 @@ import { einheit, istF, tWert, tZurueck } from "../einheiten.js";
 import { S, tText, esc, setHTML, zahl, uhr, datumKurz, api, toast } from "../app.js";
 import { EINST, einstHolen, einstLaden, vorbruehenKann, vorbruehenKurz, regelDa } from "../regel.js";
 import { ENDE, ENDE_INFO, endeArten, endeText } from "../waage.js";
+import { kommaFeld, kommaZahl } from "../komma.js";
 import { I, blatt, rezeptTeile, rezeptName, rezeptMarke, info, mitInfo, schalter, stepper, zielJetzt } from "../ui.js";
 import { halteBinden } from "../stellen.js";
 import { zielText } from "../ziel.js";
@@ -165,23 +166,49 @@ function vorbrTeil(w) {
 }
 
 // ------------------------------------------------------------------ Ende des Bezugs im Rezept (nur mit eigener Software)
-/** Aus | Gewicht | Zeit | Was zuerst eintritt. Zielgewicht und Zeitgrenze sind die Felder „raus“ und „bis“ desselben Rezepts; die
+/** Aus | Gewicht | Brew Ratio | Zeit | Was zuerst eintritt. Zielgewicht und Zeitgrenze sind die Felder „raus“ und „bis“ desselben Rezepts; die
  *  Zeilen zeigen sie gleich mit. Ein älteres Rezept ohne eigene Wahl beginnt mit der, die bisher allgemein galt. */
 function endeTeil(v) {
   let wahl = v?.ende_art ?? S.regeln?.["shot.ende_art"] ?? "aus", b = null;
+  // Brew Ratio: Gespeichert werden Dosis und Ausbeute. Gerechnet wird mit dem ungerundeten Verhältnis, sonst wandert es beim Tippen
+  let ratio = v?.dosis_g > 0 && v?.ausbeute_g > 0 ? v.ausbeute_g / v.dosis_g : null, rechnet = false;
   const feld = id => { const t = b ? b.querySelector(`#f-${id}`)?.value.trim().replace(",", ".") : v?.[id]; return t == null || t === "" || !(Number(t) > 0) ? null : Number(t); };
-  const sub = a => a === "aus" ? tr("Von Hand") : endeText(a, feld("ausbeute_g"), feld("ziel_bis_s") ?? S.regeln?.["shot.ende_s"] ?? 35);
-  const innen = () => `<div class="liste" data-feld="ende_art">${endeArten(wahl).map(a => `<button type="button" class="zeile tipp wlan-netz" data-ende-wahl="${a}" aria-pressed="${a === wahl}"><span class="links"><span class="titel">${ENDE[a]}</span><span class="sub">${esc(sub(a))}</span></span><span class="r kupfer">${a === wahl ? "✓" : ""}</span></button>`).join("")}<span class="f-fehler" role="alert"></span></div>`;
+  const sub = a => a === "aus" ? tr("Von Hand") : endeText(a, feld("ausbeute_g"), feld("ziel_bis_s") ?? S.regeln?.["shot.ende_s"] ?? 35, feld("dosis_g"));
+  const ratioFeld = () => ratio ? kommaFeld(Math.round(ratio * 100) / 100) : "", ratioBreit = t => Math.max(2, t.length) + .5 + "ch";   // so breit wie die Zahl: „1 :“ steht dicht davor
+  const ratioZeile = () => wahl !== "verhaeltnis" ? "" : `<div class="liste" style="margin-top:12px"><div class="zeile eingabe"><label class="titel" for="f-ratio">${tr("Verhältnis")}</label><span class="einheit-text" style="margin-left:auto">1 :</span><input id="f-ratio" class="textfeld" style="flex:0 0 ${ratioBreit(ratioFeld())}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${ratioFeld()}"></div></div>`;
+  const innen = () => `<div class="liste" data-feld="ende_art">${endeArten(wahl).map(a => `<button type="button" class="zeile tipp wlan-netz" data-ende-wahl="${a}" aria-pressed="${a === wahl}"><span class="links"><span class="titel">${ENDE[a]}</span><span class="sub">${esc(sub(a))}</span></span><span class="r kupfer">${a === wahl ? "✓" : ""}</span></button>`).join("")}<span class="f-fehler" role="alert"></span></div>${ratioZeile()}`;
   return {
     html: () => `<h2>${mitInfo(tr("Ende des Bezugs"), ENDE_INFO)}</h2><div id="f-ende">${innen()}</div>`,
     binden(bl) {
       b = bl;
       const neu = () => { bl.querySelector("#f-ende").innerHTML = innen(); };
-      bl.addEventListener("input", ev => { if (["f-ausbeute_g", "f-ziel_bis_s"].includes(ev.target.id)) neu(); });
+      const setze = (id, n) => { const f = bl.querySelector(`#f-${id}`); f.value = kommaFeld(Math.round(n * 10) / 10); rechnet = true; f.dispatchEvent(new Event("input", { bubbles: true })); rechnet = false; };
+      bl.addEventListener("input", ev => {
+        const id = ev.target.id, d = feld("dosis_g"), a = feld("ausbeute_g");
+        if (rechnet) return;
+        if (id === "f-ratio") {
+          ev.target.style.flexBasis = ratioBreit(ev.target.value);
+          const n = kommaZahl(ev.target.value);
+          if (!(n > 0)) return;
+          ratio = n;
+          if (d) setze("ausbeute_g", d * ratio);
+          bl.querySelectorAll("[data-ende-wahl]").forEach(z => { z.querySelector(".sub").textContent = sub(z.dataset.endeWahl); });   // das Feld behält die Eingabe
+          return;
+        }
+        if (id === "f-dosis_g" && wahl === "verhaeltnis" && d && ratio) setze("ausbeute_g", d * ratio);
+        else if (["f-dosis_g", "f-ausbeute_g"].includes(id) && d && a) ratio = a / d;
+        if (["f-dosis_g", "f-ausbeute_g", "f-ziel_bis_s"].includes(id)) neu();
+      });
       bl.addEventListener("click", ev => {
         const z = ev.target.closest("[data-ende-wahl]");
         if (!z) return;
         wahl = z.dataset.endeWahl; bl.dataset.geaendert = "1";
+        // Ohne Dosis oder Ausbeute gäbe es kein Verhältnis: 1 : 2 als Anfang
+        if (wahl === "verhaeltnis") {
+          if (!feld("dosis_g")) setze("dosis_g", S.regeln?.["shot.dosis_doppelt_g"] ?? 18);
+          if (!feld("ausbeute_g")) setze("ausbeute_g", 2 * feld("dosis_g"));
+          ratio = feld("ausbeute_g") / feld("dosis_g");
+        }
         neu();
       });
     },
@@ -451,7 +478,7 @@ export default function seite() {
     if (!auf) return h;
     const info = [[tr("Bohne"), r.bohne], [tr("Röster"), r.roester], [tr("Röstdatum"), r.roestdatum ? new Date(r.roestdatum + "T12:00").toLocaleDateString(locale()) : null],
       [tr("Vorbrühen"), !vorbruehenKann() || r.vorbruehen_an == null ? null : r.vorbruehen_an ? `${sek(r.vorbruehen_ms)} · ${tr("Pause {a}", { a: sek(r.vorbruehen_pause_ms) })}` : tr("Aus")],
-      [tr("Ende des Bezugs"), !regelDa() ? null : (a => a === "aus" ? tr("Von Hand") : endeText(a, r.ausbeute_g, r.ende_s ?? r.ziel_bis_s ?? S.regeln?.["shot.ende_s"] ?? 35))(r.ende_art ?? S.regeln?.["shot.ende_art"] ?? "aus")],
+      [tr("Ende des Bezugs"), !regelDa() ? null : (a => a === "aus" ? tr("Von Hand") : endeText(a, r.ausbeute_g, r.ende_s ?? r.ziel_bis_s ?? S.regeln?.["shot.ende_s"] ?? 35, r.dosis_g ?? S.regeln?.["shot.dosis_doppelt_g"]))(r.ende_art ?? S.regeln?.["shot.ende_art"] ?? "aus")],
       [tr("Mahlgrad"), r.mahlgrad], [tr("Notiz"), r.notiz]].filter(([, v]) => v != null);
     // Angaben links/rechts wie überall, die Notiz als Text. Darunter zwei gleich breite Tasten, alles Seltene als Zeile
     const text = info.filter(([t]) => t === tr("Notiz")), kurz = info.filter(([t]) => t !== tr("Notiz"));
@@ -474,7 +501,7 @@ export default function seite() {
     if (daten && daten.aktiv == null) {
       l.push(zeile("shot", tr("Shot-Ziel"), z ? zielText(z) : S.zustand ? tr("nicht festgelegt") : ""));
       if (vb != null) l.push(zeile("vorbruehen", tr("Vorbrühen"), vb));
-      if (regelDa() && r?.["shot.ende_art"]) l.push(zeile("ende", tr("Ende des Bezugs"), r["shot.ende_art"] === "aus" ? tr("Von Hand") : endeText(r["shot.ende_art"], r["shot.ausbeute_g"], r["shot.ende_s"])));
+      if (regelDa() && r?.["shot.ende_art"]) l.push(zeile("ende", tr("Ende des Bezugs"), r["shot.ende_art"] === "aus" ? tr("Von Hand") : endeText(r["shot.ende_art"], r["shot.ausbeute_g"], r["shot.ende_s"], r["shot.dosis_doppelt_g"])));
     }
     return l.length ? `<div class="liste">${l.join("")}</div>` : "";
   }

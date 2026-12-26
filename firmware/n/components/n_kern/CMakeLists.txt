@@ -18,7 +18,7 @@ idf_component_register(
          "src/n_api_platine.c"
          "src/n_lernen.c" "src/n_lernen_ablauf.c"
          "src/n_wasser.c"
-         "src/n_waage.c" "src/n_waage_kern.c" "src/n_waage_ws.c" "src/n_waage_now.c"
+         "src/n_waage.c" "src/n_waage_kern.c" "src/n_waage_ws.c" "src/n_waage_now.c" "src/n_waage_zwei.c"
          "src/n_muehle.c" "src/n_muehle_kern.c" "src/n_muehle_dose.c" "src/n_muehle_krypt.c" "src/n_muehle_http.c" "src/n_muehle_anlernen.c"
          "src/n_lader.c"
          "src/n_api_flash.c"

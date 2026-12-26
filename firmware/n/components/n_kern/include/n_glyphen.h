@@ -71,8 +71,8 @@ static const nsh_glyphe_t NSH_MARKE[12] = {{11,0,-15,90},{5,0,-15,50},{10,0,-15,
 #define NSH_REIHE_TEILUNG 152
 
 // Geführtes Rückspülen: je Anweisung ein Bild (drei je Seite), je Sprache und Anweisung ein Streifen (zehn je Seite), je Sprache
-// die Tasten „Start“ und „Weiter“. Das Feld hinter dem letzten Bild ist leer, zum Zudecken
-typedef enum { NSH_SP_HOCH, NSH_SP_RUNTER, NSH_SP_SIEB, NSH_SP_FERTIG, NSH_SP_PAUSE, NSH_SP_N } nsh_spuel_t;
+// die Tasten „Start“ und „Weiter“. STAND: beide Zähler von 36 nach 0 bis 10 Durchgängen, nebeneinander ab y STAND_AB auf der zweiten Seite
+typedef enum { NSH_SP_HOCH, NSH_SP_RUNTER, NSH_SP_SIEB, NSH_SP_FERTIG, NSH_SP_PAUSE, NSH_SP_SPUELEN, NSH_SP_N } nsh_spuel_t;
 #define NSH_SPUEL_SEITE 92
 #define NSH_SPUEL_B 160
 #define NSH_SPUEL_TEXT 94
@@ -81,3 +81,8 @@ typedef enum { NSH_SP_HOCH, NSH_SP_RUNTER, NSH_SP_SIEB, NSH_SP_FERTIG, NSH_SP_PA
 #define NSH_SPUEL_ZAHL 98
 #define NSH_SPUEL_ZAHL_B 160
 #define NSH_SPUEL_ZAHL_H 96
+#define NSH_SPUEL_STAND_X 256
+#define NSH_SPUEL_STAND_Y 304
+#define NSH_SPUEL_STAND_B 16
+#define NSH_SPUEL_STAND_H 80
+#define NSH_SPUEL_STAND_AB 160

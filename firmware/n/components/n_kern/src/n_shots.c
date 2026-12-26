@@ -96,7 +96,7 @@ static void stern(blatt_t *b, int rechts, int y, uint8_t code)
 // ------------------------------------------------------------------ Wörter in fünf Sprachen (Reihenfolge wie n_sprache: it en de fr sv)
 typedef enum {
     W_KEINE_REZEPTE, W_KEINE_SHOTS, W_AKTIV, W_FEHLER, W_GESPEICHERT, W_VOLL, W_GING_NICHT, W_AUS, W_BEWERTUNG, W_ZIEL, W_OHNE_REZEPT,
-    W_VON_HAND, W_GEWICHT, W_ZEIT, W_BEIDES, W_REZEPT, W_WIRKLICH, W_ANZAHL
+    W_VON_HAND, W_GEWICHT, W_ZEIT, W_BEIDES, W_RATIO, W_REZEPT, W_WIRKLICH, W_ANZAHL
 } wort_t;
 static const char *const WORT[W_ANZAHL][5] = {
     [W_KEINE_REZEPTE] = {"Nessuna ricetta", "No recipes yet", "Noch keine Rezepte", "Aucune recette", "Inga recept än"},
@@ -115,12 +115,13 @@ static const char *const WORT[W_ANZAHL][5] = {
     [W_GEWICHT] = {"Peso", "Weight", "Gewicht", "Poids", "Vikt"},
     [W_ZEIT] = {"Tempo", "Time", "Zeit", "Temps", "Tid"},
     [W_BEIDES] = {"Peso / Tempo", "Weight / Time", "Gewicht / Zeit", "Poids / Temps", "Vikt / Tid"},
+    [W_RATIO] = {"Brew ratio", "Brew ratio", "Brew Ratio", "Brew ratio", "Brew ratio"},
     [W_REZEPT] = {"Ricetta", "Recipe", "Rezept", "Recette", "Recept"},      // Name eines neuen: „Rezept 1“
     [W_WIRKLICH] = {"Sicuro?", "Sure?", "Wirklich?", "Vraiment ?", "Säkert?"},     // auf der Taste „Löschen“
 };
 static const char *wort(const nsh_lage_t *l, wort_t w) { return WORT[w][l->sprache < 5 ? l->sprache : 2]; }
 
-static const char *ende_wort(const nsh_lage_t *l, uint8_t art) { return wort(l, (wort_t)(W_VON_HAND + (art < 4 ? art : 0))); }
+static const char *ende_wort(const nsh_lage_t *l, uint8_t art) { return wort(l, (wort_t)(W_VON_HAND + (art <= W_RATIO - W_VON_HAND ? art : 0))); }
 
 // meldung
 enum { M_KEINE = 0, M_VOLL, M_GING_NICHT, M_NEU_VOLL, M_NEU_NICHT };   // M_NEU_*: auf der Liste, die anderen auf 31 und 33
@@ -370,18 +371,6 @@ void nsh_kopie_nach(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int 
 
 void nsh_kopie(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_y) { nsh_kopie_nach(w, seite, x0, y0, x1, y1, x0, nach_y); }
 
-void nsh_sekunden(uint16_t *w, unsigned zahl, int mitte, int y)
-{
-    char z[4];
-    snprintf(z, sizeof z, "%u", zahl > 99 ? 99 : zahl);
-    const int breit = satz_breite8(&GROSS, z) + 24;
-    int x8 = 8 * mitte - (breit + satz_breite8(&EINHEIT, "s")) / 2;
-    blatt_t b = {w + 2, 0, 3};
-    satz_setzen(&b, &GROSS, x8, y, z);
-    satz_setzen(&b, &EINHEIT, x8 + breit, y, "s");
-    w[0] = NSH_G_BEFEHL, w[1] = (uint16_t)b.n;
-}
-
 static void bau_waage(nsh_t *s, const nsh_lage_t *l, const nsh_waage_t *x)
 {
     memset(s->w_kopie, 0, sizeof s->w_kopie);
@@ -448,9 +437,9 @@ static void bau_ende(nsh_t *s, const nsh_lage_t *l, const nsh_waage_t *x)
         gramm(z, sizeof z, l, x->ende_dg, false);
         snprintf(t, sizeof t, "%s g", z);
     }
-    setzen(&b, NSH_TEXT, MITTE, 228, 340, 70, t);
+    setzen(&b, NSH_TEXT, MITTE, 228, 388, 70, t);
     snprintf(t, sizeof t, "%u s", x->ende_s);
-    setzen(&b, NSH_TEXT, MITTE, 228, 392, 70, t);
+    setzen(&b, NSH_TEXT, MITTE, 228, 440, 70, t);
     s->ende[NSH_WORTE_ENDE - 1] = (uint16_t)(x->ende_art + 1);
 }
 
@@ -643,9 +632,13 @@ uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *e
 {
     const nsh_anbindung_t *a = u->a;
     const nsh_lage_t *l = u->l;
-    *erledigt = code == NSH_T_LOESCHEN || (code >= NSH_T_REZEPTE && code <= NSH_T_STANDARD && code != NSH_T_TASTE_AN && code != 189 && code != 195) ||
+    *erledigt = code == NSH_T_LOESCHEN || code == NSH_T_VERHAELTNIS || (code >= NSH_T_REZEPTE && code <= NSH_T_STANDARD && code != NSH_T_TASTE_AN && code != 189 && code != 195) ||
                 (code >= NSH_T_WERT && code < NSH_T_WERT + 2 * NSH_W_ANZAHL) || (code >= NSH_T_AUTOMATIK && code < NSH_T_ENDE_ZIEL + 4);
     if (!*erledigt) return 0;
+    if (code == NSH_T_VERHAELTNIS) {
+        if (u->seite == NSH_S_ENDE && a->ende_art) a->ende_art(a->ctx, W_RATIO - W_VON_HAND);
+        return 0;
+    }
     if (code >= NSH_T_WERT) {           // aus dem Menü geöffnet, meldet die Hauptplatine für 99 weiter 4
         if ((u->seite == NSH_S_ZIEL || u->seite == 4) && a->wert) a->wert(a->ctx, (nsh_wert_t)((code - NSH_T_WERT) / 2), (code - NSH_T_WERT) % 2 ? 1 : -1);
         return 0;

@@ -9,7 +9,7 @@ const GRAMM = ["dosis_g", "ausbeute_g"];
 const GANZ = { kaffee_soll: [40, 100], dampf_soll: [40, 126] };   // wie der Kern (n_rezepte.c)
 const PAAR = ["ziel_von_s", "ziel_bis_s"];
 const VORBR = { vorbruehen_ms: [500, 8000], vorbruehen_pause_ms: [500, 10000] };
-const ENDE = ["aus", "gewicht", "zeit", "zuerst"];
+const ENDE = ["aus", "gewicht", "verhaeltnis", "zeit", "zuerst"];
 const FELDER = [...Object.keys(TEXTE), ...GRAMM, ...PAAR, ...Object.keys(GANZ), "vorbruehen_an", ...Object.keys(VORBR), "ende_art", "ende_s"];
 
 const objekt = x => x !== null && typeof x === "object" && !Array.isArray(x);

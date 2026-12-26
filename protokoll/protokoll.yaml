@@ -362,7 +362,7 @@ regeln:
   # Bezug nach Gewicht oder Zeit beenden (firmware/n/components/n_kern/include/n_waage.h). Ab Werk aus. Ein Rezept kann Art, Gewicht und
   # Zeit selbst festlegen. Beendet wird über die Hauptplatine, der Hebel wirkt immer. Rückspülen beendet nichts davon.
   shot.ausbeute_g: {standard: null, bereich: [10, 200], einheit: g, nachkomma: 1, label: "Zielgewicht im Becher", text: "Kein belegter Wert, ab Werk nicht gesetzt; gilt, wenn das aktive Rezept keine Ausbeute hat. Braucht eine Waage. Gewogen wird, was seit Bezugsbeginn dazukommt"}
-  shot.ende_art: {standard: aus, werte: [aus, gewicht, zeit, zuerst], label: "Bezug beenden", text: "aus = von Hand; gewicht = beim Zielgewicht; zeit = nach der Bezugszeit, auch ohne Waage; zuerst = Gewicht oder Zeit, was eher eintritt. Fällt die Waage aus, zählt nur noch die Zeit"}
+  shot.ende_art: {standard: aus, werte: [aus, gewicht, zeit, zuerst, verhaeltnis], label: "Bezug beenden", text: "aus = von Hand; gewicht = beim Zielgewicht; verhaeltnis = Brew Ratio, das Zielgewicht folgt der gewogenen Dosis; zeit = nach der Bezugszeit, auch ohne Waage; zuerst = Gewicht oder Zeit, was eher eintritt. Fällt die Waage aus, zählt nur noch die Zeit"}
   shot.ende_s: {standard: 35, bereich: [3, 180], einheit: s, label: "Bezugszeit bis zum Ende", text: "gilt bei zeit und zuerst"}
   shot.ende_ab: {standard: hebel, werte: [hebel, tropfen], label: "Bezugszeit zählt ab", text: "hebel = wie auf den Displays, mit Vorbrühen nach dessen Pause; tropfen = ab dem ersten Tropfen auf der Waage, wirkt nur mit Notgrenze"}
   shot.ende_notgrenze_s: {standard: 0, bereich: [0, 180], einheit: s, label: "Notgrenze ab Hebel", text: "spätestens dann endet der Bezug, wenn er überhaupt von selbst endet. 0 = keine"}

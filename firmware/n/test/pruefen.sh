@@ -128,7 +128,7 @@ teil_test() {
 TEILE="emul dwin dwin_t5 durch speicher rezepte_standard rezepte_c3 weg regel regel_kern geraete diag tasten platine platine_t5 flash
     ziel takt gesamt_original gesamt_eigen gesamt_original_t5 gesamt_eigen_t5 fehler_hilfe lernen api_platine anzeige anzeige_led shots mini display_roh sprache wache lader software cnp
     gesamt_platine_tag gesamt_platine_fehler gesamt_platine_leitung gesamt_platine_start gesamt_platine_kalender
-    gesamt_platine_zufall gesamt_platine_gegen gesamt_platine_update gesamt_platine_wasser gesamt_platine_wartung waage waage_ws waage_now muehle meross anlernen mqtt zugang hotspot funk eingriff plan matter uhr"
+    gesamt_platine_zufall gesamt_platine_gegen gesamt_platine_update gesamt_platine_wasser gesamt_platine_wartung waage waage_ws waage_now waage_zwei muehle meross anlernen mqtt zugang hotspot funk eingriff plan matter uhr"
 
 teil() {
     local vertrag="$ERZEUGT/protokoll.json" kopien=() m
@@ -224,6 +224,8 @@ teil() {
             uebersetzer standard "$HIER/waage_ws_test.c" "$HIER/../main/waage_tcp.c" "$TMP/obj/standard/n_waage_ws.o" "$TMP/obj/standard/n_waage.o" -lm -o "$TMP/waage_ws_test"
             "$TMP/waage_ws_test" "$WURZEL/werkzeuge/simulator/waage.py" ;;
         # 40. Funkwaage im Direktfunk: Kopplung, Lücken, Neustart, Befehle, Unsinn (n_waage_now.c)
+        # 41. Zweite Waage: wann verbunden, ruhiges Gewicht, Siebträger abziehen, der Hebel schaltet sie nie (n_waage_zwei.c)
+        waage_zwei) teil_test waage_zwei_test n_waage_zwei n_waage_ws n_waage; "$TMP/waage_zwei_test" ;;
         waage_now) teil_test waage_now_test n_waage_now n_waage_ws n_waage n_funk; "$TMP/waage_now_test" ;;
         # 25. Mühle an der smarten Steckdose: Automat (Regeln muehle.*), Adressprüfung, Meross, Shelly und Tasmota gegen eine
         #     nachgebaute Steckdose mit den Beispielantworten der Hersteller (n_muehle.c, n_muehle_dose.c)

@@ -35,7 +35,9 @@ typedef struct {
     uint8_t grund;                   // nwg_grund_t
 } nwg_probe_t;
 
-typedef enum { NWG_ART_AUS, NWG_ART_GEWICHT, NWG_ART_ZEIT, NWG_ART_ZUERST } nwg_art_t;   // ZUERST: Gewicht oder Zeit, was eher eintritt
+// ZUERST: Gewicht oder Zeit, was eher eintritt. VERHAELTNIS (Brew Ratio) kennt nur n_waage_kern.c: Hier kommt es als GEWICHT an, das Ziel
+// ist dann schon ausgerechnet
+typedef enum { NWG_ART_AUS, NWG_ART_GEWICHT, NWG_ART_ZEIT, NWG_ART_ZUERST, NWG_ART_VERHAELTNIS, NWG_ART_ANZAHL } nwg_art_t;
 typedef struct {                     // Einstellungen, allgemein oder je Rezept
     uint8_t art;                     // nwg_art_t
     int32_t ziel_cg;                 // was in die Tasse soll

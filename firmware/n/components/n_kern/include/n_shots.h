@@ -22,7 +22,7 @@ extern "C" {
 #define NSH_VP_STERNE 0x39B0            // Bewertung auf Seite 33: je Stern 1 voll, 2 leer
 #define NSH_VP_ZIEL 0x39F0              // Shot-Ziel: von − 25, bis − 30 (0 = 25–30, wie ohne ESP)
 #define NSH_VP_LEISTE 0x3D00            // Leiste mit „Shots“, kopiert von Seite NSH_LEISTE_SEITE; alles Null = eingebaute Leiste
-#define NSH_WORTE_LEISTE 10
+#define NSH_WORTE_LEISTE 31             // eine Kopie; beim Rückspülen vier über die ganze Seite (nanz_w_tafel)
 #define NSH_VP_KNOEPFE 0x3D60           // Seite 31: Tasten mit ihrem Zustand, kopiert von NSH_KNOPF_SEITE; alles Null = Tasten des Seitenbilds
 #define NSH_VP_NEU 0x3D80               // Seite 26: deckt „Neues Rezept“ zu, wo es das nicht gibt; alles Null = Taste des Seitenbilds
 #define NSH_WORTE_NEU 10
@@ -79,7 +79,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
 #define NSH_T_STANDARD 199
 // Was der Satz wo zeigt: X(Name, erste VP, Worte, "Seiten"). firmware/dwin/dwin_pruef.py liest das wie NANZ_FELDER
 #define NSH_FELDER(X)                                                                                                        \
-    X(SH_LEISTE,  0x3D00, 10, "2")                                                                                           \
+    X(SH_LEISTE,  0x3D00, 31, "2")                                                                                           \
     X(SH_UHR,     0x3D20, 38, "57")               /* Uhrzeit und Datum (n_anzeige.h › NANZ_VP_UHR) */                       \
     X(SH_UHR_WAHL, 0x3D46, 2, "57")                                                                                          \
     X(SH_LISTE,   0x3A00, 302, "26")                                                                                         \
@@ -90,7 +90,6 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
     X(SH_SHOT,    0x3C40, 182, "33")                                                                                         \
     X(SH_WAAGE,   0x3E00, 31, "3")                /* Bezug mit Waage */                                                      \
     X(SP_BILD,    0x3130, 24, "36")               /* Rückspülen: Anweisung und Taste (n_anzeige_wartung.c) */               \
-    X(SP_ZAHL,    0x3150, 12, "36")               /* Sekunden der Pause */                                                   \
     X(SH_WAAGE_TEXT, 0x3E40, 122, "3")                                                                                       \
     X(SH_ENDE,    0x3F00, 29, "58")                                                                                          \
     X(SH_ENDE_WAHL, 0x3F1D, 1, "58")                                                                                         \
@@ -106,6 +105,7 @@ typedef enum { NSH_W_DOSIS = 0, NSH_W_AUSBEUTE, NSH_W_VON, NSH_W_BIS, NSH_W_KAFF
 #define NSH_T_AUTOMATIK 216             // Seite 3, nur für diesen Bezug: von selbst enden oder nicht
 #define NSH_T_GRAMM 217                 // 217 −, 218 + (Zielgewicht)
 #define NSH_T_ENDE 219                  // Seite 58: 219 aus, 220 Gewicht, 221 Zeit, 222 was zuerst eintritt
+#define NSH_T_VERHAELTNIS 161           // Seite 58: Brew Ratio
 #define NSH_T_ENDE_ZIEL 223             // 223 Gewicht −, 224 +, 225 Zeit −, 226 +
 
 #define NSH_NOCHMAL_MS 500              // nach einem Lesefehler
@@ -256,7 +256,6 @@ void nsh_uhr(uint16_t *w, bool manuell, bool gueltig, const uint16_t feld[5]);
 // Für die Anleitung zum Rückspülen: einen Ausschnitt an die Reihe w hängen, eine Zahl mit „s“ in großen Ziffern mittig setzen
 void nsh_kopie(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_y);
 void nsh_kopie_nach(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_x, int nach_y);
-void nsh_sekunden(uint16_t *w, unsigned zahl, int mitte, int y);
 void nsh_werte(const nsh_t *s, const nsh_lage_t *l, nsh_block_t b, uint16_t *w);
 
 #ifdef __cplusplus

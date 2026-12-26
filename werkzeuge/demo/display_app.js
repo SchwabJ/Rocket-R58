@@ -40,7 +40,8 @@ const WORT = {               // Reihenfolge der Sprachen wie im Display: it en d
   wirklich: ['Sicuro?', 'Sure?', 'Wirklich?', 'Vraiment ?', 'Säkert?'],
   aus: ['Spenta', 'Off', 'Aus', 'Arrêt', 'Av'],
   ende: [['Manualmente', 'Manually', 'Von Hand', 'À la main', 'Manuellt'], ['Peso', 'Weight', 'Gewicht', 'Poids', 'Vikt'],   // je Art (ART)
-    ['Tempo', 'Time', 'Zeit', 'Temps', 'Tid'], ['Peso / Tempo', 'Weight / Time', 'Gewicht / Zeit', 'Poids / Temps', 'Vikt / Tid']],
+    ['Tempo', 'Time', 'Zeit', 'Temps', 'Tid'], ['Peso / Tempo', 'Weight / Time', 'Gewicht / Zeit', 'Poids / Temps', 'Vikt / Tid'],
+    ['Brew ratio', 'Brew ratio', 'Brew Ratio', 'Brew ratio', 'Brew ratio']],
   ziel: ['Obiettivo', 'Target', 'Ziel', 'Cible', 'Mål'],
   ohne_rezept: ['Senza ricetta', 'No recipe', 'Ohne Rezept', 'Sans recette', 'Utan recept']};
 const REZEPTE = [            // erfunden, dieselben wie in der Demo der App
@@ -53,7 +54,7 @@ const WAAGE_NACH_S = 120, WAAGE_AN_S = 2, TROPFEN_S = 5, FLUSS_DG = 17, NACHLAUF
 const WERTE_AB = [0, 6, 12, 15, 18, 23, 29, 33], NAME_AB = 45, WERTE_N = 70;   // Seite „Rezept“: erstes Zeichen je Zeile, „Ende“, danach der Name
 const ziffer = z => 1 + z % 10;                               // 0 = leer
 const SPUEL = {AUS: 0, AN: 1, SIEB: 2, FERTIG: 3};             // geführtes Rückspülen, n_anzeige.h › nanz_spuelen_t
-const ART = {AUS: 0, GEWICHT: 1, ZEIT: 2, ZUERST: 3};       // n_waage.h › nwg_art_t
+const ART = {AUS: 0, GEWICHT: 1, ZEIT: 2, ZUERST: 3, VERHAELTNIS: 4};       // n_waage.h › nwg_art_t
 const p2 = n => String(n).padStart(2, '0');
 
 // ------------------------------------------------------------------ Text als „Basisgrafik“, Regeln wie n_shots.c › setzen
@@ -384,7 +385,7 @@ class Maschine {
     if (seite === S.GROSS && c === 197) { e.shots_taste = !e.shots_taste; return; }
     if ((c === 160 || (c >= 176 && c <= 199)) && this.shotsTaste(seite, c)) return;
     if (c >= 228 && c <= 241 && seite === S.ZIEL) { this.wertTaste((c - 228) >> 1, c % 2 ? 1 : -1); return; }
-    if (seite === S.ENDE && c >= 219 && c <= 226) { this.endeTaste(c); return; }
+    if (seite === S.ENDE && (c === 161 || (c >= 219 && c <= 226))) { this.endeTaste(c); return; }
     if (seite === S.UHR && c >= 204 && c <= 215) { this.uhrTaste(c); return; }
     if (seite === S.MENUE && c === 104) { this.wunsch(S.AUFHEIZEN); return; }
     if ((seite === S.MUEHLE || seite === S.AUFHEIZEN) && c >= 105 && c <= 110) { this.muehleTaste(c); return; }
@@ -592,8 +593,8 @@ class Maschine {
     lege(0x3E00, Array.from({length: 31}, (_, i) => k[i] || 0));
     lege(0x3E40, b.w);
     const en = blatt(9), z = this.ende(this.gewaehltes());
-    setzen(en, TEXT, MITTE, 228, 340, 70, `${this.gramm(z.g * 10, false)} g`);
-    setzen(en, TEXT, MITTE, 228, 392, 70, `${z.s} s`);
+    setzen(en, TEXT, MITTE, 228, 388, 70, `${this.gramm(z.g * 10, false)} g`);
+    setzen(en, TEXT, MITTE, 228, 440, 70, `${z.s} s`);
     lege(0x3F00, [...en.w, z.art + 1]);
   }
   // Seite „Rezept“ (n_shots.c › bau_werte, n_anzeige_kern.c › cb_sh_wert)
@@ -621,7 +622,14 @@ class Maschine {
   wertTaste(was, richtung) {
     const {w} = this.stellen(), E = this.einst, e = this.esp, r = this.gewaehltes();
     const raster = (x, s, lo, hi) => Math.max(lo, Math.min(hi, richtung > 0 ? (Math.floor(x / s) + 1) * s : (Math.ceil(x / s) - 1) * s));
-    if (was === 0) w[0] = raster(w[0], 5, 50, 300);
+    if (was === 0) {
+      // Brew Ratio: Das Verhältnis bleibt. Gerechnet ab dem ersten Tipp wie cb_sh_wert, sonst summieren sich die Rundungen
+      let f = this.fest;
+      if (!f || f.r !== r || f.jetzt !== w[1]) f = this.fest = {r, dosis: w[0], ausbeute: w[1]};
+      w[0] = raster(w[0], 5, 50, 300);
+      if (r && r.ende === ART.VERHAELTNIS) w[1] = Math.max(100, Math.min(2000, Math.round(f.ausbeute * w[0] / f.dosis)));
+      f.jetzt = w[1];
+    }
     else if (was === 1) w[1] = raster(w[1], 10, 100, 2000);
     else if (was === 2) w[2] = Math.max(10, Math.min(w[3] - 1, w[2] + richtung));
     else if (was === 3) w[3] = Math.max(w[2] + 1, Math.min(60, w[3] + richtung));
@@ -642,7 +650,12 @@ class Maschine {
   }
   endeTaste(c) {
     const z = this.esp.ende, r = this.gewaehltes();
-    if (c <= 222) { if (r) r.ende = c - 219; else z.art = c - 219; return; }
+    if (c <= 222) {
+      const art = c === 161 ? ART.VERHAELTNIS : c - 219;
+      if (r) r.ende = art; else z.art = art;
+      if (r && art === ART.VERHAELTNIS) { r.dosis ||= 180; r.ausbeute ||= 2 * r.dosis; }     // ohne beides gibt es kein Verhältnis
+      return;
+    }
     const [k, [min, max]] = c <= 224 ? ['g', ENDE_G] : ['s', ENDE_S], ist = this.ende(r)[k];
     const neu = Math.max(min, Math.min(max, c % 2 ? Math.ceil(ist) - 1 : Math.floor(ist) + 1));
     if (!r) z[k] = neu;
@@ -766,40 +779,33 @@ class Maschine {
   spuelWerte(v) {
     const e = this.esp, G = Maschine.glyphen, P = G.spuel, spr = this.einst.sprache;
     const lege = (vp, w, n) => { for (let i = 0; i < n; i++) v[vp + i] = w[i] || 0; };
-    lege(0x3120, [], 10); lege(0x3130, [], 24); lege(0x3150, [], 12);
+    lege(0x3120, [], 10); lege(0x3130, [], 24);
     if (!e.sp && this.zeigt !== S.SPUELEN) return;
     const seit = this.zeit - (e.sp_zug ? e.sp_seit : e.sp_ende), rest = seit < 10 ? Math.ceil(10 - seit) : 0;
-    const was = e.sp === SPUEL.FERTIG ? P.fertig : !this.gefuehrt ? -1 : e.sp_zug ? (rest ? P.hoch : P.runter)
+    const was = e.sp === SPUEL.FERTIG ? P.fertig : !this.gefuehrt ? -1 : e.sp_zug ? (rest ? P.spuelen : P.runter)
       : e.sp === SPUEL.SIEB ? P.sieb : rest ? P.pause : P.hoch;
-    const kopien = [], kopie = (seite, oben, hoch, nach) => kopien.push(seite, 0, oben, 319, oben + hoch - 1, 0, nach);
-    const anweisung = y => {
-      if (was !== P.pause) kopie(P.seite + Math.floor(was / 3), was % 3 * P.b, P.b, y);
-      const i = P.n * spr + was;
-      kopie(P.text + Math.floor(i / 10), i % 10 * P.h, P.h, y + P.b);
+    const kopien = [], kopie = (seite, x, y, b, h, nach_x, nach_y) => kopien.push(seite, x, y, x + b - 1, y + h - 1, nach_x, nach_y);
+    // Bild oder große Zahl, darunter der Text: auf jeder Seite am selben Ort (anweisung_kopieren)
+    const anweisung = (art, zahl) => {
+      if (zahl) kopie(P.zahl, (zahl - 1) % 2 * P.zahl_b, Math.floor((zahl - 1) / 2) * P.zahl_h, P.zahl_b, P.zahl_h, 160 - P.zahl_b / 2, 64 + (P.b - P.zahl_h) / 2);
+      else kopie(P.seite + Math.floor(art / 3), 0, art % 3 * P.b, 320, P.b, 0, 64);
+      const i = P.n * spr + art;
+      kopie(P.text + Math.floor(i / 10), 0, i % 10 * P.h, 320, P.h, 0, 64 + P.b);
     };
-    const fertig = e.sp ? e.sp_n : 0, rein = Math.min(fertig, 5);
+    const fertig = e.sp ? e.sp_n : 0, rein = Math.min(fertig, 5), zaehlt = was === P.spuelen || was === P.pause;
     v[0x3126] = ziffer(rein);
     v[0x3128] = ziffer(fertig - rein);
-    if (this.zeigt === S.BEZUG) {                 // Ziel und Glas zugedeckt: Countdown groß, bei 0 „Hebel runter“ (nanz_w_tafel)
+    if (this.zeigt === S.BEZUG) {                 // dieselbe Ansicht wie auf 36, als Kopie über der ganzen Seite (nanz_w_tafel)
       if (!this.gefuehrt && !(e.sp === SPUEL.FERTIG && seit < 10)) return;
-      kopie(P.seite + 1, 232, 248, 188);
-      if (was === P.hoch || was === P.pause) {
-        const i = (e.sp_zug || was === P.pause ? rest : 10) - 1, x = i % 2 * P.zahl_b, y = Math.floor(i / 2) * P.zahl_h;
-        kopien.push(P.zahl, x, y, x + P.zahl_b - 1, y + P.zahl_h - 1, 160 - P.zahl_b / 2, 236);
-      }
-      if (was !== P.hoch) anweisung(188);
+      kopie(S.SPUELEN, 0, 0, 320, 480, 0, 0);
+      anweisung(was, zaehlt ? rest : 0);
+      kopie(P.seite + 1, e.sp_n * P.stand_b, P.stand_ab, P.stand_b, P.stand_h, P.stand_x, P.stand_y);
       lege(0x3E00, [NSH_G_KOPIE, kopien.length / 7, ...kopien, 0xFF00], 31);
       return;
     }
-    if (was >= 0) anweisung(64);
-    if (e.sp === SPUEL.AUS || was === P.sieb) kopie(P.knopf, P.h * (2 * spr + (was === P.sieb)), P.h, 410);
+    if (was >= 0) anweisung(was, zaehlt ? rest : 0);
+    if (e.sp === SPUEL.AUS || was === P.sieb) kopie(P.knopf, 0, P.h * (2 * spr + (was === P.sieb)), 320, P.h, 0, 410);
     lege(0x3130, [NSH_G_KOPIE, kopien.length / 7, ...kopien, 0xFF00], 24);
-    if (was !== P.pause) return;
-    const b = blatt(3), z = String(rest), breit = satzBreite8(G.gross, z) + 24, x8 = 8 * 160 - Math.floor((breit + satzBreite8(G.einheit, 's')) / 2);
-    satzSetzen(b, G.gross, x8, 166, z);
-    satzSetzen(b, G.einheit, x8 + breit, 166, 's');
-    b.w[1] = b.n;
-    lege(0x3150, b.w, 12);
   }
   spuelZug() {      // Hebel wieder unten
     const e = this.esp;
@@ -852,7 +858,7 @@ class Maschine {
       }
       const w = this.wg;
       if (w.gilt && this.shot_ds > 10 * TROPFEN_S) w.dg += FLUSS_DG * dt;
-      const nachGewicht = w.gilt && (w.art === ART.GEWICHT || w.art === ART.ZUERST) && w.dg + NACHLAUF_DG >= w.ziel;
+      const nachGewicht = w.gilt && [ART.GEWICHT, ART.ZUERST, ART.VERHAELTNIS].includes(w.art) && w.dg + NACHLAUF_DG >= w.ziel;
       const nachZeit = (w.art === ART.ZEIT || w.art === ART.ZUERST) && this.shot_ds >= 10 * w.zeit;
       if (this.shot_ds >= 990) { this.shot_ds = 990; this.hebel(false); }
       else if (!this.gefuehrt && !w.hand && (nachGewicht || nachZeit)) this.hebel(false);
@@ -992,6 +998,7 @@ class Maschine {
     let lage = this.verriegelt ? 'fehler' : this.einrichtung ? 'service' : !an ? 'dunkel' : this.bezug ? 'bezug'
       : this.aufheiz < 1 ? 'heizt' : 'bereit';
     if (this.bezug && this.vorbr_phase) lage = 'vorbruehen';
+    if (this.bezug && this.gefuehrt) lage = 'spuelt';     // das große Display zählt herunter, dagegen zählt hier nichts
     let laeuft = 0;                       // 1 Pumpe, 4 Kaffee, 8 Dampf
     if (this.bezug && this.vorbr_phase !== 'pause') laeuft |= 1;
     if (an && (this.bezug || this.t.k < E.soll_k - 1)) laeuft |= 4;
@@ -1050,12 +1057,16 @@ class Maschine {
     if (l.logo) return 'logo';
     const symbole = (l.laeuft & 1) | heizt;
     if (l.lage === 'service') return 'service';
+    if (l.lage === 'spuelt') return `spuelt${symbole}`;
     if (l.laeuft & 1) return `pumpe${symbole}`;
     return (l.lage === 'heizt' ? 'heizt' : 'bereit') + symbole;
   }
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = {Maschine, S, STOERUNGEN};
+// Bild einer Seite, von der das Display kopiert: eine der reinen Vorlagen oder eine Seite, die es auch zeigt (36 beim Rückspülen)
+const kopierbild = (daten, seite) => daten.kopie[seite] ?? daten.seiten[seite]?.bild;
+
+if (typeof module !== 'undefined' && module.exports) module.exports = {Maschine, S, STOERUNGEN, kopierbild};
 if (typeof document === 'undefined') return;
 
 // ==================================================================== Oberfläche
@@ -1093,7 +1104,7 @@ async function start() {
     for (const [vp, min, max, x, y, liste] of seite.el) {
       if (min === undefined && wort(vp) === NSH_G_KOPIE) {       // deckend: Seite, x0, y0, x1, y1 (einschließlich), x, y
         for (let i = 0, p = vp + 2; i < wort(vp + 1) && wort(p) < 0xFF00; i++, p += 7) {
-          const b = daten.kopie[wort(p)];
+          const b = kopierbild(daten, wort(p));
           teile.push([seiten, [(b % daten.spalten) * daten.breite + wort(p + 1), Math.floor(b / daten.spalten) * daten.hoehe + wort(p + 2),
             wort(p + 3) - wort(p + 1) + 1, wort(p + 4) - wort(p + 2) + 1], 0, wort(p + 5), wort(p + 6), b, wort(p + 2)]);
         }

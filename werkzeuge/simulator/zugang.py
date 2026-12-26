@@ -25,6 +25,8 @@ class Zugang:
             return isinstance(koerper, dict) and koerper.get("aktion") == "schalten"
         if pfad == "/api/v1/waage":
             return isinstance(koerper, dict) and koerper.get("aktion") in ("tara", "an", "aus")
+        if pfad == "/api/v1/waage/dosis":
+            return isinstance(koerper, dict) and koerper.get("aktion") in ("wiegen", "an", "leer")
         if pfad == "/api/v1/absicht" and isinstance(koerper, dict) and koerper.get("art") in GESCHUETZT:
             return False
         return pfad in FREI or pfad.startswith(("/api/v1/rezepte/", "/api/v1/logbuch/", "/api/v1/sim"))

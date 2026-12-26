@@ -27,7 +27,6 @@ static const struct {
                           [NANZ_BL_WARTUNG] = {NANZ_VP_WARTUNG, NANZ_WARTUNG_WORTE},
                           [NANZ_BL_SPUELEN] = {NANZ_VP_SPUELEN, NANZ_SPUELEN_WORTE},
                           [NANZ_BL_SP_BILD] = {NANZ_VP_SP_BILD, NANZ_SP_BILD_WORTE},
-                          [NANZ_BL_SP_ZAHL] = {NANZ_VP_SP_ZAHL, NANZ_SP_ZAHL_WORTE},
                           [NANZ_BL_UHR] = {NANZ_VP_UHR, NANZ_UHR_WORTE},
                           [NANZ_BL_UHR2] = {NANZ_VP_UHR2, NANZ_UHR2_WORTE},
                           [NANZ_BL_WAAGE] = {NANZ_VP_WAAGE, 1},
@@ -109,23 +108,24 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
                            : seite == NSH_S_ZIEL ? SHOTS_WERTE : 0;
     return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) |
            (seite == NANZ_S_ANZEIGEN ? NANZ_BIT(NANZ_BL_MUEHLE) | NANZ_BIT(NANZ_BL_WAAGE) : 0) | shots |
-           (seite == NANZ_S_UHR ? UHR_BLOECKE : 0) | (seite == NANZ_S_SPUELEN ? NANZ_BIT(NANZ_BL_SP_BILD) | NANZ_BIT(NANZ_BL_SP_ZAHL) : 0) | nanz_info_bloecke(seite);
+           (seite == NANZ_S_UHR ? UHR_BLOECKE : 0) | (seite == NANZ_S_SPUELEN ? NANZ_BIT(NANZ_BL_SP_BILD) : 0) | nanz_info_bloecke(seite);
 }
 
 // Im Voraus, solange die Seite steht: für die Seiten, die das Display von dort selbst öffnet, und für die Taste „Shots“.
 // Nie vor einem Seitenwechsel, sonst käme die verlangte Seite spät. 99: Rezept stellen. Aus dem Menü geöffnet, meldet
 // der Kern dafür 4 (so steht es im Satz), nach dem Weg über „Ende des Bezugs“ 99.
-// Den Bezug öffnet der Hebel, meist von der Hauptseite: Dort steht schon bereit, ob mit oder ohne Waage. Beim Rückspülen öffnet er ihn von 36
-static uint64_t bloecke_vorab(uint8_t seite)
+// Den Bezug öffnet der Hebel, meist von der Hauptseite: Dort steht schon bereit, ob mit oder ohne Waage. Beim Rückspülen öffnet er ihn von 36.
+// Von dort geht es nach jedem Zug über die Hauptseite zurück auf 36: Beide stehen vorher bereit, auf 36 bekommt die Hauptseite ihre Leiste wieder
+static uint64_t bloecke_vorab(const nanz_t *n, uint8_t seite)
 {
     if (seite == NANZ_S_HAUPT) return SHOTS_BIT(NSH_B_LEISTE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_LISTE | SHOTS_WAAGE;
     if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE) | SHOTS_LISTE | SHOTS_WERTE;
     if (seite == NANZ_S_INFO) return NANZ_BIT(NANZ_BL_ZUSTAND);
-    if (seite == NANZ_S_SPUELEN) return SHOTS_WAAGE;
+    if (seite == NANZ_S_SPUELEN || seite == NANZ_S_WARTUNG) return SHOTS_WAAGE | SHOTS_BIT(NSH_B_LEISTE);    // 35: nach „Zurück“ gleich wieder frei
     if (seite == NANZ_S_REGION) return UHR_BLOECKE;
     if (seite == NSH_S_ZIEL) return SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE);
     if (seite == NSH_S_REZEPT || seite == NSH_S_ENDE) return SHOTS_WERTE;      // „Bearbeiten“ und der Pfeil auf 58 öffnen 99
-    if (seite == NANZ_S_BEZUG) return SHOTS_BIT(NSH_B_ZIEL);
+    if (seite == NANZ_S_BEZUG) return SHOTS_BIT(NSH_B_ZIEL) | (nanz_w_nach_zug(n) ? NANZ_BIT(NANZ_BL_SP_BILD) | SHOTS_BIT(NSH_B_LEISTE) : 0);
     return 0;
 }
 
@@ -152,11 +152,12 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
     if (nanz_info_soll(n, b, w)) return;
     if (b >= NANZ_BL_SHOTS + NSH_B_WAAGE && b < NANZ_BL_SHOTS + NSH_B_ENDE) {   // Bezug mit Waage: beim Rückspülen Kopien statt des Gewichts
         uint16_t tafel[RR_ANZ_WORTE] = {0};
-        if (nanz_w_tafel(n, tafel)) {
+        if (nanz_w_tafel(n, false, tafel)) {
             if (b == NANZ_BL_SHOTS + NSH_B_WAAGE) memcpy(w, tafel, sizeof tafel);
             return;
         }
     }
+    if (b == NANZ_BL_SHOTS + NSH_B_LEISTE && nanz_w_tafel(n, true, w)) return;
     if (b >= NANZ_BL_SHOTS) {
         nsh_werte(&n->sh, &l->shots, (nsh_block_t)(b - NANZ_BL_SHOTS), w);
         return;
@@ -180,7 +181,7 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
         }
         if (l->hotspot)
             for (int i = 0; i < 4; i++) w[NANZ_F_KENNUNG - NANZ_VP_WLAN + i] = 1 + (l->kennung >> (12 - 4 * i) & 15);
-    } else if (b == NANZ_BL_WARTUNG || b == NANZ_BL_SPUELEN || b == NANZ_BL_SP_BILD || b == NANZ_BL_SP_ZAHL) {
+    } else if (b == NANZ_BL_WARTUNG || b == NANZ_BL_SPUELEN || b == NANZ_BL_SP_BILD) {
         nanz_w_werte(n, b, w);
     } else if (b == NANZ_BL_UHR || b == NANZ_BL_UHR2) {
         uint16_t alle[38];
@@ -692,7 +693,7 @@ static void senden(nanz_t *n)
     const int64_t ms = n->jetzt_ms;
     if (n->wunsch && ms - n->wunsch_ms > NANZ_WUNSCH_MS) n->wunsch = 0;
     if (!n->lage.verbunden || !n->lage.display) return;
-    const uint64_t m_seite = bloecke_von(n, n->seite) | bloecke_vorab(n->seite), m_wunsch = n->wunsch ? bloecke_von(n, n->wunsch) : 0;
+    const uint64_t m_seite = bloecke_von(n, n->seite) | bloecke_vorab(n, n->seite), m_wunsch = n->wunsch ? bloecke_von(n, n->wunsch) : 0;
     const uint64_t m_loeschen = nanz_info_loeschen(n);
     if (n->unterwegs) {
         // Ein Rahmen mit dem Passwort wird nicht wiederholt, sobald Seite 27 weg ist: Dann gilt nur noch das Löschen

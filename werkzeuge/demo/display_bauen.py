@@ -107,7 +107,7 @@ def glyphen_masse() -> dict:
               for n in ("GROSS", "EINHEIT", "MARKE")}
     waage = {"seite": zahl("WAAGE_SEITE"), "ab": zahl("WAAGE_AB"), **{k.lower(): zahl(k) for k in
              ("GLAS_X", "GLAS_Y", "GLAS_B", "GLAS_H", "GLAS_LINIE", "REIHE_Y", "REIHE_H", "REIHE_TEILUNG")}}
-    spuel = {k.lower(): zahl("SPUEL_" + k) for k in ("SEITE", "B", "TEXT", "H", "KNOPF", "ZAHL", "ZAHL_B", "ZAHL_H")}
+    spuel = {k.lower(): zahl("SPUEL_" + k) for k in ("SEITE", "B", "TEXT", "H", "KNOPF", "ZAHL", "ZAHL_B", "ZAHL_H", "STAND_X", "STAND_Y", "STAND_B", "STAND_H", "STAND_AB")}
     spuel |= {k: i for i, k in enumerate(glyphen.SPUEL)} | {"n": len(glyphen.SPUEL)}
     return {"tafel": glyphen.tafel(), "spuel": spuel, "knopf": knopf, **saetze, "waage": waage, "leiste": {k.lower(): int(re.search(rf"#define NSH_LEISTE_{k} (\d+)", t)[1]) for k in ("SEITE", "Y", "H")}}
 
@@ -208,6 +208,7 @@ def kleines_display(erg: dict, bau: str) -> dict:
     liste += [(f"bereit{n}", (k.A_BEREIT, 0, n)) for n in (0, K, D, K | D)]
     liste += [("vorbruehen_pumpe", (k.A_ZUSTAND, k.W_VORBRUEHEN, P)), ("vorbruehen_pause", (k.A_ZUSTAND, k.W_VORBRUEHEN, F)),
               ("service", (k.A_ZUSTAND, k.W_SERVICE, 0))]
+    liste += [(f"spuelt{P | n}", (k.A_ZUSTAND, k.W_SPUELT, P | n)) for n in (0, K, D, K | D)]
     liste += [(f"pumpe{P | n}", (k.A_ZUSTAND, k.W_PUMPE, P | n)) for n in (0, K, D, K | D)]
     for s in range(100):
         liste += [(f"bezug{p | n}_{s}", (k.A_BEZUG, 0, p | n, s)) for p in (0, P) for n in (0, K, D, K | D)]

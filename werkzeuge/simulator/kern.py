@@ -25,7 +25,7 @@ import kodec as kodec_mod
 import bootschutz as bootschutz_mod
 from mqtt import Mqtt
 from muehle import Muehle
-from waage import WaageLive, WaageRest
+from waage import WaageDosis, WaageLive, WaageRest
 import leerlauf as leerlauf_mod
 import matter as matter_mod
 import n_logik
@@ -144,7 +144,7 @@ class N:
         self.roh = Rohabbild()
         self.modell = None if replay else self._modell_neu(random.Random(seed))
         self.muehle = Muehle()
-        self.waage = WaageRest()
+        self.waage, self.waage_dosis = WaageRest(), WaageDosis(self)
         self.waage_live = None         # regel.waage, sobald eigene Software auf der Platine läuft
         self.mqtt = Mqtt()
         self.logik = n_logik.NLogik({f["nummer"]: f for f in vertrag.daten.get("fehler", [])})
@@ -1502,8 +1502,8 @@ class N:
                 and r not in ("wlan", "wlan/netze")
                 and not (r == "matter" and isinstance(k, dict) and k.get("aktion") == "kopplung_starten")):
             fehler(423, absichten_mod.SICHER_GRUND, "sicherer_modus")
-        if r in ("muehle", "mqtt", "waage"):
-            teil = getattr(self, r)
+        if r in ("muehle", "mqtt", "waage", "waage/dosis"):
+            teil = getattr(self, r.replace("/", "_"))
             if methode == "GET":
                 return 200, teil.stand()
             if methode == "POST":

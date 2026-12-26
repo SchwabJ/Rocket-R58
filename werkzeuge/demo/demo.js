@@ -151,7 +151,7 @@
     bezugEnde();
     M.lern && lernAbbruch("Maschine wurde ausgeschaltet");
     M.aus = {};
-    M.einSeit = M.bereitSeit = M.gruppe = null;
+    M.einSeit = M.bereitSeit = M.gruppe = M.gewogenG = null;   // die gewogene Dosis gilt nicht über den Standby hinaus
     S.an = false;
     waageAus();
     speichern();
@@ -204,6 +204,7 @@
       S.logbuch.length = Math.min(S.logbuch.length, 200);
     }
     if (klasse === "bezug" && b.gewogen) M.nach = { nr: e.nr, start_ms: e.start_ms, dauer_s: s, stopp: gezaehlt(b), ab: Date.now(), wahl: b.wahl, beendet: b.beendet || null };
+    if (klasse === "bezug") M.gewogenG = null;      // verbraucht
     M.erholt = { nr: e.nr, ab: Date.now() };
     speichern();
     journal("bezug", `${klasse === "bezug" ? "Bezug" : klasse === "spuelen" ? "Spülen" : "Wasser"} ${String(s).replace(".", ",")} s`);
@@ -657,7 +658,8 @@
   const TROPFEN = 6, ANLAUF = 3, NACH = 1.8;   // Sekunden bis zum ersten Tropfen, bis zum vollen Fluss, Gramm nach dem Stopp
   let waageSuche = 0, waageGefunden = false;
   // Endet der Bezug nach Gewicht, schaltet der Hebel sie ein, das erste Gewicht kommt 1,5 s später. Aus geht sie nach waage.aus_nach_min und mit dem Standby
-  const waageMit = () => ["gewicht", "zuerst"].includes(waageWahl().art);
+  const NACH_GEWICHT = ["gewicht", "zuerst", "verhaeltnis"];
+  const waageMit = () => NACH_GEWICHT.includes(waageWahl().art);
   const waageEin = () => { if (!waageMit()) return; if (M.waageAus) { M.waageAus = false; M.waageAb = Date.now() + 1500; } M.waageFrist = null; };
   const waageAus = () => { M.waageAus = true; M.waageFrist = null; };
   const waageWach = () => S.waage.eingerichtet && !M.waageAus && Date.now() >= (M.waageAb || 0);
@@ -666,16 +668,21 @@
   const nachMenge = (s, stopp, f) => menge(Math.min(s, stopp), f) + (s > stopp ? Math.min(NACH, menge(stopp, f) / 4) * (1 - Math.exp((stopp - s) / .9)) : 0);
   const FLUSS = 1.75;
   /** Was für diesen Bezug gilt: Rezept vor Regel, wie im Kern. Steht beim Hebel fest. */
+  /** Gewogene Dosis für den nächsten Kaffee: M.gewogenG, höchstens 30 % neben der eingestellten (dosis_passt in n_waage_kern.c) */
+  const dosisSoll = () => S.rezepte.find(x => x.id === S.aktiv)?.dosis_g ?? regel("shot.dosis_doppelt_g");
+  const dosisPasst = g => { const s = dosisSoll(); return s ? Math.abs(g - s) <= s * .3 : g >= 5 && g <= 40; };
   function waageWahl() {
     const r = S.rezepte.find(x => x.id === S.aktiv);
-    return { ziel: r?.ausbeute_g ?? regel("shot.ausbeute_g"), quelle: r?.ausbeute_g != null ? "rezept" : "regel", dosis: r?.dosis_g ?? regel("shot.dosis_doppelt_g"),
-      art: r?.ende_art ?? regel("shot.ende_art"), artQuelle: r?.ende_art ? "rezept" : "regel", zeit: r?.ende_s ?? r?.ziel_bis_s ?? regel("shot.ende_s"),
+    const soll = dosisSoll(), aus = r?.ausbeute_g ?? regel("shot.ausbeute_g"), g = M.gewogenG != null && dosisPasst(M.gewogenG) ? M.gewogenG : null;
+    const art = r?.ende_art ?? regel("shot.ende_art");
+    return { ...(art === "verhaeltnis" && g != null && aus && soll ? { ziel: eins(aus * g / soll), quelle: "dosis" } : { ziel: aus, quelle: r?.ausbeute_g != null ? "rezept" : "regel" }), dosis: g ?? soll, gemessen: g != null,
+      art, artQuelle: r?.ende_art ? "rezept" : "regel", zeit: r?.ende_s ?? r?.ziel_bis_s ?? regel("shot.ende_s"),
       grenze: regel("shot.ende_notgrenze_s") || 0, tropfen: regel("shot.ende_ab") === "tropfen" };
   }
   function waageSchluss(b, s) {
     const w = b.wahl, zeit = w.tropfen && w.grenze && b.gewogen ? s - TROPFEN : s;
     if (b.hand || w.art === "aus") return null;
-    if (["gewicht", "zuerst"].includes(w.art) && b.gewogen && w.ziel && menge(s, FLUSS) + NACH >= w.ziel) return "gewicht";
+    if (NACH_GEWICHT.includes(w.art) && b.gewogen && w.ziel && menge(s, FLUSS) + NACH >= w.ziel) return "gewicht";
     if (["zeit", "zuerst"].includes(w.art) && zeit >= w.zeit) return "zeit";
     return w.grenze && s >= w.grenze ? "notgrenze" : null;
   }
@@ -701,7 +708,7 @@
     const verh = x => x != null && w.dosis ? Math.round(x / w.dosis * 100) / 100 : null, zwei = x => x == null ? null : Math.round(x * 100) / 100;
     const fluss = b && g != null ? FLUSS * klemme((gezaehlt(b) - TROPFEN) / ANLAUF, 0, 1) : null;
     return { quelle: S.waage.eingerichtet ? "funk" : null, beim_bezug: waageMit(), stand: da ? "an" : S.waage.eingerichtet ? "aus" : null, da, gewicht_g: da ? zwei(g ?? 0) : null, bezug: !!b, netto_g: zwei(g), ziel_g: w.ziel, ziel_quelle: w.ziel ? w.quelle : null,
-      dosis_g: w.dosis, verhaeltnis: verh(g), ziel_verhaeltnis: verh(w.ziel), fluss_gs: fluss == null ? null : eins(fluss), stopp_in_s: null,
+      dosis_g: w.dosis, dosis_gemessen: w.gemessen, verhaeltnis: verh(g), ziel_verhaeltnis: verh(w.ziel), fluss_gs: fluss == null ? null : eins(fluss), stopp_in_s: null,
       ende: { art: w.art, quelle: w.artQuelle, zeit_s: w.zeit, ab: w.tropfen && w.grenze ? "tropfen" : "hebel", tropfen_braucht_notgrenze: w.tropfen && !w.grenze, notgrenze_s: w.grenze || null },
       beenden: w.art !== "aus", von_hand: !!b?.hand, gewicht_zaehlt_nicht: null, vorlauf_g: NACH, gelernt_aus: S.waage.gelernt || 0, stopp_gesendet: false, stopp_abgelehnt: false,
       ziel_erreicht: !!w.ziel && g != null && g >= w.ziel, energie_wh: null, letzter: M.gewogen || null };
@@ -710,6 +717,11 @@
   function waageBezug(m, k) {
     if (m === "POST") {
       if (k?.aktion === "lernen_loeschen") { S.waage.gelernt = 0; speichern(); }
+      else if (k?.aktion === "dosis") {
+        if (M.bezug) return [400, { ok: false, fehler: "Nicht während eines Bezugs" }];
+        if (k.g !== null && !dosisPasst(k.g)) return [400, { ok: false, fehler: "Passt nicht zur eingestellten Kaffeemenge" }];
+        M.gewogenG = k.g;
+      }
       else if (!M.bezug) return [409, { fehler: "Es läuft kein Bezug", code: "kein_bezug" }];
       else if (k?.aktion === "ziel" && k.ziel_g >= 10 && k.ziel_g <= 200) Object.assign(M.bezug.wahl, { ziel: k.ziel_g, quelle: "bezug" });
       else if (k?.aktion === "von_hand") M.bezug.hand = !!k.an;
@@ -810,6 +822,13 @@
     if (r === "logbuch" || r.startsWith("logbuch/")) return logbuchWeg(m, rest("logbuch"), k, q);
     if (r === "muehle") return muehleWeg(m, k);
     if (r === "waage") return waageWeg(m, k);
+    if (r === "waage/dosis") {            // keine zweite Waage: ohne „gefunden“ blendet die Oberfläche sie aus. Das Leergewicht geht
+      if (m === "POST" && k?.aktion === "leer" && "g" in k) {
+        if (k.g !== null && !(k.g >= 50 && k.g <= 2000)) return [422, { fehler: "Leergewicht zwischen 50 und 2000 g", code: "g" }];
+        S.waage.leer = k.g; speichern();
+      } else if (m !== "GET") return nicht();
+      return gut({ eingerichtet: false, leer_g: S.waage.leer ?? null });
+    }
     if (r === "uhr" && (m === "GET" || m === "POST")) return uhrWeg(m, k);
     if (r === "absicht" && m === "POST") return absicht(k);
     if (r === "marke" && m === "POST") { journal("marke", String(k?.text || "Marke").slice(0, 120)); return gut({ ok: true, ms: Date.now() }); }

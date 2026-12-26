@@ -95,6 +95,7 @@ bool muehle_anlernen_laeuft(void);            // der ESP verlässt gleich das WL
 // ------------------------------------------------------------------ Funkwaage (waage_ws.c, Verbindung n_waage_ws.c, Rechnung n_waage.c)
 void waage_anzeige_schalten(void *ctx, bool an);   // Taste am Display (nanz_kern_waage), wartet nie auf das Netz
 void waage_start(void);                       // nach matter_n_start, vor web_start (meldet dort /api/v1/waage an)
+void waage_zwei_start(void);                  // zweite Waage für das Kaffeemehl (waage_zwei.c), nach waage_start: /api/v1/waage/dosis
 
 // ------------------------------------------------------------------ Selbstüberwachung (wache.c, Rechnung n_wache.c)
 typedef enum { WACHE_SPEICHER, WACHE_EINSTELLUNGEN, WACHE_LEITUNG, WACHE_ABLAGE, WACHE_AUFSPIELEN, WACHE_MATTER, WACHE_WEB, WACHE_BETRIEB,

@@ -757,7 +757,8 @@ void nwk_schritt(n_kern_t *k, int64_t ms);
 void nwk_eintrag(n_kern_t *k, uint32_t nr);          // der Bezug steht jetzt im Logbuch
 void nwk_json(n_kern_t *k, n_json_t *j);             // in ein offenes Objekt
 bool nwk_letzter(const n_kern_t *k, int64_t start_ms, int32_t *netto_cg);   // Gewicht zum Bezug von start_ms (k->ms beim Hebel)
-int32_t nwk_ziel(const n_kern_t *k, uint8_t *quelle);   // 0 = keins, quelle 1 Rezept, 2 Regel, 3 für diesen Bezug gestellt
+int32_t nwk_ziel(const n_kern_t *k, uint8_t *quelle);   // 0 = keins
+const char *nwk_quelle_text(int quelle);             // rezept, regel, bezug (von Hand für diesen), dosis (aus dem gewogenen Kaffeemehl), NULL = keins
 void nwk_ende(const n_kern_t *k, bool *stopp, bool *ziel_erreicht);   // zum laufenden Bezug
 typedef struct {                                     // für die Displays, zum laufenden oder eben beendeten Bezug
     bool misst;                                      // sonst gilt netto_cg nicht: keine Waage, Nullwert verloren, Tasse weg

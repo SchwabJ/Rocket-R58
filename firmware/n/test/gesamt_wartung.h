@@ -7,9 +7,15 @@
 static int spuel_bild(void)                      // nsh_spuel_t der Anweisung auf Seite 36, −1 = keine, −2 = nur die Taste
 {
     if (da_vp(NANZ_VP_SP_BILD) != NSH_G_KOPIE || !da_vp(NANZ_VP_SP_BILD + 1)) return -1;
-    const int seite = da_vp(NANZ_VP_SP_BILD + 2), oben = da_vp(NANZ_VP_SP_BILD + 4);
-    if (seite == NSH_SPUEL_KNOPF) return -2;
-    return seite < NSH_SPUEL_TEXT ? 3 * (seite - NSH_SPUEL_SEITE) + oben / NSH_SPUEL_B : (10 * (seite - NSH_SPUEL_TEXT) + oben / NSH_SPUEL_H) % NSH_SP_N;
+    if (da_vp(NANZ_VP_SP_BILD + 2) == NSH_SPUEL_KNOPF) return -2;
+    return (10 * (da_vp(NANZ_VP_SP_BILD + 9) - NSH_SPUEL_TEXT) + da_vp(NANZ_VP_SP_BILD + 11) / NSH_SPUEL_H) % NSH_SP_N;
+}
+
+static int spuel_tafel(void)                     // dieselbe Anweisung als Kopie über der Bezugsseite oder der Hauptseite, −1 = dort nicht zugedeckt
+{
+    const uint16_t vp = DA.seite == 3 ? NSH_VP_WAAGE : NSH_VP_LEISTE;
+    if ((DA.seite != 3 && DA.seite != 2) || da_vp(vp) != NSH_G_KOPIE || da_vp(vp + 1) != 4 || da_vp(vp + 2) != 36) return -1;
+    return (10 * (da_vp(vp + 16) - NSH_SPUEL_TEXT) + da_vp(vp + 18) / NSH_SPUEL_H) % NSH_SP_N;
 }
 
 // Die Pumpe läuft ab dem Hebel ohne Pause durch (Vorbrühen ist beim Rückspülen aus)
@@ -63,12 +69,21 @@ static void teil_wartung(void)
 
     hebel(true);
     laufen(3000);
-    PRUEFE(DA.seite == 3 && !da_vp(0x3120) && da_vp(NSH_VP_WAAGE + 9) == NSH_SPUEL_ZAHL && da_vp(NSH_VP_WAAGE + 11) / NSH_SPUEL_ZAHL_H >= 3,
-           "Bezugsseite %d: Uhr %u, Zahl von Seite %u, y %u", DA.seite, da_vp(0x3120), da_vp(NSH_VP_WAAGE + 9), da_vp(NSH_VP_WAAGE + 11));
+    PRUEFE(DA.seite == 3 && !da_vp(0x3120) && spuel_tafel() == NSH_SP_SPUELEN && da_vp(NSH_VP_WAAGE + 11) / NSH_SPUEL_ZAHL_H >= 3,
+           "Bezugsseite %d: Uhr %u, Anweisung %d, y %u", DA.seite, da_vp(0x3120), spuel_tafel(), da_vp(NSH_VP_WAAGE + 11));
     laufen(8000);
-    PRUEFE(!da_vp(0x3120) && da_vp(NSH_VP_WAAGE + 1) == 3 && da_vp(NSH_VP_WAAGE + 9) == NSH_SPUEL_SEITE, "bei 0: Uhr %u, Bild von %u", da_vp(0x3120), da_vp(NSH_VP_WAAGE + 9));
+    PRUEFE(!da_vp(0x3120) && spuel_tafel() == NSH_SP_RUNTER, "bei 0: Uhr %u, Anweisung %d", da_vp(0x3120), spuel_tafel());
     hebel(false);
-    laufen(12000);
+    // Das Mainboard hält die Bezugsseite noch 5 s und geht über die Hauptseite zurück: Überall steht „Pause“, nie eine Lücke
+    int davon[37] = {0};
+    for (int i = 0; i < 120; i++) {
+        laufen(100);
+        const int zeigt = DA.seite == 36 ? spuel_bild() : spuel_tafel();
+        davon[DA.seite < 37 ? DA.seite : 0]++;
+        PRUEFE(i < 5 || i > 95 || zeigt == NSH_SP_PAUSE, "%d00 ms nach dem Hebel, Seite %d: Anweisung %d", i + 1, DA.seite, zeigt);
+    }
+    printf("  Pause: %d00 ms auf 3, %d00 ms auf 2, %d00 ms auf 36\n", davon[3], davon[2], davon[36]);
+    PRUEFE(davon[3] + davon[2] + davon[36] == 120 && davon[3] > 30, "andere Seite dazwischen");
     PRUEFE(DA.seite == 36 && da_vp(0x3126) == 2, "nach Zug 1: Seite %d, Zähler %u", DA.seite, da_vp(0x3126));
     laufen(90000);
     PRUEFE(DA.seite == 36, "die Seite bleibt: %d", DA.seite);

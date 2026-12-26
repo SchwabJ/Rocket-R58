@@ -83,7 +83,7 @@ Menü › Wartung zeigt drei Erinnerungen: **Rückspülen** (nach Bezügen), **W
 
 ![Wartung, Rückspülen, Weitere Einstellungen, Tastensperre, WLAN einrichten](../readme/2026/display_kontaktbogen_4.png)
 
-**Geführt rückspülen:** Blindsieb mit Reiniger einsetzen, auf der Seite „Rückspülen“ **Start** tippen und dem Display folgen. Es zeigt immer nur den nächsten Schritt: „Hebel hoch“, dann ein großer Countdown über 10 s, „Hebel runter“, 10 s Pause. Nach 5 Zügen mit Reiniger spülst du das Sieb aus und tippst „Weiter“, dann folgen 5 klare Züge. Das Vorbrühen setzt dabei aus und gilt danach wieder. Diese Züge zählen nicht in Statistik und Wartungszähler. Die Anleitung endet nach dem letzten Zug. Sie bricht auch ab, wenn du die Seite verlässt, länger als 20 s beziehst oder 3 Minuten lang den Hebel nicht anfasst.
+**Geführt rückspülen:** Blindsieb mit Reiniger einsetzen, auf der Seite „Rückspülen“ **Start** tippen und dem Display folgen. Es zeigt immer nur einen Schritt und höchstens eine Zahl: „Hebel hoch“, „Spülen“ von 10 bis 1, „Hebel runter“, „Pause“ von 10 bis 1. Darunter steht, wie viele Züge mit Reiniger und wie viele klare fertig sind. Das kleine Display zeigt dabei „Spült“ statt der Shot-Zeit (ab ESP 0.4.11 mit neuem Displaysatz). Nach 5 Zügen mit Reiniger spülst du das Sieb aus und tippst „Weiter“, dann folgen 5 klare Züge. Das Vorbrühen setzt dabei aus und gilt danach wieder. Diese Züge zählen nicht in Statistik und Wartungszähler. Die Anleitung endet nach dem letzten Zug. Sie bricht auch ab, wenn du die Seite verlässt, länger als 20 s beziehst oder 3 Minuten lang den Hebel nicht anfasst.
 
 ## Kleines Display (Shot-Timer)
 
@@ -139,9 +139,10 @@ Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-h
 Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › An der Maschine › Waage › Waage suchen**, dann die gefundene antippen. Es gehen eine Half Decent Scale im WLAN und eine umgebaute Timemore mit eigener Software ([Bauplan](https://github.com/SchwabJ/Timemore-Waage)).
 
 - **Direktfunk** (ab ESP 0.4.8, in Erprobung): Eine umgebaute Waage mit passender Software funkt ohne Router direkt zur Maschine. Sie steht nach „Waage suchen“ als „Direktfunk“ in der Liste. Der Weg über das WLAN bleibt.
-- **Das Rezept bestimmt:** Kaffeemenge, Zielgewicht (Ausbeute), Zeit von–bis und das Ende des Bezugs: „Gewicht“, „Zeit“ oder „Was zuerst eintritt“. Die Zeitgrenze ist das „bis“ des Shot-Ziels. Ohne aktives Rezept stellst du dieselben Werte oben im Reiter Kaffee ein, ab Werk ist das Ende „Aus“.
+- **Das Rezept bestimmt:** Kaffeemenge, Zielgewicht (Ausbeute), Zeit von–bis und das Ende des Bezugs: „Gewicht“, „Brew Ratio“, „Zeit“ oder „Was zuerst eintritt“. Die Zeitgrenze ist das „bis“ des Shot-Ziels. Ohne aktives Rezept stellst du dieselben Werte oben im Reiter Kaffee ein, ab Werk ist das Ende „Aus“.
 - **Taste oben links am großen Display** (ab ESP 0.4.5): schaltet die Waage ein und aus. Gefüllt heißt an, „?“ heißt nicht erreichbar. In der App steht derselbe Schalter auf der Startseite.
-- **Von selbst** geht sie mit dem Hebel an, wenn das Rezept nach „Gewicht“ oder „Was zuerst eintritt“ endet.
+- **Von selbst** geht sie mit dem Hebel an, wenn das Rezept nach „Gewicht“, „Brew Ratio“ oder „Was zuerst eintritt“ endet.
+- **Brew Ratio** (ab ESP 0.4.14): Im Rezept stellst du das Verhältnis ein, zum Beispiel 1 : 2. Auf der Startseite tippst du auf „Dosis“ und trägst ein, was gewogen wurde, das Ziel in der Tasse folgt. Mit Siebträger auf der Waage trägst du einmal sein Leergewicht ein: 428,5 g − 410 g sind 18,5 g Kaffee, bei 1 : 2 also 37 g. Eine zweite Waage im WLAN übernimmt den Wert auf Wunsch von selbst.
 - **Ohne Waage beziehen:** im Rezept unter „Ende“ „Von Hand“ oder „Zeit“ wählen. Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
 - **Ablauf:** Tasse auf die Waage, Hebel hoch. Die Waage geht an, die Pumpe stoppt von selbst. Danach den Hebel herunter, erst dann hört das Tropfen ganz auf.
 - **Im Bezug** änderst du am großen Display und in der App das Ziel oder schaltest „Automatik“ aus. Dann endet er nur am Hebel.

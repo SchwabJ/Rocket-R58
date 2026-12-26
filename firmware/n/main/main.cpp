@@ -322,6 +322,7 @@ extern "C" void app_main(void)
     muehle_start();        // vor dem Web: dort hängt sich /api/v1/muehle ein
     matter_n_muehle();     // vor dem WLAN: Fehlte „Mühle“ beim Verbinden, vergäße Apple Home Raum und Automationen
     waage_start();         // ebenso /api/v1/waage
+    waage_zwei_start();    // ebenso /api/v1/waage/dosis
     mqtt_start();
     zugang_start();
     web_start();

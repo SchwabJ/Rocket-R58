@@ -79,6 +79,75 @@ class Texte(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(CHROME) and shutil.which("node"), "ohne Chrome oder node")
+class Zweite(unittest.TestCase):
+    """Zweite Waage für das Kaffeemehl: einrichten, wiegen, übernehmen"""
+    @classmethod
+    def setUpClass(cls):
+        cls.a = im_browser("waage_zwei_cdp.mjs", os.environ.get("WAAGE_BILDER"))
+
+    def test_einrichten(self):
+        self.assertEqual("", self.a["ohneErste"])
+        self.assertEqual(2, len(self.a["gefunden"]), self.a["gefunden"])
+        self.assertIn("Kaffeewaage", self.a["eingerichtet"])
+
+    def test_wiegen(self):
+        text, leer, nimm = self.a["leer"]
+        self.assertRegex(text, r"Siebträger\sleer")
+        self.assertEqual((True, True), (leer, nimm), "nichts darauf")
+        self.assertEqual([True, True], self.a["unruhig"])
+        self.assertEqual("450,2", self.a["gewogen"])
+        self.assertRegex(self.a["vollText"], r"Auf der Waage\s+Ziel 36,6\sg\s+18,3\sg")
+        self.assertIn("Von Hand", self.a["vollText"])
+        self.assertEqual([False, "17"], self.a["voll"], "das Feld von Hand bleibt, wie es getippt wurde")
+        offen, zeile, ziel = self.a["zeile"]
+        self.assertFalse(offen)
+        self.assertRegex(zeile, r"gewogen · Ziel 36,6\sg\s+18,3\sg")
+        self.assertEqual(36.6, ziel)
+        self.assertRegex(self.a["ohneDosis"], r"^Dosis\s+Festlegen$")
+
+    def test_nur_mit_offenem_blatt_verbunden(self):
+        self.assertEqual(["verbunden", "ruht"], [self.a["verbunden"], self.a["danach"]])
+
+    def test_ausgeschaltet(self):
+        self.assertIn("Einschalten", self.a["aus"])
+
+    def test_entfernen(self):
+        self.assertEqual([False, True], self.a["weg"])
+        self.assertEqual(["", "450,2", True], self.a["ohneZweite"], "das Leergewicht gehört zum Siebträger und bleibt")
+
+    def test_siebtraeger_von_hand(self):
+        text = self.a["rechnung"].replace("\u00a0", " ")
+        self.assertRegex(text, r"Kaffee\s+428,5 g − 410,0 g\s+18,5 g")
+        self.assertRegex(text, r"Ziel\s+1 : 2,0\s+37,0 g")
+        self.assertEqual([410, 37], self.a["vonHand"])
+
+    def test_gewicht_bleibt_fest(self):
+        text = self.a["fest"].replace("\u00a0", " ")
+        self.assertRegex(text, r"Verhältnis\s+Ziel 36 g\s+1 : 1,8")
+        self.assertNotIn("−", text, "20 g sind der Kaffee allein")
+        self.assertTrue(self.a["unsinn"], "3 g wiegt kein Siebträger")
+        self.assertEqual([None, 36, 20], self.a["festDanach"])
+
+    def test_ende_ohne_rezept(self):
+        self.assertEqual(["Aus", "Gewicht", "Brew Ratio", "Zeit", "Was zuerst eintritt"], self.a["arten"])
+        self.assertEqual(["verhaeltnis", 18, 36], self.a["endeVorgabe"])
+        self.assertEqual(["verhaeltnis", 18.5, 37], self.a["endeDosis"])
+
+    def test_rezept(self):
+        glatt = lambda l: [x and x.replace("\u00a0", " ") for x in l]
+        self.assertEqual(["18,5", "37", "2", "1 : 2,0 · 37 g"], glatt(self.a["rezeptVorgabe"]))
+        self.assertEqual(["46,3", "2,5", "1 : 2,5 · 46,3 g"], glatt(self.a["rezeptRatio"]))
+        self.assertEqual(["50", "2,5", "1 : 2,5 · 50 g"], glatt(self.a["rezeptDosis"]), "ohne Rundungsrest")
+        self.assertEqual(["20", "3"], self.a["rezeptAusbeute"])
+        self.assertIsNone(self.a["ohneRatio"])
+        self.assertEqual("60", self.a["gewichtFest"])
+        self.assertEqual(("verhaeltnis", 15, 60), tuple(self.a["rezept"][k] for k in ("ende_art", "dosis_g", "ausbeute_g")))
+
+    def test_keine_fehler(self):
+        self.assertEqual([], self.a["fehler"])
+
+
+@unittest.skipUnless(os.path.exists(CHROME) and shutil.which("node"), "ohne Chrome oder node")
 class Oberflaeche(unittest.TestCase):
     maxDiff = None
 
@@ -120,7 +189,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertEqual([], self.a["wahlAufWaage"], "das Ende des Bezugs steht unter Kaffee")
         for t in ("30 g", "39 s"):
             self.assertIn(t, self.a["endeSeite"])
-        self.assertEqual(["aus", "gewicht", "zeit", "zuerst*"], self.a["wahlMit"])
+        self.assertEqual(["aus", "gewicht", "verhaeltnis", "zeit", "zuerst*"], self.a["wahlMit"])
         self.assertIn("verbunden", self.a["zeileMit"])
 
     def test_feineinstellung(self):
@@ -184,11 +253,21 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Gewicht zählte nicht: Tasse weg", self.a["tasseLogbuch"], "der Grund steht auch im Logbuch")
 
     def test_rezept(self):
-        self.assertEqual(["Aus|Von Hand", "Gewicht|32 g", "Zeit|30 s", "Was zuerst eintritt|32 g oder 30 s"], [re.sub(r"\s*\n\s*", "|", t).replace("\u00a0", " ").removesuffix("|✓") for t in self.a["rezeptWahl"]])
+        self.assertEqual(["Aus|Von Hand", "Gewicht|32 g", "Brew Ratio|1 : 2,1 · 32 g", "Zeit|30 s", "Was zuerst eintritt|32 g oder 30 s"], [re.sub(r"\s*\n\s*", "|", t).replace("\u00a0", " ").removesuffix("|✓") for t in self.a["rezeptWahl"]])
         self.assertEqual(("zuerst", None), (self.a["rezept"]["ende_art"], self.a["rezept"]["ende_s"]))
         self.assertIn("Haus-Espresso", self.a["vorrang"])
         self.assertIn("32 g oder 30 s", self.a["vorrang"].replace("\u00a0", " "), "die Zeitgrenze ist das „bis“ des Rezepts")
         self.assertEqual(0, self.a["nurRezept"], "mit Rezept gibt es Ende und Ziel nur dort")
+
+    def test_gewogene_dosis(self):
+        """Brew Ratio: Rezept 15 g zu 32 g, gewogen 15,6 g gibt 33,3 g. 30 g passen nicht, das Blatt bleibt offen"""
+        vorher, ziel, neu, zeile, wert, nachher = self.a["dosis"]
+        self.assertRegex(vorher, r"eingestellt · Ziel 32\sg\s+15,0\sg")
+        self.assertEqual(["32,0 g", "33,3 g"], [x.replace("\xa0", " ") for x in (ziel, neu)])
+        self.assertRegex(zeile, r"gewogen · Ziel 33,3\sg\s+15,6\sg")
+        self.assertEqual(33.3, wert)
+        self.assertEqual([True, 15.6], self.a["dosisFalsch"])
+        self.assertRegex(nachher, r"eingestellt · Ziel 32\sg\s+15,0\sg")
 
     def test_kaffee_ziele(self):
         ohne, mit = self.a["kaffeeOhneRezept"], self.a["kaffeeMitRezept"]

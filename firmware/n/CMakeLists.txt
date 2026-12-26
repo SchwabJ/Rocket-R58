@@ -7,7 +7,7 @@ if(NOT DEFINED ENV{ESP_MATTER_PATH})
     message(FATAL_ERROR "ESP_MATTER_PATH fehlt. Zuerst: . ~/esp/esp-idf/export.sh && . ~/esp/esp-matter/export.sh")
 endif()
 
-set(PROJECT_VER "0.4.10")
+set(PROJECT_VER "0.4.14")
 set(PROJECT_VER_NUMBER 4)
 
 set(ESP_MATTER_PATH $ENV{ESP_MATTER_PATH})

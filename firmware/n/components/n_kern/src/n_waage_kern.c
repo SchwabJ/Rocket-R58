@@ -19,6 +19,9 @@
 #define SENDEN_MS 1000               // so lange versuchen, den Befehl einzureihen
 #define EINTRAG_MS 5000              // so lange nach dem Wiegen auf den Eintrag im Logbuch warten (Spülen bekommt keinen)
 #define KURVE_MS 500
+#define DOSIS_ABWEICHUNG 0.30        // so weit darf das gewogene Kaffeemehl neben der eingestellten Menge liegen, darüber ist es ein Messfehler
+#define DOSIS_MIN_G 5.0              // Grenzen, wenn keine Menge eingestellt ist
+#define DOSIS_MAX_G 40.0
 #define PLATINE 0x80000000u         // Kennung der Waage auf der Platine: Beim Wechsel der Quelle setzt n_waage.c neu an
 
 typedef struct n_waage_kern {
@@ -30,15 +33,18 @@ typedef struct n_waage_kern {
     // Einstellungen, gelesen solange kein Bezug läuft
     nwg_wahl_t wahl;
     uint32_t rezept;
-    uint8_t ziel_quelle;             // 0 keins, 1 Rezept, 2 Regel, 3 für diesen Bezug gestellt
+    uint8_t ziel_quelle;             // nwk_quelle_text()
     bool ende_rezept;                // Ende-Art kommt aus dem Rezept
     bool tropfen_ersetzt;            // „ab dem ersten Tropfen“ ohne Notgrenze: zählt wie die Anzeige
     double dosis_g;
+    uint16_t gewogen_dg;             // Kaffeemehl für den nächsten Kaffee in 0,1 g, 0 = nicht gewogen
+    bool dosis_gemessen;             // dosis_g ist die gewogene Menge
     int32_t ziel_hand_cg;            // für diesen Bezug gestellt, −1 = nicht
     bool von_hand;                   // „diesen Bezug von Hand beenden“
     // Bezug
     bool bezug, ziel_gemeldet, stopp_gesendet, stopp_abgelehnt, war_da;
     int64_t b_wand;                  // k->ms beim Hebel
+    int64_t b_ms;
     bool senden;                     // BEZUG_STOP steht noch aus
     int64_t senden_ms, gesendet_ms;
     uint32_t job;
@@ -54,16 +60,17 @@ typedef struct n_waage_kern {
     int64_t spritz_ms;               // dann nachsehen, was nach „Hebel runter“ noch auf die Waage kam, 0 = nichts vor
     int32_t spritz_cg;               // Anzeige der Waage bei „Hebel runter“
     bool speichern;
+    uint8_t art;                     // Ende des Bezugs, wie eingestellt (nwg_art_t). wahl.art ist, was n_waage.c davon sieht
     nfk_verzug_t verzug;             // der Funkwaage im laufenden Bezug
 } nwk_t;
 
 // ------------------------------------------------------------------ Wörter der Schnittstelle
 static const char *wort(const char *const *t, int n, int i) { return i >= 0 && i < n ? t[i] : NULL; }
-static const char *const ART[] = {"aus", "gewicht", "zeit", "zuerst"};
-const char *nwk_art_text(int art) { return wort(ART, 4, art); }
+static const char *const ART[NWG_ART_ANZAHL] = {"aus", "gewicht", "zeit", "zuerst", "verhaeltnis"};
+const char *nwk_art_text(int art) { return wort(ART, NWG_ART_ANZAHL, art); }
 int nwk_art(const char *t)
 {
-    for (int i = 0; t && i < 4; i++)
+    for (int i = 0; t && i < NWG_ART_ANZAHL; i++)
         if (!strcmp(t, ART[i])) return i;
     return -1;
 }
@@ -149,7 +156,7 @@ void n_waage_an(n_kern_t *k, int neustart, int rest_s)
 bool nwk_beim_bezug(n_kern_t *k)
 {
     const uint8_t art = nwk_ende_art(k, nrz_aktiv(k));
-    return art == NWG_ART_GEWICHT || art == NWG_ART_ZUERST;
+    return art == NWG_ART_GEWICHT || art == NWG_ART_ZUERST || art == NWG_ART_VERHAELTNIS;
 }
 
 nwk_stand_t nwk_stand(const n_kern_t *k)
@@ -188,6 +195,18 @@ int nwk_ende_s(n_kern_t *k, const nrz_rezept_t *rz)
     return rz && rz->ende_s ? rz->ende_s : rz && rz->bis ? rz->bis : (int)lround(nk_regel_zahl(k, "shot.ende_s", 35));
 }
 
+// Passt das gewogene Kaffeemehl zur eingestellten Menge? NAN = keine eingestellt
+static bool dosis_passt(double g, double soll)
+{
+    return soll > 0 ? fabs(g - soll) <= soll * DOSIS_ABWEICHUNG : g >= DOSIS_MIN_G && g <= DOSIS_MAX_G;
+}
+
+static double dosis_soll(n_kern_t *k)
+{
+    const nrz_rezept_t *rz = nrz_aktiv(k);
+    return rz && rz->dosis ? rz->dosis / 10.0 : nk_regel_zahl(k, "shot.dosis_doppelt_g", NAN);
+}
+
 static void wahl_lesen(n_kern_t *k, nwk_t *x)
 {
     const nrz_rezept_t *rz = nrz_aktiv(k);
@@ -202,13 +221,24 @@ static void wahl_lesen(n_kern_t *k, nwk_t *x)
         w.ziel_cg = (int32_t)lround(g * 100.0);
         x->ziel_quelle = 2;
     }
+    x->art = nwk_ende_art(k, rz);
+    // Gemessen geht vor eingestellt. Bei Brew Ratio folgt das Ziel dem gewogenen Kaffeemehl, sonst steht es fest
+    x->dosis_g = dosis_soll(k);
+    x->dosis_gemessen = x->gewogen_dg && dosis_passt(x->gewogen_dg / 10.0, x->dosis_g);
+    if (x->dosis_gemessen) {
+        const double g_neu = x->gewogen_dg / 10.0;
+        if (x->art == NWG_ART_VERHAELTNIS && w.ziel_cg && x->dosis_g > 0) {
+            w.ziel_cg = 10 * (int32_t)lround(w.ziel_cg / 10.0 * g_neu / x->dosis_g);
+            x->ziel_quelle = 4;
+        }
+        x->dosis_g = g_neu;
+    }
     if (x->ziel_hand_cg >= 0) {
         w.ziel_cg = x->ziel_hand_cg;
         x->ziel_quelle = w.ziel_cg ? 3 : 0;
     }
-    x->dosis_g = rz && rz->dosis ? rz->dosis / 10.0 : nk_regel_zahl(k, "shot.dosis_doppelt_g", NAN);
     x->ende_rezept = rz && rz->ende_art;
-    w.art = nwk_ende_art(k, rz);
+    w.art = x->art == NWG_ART_VERHAELTNIS ? NWG_ART_GEWICHT : x->art;
     w.ziel_ms = (uint32_t)nwk_ende_s(k, rz) * 1000u;
     w.grenze_ms = (uint32_t)lround(nk_regel_zahl(k, "shot.ende_notgrenze_s", 0) * 1000.0);
     w.ab_tropfen = !strcmp(nk_regel_text(k, "shot.ende_ab", "hebel"), "tropfen");
@@ -219,6 +249,12 @@ static void wahl_lesen(n_kern_t *k, nwk_t *x)
     w.schnell_ms = isnan(von) ? 0 : (uint32_t)lround(von * 1000.0);
     x->wahl = w;
     x->g.lernen_an = strcmp(nk_regel_text(k, "shot.ende_lernen", "an"), "an") == 0;
+}
+
+const char *nwk_quelle_text(int quelle)
+{
+    static const char *const T[] = {NULL, "rezept", "regel", "bezug", "dosis"};
+    return quelle > 0 && quelle < 5 ? T[quelle] : NULL;
 }
 
 int32_t nwk_ziel(const n_kern_t *k, uint8_t *quelle)
@@ -388,15 +424,19 @@ void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms)
         nwg_probe(&x->g, ms, &(nwg_probe_t){.start = x->platine_start | PLATINE, .nr = ++x->platine_nr, .ms = (uint32_t)ms, .cg = s->waage_cg, .ok = true});
     }
     const bool bezug = s->zustand == RR_Z_BEZUG;
+    if (s->zustand == RR_Z_STANDBY) x->gewogen_dg = 0;   // liegt bis morgen nicht im Sieb
     if (bezug && !x->bezug) {
         x->bezug = true;
         x->ziel_gemeldet = x->stopp_gesendet = x->stopp_abgelehnt = false;
         x->b_wand = k->ms;
+        x->b_ms = ms;
         x->job = 0;
         x->senden = false;
     } else if (!bezug && x->bezug) {
         x->bezug = false;
         x->ziel_hand_cg = -1;        // galt nur für diesen Bezug
+        // Das gewogene Kaffeemehl ist verbraucht. Spülen und Rückspülen brauchen keins
+        if (!k->l.reinigung_an && ms - x->b_ms >= lround(nk_regel_zahl(k, "bezugsklassen.spuelen_bis_s", 8) * 1000.0)) x->gewogen_dg = 0;
         x->von_hand = false;
     }
     const nwg_lage_t l = {.bezug = bezug,
@@ -411,7 +451,7 @@ void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms)
     if (!lief && x->g.offen) {       // Hebel gerade oben
         memset(&x->w, 0, sizeof x->w);
         x->w.kurve_ms = KURVE_MS;
-        x->w.art = l.automatik ? x->wahl.art : NWG_ART_AUS;
+        x->w.art = l.automatik ? x->art : NWG_ART_AUS;
         x->w.dosis_dg = (uint16_t)(!isnan(x->dosis_g) && x->dosis_g > 0 && x->dosis_g < 6500 ? lround(x->dosis_g * 10.0) : 0);
         x->kurve_t = ms;
         x->eintrag_nr = 0;
@@ -540,10 +580,11 @@ void nwk_json(n_kern_t *k, n_json_t *j)
     nj_kb(j, "bezug", x->bezug);
     gramm(j, "netto_g", misst && (x->bezug || g->offen), netto / 100.0);
     gramm(j, "ziel_g", x->wahl.ziel_cg > 0, x->wahl.ziel_cg / 100.0);
-    nj_ks(j, "ziel_quelle", x->ziel_quelle == 1 ? "rezept" : x->ziel_quelle == 2 ? "regel" : x->ziel_quelle == 3 ? "bezug" : NULL);
+    nj_ks(j, "ziel_quelle", nwk_quelle_text(x->ziel_quelle));
     nj_key(j, "dosis_g");
     if (dosis) nj_rund(j, x->dosis_g, 1);
     else nj_null(j);
+    nj_kb(j, "dosis_gemessen", x->dosis_gemessen);
     gramm(j, "verhaeltnis", misst && g->offen && dosis, dosis ? netto / 100.0 / x->dosis_g : 0);
     gramm(j, "ziel_verhaeltnis", x->wahl.ziel_cg > 0 && dosis, dosis ? x->wahl.ziel_cg / 100.0 / x->dosis_g : 0);
     nj_key(j, "fluss_gs");
@@ -554,7 +595,7 @@ void nwk_json(n_kern_t *k, n_json_t *j)
     else nj_null(j);
     nj_key(j, "ende");
     nj_obj(j);
-    nj_ks(j, "art", nwk_art_text(x->wahl.art));
+    nj_ks(j, "art", nwk_art_text(x->art));
     nj_ks(j, "quelle", x->ende_rezept ? "rezept" : "regel");
     nj_ki(j, "zeit_s", x->wahl.ziel_ms / 1000);
     nj_ks(j, "ab", x->wahl.ab_tropfen ? "tropfen" : "hebel");
@@ -582,7 +623,7 @@ static int antwort(n_json_t *aus, const char *fehler)
     return fehler ? 400 : 200;
 }
 
-// POST regel/waage: {"aktion":"von_hand","an":true|false} · {"aktion":"ziel","ziel_g":38.0|null} · {"aktion":"lernen_loeschen"}
+// POST regel/waage: {"aktion":"von_hand","an":true|false} · {"aktion":"ziel","ziel_g":38.0|null} · {"aktion":"dosis","g":18.3|null} · {"aktion":"lernen_loeschen"}
 int nwk_api(n_kern_t *k, const cJSON *b, n_json_t *aus)
 {
     nwk_t *x = k->wk;
@@ -612,6 +653,15 @@ int nwk_api(n_kern_t *k, const cJSON *b, n_json_t *aus)
         }
         return antwort(aus, NULL);
     }
+    if (!strcmp(akt, "dosis")) {     // gewogenes Kaffeemehl für den nächsten Kaffee
+        const cJSON *g = cJSON_GetObjectItemCaseSensitive(b, "g");
+        if (n_waage_bezug(k)) return antwort(aus, "Nicht während eines Bezugs");
+        if (!cJSON_IsNull(g) && !cJSON_IsNumber(g)) return antwort(aus, "g: Gramm oder null");
+        if (cJSON_IsNumber(g) && !dosis_passt(g->valuedouble, dosis_soll(k))) return antwort(aus, "Passt nicht zur eingestellten Kaffeemenge");
+        x->gewogen_dg = (uint16_t)(cJSON_IsNumber(g) ? lround(g->valuedouble * 10.0) : 0);
+        wahl_lesen(k, x);
+        return antwort(aus, NULL);
+    }
     if (!strcmp(akt, "lernen_loeschen")) {
         if (n_waage_bezug(k)) return antwort(aus, "Nicht während eines Bezugs");
         nwg_lern_werk(&x->g.lern);
@@ -619,7 +669,7 @@ int nwk_api(n_kern_t *k, const cJSON *b, n_json_t *aus)
         nk_journal(k, "bezug", "Gelerntes Nachtropfen gelöscht");
         return antwort(aus, NULL);
     }
-    return antwort(aus, "aktion: von_hand, ziel oder lernen_loeschen");
+    return antwort(aus, "aktion: von_hand, ziel, dosis oder lernen_loeschen");
 }
 
 // ------------------------------------------------------------------ Gelerntes über Neustarts

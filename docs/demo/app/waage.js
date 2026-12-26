@@ -1,10 +1,11 @@
 // Waage in der App: Zustände in Worten, die Karte für den laufenden Shot mit Kurve, Ziel und Automatik und die Kurve im Logbuch.
 // Die Werte kommen aus dem Zustand (regel.waage), die Einrichtung aus GET /api/v1/waage (seiten/waage.js). Ohne Waage liefert
 // alles hier nichts, der Shot sieht dann aus wie ohne sie.
-import { S, esc, zahl, api, toast, w, darfSenden } from "./app.js";
+import { S, esc, setHTML, zahl, api, toast, w, darfSenden } from "./app.js";
 import { regel } from "./regel.js";
 import { linien } from "./diagramm.js";
-import { mitInfo, schalter, stepper } from "./ui.js";
+import { blatt, kopfInfo, mitInfo, schalter, stepper } from "./ui.js";
+import { kommaZahl, kommaFeld } from "./komma.js";
 import { t as tr, kernText } from "./sprache.js";
 
 export const STAND = {
@@ -17,8 +18,8 @@ export const GRUND = {
   waage_weg: tr("Waage weg"), waage_neu: tr("Waage neu gestartet"), waage_aus: tr("Waage aus"), tariert: tr("Tariert"),
   tasse_weg: tr("Tasse weg"), stoss: tr("Stoß"), lief_schon: tr("Bezug lief schon"), abgelehnt: tr("Stopp abgelehnt"),
 };
-export const ENDE = { aus: tr("Aus"), gewicht: tr("Gewicht"), zeit: tr("Zeit"), zuerst: tr("Was zuerst eintritt") };
-export const ENDE_INFO = tr("Aus: Der Bezug endet mit dem Hebel.\nGewicht: Der Bezug endet beim Zielgewicht. Er hört etwas früher auf, weil noch Kaffee nachtropft. Wie viel, lernt die Maschine selbst.\nZeit: Der Bezug endet nach der eingestellten Zeit, auch ohne Waage.\nWas zuerst eintritt: Gewicht oder Zeit, je nachdem, was eher erreicht ist.\nFällt die Waage im Bezug aus, läuft er weiter. Dann zählen nur noch die Zeit und der Hebel.");
+export const ENDE = { aus: tr("Aus"), gewicht: tr("Gewicht"), verhaeltnis: tr("Brew Ratio"), zeit: tr("Zeit"), zuerst: tr("Was zuerst eintritt") };
+export const ENDE_INFO = tr("Aus: Der Bezug endet mit dem Hebel.\nGewicht: Der Bezug endet beim Zielgewicht. Er hört etwas früher auf, weil noch Kaffee nachtropft. Wie viel, lernt die Maschine selbst.\nBrew Ratio: Wie Gewicht, nur folgt das Ziel der gewogenen Dosis. Bei 1 : 2 werden aus 18,5 g Kaffee 37 g in der Tasse. Ohne gewogene Dosis gilt die eingestellte.\nZeit: Der Bezug endet nach der eingestellten Zeit, auch ohne Waage.\nWas zuerst eintritt: Gewicht oder Zeit, je nachdem, was eher erreicht ist.\nFällt die Waage im Bezug aus, läuft er weiter. Dann zählen nur noch die Zeit und der Hebel.");
 
 export const waageLaden = async () => { try { return await api("/api/v1/waage"); } catch { return null; } };
 /** Verbunden, aber ausgeschaltet: zwischen den Bezügen der Normalfall. */
@@ -58,13 +59,102 @@ export const waageJetzt = () => regel()?.waage || null;
 export const waageDa = () => !!waageJetzt()?.quelle;
 /** Auswahl „Ende des Bezugs“: Gewicht nur mit Waage. Eine gespeicherte Wahl bleibt sichtbar, auch wenn die Waage fehlt. */
 export const endeArten = gewaehlt => Object.keys(ENDE).filter(a => waageDa() || a === "aus" || a === "zeit" || a === gewaehlt);
-/** Wobei ein Bezug endet: „38 g“, „28 s“ oder „38 g oder 28 s“. */
-export const endeText = (art, g, s) => {
+/** Wobei ein Bezug endet: „38 g“, „1 : 2,0 · 36 g“, „28 s“ oder „38 g oder 28 s“. */
+export const endeText = (art, g, s, dosis) => {
   const a = g == null ? tr("nicht festgelegt") : gramm(g), b = `${zahl(s)}\u00a0s`;
+  if (art === "verhaeltnis") return dosis > 0 && g != null ? `${ratioText(g / dosis)} · ${a}` : tr("nicht festgelegt");
   return art === "gewicht" ? a : art === "zeit" ? b : art === "zuerst" ? tr("{a} oder {b}", { a, b }) : ENDE.aus;
 };
 /** Ganze Gramm ohne Komma („30 g“), sonst eine Stelle. */
 export const gramm = v => `${zahl(v, v % 1 ? 1 : 0)}\u00a0g`;
+
+// ------------------------------------------------------------------ Gewogene Dosis für den nächsten Kaffee
+const dosisText = g => `${zahl(g, 1)}\u00a0g`;
+export const ratioText = v => `1 : ${zahl(v, 1)}`;
+const INFO_DOSIS = tr("Trag ein, wie viel Kaffee wirklich im Sieb ist. Endet das Rezept nach „Brew Ratio“, rechnet die Maschine daraus das Ziel in der Tasse. Bei 1 : 2 werden aus 18,5 g also 37 g. Endet es nach „Gewicht“, bleibt das Ziel, wie es ist.\nDas gilt für den nächsten Kaffee. Danach und nach dem Ausschalten zählt wieder die eingestellte Dosis.");
+const INFO_LEER = tr("Nur nötig, wenn du den Kaffee im Siebträger wiegst. Trag einmal ein, was der leere Siebträger wiegt, zum Beispiel 410 g. Zeigt die Waage danach 428,5 g, sind das 18,5 g Kaffee.\nWiegst du den Kaffee allein oder setzt die Waage mit dem Siebträger auf null, zählt das Gewicht so, wie es ist.");
+/** Zeile „Dosis“ der Startseite: gewogen oder eingestellt, und welches Ziel gilt. Ohne Waage leer. */
+export function dosisZeile() {
+  const wg = waageJetzt();
+  if (!wg?.quelle || wg.bezug || !darfSenden()) return "";
+  const sub = [wg.dosis_gemessen ? tr("gewogen") : wg.dosis_g != null && tr("eingestellt"), wg.ziel_g != null && `${tr("Ziel")} ${gramm(wg.ziel_g)}`].filter(Boolean).join(" · ");
+  return `<button type="button" class="zeile tipp wlan-netz" data-dosis><span class="links"><span class="titel">${tr("Dosis")}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span><span class="r"${wg.dosis_gemessen ? ' style="color:var(--kupfer)"' : ""}>${wg.dosis_g != null ? dosisText(wg.dosis_g) : tr("Festlegen")}</span></button>`;
+}
+/** Zweite Waage im Blatt „Dosis“: Gewicht ohne Siebträger, „Übernehmen“ erst, wenn sie stillsteht. */
+const INFO_ZWEI = tr("Stell zuerst den leeren Siebträger auf die Waage und tipp bei „Siebträger leer“ auf „Wiegen“. Das ist nur einmal je Siebträger nötig. Danach stellst du ihn gefüllt darauf und tippst auf „Übernehmen“.\nWenn du die Waage mit dem leeren Siebträger auf null setzt, zählt das Gewicht so, wie sie es zeigt.");
+export const waageDosisLaden = async () => { try { return await api("/api/v1/waage/dosis"); } catch { return null; } };
+function zweiteHTML(d, folge) {
+  const wert = d.netto_g != null, passt = wert && d.ruhig && d.netto_g >= 5 && d.netto_g <= 40;
+  const lage = d.schlaeft ? ENDE.aus : wert || d.zustand === "verbunden" || d.zustand === "ruht" ? (passt ? folge(d.netto_g) : "") : STAND[d.zustand] || d.zustand;
+  return `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${mitInfo(tr("Auf der Waage"), INFO_ZWEI)}</span>${lage ? `<span class="sub">${esc(lage)}</span>` : ""}</span><span class="r">${d.schlaeft ? `<button type="button" class="knopf klein" data-b="an">${tr("Einschalten")}</button>` : `<b class="waage-zahl">${wert ? dosisText(d.netto_g) : "–"}</b>`}</span></div></div>
+    <div class="wlan-knoepfe"><button type="button" class="knopf haupt" data-b="nimm" ${passt ? "" : "disabled"}>${tr("Übernehmen")}</button></div><div class="abstand"></div>`;
+}
+/** Klick auf die Zeile „Dosis“: Blatt mit der gewogenen Menge, auf Wunsch samt Siebträger, und dem, was daraus wird. */
+export function dosisKlick(ev, neu) {
+  if (!ev.target.closest("[data-dosis]")) return false;
+  const wg = waageJetzt(), ratio = wg.ende.art === "verhaeltnis", je = ratio && wg.dosis_g && wg.ziel_g ? wg.ziel_g / wg.dosis_g : null;
+  // Brew Ratio: Das Ziel folgt der Dosis. Sonst steht es fest, und die Dosis ändert nur das Verhältnis
+  const folge = g => ratio ? (je ? `${tr("Ziel")} ${dosisText(g * je)}` : "") : wg.ziel_g ? ratioText(wg.ziel_g / g) : "";
+  const b = blatt(`<div class="blatt-kopf"><button type="button" data-b="zu">${tr("Abbrechen")}</button><span class="blatt-titel">${kopfInfo(tr("Dosis"), INFO_DOSIS).replace(/<\/?h2>/g, "")}</span><button type="button" data-b="ok" style="font-weight:600">${tr("Sichern")}</button></div>
+    <div data-zweite></div>
+    <div class="liste"><div class="zeile eingabe"><label class="titel" for="f-gewogen">${tr("Gewogen")}</label><input id="f-gewogen" class="textfeld" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${kommaFeld(wg.dosis_g)}"><span class="einheit-text">g</span></div>
+    <div class="zeile eingabe" data-leer hidden><span class="titel"><span>${mitInfo(tr("Siebträger leer"), INFO_LEER)}</span></span><input id="f-leer" aria-label="${tr("Siebträger leer")}" class="textfeld" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done"><span class="einheit-text">g</span><button type="button" class="knopf klein" data-b="leer" hidden>${tr("Wiegen")}</button></div>
+    <div class="zeile" data-kaffee hidden><span class="links"><span class="titel">${tr("Kaffee")}</span><span class="sub"></span></span><span class="r"></span></div>
+    ${je || !ratio && wg.ziel_g ? `<div class="zeile"><span class="links"><span class="titel">${je ? tr("Ziel") : tr("Verhältnis")}</span><span class="sub">${je ? ratioText(je) : `${tr("Ziel")} ${gramm(wg.ziel_g)}`}</span></span><span class="r" data-ziel-neu></span></div>` : ""}</div>
+    ${wg.dosis_gemessen ? `<div class="wlan-knoepfe"><button type="button" class="wlan-textknopf" data-b="weg">${tr("Eingestellte Dosis nehmen")}</button></div>` : ""}`, async aktion => {
+    if (aktion === "an") { await wiegen("an"); return true; }
+    if (aktion === "leer") { if (await wiegen("leer")) leer.value = kommaFeld(dose.leer_g); rechne(); return true; }
+    if (!["ok", "weg", "nimm"].includes(aktion)) return false;
+    if (aktion === "ok" && !await leerSichern()) return true;
+    const g = aktion === "weg" ? null : aktion === "nimm" ? dose?.netto_g ?? NaN : netto();
+    if (Number.isNaN(g)) { feld.focus(); return true; }
+    if (!await senden({ aktion: "dosis", g: g == null ? null : Math.round(g * 10) / 10 })) return true;
+    neu();
+    return false;
+  });
+  const q = s => b.querySelector(s), feld = q("#f-gewogen"), leer = q("#f-leer"), kaffee = q("[data-kaffee]"), ziel = q("[data-ziel-neu]");
+  let dose = null;                      // GET waage/dosis: zweite Waage und Leergewicht
+  // Wie nwz_netto() in n_waage_zwei.c: Deutlich leichter als der leere Siebträger heißt, er war nicht mit auf der Waage
+  const mitSieb = (g, l) => l > 0 && g > l / 2;
+  const netto = () => { const g = kommaZahl(feld.value), l = kommaZahl(leer.value); return mitSieb(g, l) ? g - l : g; };
+  const rechne = () => {
+    const g = kommaZahl(feld.value), l = kommaZahl(leer.value), n = netto(), mit = mitSieb(g, l);
+    kaffee.hidden = !mit;
+    if (mit) { kaffee.querySelector(".sub").textContent = `${dosisText(g)} − ${dosisText(l)}`; kaffee.querySelector(".r").textContent = dosisText(n); }
+    if (ziel) ziel.textContent = !(n > 0) ? "–" : je ? dosisText(n * je) : ratioText(wg.ziel_g / n);
+  };
+  const dosisApi = async koerper => {
+    try { dose = await api("/api/v1/waage/dosis", { methode: "POST", koerper }); return true; }
+    catch (e) { if (koerper.aktion !== "wiegen") toast(kernText(e.daten?.fehler) || tr("Keine Verbindung zum Gerät."), true); return false; }
+  };
+  // Leergewicht von Hand, leer = keins. Bleibt gespeichert, bis jemand es ändert
+  const leerSichern = async () => {
+    if (!dose) return true;
+    const g = leer.value.trim() ? kommaZahl(leer.value) : null;
+    if (Number.isNaN(g)) { leer.focus(); return false; }
+    return g === dose.leer_g || await dosisApi({ aktion: "leer", g });
+  };
+  feld.addEventListener("input", rechne);
+  leer.addEventListener("input", rechne);
+  leer.addEventListener("change", leerSichern);
+  rechne();
+  // Jede Anfrage hält die Verbindung zur zweiten Waage ein paar Sekunden. Ist das Blatt zu, trennt der ESP sie von selbst
+  const wiegen = async (aktion = "wiegen") => {
+    const ok = await dosisApi({ aktion });
+    if (dose?.eingerichtet) setHTML(q("[data-zweite]"), zweiteHTML(dose, folge));
+    q("[data-b=leer]").disabled = !(dose?.ruhig && dose.brutto_g > 0);
+    return ok;
+  };
+  waageDosisLaden().then(async d => {
+    dose = d;
+    if (d) { leer.value = kommaFeld(d.leer_g); q("[data-leer]").hidden = false; rechne(); }
+    if (!d?.eingerichtet) { setTimeout(() => { feld.focus(); feld.select(); }, 60); return; }   // mit Waage keine Tastatur darüber
+    b.querySelector("label[for=f-gewogen]").textContent = tr("Von Hand");
+    q("[data-b=leer]").hidden = false;
+    while (b.isConnected) { await wiegen(); await new Promise(r => setTimeout(r, 600)); }
+  });
+  return true;
+}
 
 // ------------------------------------------------------------------ Kurve des laufenden Shots
 // Der ESP schickt nur den Augenblick, die Kurve sammelt die App. Sie liegt hier und nicht in der Seite, damit ein Seitenwechsel im

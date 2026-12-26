@@ -133,6 +133,7 @@ static void stand(nmi_t *m, int64_t ms, st_rahmen_t *a)
     a->helligkeit = nk_nacht(k, k->ms > UHR_GESTELLT) ? zahl(k, "mini.helligkeit_nacht", 30, 100) : zahl(k, "mini.helligkeit_tag", 100, 100);
     a->dauer_ds = s->bezug_ds;
     a->lage = lage_aus(s->zustand);
+    if (a->lage == ST_BEZUG && k->l.reinigung_an) a->lage = ST_SPUELT;   // geführtes Rückspülen: das große Display zählt herunter, dagegen zählt hier nichts
     if (n_regel_vorbrueht(m->r)) a->lage = ST_VORBRUEHEN;
     a->laeuft = m->laeuft;
     if (!an(k, "mini.heizen")) a->laeuft &= (uint8_t) ~(ST_L_KAFFEE | ST_L_DAMPF);

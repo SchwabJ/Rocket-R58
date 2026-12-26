@@ -2461,10 +2461,11 @@
     "aus",
     "gewicht",
     "zeit",
-    "zuerst"
+    "zuerst",
+    "verhaeltnis"
    ],
    "label": "Bezug beenden",
-   "text": "aus = von Hand; gewicht = beim Zielgewicht; zeit = nach der Bezugszeit, auch ohne Waage; zuerst = Gewicht oder Zeit, was eher eintritt. Fällt die Waage aus, zählt nur noch die Zeit",
+   "text": "aus = von Hand; gewicht = beim Zielgewicht; verhaeltnis = Brew Ratio, das Zielgewicht folgt der gewogenen Dosis; zeit = nach der Bezugszeit, auch ohne Waage; zuerst = Gewicht oder Zeit, was eher eintritt. Fällt die Waage aus, zählt nur noch die Zeit",
    "nur_lesen": false
   },
   {

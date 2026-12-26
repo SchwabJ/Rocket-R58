@@ -120,6 +120,7 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | `POST /api/v1/matter` | `{"aktion": "zuruecksetzen"}` entfernt alle Controller. Nur Simulator: `koppeln_simulieren`, `befehl_simulieren`. Siehe unten |
 | `GET`, `POST /api/v1/muehle` | Mühle an der smarten Steckdose, `firmware/n/LIESMICH.md` „Mühle an der smarten Steckdose“ |
 | `GET`, `POST /api/v1/waage` | Funkwaage suchen, einrichten, tarieren, `firmware/n/LIESMICH.md` „Waage“ |
+| `GET`, `POST /api/v1/waage/dosis` | zweite Waage für den Siebträger und sein Leergewicht, `firmware/n/LIESMICH.md` „Zweite Waage“ |
 | `GET`, `POST /api/v1/regel/waage` | Livewerte der Waage und der laufende Bezug, siehe „Waage“ |
 | `GET`, `POST /api/v1/mqtt` | MQTT für Home Assistant und andere, `firmware/n/LIESMICH.md` „MQTT“ |
 | `GET`, `POST /api/v1/zugang` | freiwilliges Kennwort, `firmware/n/LIESMICH.md` „Kennwort“. Ist eines gesetzt, antworten Einrichten, Automatiken und Updates ohne Anmeldung mit 401 `kennwort`. Lesen und Bedienen bleiben frei |
@@ -233,7 +234,7 @@ Ein Rezept hält, was du einträgst. Was du nicht einträgst, ist `null`; Beispi
 - `kaffee_soll` 40–100 °C, `dampf_soll` 40–126 °C, sonst 400.
 - Fehler: 400 `{"fehler": "Rezept ungültig", "code": "ungueltig", "felder": {"kaffee_soll": "40 bis 100 °C"}}`, 404 `nicht_gefunden`, 409 `voll` (mehr als 20 Rezepte oder Speicher voll), 503 ohne Speicher.
 - `id` wird nie wiederverwendet. Wird das aktive Rezept gelöscht, ist `aktiv` `null`. Logbuch-Einträge behalten ihre `rezept_id`.
-- Ende des Bezugs: `ende_art` `null` (wie die Regel), `aus`, `gewicht`, `zeit` oder `zuerst`, `ende_s` (3–180, `null` = wie die Regel). Zielgewicht ist `ausbeute_g`.
+- Ende des Bezugs: `ende_art` `null` (wie die Regel), `aus`, `gewicht`, `verhaeltnis` (Brew Ratio, ab 0.4.14), `zeit` oder `zuerst`, `ende_s` (3–180, `null` = wie die Regel). Zielgewicht ist `ausbeute_g`, das Verhältnis `ausbeute_g` ÷ `dosis_g`.
 - Vorbrühen: `vorbruehen_an` `null` (beim Anwenden unverändert), `false` oder `true`; bei `true` sind `vorbruehen_ms` (500–8000) und `vorbruehen_pause_ms` (500–10000) Pflicht, ganze Millisekunden.
 
 **Anwenden** (`PUT rezepte/aktiv`, im Kern `nrz_anwenden`): stellt, was im Rezept steht, über die Absichten `soll_kaffee`/`soll_dampf`, die Einstellungen `vorbruehen_*` und die Regeln `shot.ziel_von_s`/`shot.ziel_bis_s` (`shot.warn_ab_s` rückt mit, wenn es sonst im Fenster läge). Die Antwort nennt den Stand, `GET rezepte` zeigt ihn, solange etwas offen ist oder fehlschlug:
@@ -277,17 +278,18 @@ Während eines Bezugs wartet das Anwenden. Ein von Hand geändertes Shot-Ziel ge
 
 ```json
 {"quelle": "funk", "stand": "an", "da": true, "gewicht_g": 231.4, "bezug": true, "netto_g": 19.0, "ziel_g": 38.0, "ziel_quelle": "rezept",
- "dosis_g": 18.0, "verhaeltnis": 1.06, "ziel_verhaeltnis": 2.11, "fluss_gs": 1.9, "stopp_in_s": 9.1,
+ "dosis_g": 18.0, "dosis_gemessen": false, "verhaeltnis": 1.06, "ziel_verhaeltnis": 2.11, "fluss_gs": 1.9, "stopp_in_s": 9.1,
  "ende": {"art": "gewicht", "quelle": "rezept", "zeit_s": 35, "ab": "hebel", "tropfen_braucht_notgrenze": false, "notgrenze_s": null},
  "beenden": true, "von_hand": false, "gewicht_zaehlt_nicht": null, "vorlauf_g": 1.8, "gelernt_aus": 6,
  "stopp_gesendet": false, "stopp_abgelehnt": false, "ziel_erreicht": false, "energie_wh": null, "letzter": null}
 ```
 
 - `quelle`: `funk`, `platine` (Waage der Ersatzplatine) oder `null`. `stand`: `getrennt`, `aus`, `an`, `still` (verbunden, aber keine Werte) oder `null`. `aus` ist zwischen den Bezügen normal: Der Hebel schaltet sie ein, die ersten 1 bis 3 s des Bezugs ist `netto_g` deshalb `null`. Kommt in 6 s kein Wert, steht `gewicht_zaehlt_nicht` auf `waage_weg`.
-- `netto_g` ist, was seit dem Hebel dazukam, auch noch beim Nachtropfen. `ziel_quelle`: `rezept`, `regel`, `bezug` (über `POST` gesetzt).
+- `netto_g` ist, was seit dem Hebel dazukam, auch noch beim Nachtropfen. `ziel_quelle`: `rezept`, `regel`, `bezug` (über `POST` gesetzt), `dosis` (gewogene Dosis × Verhältnis, nur bei `ende.art` `verhaeltnis`).
+- `dosis_gemessen`: `dosis_g` ist die gewogene Menge, sonst die aus Rezept oder Regel. Sie gilt für den nächsten Bezug, der länger als `bezugsklassen.spuelen_bis_s` läuft, Spülen und Rückspülen verbrauchen sie nicht. Standby verwirft sie. Liegt sie mehr als 30 % neben der eingestellten, zählt sie nicht. Reihenfolge beim Ziel: von Hand, bei `verhaeltnis` die gewogene Dosis, Rezept, Regel. Bei allen anderen Arten ändert sie nur `ziel_verhaeltnis`.
 - `gewicht_zaehlt_nicht`: `waage_weg`, `waage_neu`, `waage_aus`, `tariert`, `tasse_weg`, `stoss`, `lief_schon`, `abgelehnt`. Dieser Bezug endet dann nur noch nach Zeit oder von Hand. Tariert eine Direktfunk-Waage im Bezug und erkennt die Maschine den Sprung auf null, rechnet sie weiter und meldet nicht `tariert`, außer nach einer Lücke, bei Unruhe oder ohne Tasse.
 - `vorlauf_g`: so viel tropft nach dem Stopp erfahrungsgemäß nach. `gelernt_aus`: Zahl der Bezüge, aus denen das stammt.
-- `POST`: `{"aktion": "von_hand", "an": true}` (nächster oder laufender Bezug endet nicht von selbst), `{"aktion": "ziel", "ziel_g": 38}` (5–500, `null` = zurück zu Rezept oder Regel), `{"aktion": "lernen_loeschen"}`.
+- `POST`: `{"aktion": "von_hand", "an": true}` (nächster oder laufender Bezug endet nicht von selbst), `{"aktion": "ziel", "ziel_g": 38}` (5–500, `null` = zurück zu Rezept oder Regel), `{"aktion": "dosis", "g": 18.3}` (`null` = wieder die eingestellte, im Bezug 400), `{"aktion": "lernen_loeschen"}`.
 
 Im Logbuch-Eintrag:
 

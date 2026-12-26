@@ -392,7 +392,7 @@ static bool rezept_aus(const uint8_t *p, uint32_t len, rz_voll_t *r)
         if (ende) {
             r->z.ende_art = rb_u8(&q);
             r->z.ende_s = rb_u8(&q);
-            if (r->z.ende_art > NWG_ART_ZUERST + 1) return false;
+            if (r->z.ende_art > NWG_ART_ANZAHL) return false;
         }
         if (r->vorbr != VB_AUS && r->vorbr != VB_AN && !(ende && r->vorbr == VB_OHNE)) return false;
     }
@@ -1314,7 +1314,7 @@ static int rezept_pruefen(const cJSON *b, rz_voll_t *r, n_json_t *felder)
             const int art = cJSON_IsString(x) ? nwk_art(x->valuestring) : -1;
             if (cJSON_IsNull(x)) r->z.ende_art = 0;
             else if (art >= 0) r->z.ende_art = (uint8_t)(art + 1);
-            else f = "aus, gewicht, zeit, zuerst oder null erwartet";
+            else f = "aus, gewicht, zeit, zuerst, verhaeltnis oder null erwartet";
         } else if (strcmp(name, "ende_s") == 0) {
             f = ganz_pruefen(x, 3, 180, "3 bis 180 s", &v);
             if (!f) r->z.ende_s = (uint8_t)v;

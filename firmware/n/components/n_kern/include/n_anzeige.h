@@ -206,10 +206,8 @@ typedef enum {            // Bildersatz
 #define NANZ_WARTUNG_WORTE 30
 #define NANZ_VP_SPUELEN 0x3120
 #define NANZ_SPUELEN_WORTE 10
-#define NANZ_VP_SP_BILD 0x3130         // Seite 36: Kopien von NSH_SPUEL_SEITE ff. (Bild, Anweisung, Taste)
+#define NANZ_VP_SP_BILD 0x3130         // Seite 36: Kopien von NSH_SPUEL_SEITE ff. (Bild oder Zahl, Anweisung, Taste)
 #define NANZ_SP_BILD_WORTE 24          // Befehl, Anzahl, drei Pakete zu sieben Worten, Ende
-#define NANZ_VP_SP_ZAHL 0x3150         // darüber die Sekunden der Pause in großen Ziffern
-#define NANZ_SP_ZAHL_WORTE 12          // Befehl, Anzahl, drei Zeichen, Ende
 // Seite 57: Ziffern als Basisgrafik (n_shots.h, zwölf Pakete), dahinter die Quelle (1 Internet, 2 manuell) und ob − und + zu sehen sind
 #define NANZ_VP_UHR 0x3D20
 #define NANZ_UHR_WORTE 32
@@ -410,7 +408,7 @@ typedef struct {
 } nanz_anbindung_t;
 
 typedef enum { NANZ_BL_KAL = 0, NANZ_BL_WLAN, NANZ_BL_ZUSTAND, NANZ_BL_MUEHLE, NANZ_BL_ANZEIGEN, NANZ_BL_QRWLAN, NANZ_BL_SCHLUESSEL,
-               NANZ_BL_INFO, NANZ_BL_WARTUNG, NANZ_BL_SPUELEN, NANZ_BL_SP_BILD, NANZ_BL_SP_ZAHL, NANZ_BL_UHR, NANZ_BL_UHR2, NANZ_BL_WAAGE,
+               NANZ_BL_INFO, NANZ_BL_WARTUNG, NANZ_BL_SPUELEN, NANZ_BL_SP_BILD, NANZ_BL_UHR, NANZ_BL_UHR2, NANZ_BL_WAAGE,
                NANZ_BL_SHOTS,                    // erster der NSH_B_ANZAHL Blöcke von „Shots“ (n_shots.h)
                NANZ_BL_ENDE_SHOTS = NANZ_BL_SHOTS + NSH_B_ANZAHL - 1,
                NANZ_BL_ANZAHL, NANZ_BL_KEINER = 255 } nanz_block_t;
@@ -488,7 +486,8 @@ void nanz_wuenschen(nanz_t *n, uint8_t seite);
 void nanz_w_werte(const nanz_t *n, uint8_t block, uint16_t *w);
 void nanz_w_taste(nanz_t *n, uint8_t seite, uint16_t code);
 void nanz_w_seite(nanz_t *n, uint8_t seite);     // das Display meldet eine Seite
-bool nanz_w_tafel(const nanz_t *n, uint16_t *w);   // Seite 3: Countdown oder Anweisung über dem Glas, falsch = der Bezug wie immer
+bool nanz_w_tafel(const nanz_t *n, bool haupt, uint16_t *w);   // Seite 36 als Kopie über der Bezugsseite oder der Hauptseite, falsch = dort alles wie immer
+bool nanz_w_nach_zug(const nanz_t *n);           // der Hebel ist unten, die Bezugsseite steht noch
 void nanz_w_ende(nanz_t *n);
 void nanz_w_takt(nanz_t *n);
 

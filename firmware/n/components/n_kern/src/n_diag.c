@@ -1163,7 +1163,7 @@ static void bezug_eintrag_json(const n_kern_t *k, n_json_t *j, const ndg_bezug_t
     nj_key(j, "ziel_g");
     if (e->ziel_cg > 0) nj_rund(j, e->ziel_cg / 100.0, 2);
     else nj_null(j);
-    nj_ks(j, "ziel_quelle", e->quelle == 1 ? "rezept" : e->quelle == 2 ? "regel" : e->quelle == 3 ? "bezug" : NULL);
+    nj_ks(j, "ziel_quelle", nwk_quelle_text(e->quelle));
     nj_kb(j, "stopp", e->stopp);
     nj_kb(j, "ziel_erreicht", e->ziel_erreicht);
     nj_obj_ende(j);

@@ -253,6 +253,7 @@ struct nanz_kern {
     // Seite „Rezept“: Tipps stehen sofort in der Lage, geschrieben wird gesammelt, wenn eine Weile keiner mehr kommt
     struct {
         uint8_t geaendert;             // je nsh_wert_t ein Bit, darüber „zu lang ab“
+        uint16_t dosis, ausbeute;      // Verhältnis, von dem die Tipps ausgehen (Brew Ratio)
         uint32_t id;                   // Rezept, dem die Änderung gehört, 0 = allgemein
         int64_t ms;                    // letzter Tipp
         double warn;                   // shot.warn_ab_s, rückt mit „bis“ nach
@@ -843,6 +844,7 @@ static void cb_sh_wert(void *ctx, nsh_wert_t was, int richtung)
         stellen_holen(a, &a->st.x);
         a->st.id = id;
         a->st.warn = nk_regel_zahl(k, NL_ZIEL_ID[2], NAN);
+        a->st.dosis = a->st.x.w[NSH_W_DOSIS], a->st.ausbeute = a->st.x.w[NSH_W_AUSBEUTE];
     }
     uint16_t *w = &a->st.x.w[was];
     const int ist = *w;
@@ -885,6 +887,13 @@ static void cb_sh_wert(void *ctx, nsh_wert_t was, int richtung)
     if (neu == ist) return;
     *w = (uint16_t)neu;
     a->st.geaendert |= ST_BIT(was);
+    if (was == NSH_W_AUSBEUTE || !a->st.dosis) a->st.dosis = a->st.x.w[NSH_W_DOSIS], a->st.ausbeute = a->st.x.w[NSH_W_AUSBEUTE];
+    if (was == NSH_W_DOSIS && a->st.ausbeute && nwk_ende_art(k, rz) == NWG_ART_VERHAELTNIS) {
+        // Brew Ratio: Das Verhältnis bleibt. Gerechnet ab dem ersten Tipp, sonst summieren sich die Rundungen
+        const int mit = (a->st.ausbeute * neu + a->st.dosis / 2) / a->st.dosis;
+        a->st.x.w[NSH_W_AUSBEUTE] = (uint16_t)(mit < 100 ? 100 : mit > 2000 ? 2000 : mit);
+        a->st.geaendert |= ST_BIT(NSH_W_AUSBEUTE);
+    }
     a->st.ms = a->jetzt_ms;
 }
 
@@ -1029,27 +1038,24 @@ static void cb_sh_von_hand(void *ctx) { nwk_von_hand(((nanz_kern_t *)ctx)->k); }
 static void cb_sh_gramm(void *ctx, int richtung) { nwk_ziel_schritt(((nanz_kern_t *)ctx)->k, richtung); }
 
 // Seite 58 ändert dasselbe Rezept wie 99, ohne Rezept die allgemeinen Regeln. Wer nach Gewicht enden will, bekommt ein Zielgewicht, falls
-// noch keins gesetzt ist
+// noch keins gesetzt ist, bei Brew Ratio auch die Dosis: Ohne beides gibt es kein Verhältnis
 static void cb_sh_ende_art(void *ctx, int art)
 {
     nanz_kern_t *a = ctx;
     stellen_schreiben(a);
-    char t[128];
-    const bool gewicht = art == NWG_ART_GEWICHT || art == NWG_ART_ZUERST;
+    const bool ratio = art == NWG_ART_VERHAELTNIS, gewicht = ratio || art == NWG_ART_GEWICHT || art == NWG_ART_ZUERST;
     const nrz_rezept_t *rz;
     if (!gewaehltes(a, &rz)) return;
-    if (rz) {
-        int n = snprintf(t, sizeof t, "{\"ende_art\":\"%s\"", nwk_art_text(art));
-        if (gewicht && !rz->ausbeute) n += snprintf(t + n, sizeof t - (size_t)n, ",\"ausbeute_g\":%d", ENDE_G);
-        snprintf(t + n, sizeof t - (size_t)n, "}");
-        rezept_setzen(a, rz->id, t);
-        return;
-    }
-    const bool fehlt = gewicht && isnan(nk_regel_zahl(a->k, "shot.ausbeute_g", NAN));
-    int n = snprintf(t, sizeof t, "{\"shot.ende_art\":\"%s\"", nwk_art_text(art));
-    if (fehlt) n += snprintf(t + n, sizeof t - (size_t)n, ",\"shot.ausbeute_g\":%d", ENDE_G);
+    const uint16_t regel_dosis = dg(nk_regel_zahl(a->k, "shot.dosis_doppelt_g", NAN)), dosis = rz && rz->dosis ? rz->dosis : regel_dosis ? regel_dosis : DOSIS_DG;
+    const int ziel = ratio ? 2 * dosis : 10 * ENDE_G;
+    char t[160];
+    int n = snprintf(t, sizeof t, rz ? "{\"ende_art\":\"%s\"" : "{\"shot.ende_art\":\"%s\"", nwk_art_text(art));
+    if (gewicht && (rz ? !rz->ausbeute : isnan(nk_regel_zahl(a->k, "shot.ausbeute_g", NAN))))
+        n += snprintf(t + n, sizeof t - (size_t)n, ",\"%sausbeute_g\":%d.%d", rz ? "" : "shot.", ziel / 10, ziel % 10);
+    if (ratio && (rz ? !rz->dosis : !regel_dosis)) n += snprintf(t + n, sizeof t - (size_t)n, ",\"%s\":%d.%d", rz ? "dosis_g" : "shot.dosis_doppelt_g", dosis / 10, dosis % 10);
     snprintf(t + n, sizeof t - (size_t)n, "}");
-    regeln_setzen(a, t);
+    if (rz) rezept_setzen(a, rz->id, t);
+    else regeln_setzen(a, t);
 }
 
 static void cb_sh_ende_ziel(void *ctx, bool zeit, int richtung)

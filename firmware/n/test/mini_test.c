@@ -910,6 +910,32 @@ static void gewicht(void)
     warte(2000);
 }
 
+// Geführtes Rückspülen: Die Zahl steht am großen Display und zählt herunter. Das kleine zählt nicht dagegen, es zeigt „Spült“ mit der Pumpe
+static void rueckspuelen(void)
+{
+    const uint8_t PU = 1u << RR_A_PUMPE;
+    start("Rückspülen", 0x0110, RR_G_ORIGINALPLATINE);
+    n_waage_netz(K, &(nwk_netz_t){.eingerichtet = true, .verbunden = true});
+    lage(RR_Z_BEREIT, 0);
+    K->l.reinigung_an = true;
+    for (int zug = 0; zug < 2; zug++) {
+        g_st.zustand = RR_Z_BEZUG, g_st.ausgaenge = PU, g_st.eingaenge = 1u << RR_I_HEBEL, g_st.bezug_ds = 0;
+        waage(10, 0, 0);
+        PRUEFE(g_r.lage == ST_SPUELT && g_r.laeuft & ST_L_PUMPE && g_r.halten_s < ST_GEWICHT, "Zug %d: Lage %d, %d", zug, g_r.lage, g_r.halten_s);
+        PRUEFE(bild().art == ST_ART_ZUSTAND && bild().wort == ST_W_SPUELT, "am Glas: Art %d, Wort %d", bild().art, bild().wort);
+        g_st.zustand = RR_Z_BEREIT, g_st.ausgaenge = 0, g_st.eingaenge = 0;
+        warte(1000);
+        PRUEFE(g_r.lage != ST_SPUELT && bild().art != ST_ART_ENDE, "danach keine alte Zeit: Lage %d, Art %d", g_r.lage, bild().art);
+        warte(9000);
+    }
+    K->l.reinigung_an = false;
+    g_st.zustand = RR_Z_BEZUG, g_st.ausgaenge = PU, g_st.eingaenge = 1u << RR_I_HEBEL, g_st.bezug_ds = 0;
+    warte(3000);
+    PRUEFE(g_r.lage == ST_BEZUG && g_r.dauer_ds >= 20, "der nächste Shot zählt wieder: %d, %d", g_r.lage, g_r.dauer_ds);
+    g_st.zustand = RR_Z_BEREIT, g_st.ausgaenge = 0, g_st.eingaenge = 0;
+    warte(2000);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return 2;
@@ -936,6 +962,7 @@ int main(int argc, char **argv)
     sprache();
     vorwaermzeit();
     gewicht();
+    rueckspuelen();
     // Die Bohne kommt wie am großen Display erst nach dem Durchwärmen, eine Bezugszeit steht trotzdem
     start("Durchwärmen", 0x0105, RR_G_ORIGINALPLATINE);
     regeln("{\"bereitschaft.n_min\":2}");

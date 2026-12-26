@@ -13,7 +13,7 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
 endif()
 
 idf_component_register(
-    SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "wache.c" "absturz.c" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "waage_now.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
+    SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "wache.c" "absturz.c" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "waage_now.c" "waage_zwei.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
     INCLUDE_DIRS "."
     EMBED_TXTFILES "${N_PROTOKOLL_KURZ}")
 
@@ -101,7 +101,7 @@ endif()
 
 target_compile_options(${COMPONENT_LIB} PRIVATE "-DCHIP_HAVE_CONFIG_H")
 # Eigener Code ohne Warnungen (der erzeugte Web-Datensatz ist reine Daten)
-set_source_files_properties("main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "waage_now.c" "mqtt_n.c" "zugang.c"
+set_source_files_properties("main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "waage_now.c" "waage_zwei.c" "mqtt_n.c" "zugang.c"
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-Wframe-larger-than=1700;-Wno-unused-parameter;-Wno-missing-field-initializers")
 
 # Vertrag und sdkconfig müssen dieselben Matter-IDs haben (protokoll.yaml, matter.geraet)

@@ -308,73 +308,78 @@ def spuel_worte(faelle: list[tuple]) -> list[dict[int, int]]:
 
 
 class Rueckspuelen(unittest.TestCase):
-    """Seite 36 und 3 mit den Worten des ESP: immer genau eine Anweisung, in fünf Sprachen"""
+    """Seite 36 und ihre Kopie über 3 und 2 mit den Worten des ESP: immer dieselbe Ansicht mit einer Anweisung und höchstens einer Zahl, in
+    fünf Sprachen („die zwei Zahlen laufen entgegengesetzt zueinander“)"""
     AUS, VOR, AN, SIEB, FERTIG = range(5)
-    # Name: Seite, Stand, Züge, Hebel, Zehntelsekunden seit Hebel oder Ende; Anweisung, Taste
-    FAELLE = {"vor Start": ((36, AUS, 0, 0, -1), None, "Start"), "wartet": ((36, VOR, 0, 0, -1), None, None), "hoch": ((36, AN, 0, 0, -1), "hoch", None),
-              "pause": ((36, AN, 3, 0, 65), "pause", None), "pause 10": ((36, AN, 3, 0, 5), "pause", None), "sieb": ((36, SIEB, 5, 0, 20), "sieb", "Weiter"),
-              "fertig": ((36, FERTIG, 10, 0, 20), "fertig", None), "läuft": ((3, AN, 2, 1, 35), None, None), "läuft 10": ((3, AN, 2, 1, 5), None, None),
-              "pause auf 3": ((3, AN, 3, 0, 5), "pause", None), "bei 0": ((3, AN, 2, 1, 110), "runter", None)}
+    # Name: Stand, Züge, Hebel, Zehntelsekunden seit Hebel oder Ende; Anweisung, Zahl, Taste auf 36
+    FAELLE = {"vor Start": ((AUS, 0, 0, -1), None, 0, "Start"), "wartet": ((VOR, 0, 0, -1), None, 0, None), "hoch": ((AN, 0, 0, -1), "hoch", 0, None),
+              **{f"spülen {n}": ((2, 2, 1, 105 - 10 * n), "spuelen", n, None) for n in range(1, 11)}, "bei 0": ((AN, 2, 1, 110), "runter", 0, None),
+              **{f"pause {n}": ((2, 3, 0, 105 - 10 * n), "pause", n, None) for n in range(1, 11)}, "sieb": ((SIEB, 5, 0, 20), "sieb", 0, "Weiter"),
+              "klar": ((AN, 8, 1, 35), "spuelen", 7, None), "fertig": ((FERTIG, 10, 0, 20), "fertig", 0, None)}
 
     @classmethod
     def setUpClass(cls):
-        cls.satz = t5.t5_satz_lesen(SATZ)
-        worte = iter(spuel_worte([(f[0], s, *f[1:]) for s in range(5) for f, _, _ in cls.FAELLE.values()]))
-        cls.worte = {(s, n): {**next(worte), 0x1100: s} for s in range(5) for n in cls.FAELLE}
+        import dwin_rocket_bau as rb   # noqa: PLC0415
+        satz = t5.t5_satz_lesen(SATZ)
+        # Das Seitenbild von 36 schreibt der ESP in der eingestellten Sprache ins Display, die Kopie bringt es so mit
+        seite = next(s for s in CFG["_seiten"] if s["id"] == 36)
+        je_sprache = rb.t5_sprachseiten(CFG, {36: seite})[36][1]
+        cls.satz = [{**satz, "seitenbilder": {**dict(enumerate(satz["seitenbilder"])), 36: t5.auf_565(im)}} for im in je_sprache]
+        worte = iter(spuel_worte([(seite, s, *f[0]) for s in range(5) for seite in (36, 3, 2) for f in cls.FAELLE.values()]))
+        cls.worte = {(s, seite, n): {**next(worte), 0x1100: s} for s in range(5) for seite in (36, 3, 2) for n in cls.FAELLE}
 
-    def malen(self, s, name, **mehr):
-        return t5.rendern(self.satz, self.FAELLE[name][0][0], {**self.worte[s, name], **{int(k[1:], 16): v for k, v in mehr.items()}})
+    def malen(self, s, name, seite=36, **mehr):
+        return t5.rendern(self.satz[s], seite, {**self.worte[s, seite, name], **{int(k[1:], 16): v for k, v in mehr.items()}})
 
     def test_genau_eine_anweisung_und_ihre_taste(self):
         for s, sprache in enumerate(gl.LEISTE_SPRACHEN):
-            for name, ((seite, *_), was, taste) in self.FAELLE.items():
-                im, y = self.malen(s, name), 64 if seite == 36 else 188
+            for name, (_, was, zahl, taste) in self.FAELLE.items():
+                im = self.malen(s, name)
                 if was:
                     symbol, text = gl.SPUEL[was]
-                    soll = gl._spuel_text(CFG, text, sprache)
-                    self.assertLess(hoechstens(im.crop((0, y + gl.SPUEL_B, 320, y + gl.SPUEL_B + gl.SPUEL_H)), soll), 9, (sprache, name))
-                    if symbol:
-                        self.assertLess(hoechstens(im.crop((0, y, 320, y + gl.SPUEL_B)), gl._spuel_bild(CFG, symbol)), 9, (sprache, name))
-                elif seite == 36:
+                    self.assertLess(hoechstens(im.crop((0, 224, 320, 272)), gl._spuel_text(CFG, text, sprache)), 9, (sprache, name))
+                    soll = Image.new("RGB", (320, 160), im.getpixel((2, 70)))
+                    soll.paste(gl._spuel_zahl(CFG, zahl), (80, 32)) if zahl else soll.paste(gl._spuel_bild(CFG, symbol), (0, 0))
+                    self.assertLess(hoechstens(im.crop((0, 64, 320, 224)), soll), 9, (sprache, name))
+                else:
                     self.assertEqual(len(im.crop((0, 64, 320, 280)).getcolors(4096)), 1, (sprache, name))
                 if taste:
                     self.assertLess(hoechstens(im.crop((0, 410, 320, 458)), gl._spuel_knopf(CFG, taste, sprache)), 9, (sprache, name))
-                elif seite == 36:
+                else:
                     self.assertEqual(len(im.crop((0, 400, 320, 480)).getcolors(4096)), 1, (sprache, name))
+
+    def test_bezugsseite_und_hauptseite_sehen_aus_wie_36(self):
+        """Punkt für Punkt, samt Titel und beiden Zählern. Zeit, Ziel, Glas, Temperaturen und Leiste darunter scheinen nirgends durch"""
+        for s, sprache in enumerate(gl.LEISTE_SPRACHEN):
+            for name in self.FAELLE:
+                if name in ("vor Start", "wartet", "hoch"):
+                    continue
+                soll = self.malen(s, name)
+                if name == "sieb":                # die Taste „Weiter“ erscheint erst, wo sie auch wirkt
+                    soll.paste(soll.getpixel((2, 400)), (0, 400, 320, 480))
+                for seite in (3, 2):
+                    for unten in ({"x101E": 1003, "x1016": 1}, {"x101E": 1028, "x1016": 1, "x1011": 1093, "x1012": 1124}):
+                        self.assertLess(hoechstens(self.malen(s, name, seite, **unten), soll), 9, (sprache, name, seite))
+
+    def test_nichts_liegt_ueber_der_ansicht(self):
+        """Das Display malt in der Reihenfolge der Elemente: Nach der Kopie darf auf 2 und 3 höchstens noch das leere Gewicht kommen"""
+        for seite, vp, danach in ((2, 0x3D00, set()), (3, 0x3E00, {0x3E40})):
+            vps = [e["vp"] for e in self.satz[0]["elemente"][seite]]
+            self.assertLessEqual(set(vps[vps.index(vp) + 1:]), danach, seite)
 
     def test_texte_mittig_mit_rand(self):
         for sprache in gl.LEISTE_SPRACHEN:
-            for bild in [gl._spuel_text(CFG, t, sprache) for _, t in gl.SPUEL.values()] + [gl._spuel_knopf(CFG, t, sprache).crop((50, 6, 270, 42)) for t in gl.SPUEL_KNOEPFE]:
+            for bild in [gl._spuel_text(CFG, t, sprache) for _, t in gl.SPUEL.values()] + [gl._spuel_knopf(CFG, t, sprache) for t in gl.SPUEL_KNOEPFE]:
                 grund = Image.new("RGB", bild.size, bild.getpixel((0, 0)))
                 l, o, r, u = ImageChops.difference(bild, grund).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
                 self.assertTrue(l >= 12 and bild.width - r >= 12 and o >= 1 and u <= bild.height - 1, (sprache, l, o, r, u))
                 self.assertAlmostEqual((l + r) / 2, bild.width / 2, delta=3)
 
-    def test_sekunden_mittig(self):
-        for name in ("pause", "pause 10"):
-            im = self.malen(2, name).crop((0, 64, 320, 224))
-            l, _, r, _ = ImageChops.difference(im, Image.new("RGB", im.size, im.getpixel((0, 0)))).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
-            self.assertAlmostEqual((l + r) / 2, 160, delta=4, msg=name)
-
-    def test_countdown_gross_statt_ziel_und_glas(self):
-        """Ab dem Hebel steht zwischen Zeit und unterem Rand nur die Zahl, mittig und groß; Seite 98 enthält jede von 1 bis 10"""
-        ab = {1: 95, 2: 85, 3: 75, 4: 65, 5: 55, 6: 45, 7: 35, 8: 25, 9: 15, 10: 5}
-        for (n, ds), w in zip(ab.items(), spuel_worte([(3, 2, self.AN, 2, 1, ds) for ds in ab.values()])):
-            im, unten = (t5.rendern(self.satz, 3, {**w, 0x1100: 2, 0x101E: x}) for x in (1003, 1028))
-            soll = Image.new("RGB", (320, 248), im.getpixel((2, 190)))
-            soll.paste(gl._spuel_zahl(CFG, n), (80, 48))
-            self.assertLess(hoechstens(im.crop((0, 188, 320, 436)), soll), 9, n)
-            self.assertEqual(hoechstens(im.crop((0, 188, 320, 480)), unten.crop((0, 188, 320, 480))), 0, n)
-            l, o, r, u = ImageChops.difference(soll, Image.new("RGB", soll.size, soll.getpixel((0, 0)))).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
-            self.assertTrue(u - o >= 75 and o > 48 and u < 144 and abs((l + r) / 2 - 160) < 6, (n, l, o, r, u))
-
-    def test_bei_null_scheint_nichts_durch(self):
-        """Glas und „Ziel“ zählen darunter weiter, die Zeit darüber bleibt, darunter ist es leer"""
-        for s in range(5):
-            a, b = (self.malen(s, "bei 0", x101E=n) for n in (1003, 1028))
-            self.assertEqual(hoechstens(a.crop((0, 188, 320, 480)), b.crop((0, 188, 320, 480))), 0, s)
-            self.assertGreater(hoechstens(a.crop((0, 80, 320, 188)), b.crop((0, 80, 320, 188))), 50, s)
-            self.assertEqual(len(a.crop((0, 396, 320, 480)).getcolors(4096)), 1, s)          # auch keine Stoppuhr mit 0
+    def test_zahlen_gross_und_mittig(self):
+        for n in range(1, 11):
+            im = gl._spuel_zahl(CFG, n)
+            l, o, r, u = ImageChops.difference(im, Image.new("RGB", im.size, im.getpixel((0, 0)))).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
+            self.assertTrue(u - o >= 75 and o > 0 and u < im.height and abs((l + r) / 2 - im.width / 2) < 6, (n, l, o, r, u))
 
 
 class NichtsZugedeckt(unittest.TestCase):

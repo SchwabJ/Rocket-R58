@@ -1559,7 +1559,7 @@ def eigen_seiten(r: dict) -> list[tuple[int, str, dict]]:
              4: {0x303D: 2, 0x303F: 110}, 29: {0x303D: 2, 0x303E: 3, 0x3040: 1}, 30: {0x303F: 110},
              55: {0x303D: 2, 0x305A: 1, 0x3047: 144, 0x3048: 114}, 32: {0x3049: 120, 0x304A: 108, 0x304B: 104},
              52: {0x304C: 1, 0x304D: 1, 0x304E: 1, 0x3050: 1, 0x3051: 104, 0x3052: 116, 0x3053: 106},
-             58: {0x3F1D: 4}, 99: {}, 34: {0x3058: 1}, 51: {0x3054: 1, 0x3055: 3, 0x3056: 1, 0x3057: 1},
+             58: {0x3F1D: 5}, 99: {}, 34: {0x3058: 1}, 51: {0x3054: 1, 0x3055: 3, 0x3056: 1, 0x3057: 1},
              35: {**wartung_worte(0, 23, 50), **wartung_worte(1, 7, 6, faellig=True), **wartung_worte(2, 14, 36, frage=True)},
              36: {0x3126: 4, 0x3128: 1, **glyphen.spuel_worte("hoch", "de")}}
     neu = {s["id"] for s in r["t5"]["galerie"]["seiten"] if s["id"] in (39, 88) or s.get("meldung")}

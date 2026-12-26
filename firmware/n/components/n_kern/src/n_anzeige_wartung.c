@@ -159,43 +159,54 @@ static nsh_spuel_t anweisung(const nanz_t *n)
 {
     if (n->sp == NANZ_SP_FERTIG) return NSH_SP_FERTIG;
     if (n->sp != NANZ_SP_AN && n->sp != NANZ_SP_SIEB) return NSH_SP_N;
-    if (n->sp_zug) return rest_s(n) ? NSH_SP_HOCH : NSH_SP_RUNTER;
+    if (n->sp_zug) return rest_s(n) ? NSH_SP_SPUELEN : NSH_SP_RUNTER;
     if (n->sp == NANZ_SP_SIEB) return NSH_SP_SIEB;
     return rest_s(n) ? NSH_SP_PAUSE : NSH_SP_HOCH;
 }
 
 static int sprache(const nanz_t *n) { return n->lage.shots.sprache < 5 ? n->lage.shots.sprache : 2; }
 
-// Bild und Text einer Anweisung ab y über die ganze Breite
-static void anweisung_kopieren(const nanz_t *n, nsh_spuel_t was, int y, uint16_t *w)
+// Bild oder große Zahl und darunter der Text, auf jeder Seite am selben Ort. zahl 0 = keine, dann das Bild
+#define BILD_Y 64
+static void anweisung_kopieren(const nanz_t *n, nsh_spuel_t was, int zahl, uint16_t *w)
 {
-    if (was != NSH_SP_PAUSE) {
+    if (zahl) {
+        const int x = (zahl - 1) % 2 * NSH_SPUEL_ZAHL_B, y = (zahl - 1) / 2 * NSH_SPUEL_ZAHL_H;
+        nsh_kopie_nach(w, NSH_SPUEL_ZAHL, x, y, x + NSH_SPUEL_ZAHL_B - 1, y + NSH_SPUEL_ZAHL_H - 1, 160 - NSH_SPUEL_ZAHL_B / 2,
+                       BILD_Y + (NSH_SPUEL_B - NSH_SPUEL_ZAHL_H) / 2);
+    } else {
         const int oben = was % 3 * NSH_SPUEL_B;
-        nsh_kopie(w, NSH_SPUEL_SEITE + was / 3, 0, oben, 319, oben + NSH_SPUEL_B - 1, y);
+        nsh_kopie(w, NSH_SPUEL_SEITE + was / 3, 0, oben, 319, oben + NSH_SPUEL_B - 1, BILD_Y);
     }
     const int i = NSH_SP_N * sprache(n) + was, oben = i % 10 * NSH_SPUEL_H;
-    nsh_kopie(w, NSH_SPUEL_TEXT + i / 10, 0, oben, 319, oben + NSH_SPUEL_H - 1, y + NSH_SPUEL_B);
+    nsh_kopie(w, NSH_SPUEL_TEXT + i / 10, 0, oben, 319, oben + NSH_SPUEL_H - 1, BILD_Y + NSH_SPUEL_B);
 }
 
-// Deckt „Ziel“ und das Glas der Bezugsseite zu. Hebel oben: der Countdown groß, bei 0 „Hebel runter“. Danach, bis die Hauptplatine die Seite
-// verlässt, wie auf 36. Vor dem Zug steht die 10 schon bereit, damit das Glas auch am Anfang nicht aufblitzt
-#define TAFEL_Y 188
-#define TAFEL_BIS 436
-#define ZAHL_Y 236
-bool nanz_w_tafel(const nanz_t *n, uint16_t *w)
+// Die Anleitung läuft oder ist gerade fertig: Bis Seite 36 wieder steht, decken die Tafeln zu
+static bool deckt(const nanz_t *n)
+{
+    return n->lage.shots.da && (gefuehrt(n->sp) || (n->sp == NANZ_SP_FERTIG && n->jetzt_ms - n->sp_ende_ms < NANZ_SPUEL_S * 1000));
+}
+
+bool nanz_w_nach_zug(const nanz_t *n) { return deckt(n) && n->seite == NANZ_S_BEZUG && !n->sp_zug && n->sp_ende_ms >= n->seit_ms; }
+
+// Zeigt auf der Bezugsseite und der Hauptseite Punkt für Punkt dasselbe wie Seite 36: ihr Seitenbild, Zahl oder Bild, Text, beide Zähler.
+// So bleibt es am Glas ein Bildschirm, auch wenn die Hauptplatine nach dem Hebel noch 5 s auf der Bezugsseite bleibt und dann erst über die
+// Hauptseite geht (or_anzeige.c, NACH_BEZUG_S). Auf der Hauptseite nur, solange 36 verlangt ist: Kommt sie nicht, ist dort alles wie immer
+bool nanz_w_tafel(const nanz_t *n, bool haupt, uint16_t *w)
 {
     const bool dort = n->seite == NANZ_S_BEZUG;
-    if (!n->lage.shots.da) return false;
-    if (!gefuehrt(n->sp) && !(dort && n->sp == NANZ_SP_FERTIG && n->jetzt_ms - n->sp_ende_ms < NANZ_SPUEL_S * 1000)) return false;
-    const nsh_spuel_t was = dort ? anweisung(n) : NSH_SP_HOCH;
-    nsh_kopie(w, NSH_SPUEL_SEITE + 1, 0, 480 - (TAFEL_BIS - TAFEL_Y), 319, 479, TAFEL_Y);   // leere Fläche
-    if (was == NSH_SP_HOCH || was == NSH_SP_PAUSE || was == NSH_SP_N) {
-        const int rest = dort && (n->sp_zug || was == NSH_SP_PAUSE) ? rest_s(n) : NANZ_SPUEL_S, i = rest ? rest - 1 : 0;
-        const int x = i % 2 * NSH_SPUEL_ZAHL_B, y = i / 2 * NSH_SPUEL_ZAHL_H;
-        nsh_kopie_nach(w, NSH_SPUEL_ZAHL, x, y, x + NSH_SPUEL_ZAHL_B - 1, y + NSH_SPUEL_ZAHL_H - 1, 160 - NSH_SPUEL_ZAHL_B / 2, ZAHL_Y);
-        if (was != NSH_SP_PAUSE) return true;
-    }
-    anweisung_kopieren(n, was, TAFEL_Y, w);
+    if (!deckt(n)) return false;
+    if (haupt ? !nanz_w_nach_zug(n) && !(n->seite == NANZ_S_HAUPT && n->wunsch == NANZ_S_SPUELEN) : !dort && !gefuehrt(n->sp)) return false;
+    // Vor dem Zug steht über der Bezugsseite schon die 10 bereit, auch wenn der Hebel mitten in der Pause wieder hochgeht
+    const bool bevor = !haupt && !n->sp_zug && !nanz_w_nach_zug(n);
+    const nsh_spuel_t was = bevor ? NSH_SP_SPUELEN : anweisung(n);
+    if (was == NSH_SP_N) return false;
+    nsh_kopie(w, NANZ_S_SPUELEN, 0, 0, 319, 479, 0);
+    anweisung_kopieren(n, was, bevor ? NANZ_SPUEL_S : was == NSH_SP_SPUELEN || was == NSH_SP_PAUSE ? rest_s(n) : 0, w);
+    const int x = n->sp_n * NSH_SPUEL_STAND_B;
+    nsh_kopie_nach(w, NSH_SPUEL_SEITE + 1, x, NSH_SPUEL_STAND_AB, x + NSH_SPUEL_STAND_B - 1, NSH_SPUEL_STAND_AB + NSH_SPUEL_STAND_H - 1,
+                   NSH_SPUEL_STAND_X, NSH_SPUEL_STAND_Y);
     return true;
 }
 
@@ -223,16 +234,12 @@ void nanz_w_werte(const nanz_t *n, uint8_t block, uint16_t *w)
     }
     if (block == NANZ_BL_SP_BILD) {
         const nsh_spuel_t was = anweisung(n);
-        if (was != NSH_SP_N) anweisung_kopieren(n, was, 64, w);
+        if (was != NSH_SP_N) anweisung_kopieren(n, was, was == NSH_SP_PAUSE || was == NSH_SP_SPUELEN ? rest_s(n) : 0, w);
         const bool weiter = was == NSH_SP_SIEB;
         if (n->sp == NANZ_SP_AUS || weiter) {
             const int oben = NSH_SPUEL_H * (2 * sprache(n) + weiter);
             nsh_kopie(w, NSH_SPUEL_KNOPF, 0, oben, 319, oben + NSH_SPUEL_H - 1, 410);
         }
-        return;
-    }
-    if (block == NANZ_BL_SP_ZAHL) {
-        if (anweisung(n) == NSH_SP_PAUSE) nsh_sekunden(w, (unsigned)rest_s(n), 160, 166);
         return;
     }
     const int64_t ms = n->jetzt_ms;
@@ -246,7 +253,7 @@ void nanz_w_werte(const nanz_t *n, uint8_t block, uint16_t *w)
         }
         return;
     }
-    // Auf der Bezugsseite führt die Tafel (nanz_w_tafel). Die kleine Stoppuhr zählt nur, wenn deren Worte nicht zu haben sind
+    // Die Bezugsseite deckt die Tafel zu (nanz_w_tafel). Die kleine Stoppuhr zählt nur, wenn deren Worte nicht zu haben sind
     if (!n->lage.shots.da && gefuehrt(n->sp) && (n->sp_zug || anweisung(n) == NSH_SP_PAUSE)) {
         w[NANZ_F_SP_UHR - NANZ_VP_SPUELEN] = 2;
         zwei(&w[NANZ_F_SP_ZEIT - NANZ_VP_SPUELEN], rest_s(n));

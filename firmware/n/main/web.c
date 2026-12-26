@@ -566,6 +566,7 @@ static esp_err_t ota(httpd_req_t *req)
 __attribute__((weak)) void web_zusatz(httpd_handle_t server) { (void)server; }
 __attribute__((weak)) void muehle_web(httpd_handle_t server) { (void)server; }
 __attribute__((weak)) void waage_web(httpd_handle_t server) { (void)server; }
+__attribute__((weak)) void waage_zwei_web(httpd_handle_t server) { (void)server; }
 __attribute__((weak)) void mqtt_web(httpd_handle_t server) { (void)server; }
 
 void web_start(void)
@@ -574,7 +575,7 @@ void web_start(void)
     s_ereignisse = xQueueCreate(WEB_SSE_PUFFER, sizeof(ereignis_t *));
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 10240;
-    cfg.max_uri_handlers = 20;
+    cfg.max_uri_handlers = 24;         // belegt: 19. Fehlt Platz, fällt still der letzte Weg weg, die Oberfläche
     cfg.max_open_sockets = WEB_MAX_SOCKETS;
     cfg.lru_purge_enable = true;
     cfg.open_fn = sitzung_offen;
@@ -591,6 +592,7 @@ void web_start(void)
     web_zusatz(s_server);
     muehle_web(s_server);
     waage_web(s_server);
+    waage_zwei_web(s_server);
     mqtt_web(s_server);
     // Reihenfolge zählt: zuerst Ereignisse, dann die übrige API, zuletzt die Oberfläche
     const httpd_uri_t liste[] = {

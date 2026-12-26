@@ -565,7 +565,8 @@ class RocketEigen(unittest.TestCase):
             if code is not None:
                 self.assertEqual(t["code"], code, name)
         self.assertEqual(tuple(zeilen[1]["rechteck"]), (0, 109, 319, 153))
-        self.assertFalse([t for t in self.satz["tasten"] if 161 <= (t["code"] or 0) <= 164 or t["folgeseite"] == 50])
+        self.assertFalse([t for t in self.satz["tasten"] if 162 <= (t["code"] or 0) <= 164 or t["folgeseite"] == 50])
+        self.assertEqual({t["seite"] for t in self.satz["tasten"] if t["code"] == 161}, {58})                  # „Brew Ratio“
         self.assertEqual({t["seite"] for t in self.satz["tasten"] if t["code"] == 160}, {31})                  # „Löschen“
         for i, a in enumerate(tasten):
             x0, y0, x1, y1 = a["rechteck"]
@@ -703,7 +704,7 @@ class RocketEigen(unittest.TestCase):
     # „Uhrzeit“ (57): Quelle, dann je Zeile − und +
     SEITEN_CODES[57] = [34, *range(204, 216)]
     # „Ende des Bezugs“ (58): von „Rezept“ (99) und zurück dorthin
-    SEITEN_CODES[58] = [99, *range(219, 227)]
+    SEITEN_CODES[58] = [99, 161, *range(219, 227)]
     KOPF = {58: "Ende des Bezugs", 57: "Uhrzeit", 55: "Geräte", 32: "Großes Display", 52: "Kleines Display", 34: "Region", 51: "Status-LED"}
 
     def test_menue_ohne_helligkeit_und_sprache(self):
@@ -764,10 +765,13 @@ class RocketEigen(unittest.TestCase):
         """Die Zeile steht auf „Rezept“, im Menü kommt keine dazu; die Wahl füllt genau ihre Zeile"""
         dorthin = [(t["seite"], tuple(t["rechteck"])) for t in self.satz["tasten"] if t["folgeseite"] == 58]
         self.assertEqual(dorthin, [(99, (0, 432, 319, 479))])
-        zeilen = [(270, y, 306, y + 36) for y in (70, 118, 166, 214)]
+        zeilen = [(270, y, 306, y + 36) for y in (70, 118, 166, 214, 262)]
+        reihe = (1, 2, 5, 3, 4)                # Von Hand, Gewicht, Brew Ratio, Zeit, Was zuerst eintritt
+        codes = sorted((t["rechteck"][1], t["code"]) for t in self.satz["tasten"] if t["seite"] == 58 and t["code"] in (161, 219, 220, 221, 222))
+        self.assertEqual(codes, list(zip((64, 112, 160, 208, 256), (219, 220, 161, 221, 222))))
         bild = lambda v: rb.rendern(self.satz, 58, {0x3F1D: v})  # noqa: E731
-        for wahl in range(5):
-            self.assertEqual([bild(wahl).crop(z).tobytes() != bild(0).crop(z).tobytes() for z in zeilen], [i == wahl - 1 for i in range(4)], wahl)
+        for wahl in range(6):
+            self.assertEqual([bild(wahl).crop(z).tobytes() != bild(0).crop(z).tobytes() for z in zeilen], [i == wahl for i in reihe], wahl)
 
     def test_bezug_mit_waage_tasten_und_budget(self):
         """Seite 3: 216 „Automatik“, 217 −, 218 + in der untersten Reihe, höchstens 64 Elemente; die Kopien liegen über allem anderen"""
@@ -836,7 +840,7 @@ class RocketEigen(unittest.TestCase):
                 for u0, v0, u1, v1 in tasten[i + 1:]:
                     self.assertFalse(x0 <= u1 and u0 <= x1 and y0 <= v1 and v0 <= y1, (s, i))
         wartung = lambda s: [e for e in self.satz["elemente"][s] if 0x3100 <= e["vp"] < 0x3180]      # noqa: E731
-        self.assertEqual({s: len(wartung(s)) for s in (3, 35, 36)}, {3: 3, 35: 36, 36: 4})
+        self.assertEqual({s: len(wartung(s)) for s in (3, 35, 36)}, {3: 3, 35: 36, 36: 3})
         self.assertLessEqual(len(self.satz["elemente"][3]), 64)
 
     def test_sicher_ist_verdeckt_bis_gefragt(self):

@@ -113,7 +113,7 @@ Menü › Wartung zeigt drei Erinnerungen: Rückspülen (nach Bezügen), Wasserf
 **Geführt rückspülen** am großen Display:
 
 1. Blindsieb mit Reiniger einsetzen.
-2. Fünfmal 10 Sekunden Pumpe und 10 Sekunden Pause. Du bedienst den Hebel, das Display zählt mit.
+2. Fünfmal 10 Sekunden Pumpe und 10 Sekunden Pause. Du bedienst den Hebel, das Display sagt jeden Schritt an und zählt ihn herunter: „Spülen“ 10 bis 1, „Hebel runter“, „Pause“ 10 bis 1, „Hebel hoch“.
 3. Sieb ausspülen und das Ganze fünfmal ohne Reiniger.
 
 Diese Züge zählen nicht als Bezüge. Die Anleitung bricht ab, wenn du die Seite verlässt, länger als 20 Sekunden beziehst oder den Hebel 3 Minuten nicht anfasst.

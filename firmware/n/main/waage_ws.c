@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "cJSON.h"
 #include "esp_heap_caps.h"
@@ -28,6 +29,7 @@
 #include "n_waage_kern.h"
 #include "n_waage_ws.h"
 #include "plattform.h"
+#include "waage_netz.h"
 #include "waage_now.h"
 #include "waage_tcp.h"
 
@@ -115,6 +117,16 @@ static void laden(void)
     if (s_ziel.art == ART_DIREKT && !nwn_mac_lesen(s_ziel.host, egal)) memset(&s_ziel, 0, sizeof s_ziel);
 }
 
+// Gehört auch waage_zwei.c: dieselbe Waage nicht für Tasse und Kaffeemehl
+bool waage_unter_der_tasse(const char *host, const char *ip)
+{
+    sperren();
+    const bool netz = da_(&s_ziel) && !direkt(&s_ziel);
+    const bool ja = netz && ((host[0] && !strcasecmp(host, s_ziel.host)) || (ip[0] && (!strcmp(ip, s_ziel.ip) || !strcmp(ip, s_stand.ip))));
+    freigeben();
+    return ja;
+}
+
 static bool speichern(const ziel_t *z)
 {
     nvs_handle_t h;
@@ -127,14 +139,14 @@ static bool speichern(const ziel_t *z)
 }
 
 // ------------------------------------------------------------------ Suche über mDNS, ohne zu warten: Die Verbindung läuft weiter
-static bool adresse_ok(const char *ip, uint8_t aus[4])
+bool waage_adresse_ok(const char *ip, uint8_t aus[4])
 {
     uint8_t eigen[4], maske[4];
     return muehle_netz(eigen, maske) && nmu_adresse(ip, eigen, maske, aus);
 }
 
 // Die Waage antwortet auch mit IPv6 (fe80::): nur IPv4 zählt
-static bool v4(const mdns_result_t *r, char ip[16])
+bool waage_v4(const mdns_result_t *r, char ip[16])
 {
     for (const mdns_ip_addr_t *a = r->addr; a; a = a->next)
         if (a->addr.type == ESP_IPADDR_TYPE_V4) return snprintf(ip, 16, IPSTR, IP2STR(&a->addr.u_addr.ip4)), true;
@@ -148,7 +160,7 @@ static void fund(arbeit_t *a, const mdns_result_t *r, art_t art)
     uint8_t egal[4];
     nww_name(z.name, sizeof z.name, r->instance_name);
     strcpy(z.host, r->hostname);
-    if (!z.name[0] || !z.host[0] || (v4(r, z.ip) && !adresse_ok(z.ip, egal))) return;
+    if (!z.name[0] || !z.host[0] || (waage_v4(r, z.ip) && !waage_adresse_ok(z.ip, egal))) return;
     for (int i = 0; i < a->funde_n; i++)
         if (a->funde[i].art == art && !strcmp(a->funde[i].name, z.name)) {
             if (z.ip[0]) memcpy(a->funde[i].ip, z.ip, sizeof z.ip);
@@ -176,7 +188,7 @@ static bool aufloesen(arbeit_t *a)
     char ip[16];
     uint8_t egal[4];
     for (const mdns_result_t *e = r; e && !a->veraltet; e = e->next)
-        if (v4(e, ip) && adresse_ok(ip, egal)) memcpy(a->ip, ip, sizeof a->ip);
+        if (waage_v4(e, ip) && waage_adresse_ok(ip, egal)) memcpy(a->ip, ip, sizeof a->ip);
     mdns_query_results_free(r);
     mdns_query_async_delete(a->aufl);
     a->aufl = NULL;
@@ -396,7 +408,7 @@ static void aufgabe(void *arg)
         uint8_t ip[4];
         const uint32_t werte = a->w.werte;
         const char *grund = a->ip[0] ? "nicht_erreichbar" : "nicht_gefunden";
-        if (a->ip[0] && adresse_ok(a->ip, ip)) {
+        if (a->ip[0] && waage_adresse_ok(a->ip, ip)) {
             if (!fehlschlaege) zustand("verbindet");   // sonst bleibt der letzte Grund stehen
             sperren();
             memcpy(s_stand.ip, a->ip, sizeof s_stand.ip);
@@ -434,7 +446,7 @@ static bool aufgabe_anlegen(void)     // unter s_sperre
 }
 
 // ------------------------------------------------------------------ REST: /api/v1/waage
-static esp_err_t antworten(httpd_req_t *req, const char *status, const char *json)
+esp_err_t waage_antworten(httpd_req_t *req, const char *status, const char *json)
 {
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, "application/json; charset=utf-8");
@@ -442,11 +454,11 @@ static esp_err_t antworten(httpd_req_t *req, const char *status, const char *jso
     return httpd_resp_sendstr(req, json);
 }
 
-static esp_err_t ablehnen(httpd_req_t *req, const char *status, const char *text, const char *code)
+esp_err_t waage_ablehnen(httpd_req_t *req, const char *status, const char *text, const char *code)
 {
     char b[200];
     snprintf(b, sizeof b, "{\"fehler\":\"%s\",\"code\":\"%s\"}", text, code);
-    return antworten(req, status, b);
+    return waage_antworten(req, status, b);
 }
 
 static void text_oder_null(cJSON *j, const char *name, const char *t)
@@ -504,8 +516,8 @@ static esp_err_t stand_senden(httpd_req_t *req)
     freigeben();
     char *t = cJSON_PrintUnformatted(j);
     cJSON_Delete(j);
-    if (!t) return ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
-    const esp_err_t e = antworten(req, "200 OK", t);
+    if (!t) return waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    const esp_err_t e = waage_antworten(req, "200 OK", t);
     free(t);
     return e;
 }
@@ -527,15 +539,15 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
                 (!ip || !strcmp(s_funde[i].art == ART_DIREKT ? s_funde[i].host : s_funde[i].ip, ip))) z = s_funde[i], da = true;
         freigeben();
         z.ip[0] = 0;                  // die Adresse wird jedes Mal neu erfragt
-        if (!da) return ablehnen(req, "422 Unprocessable Entity", "Diese Waage wurde nicht gefunden", "name");
+        if (!da) return waage_ablehnen(req, "422 Unprocessable Entity", "Diese Waage wurde nicht gefunden", "name");
     } else {
         const cJSON *port = cJSON_GetObjectItemCaseSensitive(b, "port"), *art = cJSON_GetObjectItemCaseSensitive(b, "art");
         uint8_t roh[4];
-        if (!ip || strlen(ip) >= sizeof z.ip || !adresse_ok(ip, roh)) return ablehnen(req, "422 Unprocessable Entity", "Keine Adresse im eigenen Netz", "adresse");
-        if (port && (!cJSON_IsNumber(port) || port->valuedouble < 1 || port->valuedouble > 65535)) return ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "port");
+        if (!ip || strlen(ip) >= sizeof z.ip || !waage_adresse_ok(ip, roh)) return waage_ablehnen(req, "422 Unprocessable Entity", "Keine Adresse im eigenen Netz", "adresse");
+        if (port && (!cJSON_IsNumber(port) || port->valuedouble < 1 || port->valuedouble > 65535)) return waage_ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "port");
         if (port) z.port = (uint16_t)port->valuedouble;
         if (art && (!cJSON_IsString(art) || (strcmp(art->valuestring, ART[ART_WAAGE]) && strcmp(art->valuestring, ART[ART_HDS]))))
-            return ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "art");
+            return waage_ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "art");
         z.art = art && !strcmp(art->valuestring, ART[ART_HDS]) ? ART_HDS : ART_WAAGE;
         strcpy(z.ip, ip);
     }
@@ -554,8 +566,8 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
         freigeben();
     }
     xSemaphoreGive(s_ablage);
-    if (!ok) return ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
-    return platz ? stand_senden(req) : ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    if (!ok) return waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
+    return platz ? stand_senden(req) : waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
 }
 
 static esp_err_t entfernen(httpd_req_t *req)
@@ -570,7 +582,7 @@ static esp_err_t entfernen(httpd_req_t *req)
         freigeben();
     }
     xSemaphoreGive(s_ablage);
-    return ok ? stand_senden(req) : ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
+    return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
 }
 
 // Display, unter der Kern-Sperre. Ob ein Bezug läuft, hat der Kern schon geprüft
@@ -589,12 +601,12 @@ static esp_err_t wunsch(httpd_req_t *req, nww_wunsch_t w)
     np_sperren();
     const bool bezug = n_waage_bezug(g_kern);
     np_freigeben();
-    if (bezug && w != NWW_W_AN) return ablehnen(req, "409 Conflict", "Nicht während des Bezugs", "bezug");
+    if (bezug && w != NWW_W_AN) return waage_ablehnen(req, "409 Conflict", "Nicht während des Bezugs", "bezug");
     sperren();
     const bool da = s_stand.verbunden;
     if (da) s_wunsch = w;
     freigeben();
-    return da ? antworten(req, "202 Accepted", "{\"ok\":true}") : ablehnen(req, "409 Conflict", "Die Waage ist nicht verbunden", "getrennt");
+    return da ? waage_antworten(req, "202 Accepted", "{\"ok\":true}") : waage_ablehnen(req, "409 Conflict", "Die Waage ist nicht verbunden", "getrennt");
 }
 
 static esp_err_t api_schreiben(httpd_req_t *req)
@@ -603,8 +615,8 @@ static esp_err_t api_schreiben(httpd_req_t *req)
     np_sperren();
     const bool gesperrt = n_kern_bootschutz_aktiv(g_kern);
     np_freigeben();
-    if (gesperrt) return ablehnen(req, "423 Locked", "Sicherer Modus: nur lesend", "sicherer_modus");
-    if (!req->content_len || req->content_len >= KOERPER_MAX) return ablehnen(req, "413 Payload Too Large", "Körper zu groß", "zu_gross");
+    if (gesperrt) return waage_ablehnen(req, "423 Locked", "Sicherer Modus: nur lesend", "sicherer_modus");
+    if (!req->content_len || req->content_len >= KOERPER_MAX) return waage_ablehnen(req, "413 Payload Too Large", "Körper zu groß", "zu_gross");
     char koerper[KOERPER_MAX];
     size_t n = 0;
     while (n < req->content_len) {
@@ -626,14 +638,14 @@ static esp_err_t api_schreiben(httpd_req_t *req)
         sperren();
         s_messen = true;
         freigeben();
-        e = antworten(req, "202 Accepted", "{\"ok\":true}");
+        e = waage_antworten(req, "202 Accepted", "{\"ok\":true}");
     } else if (!strcmp(aktion, "suchen")) {
         sperren();
         const bool platz = aufgabe_anlegen();
         if (platz) s_suchen = true;
         freigeben();
-        e = platz ? antworten(req, "202 Accepted", "{\"ok\":true}") : ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
-    } else e = ablehnen(req, "400 Bad Request", "Unbekannte Aktion", "eingabe");
+        e = platz ? waage_antworten(req, "202 Accepted", "{\"ok\":true}") : waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    } else e = waage_ablehnen(req, "400 Bad Request", "Unbekannte Aktion", "eingabe");
     cJSON_Delete(b);
     return e;
 }

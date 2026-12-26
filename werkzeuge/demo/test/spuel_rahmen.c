@@ -31,10 +31,9 @@ int main(void)
         nanz_w_werte(&n, NANZ_BL_SP_BILD, w);
         aus(i, NANZ_VP_SP_BILD, w, NANZ_SP_BILD_WORTE);
         memset(w, 0, sizeof w);
-        nanz_w_werte(&n, NANZ_BL_SP_ZAHL, w);
-        aus(i, NANZ_VP_SP_ZAHL, w, NANZ_SP_ZAHL_WORTE);
-        memset(w, 0, sizeof w);
-        if (seite == NANZ_S_BEZUG && nanz_w_tafel(&n, w)) aus(i, NSH_VP_WAAGE, w, 31);
+        if (seite == NANZ_S_HAUPT) n.wunsch = NANZ_S_SPUELEN;    // nach dem Zug, kurz bevor 36 wieder steht
+        const bool haupt = seite == NANZ_S_HAUPT;
+        if ((haupt || seite == NANZ_S_BEZUG) && nanz_w_tafel(&n, haupt, w)) aus(i, haupt ? NSH_VP_LEISTE : NSH_VP_WAAGE, w, NSH_WORTE_WAAGE);
     }
     return 0;
 }

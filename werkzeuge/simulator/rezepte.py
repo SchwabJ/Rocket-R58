@@ -36,7 +36,7 @@ R_ZEICHEN = {"kurzname": 16, "bohne": 40, "roester": 40, "roestdatum": 10, "getr
 R_FEST = 18
 R_VORBR = 5                          # Schwanz nur bei gesetztem Vorbrühen: Art, an, Pause
 R_ENDE = 2                           # dahinter, nur wenn das Rezept das Ende des Bezugs festlegt
-ENDE_ART = ("aus", "gewicht", "zeit", "zuerst")   # gespeichert als Platz + 1, 0 = wie allgemein eingestellt
+ENDE_ART = ("aus", "gewicht", "zeit", "zuerst", "verhaeltnis")   # gespeichert als Platz + 1, 0 = wie allgemein eingestellt
 VB_OHNE, VB_AUS, VB_AN = 0, 1, 2
 VORBR_ZEIT = {"vorbruehen_ms": ("vorbr_ms", 500, 8000), "vorbruehen_pause_ms": ("vorbr_pause_ms", 500, 10000)}   # wie rr_einst.h
 E_FEST = 31
@@ -322,7 +322,7 @@ class Rezepte:
                 elif isinstance(x, str) and x in ENDE_ART:
                     r["ende_art"] = ENDE_ART.index(x) + 1
                 else:
-                    fe = "aus, gewicht, zeit, zuerst oder null erwartet"
+                    fe = "aus, gewicht, zeit, zuerst, verhaeltnis oder null erwartet"
             elif name == "ende_s":
                 fe, v = _ganzzahl(x, 3, 180, "3 bis 180 s")
                 if not fe:

@@ -5,17 +5,18 @@ import { kopfInfo, mitInfo, blatt, DREH, I } from "../ui.js";
 import { regelZeile, regelKlick } from "../komma.js";
 import { wahlZeile, schalterZeile, geraeteBinden } from "../geraete.js";
 import { regelDa, fehltHier } from "../regel.js";
-import { STAND, ENDE, waageLaden, waageJetzt, waageAus, waageZeile, waageKlick, merken } from "../waage.js";
+import { STAND, ENDE, waageLaden, waageJetzt, waageAus, waageZeile, waageKlick, merken, waageDosisLaden } from "../waage.js";
 import { t as tr, kernText } from "../sprache.js";
 
 const INFO_WAAGE = tr("Die Suche findet Waagen in deinem WLAN, die ihr Gewicht über das Netz ausgeben, zum Beispiel die Half Decent Scale. Die Waage muss im selben WLAN sein wie der ESP, die Verbindung bleibt im Haus.\nEndet der Bezug nach Gewicht, geht die Waage mit dem Hebel von selbst an.");
 const INFO_FEIN = tr("Zeit zählt ab: Ab Hebel zählt wie auf den Displays, mit Vorbrühen nach dessen Pause. Ab dem ersten Tropfen braucht eine Notgrenze, sonst zählt der Hebel.\nNotgrenze: So lange läuft ein Bezug höchstens, der von selbst enden soll.\nNachtropfen lernen: Jeder saubere Bezug verbessert, wie viel früher die Pumpe stoppt.");
 const INFO_AUS = tr("So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn du sie selbst einschaltest. Tarierst du sie in dieser Zeit in der App, beginnt die Zeit neu.\nAus: nur zusammen mit dem Standby.");
+const INFO_ZWEITE = tr("Eine zweite Waage wiegt vor dem Bezug den Kaffee im Siebträger. Tipp dafür auf der Startseite auf „Dosis“. Verbunden ist sie nur, solange du dort wiegst. Beim Bezug schaltet die Maschine sie weder ein noch aus.");
 const HDS = "Half Decent Scale";
 const gross = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
 export default function seite() {
-  let el, stand = null, regeln = null, timer, gesucht = false, fein = null;
+  let el, stand = null, zweite = null, gesucht2 = false, regeln = null, timer, gesucht = false, fein = null;
   const platine = () => waageJetzt()?.quelle === "platine";
   const da = () => platine() || !!stand?.eingerichtet;
   const verbunden = () => platine() ? !!waageJetzt()?.da : stand?.zustand === "verbunden";
@@ -37,6 +38,15 @@ export default function seite() {
       ${l.length ? `<div class="liste" style="margin-top:12px">${l.map((f, i) => `<button type="button" class="zeile tipp wlan-netz" data-fund="${i}"><span class="links"><span class="titel">${esc(f.name || tr("Waage"))}</span><span class="sub">${esc([f.art === "direkt" ? tr("Direktfunk") : f.adresse, f.art === "hds" && HDS].filter(Boolean).join(" · "))}</span></span><span class="r">${I.chev}</span></button>`).join("")}</div>`
         : gesucht && !stand.sucht ? `<p class="lesetext" style="text-align:center">${tr("Nichts gefunden")}</p><div class="wlan-knoepfe" style="margin-top:0"><button type="button" class="wlan-textknopf" data-adresse>${tr("Adresse eingeben")}</button></div>` : ""}`;
   }
+  const fundListe = (l, daten) => `<div class="liste" style="margin-top:12px">${l.map((f, i) => `<button type="button" class="zeile tipp wlan-netz" ${daten}="${i}"><span class="links"><span class="titel">${esc(f.name || tr("Waage"))}</span><span class="sub">${esc([f.art === "hds" ? HDS : "", f.adresse].filter(Boolean).join(" · "))}</span></span></button>`).join("")}</div>`;
+  /** Zweite Waage für das Kaffeemehl. Ein älterer ESP kennt sie nicht: dann nichts */
+  function zweiteTeil() {
+    if (!zweite?.gefunden || !da()) return "";   // die Demo kennt nur das Leergewicht
+    const kopf = `<div class="abstand"></div>${kopfInfo(tr("Waage für den Siebträger"), INFO_ZWEITE)}`, l = zweite.gefunden || [];
+    if (zweite.eingerichtet) return `${kopf}<div class="liste"><div class="zeile"><span class="links"><span class="titel">${esc(zweite.name || zweite.adresse || tr("Waage"))}</span>${zweite.art === "hds" ? `<span class="sub">${HDS}</span>` : ""}</span><span class="r"><button type="button" class="knopf klein" data-weg2>${tr("Entfernen")}</button></span></div></div>`;
+    return `${kopf}<div class="wlan-knoepfe" style="margin-top:0">${zweite.sucht ? `<button type="button" class="knopf" disabled>${DREH}${tr("Sucht …")}</button>` : `<button type="button" class="knopf" data-suchen2>${tr("Waage suchen")}</button>`}</div>
+      ${l.length ? fundListe(l, "data-fund2") : gesucht2 && !zweite.sucht ? `<p class="lesetext" style="text-align:center">${tr("Nichts gefunden")}</p>` : ""}`;
+  }
   function feinZeile() {
     return regeln && S.rdef["shot.ende_art"] && (da() || regeln["shot.ende_art"] !== "aus") ? `<div class="abstand"></div><div class="liste"><button type="button" class="zeile tipp wlan-netz" data-fein><span class="links"><span class="titel">${tr("Feineinstellung")}</span></span><span class="r">${I.chev}</span></button></div>` : "";
   }
@@ -55,20 +65,22 @@ export default function seite() {
     if (!el) return;
     regeln = S.regeln || regeln;   // auch, was gerade am Display geändert wurde
     if (!regelDa()) { el.innerHTML = fehltHier(regelDa); el.gebaut = false; return; }
-    if (!el.gebaut) { el.innerHTML = `<div class="eng">${["stand", "suche", "aus", "fein", "weg"].map(t => `<div data-teil="${t}"></div>`).join("")}</div>`; el.gebaut = true; }
+    if (!el.gebaut) { el.innerHTML = `<div class="eng">${["stand", "suche", "aus", "fein", "weg", "zweite"].map(t => `<div data-teil="${t}"></div>`).join("")}</div>`; el.gebaut = true; }
     const teil = n => el.querySelector(`[data-teil="${n}"]`);
     if (!stand && !platine()) { setHTML(teil("suche"), ""); return; }
     setHTML(teil("stand"), oben());
     setHTML(teil("suche"), suche());
     setHTML(teil("aus"), ausNach());
     setHTML(teil("fein"), feinZeile());
+    setHTML(teil("zweite"), zweiteTeil());
     setHTML(teil("weg"), da() && !platine() ? `<div class="wlan-knoepfe"><button type="button" class="wlan-textknopf" data-entfernen>${tr("Waage entfernen")}</button></div>` : "");
     if (fein?.isConnected && regeln) setHTML(fein.querySelector("[data-innen]"), feinInnen());
   }
   async function laden() {
     if (!regelDa()) { zeichnen(); return; }
     if (!regeln) { try { regeln = await api("/api/v1/regeln"); } catch { /* nächster Takt */ } }
-    const neu = await waageLaden();
+    const [neu, neu2] = await Promise.all([waageLaden(), waageDosisLaden()]);
+    zweite = neu2 || zweite;
     if (!neu && !stand) { zeichnen(); setHTML(el.querySelector('[data-teil="stand"]'), `<div class="karte"><p class="lesetext">${tr("Keine Verbindung zum Gerät.")}</p></div>`); return; }
     stand = neu || stand;
     zeichnen();
@@ -118,6 +130,10 @@ export default function seite() {
       return;
     }
     if (auf("[data-suchen]")) { if (await senden({ aktion: "suchen" })) { gesucht = true; await laden(); } return; }
+    if (auf("[data-suchen2]")) { if (await senden({ aktion: "suchen" }, "", "waage/dosis")) { gesucht2 = true; await laden(); } return; }
+    const fund2 = auf("[data-fund2]"), f2 = fund2 && zweite.gefunden[Number(fund2.dataset.fund2)];
+    if (f2) { if (await senden({ aktion: "einrichten", name: f2.name, art: f2.art }, tr("Waage gespeichert"), "waage/dosis")) await laden(); return; }
+    if (auf("[data-weg2]")) { if (await senden({ aktion: "entfernen" }, tr("Waage entfernt"), "waage/dosis")) { gesucht2 = false; await laden(); } return; }
     if (auf("[data-tara]")) { await senden({ aktion: "tara" }, tr("Tariert")); return; }
     if (await waageKlick(ev, zeichnen)) return;
     if (auf("[data-adresse]")) { adresseFragen(); return; }

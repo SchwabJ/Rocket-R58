@@ -563,6 +563,100 @@ static cJSON *letzter_eintrag(void)
     return e;
 }
 
+static int dosis(const char *g)
+{
+    char t[64];
+    cJSON *a;
+    snprintf(t, sizeof t, "{\"aktion\":\"dosis\",\"g\":%s}", g);
+    const int c = rest("POST", "/api/v1/regel/waage", t, &a);
+    cJSON_Delete(a);
+    return c;
+}
+
+static bool steht(double ziel, const char *quelle, double dosis_g, bool gemessen)
+{
+    cJSON *w = waage();
+    const bool ok = jz(w, "ziel_g") == ziel && js(w, "ziel_quelle", quelle) && jz(w, "dosis_g") == dosis_g && jz(w, "dosis_gemessen") == gemessen;
+    if (!ok) printf("  Ziel %.1f %s, Dosis %.1f, gemessen %.0f\n", jz(w, "ziel_g"), cJSON_GetStringValue(pfad(w, "ziel_quelle")), jz(w, "dosis_g"), jz(w, "dosis_gemessen"));
+    cJSON_Delete(w);
+    return ok;
+}
+
+static void zug(int ms)
+{
+    fw_hebel();
+    fw_takt(ms);
+    hebel(false);
+    fw_takt(20000);
+}
+
+// Gewogenes Kaffeemehl: Ziel in der Tasse = gewogene Menge × Verhältnis (hier 36 : 18). Gilt für den nächsten Kaffee, danach wieder der Standard
+static void test_brew_ratio(void)
+{
+    cJSON *a, *e;
+    // „Gewicht“ ist ein festes Ziel: Die gewogene Menge zählt nur fürs angezeigte Verhältnis
+    PRUEFE(steht(36, "regel", 18, false));
+    PRUEFE(dosis("18.6") == 200 && steht(36, "regel", 18.6, true));
+    regel_setzen("shot.ende_art", "\"zuerst\"");
+    fw_takt(1500);
+    PRUEFE(steht(36, "regel", 18.6, true));
+    regel_setzen("shot.ende_art", "\"verhaeltnis\"");
+    fw_takt(1500);
+    PRUEFE(steht(37.2, "dosis", 18.6, true));
+    cJSON *w = waage();
+    PRUEFE(js(w, "ende.art", "verhaeltnis") && jz(w, "beim_bezug") == 1 && jz(w, "beenden") == 1);
+    PRUEFE(jz(w, "ziel_verhaeltnis") == 2);
+    cJSON_Delete(w);
+    // Spülen und Rückspülen verbrauchen die Menge nicht
+    zug(5000);
+    PRUEFE(steht(37.2, "dosis", 18.6, true));
+    K->l.reinigung_an = true;
+    zug(12000);
+    K->l.reinigung_an = false;
+    PRUEFE(steht(37.2, "dosis", 18.6, true));
+    // Ein von Hand gestelltes Ziel geht vor, die gewogene Menge bleibt für das Verhältnis
+    PRUEFE(rest("POST", "/api/v1/regel/waage", "{\"aktion\":\"ziel\",\"ziel_g\":30}", &a) == 200);
+    cJSON_Delete(a);
+    PRUEFE(steht(30, "bezug", 18.6, true));
+    PRUEFE(rest("POST", "/api/v1/regel/waage", "{\"aktion\":\"ziel\",\"ziel_g\":null}", &a) == 200);
+    cJSON_Delete(a);
+    PRUEFE(steht(37.2, "dosis", 18.6, true));
+    // Der Kaffee: Im Bezug ändert sich nichts mehr, danach gilt der Standard
+    const double leer = FW.g;
+    fw_hebel();
+    fw_takt(9000);
+    PRUEFE(dosis("17.5") == 400 && dosis("null") == 400 && steht(37.2, "dosis", 18.6, true));
+    for (int t = 0; t < 40000 && g_st.zustand == RR_Z_BEZUG; t += 50) fw_takt(50);
+    fw_takt(3000);
+    hebel(false);
+    fw_takt(12000);
+    PRUEFE(fabs(FW.g - leer - 37.2) < 1);
+    e = letzter_eintrag();
+    PRUEFE(e && js(e, "waage.ende_art", "verhaeltnis") && js(e, "waage.beendet", "gewicht") && jz(e, "waage.ziel_g") == 37.2 && jz(e, "waage.dosis_g") == 18.6 && fabs(jz(e, "waage.verhaeltnis") - 2) < 0.06);
+    cJSON_Delete(e);
+    PRUEFE(steht(36, "regel", 18, false));
+    // Weit neben der eingestellten Menge ist es ein Messfehler
+    PRUEFE(dosis("9") == 400 && dosis("26") == 400 && dosis("0") == 400 && dosis("\"18\"") == 400 && steht(36, "regel", 18, false));
+    PRUEFE(dosis("19.2") == 200 && steht(38.4, "dosis", 19.2, true));
+    regel_setzen("shot.dosis_doppelt_g", "14");      // andere Menge gewählt: die gewogene passt nicht mehr dazu
+    fw_takt(1500);
+    PRUEFE(steht(36, "regel", 14, false));
+    regel_setzen("shot.dosis_doppelt_g", "18");
+    fw_takt(1500);
+    PRUEFE(steht(38.4, "dosis", 19.2, true));
+    PRUEFE(dosis("null") == 200 && steht(36, "regel", 18, false));
+    // Ausschalten verwirft sie
+    PRUEFE(dosis("18.3") == 200 && steht(36.6, "dosis", 18.3, true));
+    g_st.zustand = RR_Z_STANDBY;
+    fw_takt(1000);
+    PRUEFE(steht(36, "regel", 18, false));
+    g_st.zustand = RR_Z_BEREIT;
+    fw_takt(1000);
+    PRUEFE(steht(36, "regel", 18, false));
+    regel_setzen("shot.ende_art", "\"gewicht\"");
+    fw_takt(1500);
+}
+
 static void test_waage_funk(void)
 {
     cJSON *w, *a;
@@ -740,6 +834,7 @@ static void test_waage_funk(void)
     w = waage();
     PRUEFE(jz(w, "ziel_g") == 36 && js(w, "ziel_quelle", "regel") && jz(w, "letzter.ziel_g") == 25);
     cJSON_Delete(w);
+    test_brew_ratio();
     static const char *const FALSCH[] = {"{\"aktion\":\"ziel\",\"ziel_g\":4}", "{\"aktion\":\"ziel\"}", "{\"aktion\":\"von_hand\"}", "{\"aktion\":\"los\"}", "[]"};
     for (int i = 0; i < 5; i++) {
         PRUEFE(rest("POST", "/api/v1/regel/waage", FALSCH[i], &a) == 400);

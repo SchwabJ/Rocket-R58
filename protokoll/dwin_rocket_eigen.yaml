@@ -223,7 +223,7 @@ eigen:
     - {seite: 31, vp: 0x3D60, worte: 24}
     - {seite: 31, vp: 0x3B40, worte: 242}
     - {seite: 33, vp: 0x3C40, worte: 182}
-    - {seite: 2, vp: 0x3D00, worte: 10}
+    - {seite: 2, vp: 0x3D00, worte: 31}
     - {seite: 57, vp: 0x3D20, worte: 38}
     # Bezug mit Waage: erst die deckenden Kopien von den Seiten 46–48 (leeres Glas, Füllung, „Automatik“, − und +), darüber Zeit, Gewicht
     # und Ziel. Alles Null = der Bezug ohne Waage, wie ihn die übrigen Elemente zeigen
@@ -231,10 +231,9 @@ eigen:
     - {seite: 3, vp: 0x3E40, worte: 122}
     - {seite: 58, vp: 0x3F00, worte: 29}
     - {seite: 99, vp: 0x3F20, worte: 212}
-    # Geführtes Rückspülen: die eine Anweisung (Bild und Text) und die Taste „Start“ oder „Weiter“ von den Seiten 92–97, darüber die Sekunden.
-    # Auf 3 liegt der große Countdown (Seite 98) über den Worten der Waage, 0x3E00
+    # Geführtes Rückspülen: die eine Anweisung (Bild oder Zahl, Text) und die Taste „Start“ oder „Weiter“ von den Seiten 92–98. Über 3 und 2
+    # liegt dieselbe Ansicht als Kopie der ganzen Seite, in den Worten der Waage (0x3E00) und der Leiste (0x3D00)
     - {seite: 36, vp: 0x3130, worte: 24}
-    - {seite: 36, vp: 0x3150, worte: 12}
   # QR-Codes, die das Display selbst aus dem Text ab vp zeichnet (Typ 0x25, DGUS V4.3 §8.4.4): 45 × 45 Module, einheit Pixel je
   # Modul. Am Gerät noch unbewiesen; Name, Passwort und Adresse stehen deshalb auch als Text auf den Seiten
   qr_variablen:
@@ -306,6 +305,7 @@ t5:
       "Ende des Bezugs": {en: "End of shot", it: "Fine erogazione", fr: "Fin de l’extraction", sv: "Bryggningens slut"}
       "Automatik": {en: "Automatic", it: "Auto", fr: "Auto", sv: "Automatik"}
       "Ende": {en: "End", it: "Fine", fr: "Fin", sv: "Slut"}
+      "Brew Ratio": {en: "Brew ratio", it: "Brew ratio", fr: "Brew ratio", sv: "Brew ratio"}
       "Gewicht": {en: "Weight", it: "Peso", fr: "Poids", sv: "Vikt"}
       "Zeit": {en: "Time", it: "Tempo", fr: "Temps", sv: "Tid"}
       "Was zuerst eintritt": {en: "Whichever comes first", it: "Ciò che arriva prima", fr: "Au premier atteint", sv: "Det som inträffar först"}
@@ -419,6 +419,7 @@ t5:
       "Hebel hoch": {en: "Lever up", it: "Leva su", fr: "Levier en haut", sv: "Spak upp"}
       "Hebel runter": {en: "Lever down", it: "Leva giù", fr: "Levier en bas", sv: "Spak ner"}
       "Pause": {en: "Pause", it: "Pausa", fr: "Pause", sv: "Paus"}
+      "Spülen": {en: "Flushing", it: "Lavaggio", fr: "Rinçage", sv: "Spolar"}
       "Start": {en: "Start", it: "Avvia", fr: "Démarrer", sv: "Starta"}
       "Weiter": {en: "Continue", it: "Avanti", fr: "Continuer", sv: "Fortsätt"}
       "Fertig": {en: "Done", it: "Fatto", fr: "Terminé", sv: "Klart"}
@@ -520,11 +521,12 @@ t5:
       esp_wahl_hand: {art: wahl, wahl: 1, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
       esp_wahl_maschine: {art: wahl, wahl: 2, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
       esp_wahl_heiss: {art: wahl, wahl: 3, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
-      # Seite 58 „Ende des Bezugs“: vier Zeilen, 1 aus, 2 Gewicht, 3 Zeit, 4 was zuerst eintritt
-      esp_ende_1: {art: wahl, wahl: 1, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
-      esp_ende_2: {art: wahl, wahl: 2, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
-      esp_ende_3: {art: wahl, wahl: 3, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
-      esp_ende_4: {art: wahl, wahl: 4, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
+      # Seite 58 „Ende des Bezugs“: fünf Zeilen, 1 aus, 2 Gewicht, 3 Zeit, 4 was zuerst eintritt, 5 Brew Ratio (steht unter Gewicht)
+      esp_ende_1: {art: wahl, wahl: 1, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
+      esp_ende_2: {art: wahl, wahl: 2, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
+      esp_ende_3: {art: wahl, wahl: 3, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
+      esp_ende_4: {art: wahl, wahl: 4, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
+      esp_ende_5: {art: wahl, wahl: 5, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
       # Seite 57 „Uhrzeit“: − und + einer Zeile, nur bei „Manuell“ (1)
       esp_steller: {zelle: [146, 38], grund: grund, werte: [{name: an, form: [
           {rect: [1, 1, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 10, y: 10, g: 18, f: text, strich: 2.0},
@@ -614,8 +616,9 @@ t5:
       # Seite 57 „Uhrzeit“: Quelle, − und + (die Ziffern stehen als Basisgrafik darüber)
       - {name: esp_ende_aus, vp: 0x3F1D, satz: esp_ende_1, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 70}]}
       - {name: esp_ende_gewicht, vp: 0x3F1D, satz: esp_ende_2, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 118}]}
-      - {name: esp_ende_zeit, vp: 0x3F1D, satz: esp_ende_3, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 166}]}
-      - {name: esp_ende_zuerst, vp: 0x3F1D, satz: esp_ende_4, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 214}]}
+      - {name: esp_ende_zeit, vp: 0x3F1D, satz: esp_ende_3, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 214}]}
+      - {name: esp_ende_zuerst, vp: 0x3F1D, satz: esp_ende_4, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 262}]}
+      - {name: esp_ende_verhaeltnis, vp: 0x3F1D, satz: esp_ende_5, elemente: [{versatz: 0}], orte: [{seiten: [58], x: 270, y: 166}]}
       - {name: esp_uhr_internet, vp: 0x3D46, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [57], x: 270, y: 70}]}
       - {name: esp_uhr_manuell, vp: 0x3D46, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [57], x: 270, y: 118}]}
       - {name: esp_uhr_steller, vp: 0x3D47, satz: esp_steller, elemente: [{namen: {an: 1}}], orte: [{seiten: [57], x: 155, y: 181}, {seiten: [57], x: 155, y: 229},
@@ -823,7 +826,6 @@ t5:
       0x3126: {name: esp_sp_reiniger, status: esp, anzeigen: true}
       0x3128: {name: esp_sp_klar, status: esp, anzeigen: true}
       0x3130: {name: esp_sp_bild, status: esp, anzeigen: true}
-      0x3150: {name: esp_sp_sekunden, status: esp, anzeigen: true}
     # Menü: zwei Zeichen im Kopf wie „kopieren“ im Kopf des Kalenders (24 px, Rand 20). Zeilen und Helligkeit bleiben
     zusatz:
       - {seiten: [4], elemente: [
@@ -926,12 +928,13 @@ t5:
       - {name: bezug_ziel_plus, seiten: [3], rechteck: [228, 416, 319, 479], code: 218}
       - {name: ende_aus, seiten: [58], rechteck: [0, 64, 319, 111], code: 219}
       - {name: ende_gewicht, seiten: [58], rechteck: [0, 112, 319, 159], code: 220}
-      - {name: ende_zeit, seiten: [58], rechteck: [0, 160, 319, 207], code: 221}
-      - {name: ende_zuerst, seiten: [58], rechteck: [0, 208, 319, 255], code: 222}
-      - {name: ende_g_minus, seiten: [58], rechteck: [136, 308, 227, 359], code: 223}
-      - {name: ende_g_plus, seiten: [58], rechteck: [228, 308, 319, 359], code: 224}
-      - {name: ende_s_minus, seiten: [58], rechteck: [136, 360, 227, 411], code: 225}
-      - {name: ende_s_plus, seiten: [58], rechteck: [228, 360, 319, 411], code: 226}
+      - {name: ende_verhaeltnis, seiten: [58], rechteck: [0, 160, 319, 207], code: 161}
+      - {name: ende_zeit, seiten: [58], rechteck: [0, 208, 319, 255], code: 221}
+      - {name: ende_zuerst, seiten: [58], rechteck: [0, 256, 319, 303], code: 222}
+      - {name: ende_g_minus, seiten: [58], rechteck: [136, 356, 227, 407], code: 223}
+      - {name: ende_g_plus, seiten: [58], rechteck: [228, 356, 319, 407], code: 224}
+      - {name: ende_s_minus, seiten: [58], rechteck: [136, 408, 227, 459], code: 225}
+      - {name: ende_s_plus, seiten: [58], rechteck: [228, 408, 319, 459], code: 226}
       - {name: shots_taste, seiten: [32], rechteck: [0, 388, 319, 435], code: 197}
       # „Datum / Uhrzeit“: auf „Region“ wie bisher im Menü. Auf 39 weist der Kern jede Taste ab, und „Region“ leitet er ohne ESP
       # wieder nach 39: deshalb über die eigene Seite 56, die das Display selbst öffnet
@@ -1052,6 +1055,7 @@ t5:
       - {code: 178, seiten: [4], grund: "Menüzeile „Shots“ an der Stelle von „Shot-Ziel“: neuer Code, geht an den ESP"}
       - {code: 179, seiten: [26], grund: "„Neues Rezept“: neuer Code, geht an den ESP"}
       - {code: 160, seiten: [31], grund: "„Löschen“ auf „Rezept“: neuer Code, geht an den ESP"}
+      - {code: 161, seiten: [58], grund: "„Brew Ratio“ auf „Ende des Bezugs“: neuer Code, geht an den ESP"}
       - {code: 49, seiten: [54], grund: "Nein auf „Weiter füllen?“: neuer Code der eigenen Software, Rockets Software kennt
          ihn nicht"}
     seiten:
@@ -1168,14 +1172,15 @@ t5:
       # Wann ein Bezug von selbst endet: Wahl und Ziele, die allgemein gelten (wie in der App). Zeilen und − Wert + wie auf 29
       - {id: 58, name: ende_des_bezugs, kopf: "Ende des Bezugs", kopf_fest: true, elemente: [
           {reihe: 64, hoehe: 48, text: "Von Hand", fest: true}, {reihe: 112, hoehe: 48, text: "Gewicht", fest: true},
-          {reihe: 160, hoehe: 48, text: "Zeit", fest: true}, {reihe: 208, hoehe: 48, text: "Was zuerst eintritt", ohne_linie: true, fest: true},
-          {text: "ZIEL", x: 20, y: 300, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
-          {reihe: 308, text: "Gewicht", fest: true},
-          {rect: [156, 316, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 325, g: 18, f: text, strich: 2.0},
-          {rect: [264, 316, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 325, g: 18, f: text, strich: 2.0},
-          {reihe: 360, text: "Zeit", ohne_linie: true, fest: true},
-          {rect: [156, 368, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 377, g: 18, f: text, strich: 2.0},
-          {rect: [264, 368, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 377, g: 18, f: text, strich: 2.0}]}
+          {reihe: 160, hoehe: 48, text: "Brew Ratio", fest: true}, {reihe: 208, hoehe: 48, text: "Zeit", fest: true},
+          {reihe: 256, hoehe: 48, text: "Was zuerst eintritt", ohne_linie: true, fest: true},
+          {text: "ZIEL", x: 20, y: 348, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
+          {reihe: 356, text: "Gewicht", fest: true},
+          {rect: [156, 364, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 373, g: 18, f: text, strich: 2.0},
+          {rect: [264, 364, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 373, g: 18, f: text, strich: 2.0},
+          {reihe: 408, text: "Zeit", ohne_linie: true, fest: true},
+          {rect: [156, 416, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 425, g: 18, f: text, strich: 2.0},
+          {rect: [264, 416, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 425, g: 18, f: text, strich: 2.0}]}
       - {id: 51, name: status_led, kopf: "Status-LED", elemente: [
           {reihe: 64, hoehe: 48, text: "Eingeschaltet", ohne_linie: true},
           {text: "IM STANDBY", x: 20, y: 146, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},

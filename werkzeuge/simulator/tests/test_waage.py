@@ -18,6 +18,46 @@ KERN = pathlib.Path(__file__).resolve().parents[3] / "firmware/n/components/n_ke
 QUELLE = (pathlib.Path(__file__).resolve().parents[3] / "firmware/n/main/waage_ws.c").read_text(encoding="utf-8")
 
 
+QUELLE2 = (pathlib.Path(__file__).resolve().parents[3] / "firmware/n/main/waage_zwei.c").read_text(encoding="utf-8")
+
+
+class Dosis(unittest.TestCase):
+    """Zweite Waage: main/waage_zwei.c"""
+    def test_felder_wie_am_geraet(self):
+        am_geraet = set(re.findall(r'(?:Add\w+ToObject|\w+_oder_null)\(j, "(\w+)"', QUELLE2)) | {"gefunden"}
+        self.assertEqual(am_geraet - {"stapel_frei"}, set(waage.WaageDosis().stand()))
+
+    def test_wiegen(self):
+        d = waage.WaageDosis()
+        self.assertEqual("aus", d.post({"aktion": "wiegen"})[1]["zustand"])
+        self.assertEqual(409, d.post({"aktion": "leer"})[0])
+        d.post({"aktion": "suchen"})
+        d.suche_ab -= waage.SUCHE_S
+        self.assertEqual({"waage", "hds"}, {f["art"] for f in d.stand()["gefunden"]}, "kein Direktfunk")
+        self.assertEqual(200, d.post({"aktion": "einrichten", "name": "Kaffeewaage"})[0])
+        self.assertEqual("ruht", d.stand()["zustand"], "ohne offenes Blatt nicht verbunden")
+        d.post({"aktion": "wiegen"})
+        d.seit -= 1
+        d.brutto = 450.0
+        self.assertEqual((450.0, 450.0, True), tuple(d.stand()[k] for k in ("brutto_g", "netto_g", "ruhig")))
+        self.assertEqual(450.0, d.post({"aktion": "leer"})[1]["leer_g"])
+        d.brutto = 468.3
+        self.assertEqual(18.3, d.stand()["netto_g"])
+        d.brutto = 18.3
+        self.assertEqual(18.3, d.stand()["netto_g"], "Siebträger tariert")
+        d.bis = 0
+        self.assertEqual(("ruht", None), tuple(d.stand()[k] for k in ("zustand", "netto_g")))
+        self.assertEqual((False, 450.0), tuple(d.post({"aktion": "entfernen"})[1][k] for k in ("eingerichtet", "leer_g")))
+
+    def test_leergewicht_von_hand(self):
+        d = waage.WaageDosis()
+        self.assertEqual((200, 410), (lambda a: (a[0], a[1]["leer_g"]))(d.post({"aktion": "leer", "g": 410})))
+        for g in (49, 2001, "410", True):
+            self.assertEqual(422, d.post({"aktion": "leer", "g": g})[0], g)
+        self.assertEqual(410, d.stand()["leer_g"])
+        self.assertIsNone(d.post({"aktion": "leer", "g": None})[1]["leer_g"])
+
+
 class Rest(unittest.TestCase):
     def test_felder_wie_am_geraet(self):
         am_geraet = set(re.findall(r'(?:Add\w+ToObject|text_oder_null)\(j, "(\w+)"', QUELLE))
@@ -160,6 +200,35 @@ class Live(unittest.TestCase):
         w = self.waage()
         self.assertEqual((30, "regel", False, True), (w["ziel_g"], w["ziel_quelle"], w["von_hand"], w["beenden"]))
         self.api("POST", "regel/waage", {"aktion": "ziel", "ziel_g": 1}, 400)
+
+    def test_brew_ratio(self):
+        """Wie test_brew_ratio in firmware/n/test/diag_test.c: gewogene Dosis × Verhältnis, nur für den nächsten Kaffee"""
+        self.einrichten()
+        self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 36, "shot.dosis_doppelt_g": 18})
+        laufen(self.k, 1)
+        steht = lambda: tuple(self.waage()[x] for x in ("ziel_g", "ziel_quelle", "dosis_g", "dosis_gemessen"))   # noqa: E731
+        dosis = lambda g, status=200: self.api("POST", "regel/waage", {"aktion": "dosis", "g": g}, status)      # noqa: E731
+        self.assertEqual((36, "regel", 18, False), steht())
+        dosis(18.6)
+        self.assertEqual((36, "regel", 18.6, True), steht(), "„Gewicht“ ist ein festes Ziel")
+        self.api("PUT", "regeln", {"shot.ende_art": "verhaeltnis"})
+        laufen(self.k, 1)
+        self.assertEqual((37.2, "dosis", 18.6, True), steht())
+        self.assertTrue(self.waage()["beim_bezug"], "der Hebel schaltet die Waage ein")
+        for falsch in (9, 26, 0, "18"):
+            dosis(falsch, 400)
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 5})
+        laufen(self.k, 25)
+        self.assertEqual((37.2, "dosis", 18.6, True), steht(), "Spülen verbraucht sie nicht")
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 60})
+        laufen(self.k, 5)
+        dosis(17.5, 400)
+        laufen(self.k, 60)
+        self.assertEqual((37.2, 18.6), (self.eintrag()["waage"]["ziel_g"], self.eintrag()["waage"]["dosis_g"]))
+        self.assertEqual((36, "regel", 18, False), steht())
+        dosis(18.3)
+        dosis(None)
+        self.assertEqual((36, "regel", 18, False), steht())
 
     def test_gewicht_zaehlt_nicht(self):
         self.einrichten()
