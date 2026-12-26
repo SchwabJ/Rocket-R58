@@ -53,8 +53,8 @@ typedef struct {
     bool da, info_da;
     nwk_maschine_t m;                 // letzte bekannte Lage
     bool m_da, m_weg;                 // m_weg: Hauptplatine gerade nicht zu hören, m ist von vorher
-    bool ohne_offen;                  // waage.beim_bezug ging auf „aus“: ausschalten, sobald nichts mehr nachtropft
     bool an_offen, aus_offen;
+    bool hebel_mit;                   // sie ist beim Bezug an, vom Hebel oder von Hand: Danach geht sie wieder aus
     bool hebel_offen;                 // der Hebel war oben, noch keine Frist danach
     bool frist;                       // nach dem Bezug: ab frist_ab zählt aus_nach_min, dann einmal „aus“
     int64_t frist_ab;

@@ -416,25 +416,24 @@ bool nww_rein(nww_t *w, int64_t ms, const uint8_t *d, size_t n)
 }
 
 // ------------------------------------------------------------------ Befehle
-// „an“ nur, wenn der Hebel hochgeht, „aus“ einmal nach dem Bezug (aus_nach_min) und einmal beim Wechsel in den Standby. Wer die Waage
-// sonst von Hand einschaltet, behält sie an
+// „an“ nur, wenn der Hebel hochgeht und der Bezug nach Gewicht endet, „aus“ einmal nach dem Bezug (aus_nach_min) und einmal beim Wechsel
+// in den Standby. Wer sie am Display oder in der App einschaltet, startet dieselbe Frist
 void nww_maschine(nww_t *w, int64_t ms, const nwk_maschine_t *m)
 {
     w->m_weg = !m->bekannt;
     if (w->m_weg) return;
     const bool erste = !w->m_da, oben = m->hebel && !m->standby, war_oben = w->m.hebel && !w->m.standby;
     if (m->standby) {
-        w->an_offen = w->frist = w->hebel_offen = w->ohne_offen = false;
-        if (!erste && !w->m.standby) w->aus_offen = true;
+        w->an_offen = w->hebel_offen = false;
+        if (!erste && !w->m.standby) {
+            w->aus_offen = true;
+            w->frist = false;
+        }
     } else {
         w->aus_offen = false;
-        if (!erste && m->ohne != w->m.ohne) {
-            w->ohne_offen = m->ohne;
-            w->an_offen = !m->ohne && w->offen;
-            if (m->ohne) w->frist = false;
-        }
         if (oben && !war_oben && !erste) {
             // Der Hebel zählt nur im Augenblick: ohne Verbindung wird nichts nachgeholt
+            w->hebel_mit = !m->ohne || w->frist;   // läuft die Frist noch, ist sie an
             w->an_offen = w->offen && !m->ohne;
             w->hebel_offen = true;
             w->frist = false;
@@ -442,7 +441,7 @@ void nww_maschine(nww_t *w, int64_t ms, const nwk_maschine_t *m)
         if (m->bezug) w->frist = false;
         // Der Bezug kann vor dem Hebel enden (Stopp nach Gewicht), der Hebel ohne Bezug hochgehen (Maschine noch kalt)
         if ((!m->bezug && w->m.bezug) || (!oben && w->hebel_offen)) {
-            w->frist = !m->ohne;
+            w->frist = w->hebel_mit;
             w->hebel_offen = false;
             w->frist_ab = ms;
         }
@@ -481,10 +480,10 @@ bool nww_takt(nww_t *w, int64_t ms)
     if (!hds && !w->info_gefragt) w->info_gefragt = befehl(w, "info");
     if (w->an_offen && einschalten(w)) w->an_offen = false;
     if (w->aus_offen && ausschalten(w)) w->aus_offen = false;
-    if (w->ohne_offen && !w->m_weg && !w->m.misst && ausschalten(w)) w->ohne_offen = false;
     if (w->wunsch != NWW_W_KEINER && (w->wunsch == NWW_W_TARA ? befehl(w, "tare") : w->wunsch == NWW_W_AN ? einschalten(w) : ausschalten(w))) {
         if (w->wunsch == NWW_W_AUS) w->frist = false;   // schon geschehen
         else w->frist_ab = ms;        // sie wird gerade gebraucht: Die Frist beginnt neu
+        if (w->wunsch == NWW_W_AN) w->frist = w->hebel_mit = true;
         w->wunsch = NWW_W_KEINER;
     }
     if (w->frist && !w->m.aus_nach_min) w->frist = false;

@@ -167,7 +167,7 @@
     // Vorbrühen beim Bezugsstart, wie es das Logbuch des Kerns liefert
     const vb = einst("vorbruehen_ms") == null ? {} : { vorbruehen_an: vorbr, vorbruehen_ms: einst("vorbruehen_ms"), vorbruehen_pause_ms: einst("vorbruehen_pause_ms") };
     M.bezug = { vb, hebel: Date.now(), pumpe: vorbr ? einst("vorbruehen_ms") / 1000 : 0, pause: vorbr ? einst("vorbruehen_pause_ms") / 1000 : 0,
-      vorher: M.nr, k0: M.k, d0: M.d, min: M.k, kurve: [], naechste: 0, ende: regel("shot.ziel_bis_s"), wahl: waageWahl(), gewogen: S.waage.eingerichtet, hand: false };
+      vorher: M.nr, k0: M.k, d0: M.d, min: M.k, kurve: [], naechste: 0, ende: regel("shot.ziel_bis_s"), wahl: waageWahl(), gewogen: S.waage.eingerichtet && (waageMit() || waageWach()), hand: false };
     M.nach = null;
     waageEin();
     zustandSetzen(7);
@@ -656,8 +656,8 @@
   const WAAGE = { eingerichtet: true, name: "Kaffeewaage", adresse: "192.0.2.30", port: 80, art: "waage", fest: false };   // Beispieladresse (RFC 5737)
   const TROPFEN = 6, ANLAUF = 3, NACH = 1.8;   // Sekunden bis zum ersten Tropfen, bis zum vollen Fluss, Gramm nach dem Stopp
   let waageSuche = 0, waageGefunden = false;
-  // Der Hebel schaltet sie ein, das erste Gewicht kommt 1,5 s später. Aus geht sie nach waage.aus_nach_min und mit dem Standby
-  const waageMit = () => regel("waage.beim_bezug") !== "aus";
+  // Endet der Bezug nach Gewicht, schaltet der Hebel sie ein, das erste Gewicht kommt 1,5 s später. Aus geht sie nach waage.aus_nach_min und mit dem Standby
+  const waageMit = () => ["gewicht", "zuerst"].includes(waageWahl().art);
   const waageEin = () => { if (!waageMit()) return; if (M.waageAus) { M.waageAus = false; M.waageAb = Date.now() + 1500; } M.waageFrist = null; };
   const waageAus = () => { M.waageAus = true; M.waageFrist = null; };
   const waageWach = () => S.waage.eingerichtet && !M.waageAus && Date.now() >= (M.waageAb || 0);
@@ -669,7 +669,7 @@
   function waageWahl() {
     const r = S.rezepte.find(x => x.id === S.aktiv);
     return { ziel: r?.ausbeute_g ?? regel("shot.ausbeute_g"), quelle: r?.ausbeute_g != null ? "rezept" : "regel", dosis: r?.dosis_g ?? regel("shot.dosis_doppelt_g"),
-      art: (a => waageMit() ? a : { gewicht: "aus", zuerst: "zeit" }[a] || a)(r?.ende_art ?? regel("shot.ende_art")), artQuelle: r?.ende_art ? "rezept" : "regel", zeit: r?.ende_s ?? r?.ziel_bis_s ?? regel("shot.ende_s"),
+      art: r?.ende_art ?? regel("shot.ende_art"), artQuelle: r?.ende_art ? "rezept" : "regel", zeit: r?.ende_s ?? r?.ziel_bis_s ?? regel("shot.ende_s"),
       grenze: regel("shot.ende_notgrenze_s") || 0, tropfen: regel("shot.ende_ab") === "tropfen" };
   }
   function waageSchluss(b, s) {
@@ -731,7 +731,7 @@
     if (a === "tara" || a === "an" || a === "aus") {
       if (!x.eingerichtet) return [409, { fehler: "Die Waage ist nicht verbunden", code: "getrennt" }];
       if (a === "aus") waageAus();
-      else { if (a === "an") M.waageAus = false; if (M.waageFrist) M.waageFrist = Date.now(); }
+      else { if (a === "an") M.waageAus = false; if (a === "an" || M.waageFrist) M.waageFrist = Date.now(); }
       gesendetAm = 0;
       return [202, { ok: true }];
     }

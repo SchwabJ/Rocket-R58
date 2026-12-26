@@ -113,7 +113,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Kaffeewaage", self.a["funde"][0])
         self.assertIn("Tariert", self.a["tara"])
         self.assertEqual("Festlegen", self.a["ohneZiel"])
-        for t in ("Verbunden", "Kaffeewaage", "0,0 g", "Tarieren", "Beim Bezug nutzen", "Waage entfernen"):
+        for t in ("Verbunden", "Kaffeewaage", "0,0 g", "Tarieren", "Automatisch ausschalten", "Waage entfernen"):
             self.assertIn(t, self.a["verbunden"])
         self.assertEqual([], self.a["wahlAufWaage"], "das Ende des Bezugs steht unter Kaffee")
         for t in ("30 g", "39 s"):
@@ -130,7 +130,7 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Antwortet nicht", self.a["stumm"])
         self.assertNotIn(" g", self.a["stumm"])
         self.assertIn("Sucht", self.a["verbindet"])
-        self.assertIn("Einschalten", self.a["schlaeft"])
+        self.assertNotIn("Tarieren", self.a["schlaeft"], "aus: nur der Schalter")
 
     def test_aus_zwischen_den_bezuegen(self):
         self.assertRegex(self.a["ausSeite"], r"^Aus\n")
@@ -144,7 +144,7 @@ class Oberflaeche(unittest.TestCase):
     def test_ausschalten_nach_dem_bezug(self):
         self.assertFalse(self.a["ausOhne"], "ohne Waage gibt es die Zeile nicht")
         self.assertEqual(3, self.a["ausNach"][1])
-        for t in ("Ausschalten nach dem Bezug", "3 min"):
+        for t in ("Automatisch ausschalten", "3 min"):
             self.assertIn(t, self.a["ausNach"][0].replace("\n", " "))
         self.assertIn("Standby", self.a["ausNachInfo"], "die Erklärung steht nur hinter dem Info-Symbol")
         self.assertNotIn("Standby", self.a["ausNach"][0])
@@ -190,20 +190,23 @@ class Oberflaeche(unittest.TestCase):
 
     def test_kaffee_ziele(self):
         ohne, mit = self.a["kaffeeOhneRezept"], self.a["kaffeeMitRezept"]
-        for t in ("Waage beim Bezug nutzen", "Shot-Ziel", "Vorbrühen", "Ende des Bezugs", "30 g oder 39 s"):
+        for t in ("Shot-Ziel", "Vorbrühen", "Ende des Bezugs", "30 g oder 39 s"):
             self.assertIn(t, ohne)
         self.assertEqual(0, mit["ziele"], "ein aktives Rezept bestimmt die Ziele allein")
-        self.assertIn("Stopp bei 32 g oder 30 s", mit["kopf"])
+        self.assertNotIn("Waage", ohne + mit["alles"], "das Rezept entscheidet, ein zweiter Schalter daneben wäre doppelt")
 
-    def test_schalter_beim_bezug(self):
-        an, aus = self.a["startAn"], self.a["startAus"]
-        self.assertIn("Stopp bei 30 g oder 39 s", an[0].replace("\u00a0", " "))
-        self.assertEqual("true", an[1])
-        self.assertNotIn("Stopp", aus[0])
-        self.assertEqual(["false", "zeit", 30, "aus", "zuerst"], aus[1:], "Einstellungen bleiben, die Waage geht aus")
-        self.assertIn("Beim Bezug nutzen", self.a["seiteAus"])
-        self.assertNotIn("Ende des Bezugs", self.a["seiteAus"])
-        self.assertEqual("zuerst", self.a["wiederAn"])
+    def test_schalter_schaltet_nur_die_waage(self):
+        """Startseite: zusätzliches An und Aus. Gramm und Sekunden stehen im Rezept, nicht hier; das Ende des Bezugs bleibt, wie es ist"""
+        aus, sofort, an, wieder = self.a["schalter"]
+        self.assertEqual(["Waage", "false", "aus"], aus)
+        self.assertEqual("true", sofort, "steht gleich um, auch wenn das erste Gewicht noch fehlt")
+        self.assertEqual(["Waage", "true", "an"], an)
+        self.assertEqual(["Waage", "false", "aus"], wieder)
+        self.assertEqual(["zuerst", 30], self.a["schalterEnde"])
+        self.assertEqual("true", self.a["schalterFest"], "im Bezug geht sie nicht aus")
+
+    def test_rezept_entscheidet(self):
+        self.assertEqual(["aus", "an"], self.a["hebel"], "Zeit: Der Hebel lässt sie aus. Was zuerst eintritt: Er schaltet sie ein")
 
     def test_entfernen(self):
         self.assertFalse(self.a["entfernt"])

@@ -289,49 +289,34 @@ static void neu(aus_t *a, bool hds, uint8_t min)
     KAM(a, hds ? "rate 10k" : "info");
 }
 
-// waage.beim_bezug aus: Der Hebel schaltet sie nicht ein. Das Umstellen selbst schaltet sie gleich mit
+// Das Rezept endet nicht nach Gewicht: Der Hebel schaltet sie nicht ein. Ein anderes Rezept zu wählen schaltet nichts, erst der nächste Hebel
 static void ohne(void)
 {
     static aus_t a;
     neu(&a, false, 2);
     a.m.ohne = true;
-    weiter(&a, 1);
-    KAM(&a, "aus");
+    weiter(&a, 5);
+    KAM(&a, "");
     bezug(&a, 30);
     weiter(&a, 300);
     KAM(&a, "");
     a.m.ohne = false;
-    weiter(&a, 1);
-    KAM(&a, "an");
-    bezug(&a, 30);
-    weiter(&a, 118);
-    KAM(&a, "an aus");
-    bezug(&a, 30);                                // während des Nachtropfens umgestellt: „aus“ wartet
-    a.m.misst = a.m.ohne = true;
     weiter(&a, 5);
-    KAM(&a, "an");
-    a.m.misst = false;
-    weiter(&a, 1);
-    KAM(&a, "aus");
+    KAM(&a, "");
+    bezug(&a, 30);
+    a.m.ohne = true;                              // gleich danach das Rezept gewechselt: Wer sie einschaltet, schaltet sie auch aus
+    weiter(&a, 125);
+    KAM(&a, "an aus");
+    a.m.ohne = false;
+    a.m.hebel = a.m.bezug = a.m.misst = true;     // und mitten im Bezug
+    weiter(&a, 5);
+    a.m.ohne = true;
+    weiter(&a, 20);
+    a.m.hebel = a.m.bezug = a.m.misst = false;
+    weiter(&a, 125);
+    KAM(&a, "an aus");
     weiter(&a, 300);
     KAM(&a, "");
-    a.m.standby = true;
-    weiter(&a, 1);
-    KAM(&a, "aus");
-    a.m.ohne = false;                             // im Standby bleibt sie aus
-    weiter(&a, 5);
-    a.m.standby = false;
-    weiter(&a, 5);
-    KAM(&a, "");
-    neu(&a, false, 2);                            // Neustart des ESP mit der Regel auf „aus“: nichts schalten
-    static aus_t b;
-    memset(&b, 0, sizeof b);
-    b.ms = 1000;
-    b.m = (nwk_maschine_t){.bekannt = true, .aus_nach_min = 2, .ohne = true};
-    nww_init(&b.w, zufall);
-    verbinden(&b.w, b.ms);
-    weiter(&b, 5);
-    KAM(&b, "info");
 }
 
 static void frist(void)
@@ -347,10 +332,31 @@ static void frist(void)
     KAM(&a, "aus");
     weiter(&a, 600);
     KAM(&a, "");
-    // Von Hand oder über die App an, ohne Frist: Die Maschine lässt sie an
+    // Am Display oder in der App eingeschaltet: Dieselbe Frist läuft ab da
     a.w.wunsch = NWW_W_AN;
-    weiter(&a, 900);
+    weiter(&a, 119);
     KAM(&a, "an");
+    weiter(&a, 2);
+    KAM(&a, "aus");
+    // … auch über einen Bezug hinweg, den das Rezept ohne Waage beendet: Danach zählt sie neu
+    a.m.ohne = true;
+    a.w.wunsch = NWW_W_AN;
+    weiter(&a, 60);
+    bezug(&a, 90);
+    KAM(&a, "an");
+    weiter(&a, 117);
+    KAM(&a, "aus");
+    // … und wenn sie erst im Bezug dazukommt
+    a.m.hebel = a.m.bezug = a.m.misst = true;
+    weiter(&a, 5);
+    a.w.wunsch = NWW_W_AN;
+    weiter(&a, 200);
+    a.m.hebel = a.m.bezug = a.m.misst = false;
+    weiter(&a, 119);
+    KAM(&a, "an");
+    weiter(&a, 2);
+    KAM(&a, "aus");
+    a.m.ohne = false;
     // Zweiter Bezug in der Frist: Sie beginnt nach dessen Ende neu
     bezug(&a, 30);
     weiter(&a, 100);
@@ -393,9 +399,9 @@ static void frist(void)
     a.m.standby = true;
     weiter(&a, 1);
     KAM(&a, "aus");
-    a.w.wunsch = NWW_W_AN;
+    a.w.wunsch = NWW_W_AN;                        // im Standby eingeschaltet, etwa für die Bohnen
     weiter(&a, 300);
-    KAM(&a, "an");
+    KAM(&a, "an aus");
     a.m.standby = false;
     weiter(&a, 300);
     KAM(&a, "");
@@ -423,7 +429,7 @@ static void frist(void)
     KAM(&a, "");
     weiter(&a, 2);
     KAM(&a, "aus");
-    // Über die App tariert oder eingeschaltet: Die Frist beginnt neu. Ausgeschaltet: Es gibt nichts mehr zu tun
+    // Über die App tariert oder eingeschaltet: Die Frist beginnt neu. Ausgeschaltet: Es gibt nichts mehr zu tun, bis sie wieder an ist
     for (int i = 0; i < 2; i++) {
         bezug(&a, 30);
         weiter(&a, 100);
@@ -438,7 +444,7 @@ static void frist(void)
     weiter(&a, 1);
     a.w.wunsch = NWW_W_AN;
     weiter(&a, 300);
-    KAM(&a, "an aus an");
+    KAM(&a, "an aus an aus");
     // Hauptplatine nicht zu hören: Ob ein Bezug läuft, ist unbekannt. Also warten
     bezug(&a, 30);
     KAM(&a, "an");

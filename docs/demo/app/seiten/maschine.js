@@ -12,8 +12,7 @@ import { halteBinden, haltSchritt } from "../stellen.js";
 import { urteilJetzt, zielText } from "../ziel.js";
 import { durchUhr } from "../durch.js";
 import { muehleLaden, muehleZeile, muehleKlick } from "../muehle.js";
-import { shotMitWaage, shotWahl, shotWahlKlick, waageZeile, merken } from "../waage.js";
-import { geraeteBinden } from "../geraete.js";
+import { shotMitWaage, shotWahl, shotWahlKlick, waageZeile, waageKlick } from "../waage.js";
 import { t as tr, kernText } from "../sprache.js";
 import { I, DREH, URTEIL, farbeUrteil, zielJetzt, zielLetzter, regelHinweis, schalter, blatt, info, mitInfo, nurAnzeige,
   rezeptZeile, rezeptName, zustandPunkt, kesselBlock, shotSaeulen, shotLeiste, sollGross, zeitplanZeile as zeitplanBaustein } from "../ui.js";
@@ -419,7 +418,7 @@ export default function seite() {
   // Klicks auf der Seite und im Blatt „Soll ändern“
   async function klick(ev) {
     if (await quittierKlick(ev)) return;
-    if (await shotWahlKlick(ev, zeichnen)) return;
+    if (await shotWahlKlick(ev, zeichnen) || await waageKlick(ev, zeichnen)) return;
     if (await muehleKlick(ev, muehle)) { await muehleHolen(); return; }
     const k = ev.target.closest("[data-knopf]");
     if (k && !k.disabled) { await absichtSenden(k.dataset.knopf, null); zeichnen(); return; }
@@ -438,7 +437,6 @@ export default function seite() {
     async aufbauen(e) {
       el = e;
       el.addEventListener("click", klick);
-      geraeteBinden(el, r => { merken(r); zeichnen(); });   // Schalter „Waage“
       el.addEventListener("keydown", ev => {
         if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches?.("[data-soll-blatt]")) { ev.preventDefault(); sollBlattOeffnen(); }
       });

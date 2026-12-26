@@ -367,9 +367,8 @@ regeln:
   shot.ende_ab: {standard: hebel, werte: [hebel, tropfen], label: "Bezugszeit zählt ab", text: "hebel = wie auf den Displays, mit Vorbrühen nach dessen Pause; tropfen = ab dem ersten Tropfen auf der Waage, wirkt nur mit Notgrenze"}
   shot.ende_notgrenze_s: {standard: 0, bereich: [0, 180], einheit: s, label: "Notgrenze ab Hebel", text: "spätestens dann endet der Bezug, wenn er überhaupt von selbst endet. 0 = keine"}
   shot.ende_lernen: {standard: an, werte: [an, aus], label: "Nachtropfen lernen", text: "Der Stopp kommt so viel früher, wie erfahrungsgemäß noch nachläuft. an = jeder saubere Bezug verbessert das"}
-  waage.beim_bezug: {standard: an, werte: [an, aus], label: "Waage beim Bezug nutzen", text: "aus = Der Bezug endet nicht nach Gewicht, auch wenn Rezept oder shot.ende_art das sagen, und der Hebel schaltet die Waage nicht ein. Ziel und Rezept bleiben gespeichert. Die Taste oben links am großen Display stellt dasselbe"}
-  # Eingeschaltet wird sie vom Hebel (firmware/n/components/n_kern/src/n_waage_ws.c), mit dem Standby geht sie immer aus.
-  waage.aus_nach_min: {standard: 2, bereich: [0, 60], einheit: min, label: "Waage: Ausschalten nach dem Bezug", text: "Der Hebel schaltet die Waage ein, so lange nach dem Bezug schaltet die Maschine sie wieder aus. 0 = nur mit dem Standby. Wer sie sonst von Hand einschaltet, behält sie an"}
+  # Eingeschaltet wird sie vom Hebel, wenn der Bezug nach Gewicht endet (Rezept oder shot.ende_art; n_waage_ws.c), mit dem Standby geht sie immer aus.
+  waage.aus_nach_min: {standard: 2, bereich: [0, 60], einheit: min, label: "Waage: Automatisch ausschalten", text: "So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn sie am Display oder in der App eingeschaltet wurde. 0 = nur mit dem Standby"}
   # Funk des ESP (firmware/n/components/n_kern/include/n_funk.h). Beendetes Bluetooth kommt erst mit einem Neustart zurück, den macht der ESP
   # selbst und nie während eines Bezugs
   funk.bluetooth: {standard: bedarf, werte: [bedarf, aus], label: "Bluetooth", text: "bedarf = läuft nur, solange noch keine Steuerung (Apple Home) gekoppelt ist; aus = nie, gekoppelt wird dann über das WLAN. Ohne Bluetooth läuft das WLAN außer im Standby ohne Stromsparen, die Werte der Waage kommen schneller an"}

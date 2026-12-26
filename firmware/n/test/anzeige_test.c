@@ -2557,7 +2557,7 @@ static void c_muehle_taste(void *ctx)
 }
 
 // Taste der Waage links neben Ein/Aus: Gold heißt, sie ist wirklich an („zeigt eine aktive Waage, obwohl sie aus
-// ist“). Ein Tipp schaltet sie; ob sie beim Bezug mitmacht, bleibt eine Regel, und nur wer sie einschaltet, setzt die auf „an“
+// ist“). Ein Tipp schaltet sie; ob sie beim Bezug mitmacht, steht im Rezept (Ende des Bezugs)
 static int g_waage_n, g_waage_an;
 static void c_waage_schalten(void *ctx, bool an)
 {
@@ -2585,12 +2585,10 @@ static void kern_waage_taste(void)
     PRUEFE(M.vp[0x305A] == 0 && !g_waage_n, "ohne Waage schaltet nichts");
     nwk_netz_t n = {.eingerichtet = true, .verbunden = true, .schlaeft = true};
     n_waage_netz(K, &n);
-    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.beim_bezug\":\"aus\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
     c_warte(1000);
     PRUEFE(M.vp[0x305A] == 1, "verbunden, aber aus: %d", M.vp[0x305A]);
     c_druecke(144);                               // der Wunsch steht sofort da
     PRUEFE(g_waage_n == 1 && g_waage_an && M.vp[0x305A] == 2 && M.seite == 2, "ein: %d × %d, %d", g_waage_n, g_waage_an, M.vp[0x305A]);
-    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an"), "wer sie einschaltet, will sie auch beim Bezug");
     c_warte(9000);
     PRUEFE(M.vp[0x305A] == 1, "sie ging nicht an: %d", M.vp[0x305A]);
     c_druecke(144);
@@ -2608,7 +2606,6 @@ static void kern_waage_taste(void)
     PRUEFE(M.vp[0x305A] == 2, "wieder da: %d", M.vp[0x305A]);
     c_druecke(144);
     PRUEFE(g_waage_n == 3 && !g_waage_an && M.vp[0x305A] == 1, "aus: %d × %d, %d", g_waage_n, g_waage_an, M.vp[0x305A]);
-    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an"), "beim nächsten Bezug geht sie wieder an");
     n.schlaeft = true;
     n_waage_netz(K, &n);
     c_warte(9000);
@@ -3150,15 +3147,22 @@ static void kern_anzeigen(void)
     PRUEFE(!strcmp(nk_regel_text(K, "shot.ende_art", ""), "aus") && nk_regel_zahl(K, "shot.ausbeute_g", 0) == 28 && nk_regel_zahl(K, "shot.ende_s", 0) == 180,
            "die allgemeinen Regeln bleiben");
     PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, "\"art\":\"zuerst\",\"quelle\":\"rezept\",\"zeit_s\":24"), "Zustand");
-    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.beim_bezug\":\"aus\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
-    c_warte(1000);
-    PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, "\"art\":\"zeit\",\"quelle\":\"rezept\"") && strstr(g_t, "\"beim_bezug\":false"),
-           "ohne Waage bleibt die Zeit");
+    // Das Rezept entscheidet auch, ob der Hebel die Waage einschaltet
+    static const struct { const char *art; bool mit; } MIT[] = {{"zeit", false}, {"aus", false}, {"gewicht", true}, {"zuerst", true}};
+    for (int i = 0; i < 4; i++) {
+        snprintf(g_t, sizeof g_t, "{\"ende_art\":\"%s\"}", MIT[i].art);
+        static char k99[64];
+        snprintf(k99, sizeof k99, "%s", g_t);
+        PRUEFE(c_rest("PUT", "/api/v1/rezepte/1", k99, g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+        c_warte(1000);
+        nwk_maschine_t ma;
+        n_waage_maschine(K, &ma);
+        PRUEFE(ma.ohne == !MIT[i].mit, "%s: Hebel schaltet die Waage %d", MIT[i].art, !ma.ohne);
+        snprintf(k99, sizeof k99, "\"beim_bezug\":%s", MIT[i].mit ? "true" : "false");
+        PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, k99), "%s im Zustand", MIT[i].art);
+    }
     c_druecke(220);
-    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", ""), "an") && nrz_aktiv(K)->ende_art == NWG_ART_GEWICHT + 1, "Gewicht schaltet die Waage wieder zu");
-    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.beim_bezug\":\"aus\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
-    c_warte(1000);
-    PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, "\"art\":\"aus\",\"quelle\":\"rezept\""), "ohne Waage bei „Gewicht“: der Hebel beendet");
+    PRUEFE(nrz_aktiv(K)->ende_art == NWG_ART_GEWICHT + 1, "Gewicht am Display: %d", nrz_aktiv(K)->ende_art);
     // Bezug mit Waage am ganzen Kern: Zustand, Waage, Ziel und Tasten. Vor 1.16 kommt keine Taste an, also steht auch keine da
     for (int fw = 0x010F; fw <= 0x0110; fw++) {
         g_fw = (uint16_t)fw;

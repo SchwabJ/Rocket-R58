@@ -56,7 +56,7 @@ class AlleRegeln(unittest.TestCase):
 
     def test_nur_regelrechner(self):
         # Das Ende nach Gewicht oder Zeit beherrscht jede Platine mit eigener Software (Seite „Waage“), die Originalsoftware nicht
-        ende = {"shot.ausbeute_g", "shot.ende_art", "shot.ende_s", "shot.ende_ab", "shot.ende_notgrenze_s", "shot.ende_lernen", "waage.aus_nach_min", "waage.beim_bezug"}
+        ende = {"shot.ausbeute_g", "shot.ende_art", "shot.ende_s", "shot.ende_ab", "shot.ende_notgrenze_s", "shot.ende_lernen", "waage.aus_nach_min"}
         self.assertEqual({r for r in REGELN if r.startswith("diagnose.")} | ende, filter_aus("NUR_REGEL"))
 
     def test_ohne_freigabe(self):

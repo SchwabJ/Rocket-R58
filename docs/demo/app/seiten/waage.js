@@ -1,17 +1,16 @@
-// Unterseite „Waage“ (Einstellungen › Waage): Funkwaage suchen, einrichten, auf null setzen, beim Bezug nutzen und wieder ausschalten.
+// Unterseite „Waage“ (Einstellungen › Waage): Funkwaage suchen, einrichten, an- und ausschalten, auf null setzen.
 // Zielgewicht und Ende des Bezugs gehören zum Kaffee (Rezept oder seiten/ende.js). Eine Waage der Ersatzplatine ist fest eingebaut: ohne Suche und ohne Entfernen.
 import { esc, setHTML, api, toast, abfrageTakt, S, zahl, w } from "../app.js";
 import { kopfInfo, mitInfo, blatt, DREH, I } from "../ui.js";
 import { regelZeile, regelKlick } from "../komma.js";
 import { wahlZeile, schalterZeile, geraeteBinden } from "../geraete.js";
 import { regelDa, fehltHier } from "../regel.js";
-import { STAND, ENDE, waageLaden, waageJetzt, waageAus, waageZeile, merken } from "../waage.js";
+import { STAND, ENDE, waageLaden, waageJetzt, waageAus, waageZeile, waageKlick, merken } from "../waage.js";
 import { t as tr, kernText } from "../sprache.js";
 
-const INFO_WAAGE = tr("Die Suche findet Waagen in deinem WLAN, die ihr Gewicht über das Netz ausgeben, zum Beispiel die Half Decent Scale. Die Waage muss im selben WLAN sein wie der ESP, die Verbindung bleibt im Haus.\nZum Bezug geht die Waage von selbst an, wenn sie das kann.");
+const INFO_WAAGE = tr("Die Suche findet Waagen in deinem WLAN, die ihr Gewicht über das Netz ausgeben, zum Beispiel die Half Decent Scale. Die Waage muss im selben WLAN sein wie der ESP, die Verbindung bleibt im Haus.\nEndet der Bezug nach Gewicht, geht die Waage mit dem Hebel von selbst an.");
 const INFO_FEIN = tr("Zeit zählt ab: Ab Hebel zählt wie auf den Displays, mit Vorbrühen nach dessen Pause. Ab dem ersten Tropfen braucht eine Notgrenze, sonst zählt der Hebel.\nNotgrenze: So lange läuft ein Bezug höchstens, der von selbst enden soll.\nNachtropfen lernen: Jeder saubere Bezug verbessert, wie viel früher die Pumpe stoppt.");
-const INFO_AUS = tr("Der Hebel schaltet die Waage ein. So lange nach dem Bezug schaltet die Maschine sie wieder aus. Tarierst du sie in dieser Zeit in der App, beginnt die Zeit neu.\nAus: nur zusammen mit dem Standby.\nSchaltest du die Waage sonst selbst ein, bleibt sie an.");
-const INFO_MIT = tr("Aus: Der Bezug endet mit dem Hebel und die Waage bleibt aus. Rezept und Zielgewicht bleiben gespeichert, du findest sie unter Kaffee.\nDieselbe Taste ist am großen Display oben links.");
+const INFO_AUS = tr("So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn du sie selbst einschaltest. Tarierst du sie in dieser Zeit in der App, beginnt die Zeit neu.\nAus: nur zusammen mit dem Standby.");
 const HDS = "Half Decent Scale";
 const gross = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
@@ -28,8 +27,7 @@ export default function seite() {
     const titel = schlaeft ? ENDE.aus : verbunden() && wg?.stand === "still" ? tr("Schickt kein Gewicht") : platine() ? tr("Eingebaut") : gross(STAND[stand.zustand] || stand.zustand);
     const unter = platine() ? "" : [stand.name, stand.adresse].filter(Boolean).join(" · ");
     return `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${esc(titel)}</span>${unter ? `<span class="sub">${esc(unter)}</span>` : ""}</span><span class="r"><b class="waage-zahl">${g}</b></span></div>
-      ${!verbunden() || platine() ? "" : schlaeft ? `<div class="zeile"><span class="links"><span class="titel">${tr("Waage")}</span></span><span class="r"><button type="button" class="knopf klein" data-an>${tr("Einschalten")}</button></span></div>`
-        : `<div class="zeile"><span class="links"><span class="titel">${tr("Auf null setzen")}</span></span><span class="r"><button type="button" class="knopf klein" data-tara ${bezug ? "disabled" : ""}>${tr("Tarieren")}</button></span></div>`}</div>`;
+      ${!verbunden() || platine() ? "" : waageZeile() + (schlaeft ? "" : `<div class="zeile"><span class="links"><span class="titel">${tr("Auf null setzen")}</span></span><span class="r"><button type="button" class="knopf klein" data-tara ${bezug ? "disabled" : ""}>${tr("Tarieren")}</button></span></div>`)}</div>`;
   }
   function suche() {
     if (da() || !stand) return "";
@@ -39,16 +37,11 @@ export default function seite() {
       ${l.length ? `<div class="liste" style="margin-top:12px">${l.map((f, i) => `<button type="button" class="zeile tipp wlan-netz" data-fund="${i}"><span class="links"><span class="titel">${esc(f.name || tr("Waage"))}</span><span class="sub">${esc([f.adresse, f.art === "hds" && HDS].filter(Boolean).join(" · "))}</span></span><span class="r">${I.chev}</span></button>`).join("")}</div>`
         : gesucht && !stand.sucht ? `<p class="lesetext" style="text-align:center">${tr("Nichts gefunden")}</p><div class="wlan-knoepfe" style="margin-top:0"><button type="button" class="wlan-textknopf" data-adresse>${tr("Adresse eingeben")}</button></div>` : ""}`;
   }
-  /** Macht sie beim Bezug mit? Womit er endet, steht im Rezept oder unter Kaffee › Ende des Bezugs. */
-  function beimShot() {
-    const mit = regeln && waageZeile(mitInfo(tr("Beim Bezug nutzen"), INFO_MIT));
-    return mit ? `<div class="abstand"></div><div class="liste">${mit}</div>` : "";
-  }
   function feinZeile() {
     return regeln && S.rdef["shot.ende_art"] && (da() || regeln["shot.ende_art"] !== "aus") ? `<div class="abstand"></div><div class="liste"><button type="button" class="zeile tipp wlan-netz" data-fein><span class="links"><span class="titel">${tr("Feineinstellung")}</span></span><span class="r">${I.chev}</span></button></div>` : "";
   }
   function ausNach() {
-    const t = tr("Ausschalten nach dem Bezug");
+    const t = tr("Automatisch ausschalten");
     return regeln && stand?.eingerichtet && !platine() ? `<div class="abstand"></div><div class="liste">${regelZeile(regeln, "waage.aus_nach_min", t).replace(`>${esc(t)}<`, () => `>${mitInfo(t, INFO_AUS)}<`)}</div>` : "";
   }
   function feinInnen() {
@@ -62,12 +55,11 @@ export default function seite() {
     if (!el) return;
     regeln = S.regeln || regeln;   // auch, was gerade am Display geändert wurde
     if (!regelDa()) { el.innerHTML = fehltHier(regelDa); el.gebaut = false; return; }
-    if (!el.gebaut) { el.innerHTML = `<div class="eng">${["stand", "suche", "mit", "aus", "fein", "weg"].map(t => `<div data-teil="${t}"></div>`).join("")}</div>`; el.gebaut = true; }
+    if (!el.gebaut) { el.innerHTML = `<div class="eng">${["stand", "suche", "aus", "fein", "weg"].map(t => `<div data-teil="${t}"></div>`).join("")}</div>`; el.gebaut = true; }
     const teil = n => el.querySelector(`[data-teil="${n}"]`);
     if (!stand && !platine()) { setHTML(teil("suche"), ""); return; }
     setHTML(teil("stand"), oben());
     setHTML(teil("suche"), suche());
-    setHTML(teil("mit"), beimShot());
     setHTML(teil("aus"), ausNach());
     setHTML(teil("fein"), feinZeile());
     setHTML(teil("weg"), da() && !platine() ? `<div class="wlan-knoepfe"><button type="button" class="wlan-textknopf" data-entfernen>${tr("Waage entfernen")}</button></div>` : "");
@@ -127,7 +119,7 @@ export default function seite() {
     }
     if (auf("[data-suchen]")) { if (await senden({ aktion: "suchen" })) { gesucht = true; await laden(); } return; }
     if (auf("[data-tara]")) { await senden({ aktion: "tara" }, tr("Tariert")); return; }
-    if (auf("[data-an]")) { await senden({ aktion: "an" }); return; }
+    if (await waageKlick(ev, zeichnen)) return;
     if (auf("[data-adresse]")) { adresseFragen(); return; }
     if (auf("[data-fein]")) { feinOeffnen(); return; }
     if (auf("[data-entfernen]")) blatt(`${kopf(tr("Waage entfernen?"))}<div class="wlan-knoepfe"><button type="button" class="knopf haupt" data-b="weg">${tr("Entfernen")}</button></div>`, async aktion => {

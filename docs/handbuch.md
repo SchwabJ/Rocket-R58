@@ -69,7 +69,7 @@ Fühler, Wasser, Ausgänge und Zuordnung lassen sich nicht überspringen.
 - **Bezug:** Hebel hoch startet, Hebel runter stoppt. Stand der Hebel beim Einschalten schon oben, erst einmal nach unten legen.
 - **Temperaturen:** im Menü unter Heizkessel. Kaffee 40 bis 100 °C (vor Hauptplatine 1.12 bis 98 °C), Dampf 40 bis 126 °C. Dort lässt sich auch der Dampfkessel abschalten.
 - **ECO:** im Menü, ab Werk aus. 90 Minuten nach dem letzten Bezug geht die Maschine in Standby. Hebel hoch und wieder runter schaltet sie ein. Das geht nur aus diesem Standby, nicht nach dem Ausschalten von Hand.
-- **Auto-Standby:** ab Werk nach 120 Minuten.
+- **Nach dem letzten Kaffee:** Erst werden die Kessel kühler gehalten („Absenken nach“), später gehen die Heizungen aus („Standby nach“). Einstellen: App › Einstellungen › Temperaturen und Eco. Beispiel: absenken nach 30 Minuten auf 90 °C, Standby nach 60. Der Hebel oder ein Tipp auf das große Display holt die volle Temperatur zurück. Vor dem nächsten Kaffee kurz tippen und warten, sonst startet er noch zu kühl. Ab Werk wird nicht abgesenkt, Standby nach 120 Minuten.
 - **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, von Hand geht es unter Menü › Anzeigen › Region › Uhrzeit.
 - **Kalender:** nur mit ESP. Ohne ihn erscheint „nur mit WLAN-Modul“.
 - **Bohne:** Sie erscheint, wenn die ganze Maschine durchgewärmt ist.
@@ -138,8 +138,8 @@ Im selben WLAN unter rocket.local. Vier Reiter:
 
 | Reiter | Was du dort findest |
 |---|---|
-| Maschine | Zustand, Temperaturen, Ein und Standby, Restzeit, letzter Shot, Zeitplan, Mühle |
-| Kaffee | Rezepte und Zielmarken: Shot-Ziel, Vorbrühen, Ende des Bezugs, Waage beim Bezug nutzen. Mit aktivem Rezept gelten dessen Werte |
+| Maschine | Zustand, Temperaturen, Ein und Standby, Restzeit, letzter Shot, Zeitplan, Waage, Mühle |
+| Kaffee | Rezepte und Zielmarken: Shot-Ziel, Vorbrühen, Ende des Bezugs. Mit aktivem Rezept gelten dessen Werte |
 | Verlauf | „Bezüge“ mit Zeit, Gewicht und Bewertung, „Heizung“ mit beiden Kesseln, Aufheizen und Strom. Welche Hälfte zuerst kommt, änderst du durch Ziehen |
 | Einstellungen | alles Übrige. Manche Werte lassen sich nur im Standby ändern |
 

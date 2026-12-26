@@ -25,16 +25,33 @@ export const waageLaden = async () => { try { return await api("/api/v1/waage");
 export const waageAus = () => waageJetzt()?.stand === "aus";
 /** Nach dem Speichern gilt der Wert sofort, nicht erst mit der nächsten Abfrage. */
 export const merken = r => { if (S.regeln) for (const k in r) if (/^(shot|waage)\./.test(k)) S.regeln[k] = r[k]; };
-let mitVor = null;
-/** Schalter „Waage“ (Startseite, Seite Waage, Taste oben am Display): Macht sie beim Bezug mit? Rezept und Ziel bleiben, wie sie sind. */
-export const beimBezug = () => (S.regeln?.["waage.beim_bezug"] ?? "an") === "an";
-export function waageZeile(titel = tr("Waage")) {
+// Der getippte Schalter gilt, bis der Zustand ihn trägt: Die Waage braucht dafür 1 bis 3 s
+let getippt = null;
+/** Zeile „Waage“ mit Schalter (Startseite, Seite Waage), wie die Taste oben am Display: nur an und aus. Ob sie beim Bezug von selbst
+    angeht und wann er endet, steht im Rezept. Ausgeschaltet wird im Bezug nicht. */
+export function waageZeile() {
   const wg = waageJetzt();
-  if (!wg?.quelle || !S.rdef["waage.beim_bezug"]) return "";
-  const an = beimBezug(), weg = wg.stand === "getrennt", ziel = ["gewicht", "zuerst"].includes(wg.ende?.art);
-  const sub = weg ? tr("antwortet nicht") : an && ziel ? tr("Stopp bei {a}", { a: endeText(wg.ende.art, wg.ziel_g, wg.ende.zeit_s) }) : "";
-  return `<div class="zeile"><span class="links"><span class="titel">${titel}</span>${sub ? `<span class="sub${weg ? " rot" : ""}">${sub}</span>` : ""}</span>
-    <span class="r">${schalter(an, tr("Waage"), `data-regel-setzen="waage.beim_bezug" data-wert="${an ? "aus" : "an"}"`)}</span></div>`;
+  if (wg?.quelle !== "funk") return "";
+  const weg = wg.stand === "getrennt", ist = wg.stand !== "aus";
+  if (getippt && (weg || ist === getippt.an || Date.now() > getippt.bis)) getippt = null;
+  const an = weg ? null : getippt?.an ?? ist;
+  return `<div class="zeile"><span class="links"><span class="titel">${tr("Waage")}</span>${weg ? `<span class="sub rot">${tr("antwortet nicht")}</span>` : ""}</span>
+    <span class="r">${schalter(an, tr("Waage"), weg || an && wg.bezug ? "data-waage-schalten disabled" : "data-waage-schalten")}</span></div>`;
+}
+/** Klick auf den Schalter: true, wenn es einer war. neu() zeichnet die Seite. */
+export async function waageKlick(ev, neu) {
+  const k = ev.target.closest("[data-waage-schalten]");
+  if (!k) return false;
+  if (k.disabled) return true;
+  const an = k.getAttribute("aria-checked") !== "true", meins = getippt = { an, bis: Date.now() + 6000 };
+  neu();
+  try { await api("/api/v1/waage", { methode: "POST", koerper: { aktion: an ? "an" : "aus" } }); }
+  catch (e) {
+    if (getippt === meins) getippt = null;
+    toast(!e.status ? tr("Keine Verbindung zum Gerät.") : kernText(e.daten?.fehler) || tr("Ließ sich nicht schalten."), true);
+    neu();
+  }
+  return true;
 }
 export const waageJetzt = () => regel()?.waage || null;
 /** Eine Waage ist da: über Funk eingerichtet oder auf der Ersatzplatine eingebaut. */
@@ -56,7 +73,6 @@ const lauf = { an: false, ab: null, punkte: [], mit: false };   // ab: ms, zu de
 S.hoerer.add(z => {
   const wg = z?.regel?.waage;
   if (!wg?.quelle) return;
-  if (wg.beim_bezug !== mitVor) { mitVor = wg.beim_bezug; if (S.regeln && mitVor != null) S.regeln["waage.beim_bezug"] = mitVor ? "an" : "aus"; }   // am Display umgeschaltet
   const an = wg.bezug && w("bezug.laeuft") === true, s = w("bezug.dauer_s") || 0, ab = z.ms - s * 1000;
   if (an && (!lauf.an || lauf.ab != null && s > 0 && ab > lauf.ab + 5000)) { lauf.punkte = []; lauf.ab = null; lauf.mit = false; }   // neuer Bezug, auch nach einem Schlaf der App
   // Sie geht erst mit dem Hebel an und schickt 1 bis 3 s kein Gewicht. Verbunden genügt deshalb für die Karte mit Waage. Kommt auch

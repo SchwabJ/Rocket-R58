@@ -4,10 +4,9 @@
 import { einheit, istF, tWert, tZurueck } from "../einheiten.js";
 import { S, tText, esc, setHTML, zahl, uhr, datumKurz, api, toast } from "../app.js";
 import { EINST, einstHolen, einstLaden, vorbruehenKann, vorbruehenKurz, regelDa } from "../regel.js";
-import { ENDE, ENDE_INFO, endeArten, endeText, waageZeile, merken } from "../waage.js";
+import { ENDE, ENDE_INFO, endeArten, endeText } from "../waage.js";
 import { I, blatt, rezeptTeile, rezeptName, rezeptMarke, info, mitInfo, schalter, stepper, zielJetzt } from "../ui.js";
 import { halteBinden } from "../stellen.js";
-import { geraeteBinden } from "../geraete.js";
 import { zielText } from "../ziel.js";
 import { ausgeben, einlesen, planen, dateiname, zuGross, GROSS_TEXT } from "../rezept_datei.js";
 import { t as tr, tn, locale, kernText } from "../sprache.js";
@@ -467,16 +466,16 @@ export default function seite() {
     return h;
   }
 
-  /** Zielmarken über den Rezepten. Ein aktives Rezept bestimmt sie allein, dann bleibt nur der Schalter der Waage. */
+  /** Zielmarken über den Rezepten. Ein aktives Rezept bestimmt sie allein. */
   function ziele() {
     const zeile = (id, titel, wert) => `<a class="zeile tipp zielfenster" href="#/${id}"><span class="links"><span class="titel">${titel}</span></span><span class="r"><span class="nw">${esc(wert)}</span>${I.chev}</span></a>`;
-    const z = zielJetzt(), vb = vorbruehenKurz(), r = S.regeln, l = [waageZeile(tr("Waage beim Bezug nutzen"))];
+    const z = zielJetzt(), vb = vorbruehenKurz(), r = S.regeln, l = [];
     if (daten && daten.aktiv == null) {
       l.push(zeile("shot", tr("Shot-Ziel"), z ? zielText(z) : S.zustand ? tr("nicht festgelegt") : ""));
       if (vb != null) l.push(zeile("vorbruehen", tr("Vorbrühen"), vb));
       if (regelDa() && r?.["shot.ende_art"]) l.push(zeile("ende", tr("Ende des Bezugs"), r["shot.ende_art"] === "aus" ? tr("Von Hand") : endeText(r["shot.ende_art"], r["shot.ausbeute_g"], r["shot.ende_s"])));
     }
-    return l.some(Boolean) ? `<div class="liste">${l.join("")}</div>` : "";
+    return l.length ? `<div class="liste">${l.join("")}</div>` : "";
   }
 
   function zeichnen() {
@@ -510,7 +509,6 @@ export default function seite() {
   return {
     async aufbauen(e) {
       el = e;
-      geraeteBinden(el, x => { merken(x); zeichnen(); });   // Schalter der Waage
       if (!S.regeln) api("/api/v1/regeln").then(zeichnen, () => {});
       el.addEventListener("click", async ev => {
         const t = ev.target;

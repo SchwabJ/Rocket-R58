@@ -1,5 +1,5 @@
 // Seite „Zeitplan“ (Maschine › Zeitplan, früher Reiter „Pläne“): Zeitplan an/aus, Abwesend mit Datum, Pläne mit Schaltern,
-// Bearbeiten in einem Blatt. „Standby bei Pause“ steht unter Einstellungen › Temperaturen und Eco.
+// Bearbeiten in einem Blatt. „Nach dem letzten Kaffee“ (Absenken, Standby) steht unter Einstellungen › Temperaturen und Eco.
 import { S, esc, setHTML, uhr, tagText, w, api, absichtSenden, toast, darfSenden, abfrageTakt } from "../app.js";
 import { I, schalter, blatt, laeuftNoch, nurAnzeige } from "../ui.js";
 import { t as tr, locale } from "../sprache.js";

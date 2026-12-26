@@ -33,7 +33,7 @@ export default function seite() {
     return [
       liste("", [link("#/aussehen", tr("Aussehen"), `${tr("App {a}", { a: name("web.aussehen") })}${ohneDisplay() ? "" : ` · ${tr("Display {a}", { a: name("anzeige.aussehen") })}`}`, SYMBOL.palette),
         S.rdef["anzeige.temperatur"] && link("#/region", tr("Region"), `${einheit()} · ${druckEinheit()}`, SYMBOL.welt)]),
-      liste(tr("Maschine"), [link("#/temperaturen", tr("Temperaturen und Eco"), darfSenden() ? tr("Soll, Aufheizen, Standby bei Pause") : tr("Soll"), SYMBOL.thermo),
+      liste(tr("Maschine"), [link("#/temperaturen", tr("Temperaturen und Eco"), darfSenden() ? tr("Soll, Aufheizen, Absenken, Standby") : tr("Soll"), SYMBOL.thermo),
         da && darfSenden() && link("#/wasser", tr("Wasser und Bezug"), er ? tr("Füllen, Pumpe, Spülen") : tr("Füllen, Bezug, Pumpe"), SYMBOL.tropfen)]),
       liste(tr("Gerät"), [amGeraet.length && link("#/an-der-maschine", tr("An der Maschine"), amGeraet.join(", "), SYMBOL.display),
         link("#/muehle", tr("Mühle"), !muehle ? "" : !muehle.eingerichtet ? tr("nicht eingerichtet") : muehle.anzeige === 3 ? tr("antwortet nicht") : muehle.anzeige === 2 ? tr("An") : tr("Aus"), SYMBOL.muehle),

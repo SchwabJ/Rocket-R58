@@ -1,14 +1,15 @@
 // Seite „Temperaturen und Eco“ (Einstellungen › Temperaturen und Eco, früher Teil von „Kessel“). Die Sollwerte stehen hier
 // nur zum Ansehen: bedient werden sie an einem Ort, im Blatt „Soll ändern“ auf „Maschine“ (Konzept §3.2). Einstellbar sind
-// Standby bei Pause (ein Kasten: Zeiten der Hauptplatine und Absenken von N), Aufheizen und der Fühlerabgleich; auf der
+// „Nach dem letzten Kaffee“ (ein Kasten: Absenken von N und die Standby-Zeiten der Hauptplatine), Aufheizen und der Fühlerabgleich; auf der
 // Ersatzplatine dazu Eco und Standby des Regelrechners. Regler und Abschaltgrenzen liegen unter Technik und Service (Regler, Sicherheitsgrenzen).
 import { einheit } from "../einheiten.js";
-import { S, sollBereich, esc, setHTML, zahl, tZahl, tText, dauerText, w, api, darfSenden, abfrageTakt } from "../app.js";
+import { S, sollBereich, esc, setHTML, zahl, tZahl, tText, w, api, darfSenden, abfrageTakt } from "../app.js";
 import { regelDa, regel, einstLaden, einstAbschnitt, einstZeile, einstBinden, tippt, grad, zurEinstellung, hilfe, mitHilfe, originalDa, EINST, einstSetzen, ruheOk } from "../regel.js";
-import { I, regelZeile, regelKlick, kopfInfo, nurAnzeige, schalter } from "../ui.js";
+import { I, regelZeile, regelKlick, kopfInfo, nurAnzeige, schalter, stepper } from "../ui.js";
 import { summeZuWatt, wattZuSumme, stufen, stufeVon, ampere } from "../heizlast.js";
 import { t as tr, locale } from "../sprache.js";
 
+const INFO_NACH = tr("Gezählt wird ab dem letzten Kaffee oder ab dem Einschalten.\nAbsenken: Beide Kessel bleiben warm, aber kühler. Der Hebel oder ein Tipp auf das große Display holt die volle Temperatur zurück. Tippe vor dem nächsten Kaffee kurz darauf und warte, sonst startet er noch zu kühl.\nStandby: Die Heizungen gehen aus. Er gehört hinter das Absenken, sonst wird nie abgesenkt.\nHebel weckt: Aus diesem Standby schaltet der Hebel die Maschine ein, hoch und wieder herunter. Kaffee läuft dabei nicht.\nBeispiel: absenken nach 30 min, Standby nach 60 min.");
 
 export default function seite() {
   let el, regeln = null, einstGeholt = false;
@@ -26,24 +27,52 @@ export default function seite() {
       <div class="zeile" id="ez-dampf_an"><span class="titel">${tr("Dampfkessel")}</span><span class="r">${an == null ? "–" : an ? tr("an") : tr("aus")}</span></div>
       ${darfSenden() ? `<a class="zeile tipp" href="#/maschine?blatt=soll"><span class="links"><span class="titel kupfer">${tr("Soll ändern")}</span></span><span class="r">${I.chev}</span></a>` : ""}</div>${darfSenden() ? "" : nurAnzeige()}`;
   }
-  // Ein Kasten für alles, was bei Pause passiert. Auf der eigenen Software der Originalplatine stehen ihre beiden Standby-Zeiten
-  // mit darin; ihre „Absenkung in Eco“ fehlt: Sie wirkt nur nach einem Befehl „ECO“, den weder App noch Display senden
-  function pause() {
+  // Ein Kasten in der Reihenfolge, in der es geschieht: erst absenken (N), dann Standby. Die Hauptplatine mit eigener Software hat
+  // dafür zwei Zeiten, seit dem letzten Bezug (eco_*, danach weckt der Hebel) und seit der letzten Bedienung (auto_standby_min), dazu
+  // kann beim ESP noch eine stehen. Hier sind sie eine, die kürzeste gilt. Ihre „Absenkung in Eco“ wirkt nur nach einem Befehl, den niemand sendet
+  let getippt = null, uhr = null;
+  const einst = n => EINST.map[n]?.wert;
+  function standbyNach() {
+    const z = originalDa() ? [einst("eco_an") ? einst("eco_nach_min") : 0, einst("auto_standby_min"), regeln["leerlauf.standby_nach_min"]] : [regeln["leerlauf.standby_nach_min"]];
+    const da = z.filter(v => v > 0);
+    return getippt ?? (da.length ? Math.min(...da) : 0);
+  }
+  // War der Standby aus, weckt der Hebel wie ab Werk bei Rocket. Erst die Zeiten, dann der Schalter: So bleibt der Standby immer an
+  async function standbySichern(v, weckt = einst("eco_an") || !einst("auto_standby_min")) {
+    const plan = v ? { eco_nach_min: v, auto_standby_min: v, eco_an: weckt ? 1 : 0 } : { eco_an: 0, auto_standby_min: 0 };
+    for (const n in plan) if (einst(n) !== plan[n] && !await einstSetzen(n, plan[n])) break;
+    if (regeln["leerlauf.standby_nach_min"] > 0) try { regeln = await api("/api/v1/regeln", { methode: "PUT", koerper: { "leerlauf.standby_nach_min": 0 } }); } catch { /* bleibt, die Zeile zeigt es */ }
+  }
+  /** − oder + an „Standby nach“: 5 min je Schritt, über einer Stunde 10. Gesendet wird, wenn der Finger ruht. */
+  function standbyKlick(r) {
+    const jetzt = standbyNach(), neu = Math.min(Math.max(jetzt, 240), Math.max(0, r > 0 ? jetzt + (jetzt < 60 ? 5 : 10) : jetzt - (jetzt > 60 ? 10 : 5)));
+    getippt = neu;
+    clearTimeout(uhr);
+    uhr = setTimeout(async () => { await standbySichern(neu); if (getippt === neu) getippt = null; zeichnen(); }, 700);
+    zeichnen();
+  }
+  async function hebelWeckt() {
+    const v = standbyNach();
+    clearTimeout(uhr);
+    await standbySichern(v, !einst("eco_an"));
+    getippt = null;
+    zeichnen();
+  }
+  function nachKaffee() {
     if (!regeln || !darfSenden()) return "";   // Standby und Absenken gehen als Befehle an die Maschine
-    const rest = w("leerlauf.rest_s"), ph = w("leerlauf.phase");
-    const naechstes = rest != null && ph && ph !== "inaktiv" ? tr("nächster Schritt in etwa {a}", { a: dauerText(rest) }) : "";
-    const platine = originalDa();
-    const ohne = platine ? einstZeile("auto_standby_min", tr("Ohne Bedienung"), tr("0 = aus")) : "";
-    const bezug = platine ? einstZeile("eco_an", tr("Nach letztem Bezug"), tr("Standby, der Hebel weckt"))
-      + (EINST.map.eco_an?.wert ? einstZeile("eco_nach_min", tr("Wartezeit")) : "") : "";
-    // Die Zeit von N nur, wenn die Platine keine eigene hat oder dort noch ein Wert steht, den man sonst nicht abschalten könnte
-    const esp = !ohne || regeln["leerlauf.standby_nach_min"] > 0
-      ? regelZeile(regeln, "leerlauf.standby_nach_min", ohne ? tr("Zusätzlich über die App") : tr("Ohne Bedienung"), tr("Standby")) : "";
-    const absenken = regelZeile(regeln, "leerlauf.absenken_nach_min", tr("Absenken nach"), naechstes || tr("ohne Bedienung kühler halten"))
-      + (regeln["leerlauf.absenken_nach_min"] > 0 ? regelZeile(regeln, "leerlauf.abgesenkt_kaffee_c", tr("Kaffee abgesenkt"))
-        + regelZeile(regeln, "leerlauf.abgesenkt_dampf_c", tr("Dampf abgesenkt")) : "");
-    return `${kopfInfo(tr("Standby bei Pause"), tr("Jede Zeit zählt für sich, die kürzeste greift zuerst.\nOhne Bedienung: seit der letzten Taste oder dem letzten Bezug.\nAbsenken: Die Kessel bleiben warm, aber kühler."))}
-      <div class="liste">${ohne}${bezug}${esp}${absenken}</div>`;
+    const platine = originalDa(), min = v => `${zahl(v)}\u00a0min`;
+    if (platine && einst("auto_standby_min") == null) return "";
+    const ab = regeln["leerlauf.absenken_nach_min"], sb = standbyNach(), nie = ab > 0 && sb > 0 && ab >= sb;
+    const teile = [["var(--heizt)", tr("heiß"), ""]];
+    if (ab > 0 && !nie) teile.push(["var(--heizt);opacity:.45", min(ab), tText(regeln["leerlauf.abgesenkt_kaffee_c"])]);
+    if (sb > 0) teile.push(["", min(sb), tr("Standby")]);
+    const bild = teile.length < 2 ? "" : `<div class="pause-bild" style="padding:16px 16px 12px"><div class="balken2">${teile.map(([f]) => `<div style="flex:1"><i style="width:100%;background:${f || "transparent"}"></i></div>`).join("")}</div>
+      <div class="balken2-text">${teile.map(([, a, b]) => `<span style="flex:1">${a}${b ? `<br>${b}` : ""}</span>`).join("")}</div></div>`;
+    const standby = platine ? `<div class="zeile" id="ez-eco_nach_min"><span class="links"><span class="titel" id="ez-auto_standby_min">${mitHilfe(tr("Standby nach"), hilfe("einst-eco_nach_min", tr("Standby nach")))}</span></span>
+        <span class="r">${stepper("", tr("Standby nach"), sb ? min(sb) : tr("aus"), false, "data-standby-nach")}</span></div>${sb ? einstZeile("eco_an", tr("Hebel weckt")).replace('data-einst-an="eco_an"', "data-hebel-weckt") : ""}`
+      : regelZeile(regeln, "leerlauf.standby_nach_min", tr("Standby nach"));
+    return `${kopfInfo(tr("Nach dem letzten Kaffee"), INFO_NACH)}<div class="liste">${bild}${regelZeile(regeln, "leerlauf.absenken_nach_min", tr("Absenken nach"), nie ? tr("Standby kommt vorher") : "")}
+      ${ab > 0 ? regelZeile(regeln, "leerlauf.abgesenkt_kaffee_c", tr("Kaffee abgesenkt")) + regelZeile(regeln, "leerlauf.abgesenkt_dampf_c", tr("Dampf abgesenkt")) : ""}${standby}</div>`;
   }
   function aufheizen() {
     if (!regeln) return "";
@@ -78,7 +107,7 @@ export default function seite() {
   function zeichnen() {
     if (!el || tippt(el)) return;
     if (regelDa() && darfSenden() && !einstGeholt) { einstGeholt = true; einstLaden().then(zeichnen); }   // Ersatzplatine erst später erkannt
-    setHTML(el, `<div class="zwei"><div>${soll()}${aufheizen()}${beide()}${pause()}</div><div>${ersatz()}</div></div>`);
+    setHTML(el, `<div class="zwei"><div>${soll()}${aufheizen()}${beide()}${nachKaffee()}</div><div>${ersatz()}</div></div>`);
     zurEinstellung();
   }
 
@@ -89,6 +118,10 @@ export default function seite() {
       el.addEventListener("click", async ev => {
         const h = ev.target.closest("[data-heiz-an]");
         if (h && !h.disabled) { h.disabled = true; await einstSetzen("heiz_summe_prozent", summe() > 100 ? 100 : 200); zeichnen(); return; }
+        const st = ev.target.closest("[data-standby-nach]");
+        if (st) { standbyKlick(Number(st.dataset.r)); return; }
+        const hw = ev.target.closest("[data-hebel-weckt]");
+        if (hw && !hw.disabled) { hw.disabled = true; await hebelWeckt(); return; }
         const rg = ev.target.closest("[data-regel]");
         if (rg) { const r = await regelKlick(regeln, rg); if (r) { regeln = r; zeichnen(); } }
       });
@@ -113,6 +146,6 @@ export default function seite() {
       timer.push(abfrageTakt(async () => { if (regelDa() && darfSenden() && await einstLaden()) zeichnen(); }, 6000));
     },
     zustand() { zeichnen(); },
-    abbauen() { timer.forEach(clearInterval); },
+    abbauen() { timer.forEach(clearInterval); if (getippt != null) { clearTimeout(uhr); standbySichern(getippt); } },
   };
 }

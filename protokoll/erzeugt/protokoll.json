@@ -2514,17 +2514,6 @@
    "nur_lesen": false
   },
   {
-   "id": "waage.beim_bezug",
-   "standard": "an",
-   "werte": [
-    "an",
-    "aus"
-   ],
-   "label": "Waage beim Bezug nutzen",
-   "text": "aus = Der Bezug endet nicht nach Gewicht, auch wenn Rezept oder shot.ende_art das sagen, und der Hebel schaltet die Waage nicht ein. Ziel und Rezept bleiben gespeichert. Die Taste oben links am großen Display stellt dasselbe",
-   "nur_lesen": false
-  },
-  {
    "id": "waage.aus_nach_min",
    "standard": 2,
    "bereich": [
@@ -2532,8 +2521,8 @@
     60
    ],
    "einheit": "min",
-   "label": "Waage: Ausschalten nach dem Bezug",
-   "text": "Der Hebel schaltet die Waage ein, so lange nach dem Bezug schaltet die Maschine sie wieder aus. 0 = nur mit dem Standby. Wer sie sonst von Hand einschaltet, behält sie an",
+   "label": "Waage: Automatisch ausschalten",
+   "text": "So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn sie am Display oder in der App eingeschaltet wurde. 0 = nur mit dem Standby",
    "nur_lesen": false
   },
   {

@@ -180,7 +180,12 @@ try {
   // Zwischen den Bezügen ist sie aus, der Hebel schaltet sie ein. Die Karte zeigt so lange „–“
   pruefe(await js("!!document.querySelector('#inhalt [data-regel=\"waage.aus_nach_min\"]')"), "Ausschalten nach dem Bezug");
   await api("waage", "POST", { aktion: "aus" });
-  await bis("!!document.querySelector('#inhalt [data-an]')", "Waage aus");
+  const schalter = an => `document.querySelector('#inhalt [data-waage-schalten]')?.getAttribute('aria-checked') === '${an}'`;
+  await bis(schalter(false), "Waage aus");
+  await klick("#inhalt [data-waage-schalten]");
+  await bis(`${schalter(true)} && !!document.querySelector('[data-tara]')`, "Waage von Hand an");
+  await klick("#inhalt [data-waage-schalten]");
+  await bis(`${schalter(false)} && !document.querySelector('[data-tara]')`, "Waage von Hand aus");
   await geh("maschine");
   await leiste("kaffee");
   await bis("document.querySelectorAll('.shot-paar b')[1]?.innerText === '–'", "Karte mit Waage ohne Wert");

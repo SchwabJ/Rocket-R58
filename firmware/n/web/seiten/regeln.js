@@ -29,10 +29,10 @@ const NUR_LICHT = /^led\.|^anzeige\.helligkeit_standby$/;
 const LICHT_HELL = /^anzeige\.(helligkeit_|nacht_)/;
 // Dieselben Namen wie auf den Seiten, auf denen die Werte sonst stehen
 const NAMEN = { ...Object.fromEntries(ZIEL_REGELN.map((id, i) => [id, ZIEL_NAMEN[i]])), "shot.dosis_doppelt_g": tr("Kaffee je Bezug"), "shot.ende_art": tr("Ende des Bezugs"),
-  "bereitschaft.z_offset_k": tr("Bereit ab, gegen das Soll"), "bereitschaft.rueckfall_k": tr("Heizt wieder auf nach Abfall um"), "bereitschaft.n_min": tr("Durchwärmen"), "waage.aus_nach_min": tr("Ausschalten nach dem Bezug"), "waage.beim_bezug": tr("Waage beim Bezug nutzen"),
+  "bereitschaft.z_offset_k": tr("Bereit ab, gegen das Soll"), "bereitschaft.rueckfall_k": tr("Heizt wieder auf nach Abfall um"), "bereitschaft.n_min": tr("Durchwärmen"), "waage.aus_nach_min": tr("Automatisch ausschalten"),
   "leerlauf.absenken_nach_min": tr("Absenken nach"), "leerlauf.standby_nach_min": tr("Standby nach") };
 const name = r => NAMEN[r.id] || r.label;
-const WAHL = { "platine.software": { auto: tr("Automatisch"), original: tr("Original"), eigen: tr("Eigene") }, "licht.modus": { zustand: tr("nach Zustand") }, "shot.ende_art": ENDE, "waage.beim_bezug": { an: tr("An"), aus: tr("Aus") },
+const WAHL = { "platine.software": { auto: tr("Automatisch"), original: tr("Original"), eigen: tr("Eigene") }, "licht.modus": { zustand: tr("nach Zustand") }, "shot.ende_art": ENDE,
   "web.aussehen": AUSSEHEN, "anzeige.aussehen": AUSSEHEN };
 const ZEIT = /^([01]\d|2[0-3]):[0-5]\d$/;
 

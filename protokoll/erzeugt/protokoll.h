@@ -187,7 +187,6 @@ rp_absicht_t rp_absicht_suchen(const char *art); /* unbekannt → RP_A_ANZAHL */
 #define RP_REGEL_SHOT_ENDE_AB "hebel"
 #define RP_REGEL_SHOT_ENDE_NOTGRENZE_S 0
 #define RP_REGEL_SHOT_ENDE_LERNEN "an"
-#define RP_REGEL_WAAGE_BEIM_BEZUG "an"
 #define RP_REGEL_WAAGE_AUS_NACH_MIN 2
 #define RP_REGEL_FUNK_BLUETOOTH "bedarf"
 #define RP_REGEL_WARTUNG_ENTKALKEN_LITER NAN  /* nicht gesetzt */

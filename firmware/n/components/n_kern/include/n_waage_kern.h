@@ -25,14 +25,14 @@ typedef struct {                     // was der Treiber zum Ein- und Ausschalten
     bool standby, hebel, bezug;
     bool misst;                      // n_waage_bezug(): läuft oder tropft noch nach
     uint8_t aus_nach_min;            // waage.aus_nach_min, 0 = nur mit dem Standby
-    bool ohne;                       // waage.beim_bezug aus: Der Hebel schaltet sie nicht ein
+    bool ohne;                       // das Rezept endet nicht nach Gewicht: Der Hebel schaltet sie nicht ein
 } nwk_maschine_t;
 
 void n_waage_netz(n_kern_t *k, const nwk_netz_t *n);
 void n_waage_probe(n_kern_t *k, int64_t mono_ms, const nwg_probe_t *p);
 void n_waage_tara(n_kern_t *k, int64_t mono_ms);                     // die Waage meldet: tariert
 void n_waage_an(n_kern_t *k, int neustart, int rest_s);              // Antwort auf „an“, nur fürs Logbuch. −1 = nicht genannt
-bool n_waage_maschine(const n_kern_t *k, nwk_maschine_t *m);         // false = Zustand der Maschine unbekannt
+bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m);         // false = Zustand der Maschine unbekannt
 bool n_waage_bezug(const n_kern_t *k);                               // Bezug läuft oder tropft noch nach: jetzt nicht tarieren
 
 #ifdef __cplusplus

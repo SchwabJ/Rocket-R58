@@ -159,23 +159,34 @@ try {
   await seite("einstellungen");
   aus.zeileMit = await text('#inhalt a[href="#/waage"]');
   await foto("einstellungen");
-  // „Waage“ auf der Startseite: aus heißt, der Bezug endet mit dem Hebel, obwohl „Was zuerst eintritt“ und 30 g gespeichert bleiben
-  const start = '[data-teil="muehle"] [data-regel-setzen="waage.beim_bezug"]';
+  // „Waage“ auf der Startseite schaltet sie nur zusätzlich an und aus
+  const SCHALTER = "[data-waage-schalten]", lage = async () => [await js(`document.querySelector('#inhalt ${SCHALTER}').closest(".zeile").innerText.trim()`), await js(`document.querySelector('#inhalt ${SCHALTER}').getAttribute("aria-checked")`), (await waage()).stand];
   await seite("maschine");
-  await muss(`!!document.querySelector('${start}')`);
-  aus.startAn = [await text('[data-teil="muehle"]'), await js(`document.querySelector('${start}').getAttribute("aria-checked")`)];
+  await muss(`!!document.querySelector('#inhalt ${SCHALTER}')`);
+  await post("waage", { aktion: "aus" });
+  await muss(`document.querySelector('#inhalt ${SCHALTER}').getAttribute("aria-checked") === "false"`);
+  aus.schalter = [await lage()];
+  await foto("start_waage_aus");
+  await klick("#inhalt " + SCHALTER);
+  await schlaf(300);
+  aus.schalter.push((await lage())[1]);
+  await schlaf(4000);
+  aus.schalter.push(await lage());
   await foto("start_waage");
-  await klick(start);
-  await schlaf(1500);
-  aus.startAus = [await text('[data-teil="muehle"]'), await js(`document.querySelector('${start}').getAttribute("aria-checked")`), (await waage()).ende.art, (await waage()).ziel_g, (await waage()).stand,
-    (await get("/api/v1/regeln"))["shot.ende_art"]];
-  await seite("waage");
-  aus.seiteAus = await inhalt();
-  await foto("waage_nicht_genutzt");
-  await post("regeln", { "waage.beim_bezug": "an" }, "PUT");   // wie die Taste am Display
-  await seite("maschine");
-  await muss(`document.querySelector('${start}')?.getAttribute("aria-checked") === "true"`);
-  aus.wiederAn = (await waage()).ende.art;
+  aus.schalterEnde = [(await waage()).ende.art, (await waage()).ziel_g];
+  await klick("#inhalt " + SCHALTER);
+  await schlaf(2500);
+  aus.schalter.push(await lage());
+  aus.hebel = [];
+  for (const art of ["zeit", "zuerst"]) {
+    await post("regeln", { "shot.ende_art": art }, "PUT");
+    await sim({ aktion: "bezug", dauer_s: 16 });
+    await schlaf(5000);
+    aus.hebel.push((await waage()).stand);
+    if (art === "zuerst") { await klick("#inhalt " + SCHALTER).catch(() => {}); await schlaf(600); aus.schalterFest = (await lage())[1]; }
+    await ende();
+    await schlaf(5000);
+  }
 
   // Zwischen den Bezügen ist sie aus, das ist kein Fehler. Mit dem Hebel geht sie an: Die Karte springt dabei nicht um
   const fassungen = async ms => {
@@ -274,7 +285,7 @@ try {
   aus.rezeptOffen = await inhalt();
   await klick(`[data-aktiv="${aus.rezept.id}"]`);
   await schlaf(1500);
-  aus.kaffeeMitRezept = await js(`({ kopf: document.querySelector("#inhalt h1 + .liste")?.innerText, ziele: document.querySelectorAll("#inhalt .zielfenster").length })`);
+  aus.kaffeeMitRezept = await js(`({ alles: document.querySelector("#inhalt").innerText, ziele: document.querySelectorAll("#inhalt .zielfenster").length })`);
   await beide("kaffee_mit_rezept");
   await seite("ende");
   await muss(`!!document.querySelector('#inhalt a[href="#/rezepte"] .sub')`);

@@ -779,7 +779,7 @@ void nwk_laden(n_kern_t *k, const struct cJSON *dat);
 const char *nwk_art_text(int art);                   // aus, gewicht, zeit, zuerst
 uint8_t nwk_ende_art(const n_kern_t *k, const nrz_rezept_t *rz);   // Womit der Bezug endet: das Rezept geht vor, sonst shot.ende_art
 int nwk_ende_s(n_kern_t *k, const nrz_rezept_t *rz); // Zeitgrenze: Das Rezept geht vor, sonst sein „bis“, sonst shot.ende_s
-bool nwk_beim_bezug(const n_kern_t *k);               // Regel waage.beim_bezug
+bool nwk_beim_bezug(n_kern_t *k);                     // der Bezug endet (auch) nach Gewicht: Der Hebel schaltet die Waage ein
 typedef enum { NWK_S_KEINE = 0, NWK_S_AUS, NWK_S_AN, NWK_S_GETRENNT, NWK_S_STILL } nwk_stand_t;   // STILL: verbunden, aber gerade ohne Werte
 nwk_stand_t nwk_stand(const n_kern_t *k);
 int nwk_art(const char *text);                       // −1 = unbekannt

@@ -574,7 +574,6 @@ static void cb_waage(void *ctx)
     a->waage_schalten(a->waage_ctx, s == 1);
     a->waage_wunsch = s == 1 ? 2 : 1;
     a->waage_wunsch_ms = a->jetzt_ms;
-    if (s == 1 && !nwk_beim_bezug(a->k)) regeln_setzen(a, "{\"waage.beim_bezug\":\"an\"}");
 }
 
 // Tasten 160–164
@@ -994,7 +993,6 @@ static void cb_sh_ende_art(void *ctx, int art)
     const nrz_rezept_t *rz;
     if (!gewaehltes(a, &rz)) return;
     if (rz) {
-        if (gewicht && !nwk_beim_bezug(a->k)) regeln_setzen(a, "{\"waage.beim_bezug\":\"an\"}");
         int n = snprintf(t, sizeof t, "{\"ende_art\":\"%s\"", nwk_art_text(art));
         if (gewicht && !rz->ausbeute) n += snprintf(t + n, sizeof t - (size_t)n, ",\"ausbeute_g\":%d", ENDE_G);
         snprintf(t + n, sizeof t - (size_t)n, "}");
@@ -1004,7 +1002,6 @@ static void cb_sh_ende_art(void *ctx, int art)
     const bool fehlt = gewicht && isnan(nk_regel_zahl(a->k, "shot.ausbeute_g", NAN));
     int n = snprintf(t, sizeof t, "{\"shot.ende_art\":\"%s\"", nwk_art_text(art));
     if (fehlt) n += snprintf(t + n, sizeof t - (size_t)n, ",\"shot.ausbeute_g\":%d", ENDE_G);
-    if (gewicht) n += snprintf(t + n, sizeof t - (size_t)n, ",\"waage.beim_bezug\":\"an\"");
     snprintf(t + n, sizeof t - (size_t)n, "}");
     regeln_setzen(a, t);
 }

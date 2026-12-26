@@ -14,7 +14,7 @@ Diese Seite beschreibt die Maschine mit eigener Software auf Hauptplatine und ES
 - **Bezug:** Hebel hoch startet, Hebel runter stoppt. Stand der Hebel beim Einschalten schon oben, erst nach unten legen.
 - **Temperaturen:** im Menü. Ab Hauptplatine 1.7 Kaffee 40 bis 98 °C (ab 1.12 bis 100 °C), Dampf 40 bis 126 °C. Dort lässt sich der Dampfkessel abschalten.
 - **ECO:** ab Werk aus, im Menü einschaltbar. Dann geht die Maschine 90 Minuten nach dem letzten Bezug in Standby. Hebel hoch und wieder runter schaltet sie wieder ein, nur aus diesem Standby.
-- **Auto-Standby:** ab Werk nach 120 Minuten.
+- **Nach dem letzten Kaffee:** Mit ESP hält die Maschine die Kessel zuerst kühler („Absenken nach“, ab Werk aus) und geht später in Standby („Standby nach“, ab Werk 120 Minuten). Einstellen in der App unter Einstellungen › Temperaturen und Eco.
 - **„Weiter füllen?“:** kommt, wenn der Kessel in der Höchstfüllzeit nicht voll wird, auch wenn viel Wasser entnommen wurde. Ab Hauptplatine 1.12 gilt die eingestellte Höchstfüllzeit auch beim Nachfüllen, und „Ja“ und „Nein“ am Display wirken immer. Erst den Hahn schließen, dann Ja. Nur mit Ja antworten, wenn der Kessel sicher nicht voll ist. Bei falsch messender Sonde läuft er sonst über.
 - **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, sonst [von Hand](#großes-display) (ab ESP 0.3.5).
 - **Fehler:** Name und Hinweis auf dem Display. „OK“ quittiert, sobald die Ursache weg ist. Bei „schaltet nicht ab“ sofort den Netzstecker ziehen.
@@ -138,12 +138,13 @@ Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-h
 Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › An der Maschine › Waage › Waage suchen**, dann die gefundene antippen. Es gehen eine Half Decent Scale im WLAN und eine Waage mit der eigenen Software dieses Projekts.
 
 - **Das Rezept bestimmt:** Kaffeemenge, Zielgewicht (Ausbeute), Zeit von–bis und das Ende des Bezugs: „Gewicht“, „Zeit“ oder „Was zuerst eintritt“. Die Zeitgrenze ist das „bis“ des Shot-Ziels. Ohne aktives Rezept stellst du dieselben Werte oben im Reiter Kaffee ein, ab Werk ist das Ende „Aus“.
-- **Taste oben links am großen Display** (ab ESP 0.4.5): schaltet die Waage ein und aus. Gefüllt heißt an, „?“ heißt nicht erreichbar. Mit dem Hebel geht sie von selbst an.
-- **Ohne Waage beziehen:** im Rezept unter „Ende“ „Von Hand“ wählen oder in der App „Waage beim Bezug nutzen“ im Reiter Kaffee ausschalten. Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
+- **Taste oben links am großen Display** (ab ESP 0.4.5): schaltet die Waage ein und aus. Gefüllt heißt an, „?“ heißt nicht erreichbar. In der App steht derselbe Schalter auf der Startseite.
+- **Von selbst** geht sie mit dem Hebel an, wenn das Rezept nach „Gewicht“ oder „Was zuerst eintritt“ endet.
+- **Ohne Waage beziehen:** im Rezept unter „Ende“ „Von Hand“ oder „Zeit“ wählen. Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
 - **Ablauf:** Tasse auf die Waage, Hebel hoch. Die Waage geht an, die Pumpe stoppt von selbst. Danach den Hebel herunter, erst dann hört das Tropfen ganz auf.
 - **Im Bezug** änderst du am großen Display und in der App das Ziel oder schaltest „Automatik“ aus. Dann endet er nur am Hebel.
 - **Nachtropfen:** Die Maschine stoppt früher und lernt mit jedem Bezug, um wie viel. Der erste Bezug darf mehrere Gramm danebenliegen, die nächsten zwei, drei noch ein wenig. Gewogen ist er, sobald kein Strahl mehr läuft; die letzten Tropfen zählen nicht.
-- **Ausschalten:** 2 min nach dem Bezug, einstellbar. Mit dem Standby sofort.
+- **Ausschalten:** 2 min nach dem Bezug oder nachdem du sie selbst eingeschaltet hast, einstellbar. Mit dem Standby sofort.
 - **Fällt die Waage aus,** läuft der Bezug weiter, der Grund steht beim Bezug unter Verlauf.
 
 ## WLAN

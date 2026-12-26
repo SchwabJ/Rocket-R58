@@ -143,7 +143,12 @@ void n_waage_an(n_kern_t *k, int neustart, int rest_s)
     k->wk->rest_s = (int16_t)(rest_s < 0 || rest_s > 32767 ? -1 : rest_s);
 }
 
-bool nwk_beim_bezug(const n_kern_t *k) { return strcmp(nk_regel_text(k, "waage.beim_bezug", "an"), "aus") != 0; }
+// Das Rezept entscheidet, ohne aktives die allgemeine Einstellung: Endet der Bezug (auch) nach Gewicht, schaltet der Hebel die Waage ein
+bool nwk_beim_bezug(n_kern_t *k)
+{
+    const uint8_t art = nwk_ende_art(k, nrz_aktiv(k));
+    return art == NWG_ART_GEWICHT || art == NWG_ART_ZUERST;
+}
 
 nwk_stand_t nwk_stand(const n_kern_t *k)
 {
@@ -156,7 +161,7 @@ nwk_stand_t nwk_stand(const n_kern_t *k)
     return !x->netz.eingerichtet ? NWK_S_KEINE : x->netz.schlaeft ? NWK_S_AUS : NWK_S_STILL;
 }
 
-bool n_waage_maschine(const n_kern_t *k, nwk_maschine_t *m)
+bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m)
 {
     memset(m, 0, sizeof *m);
     m->bekannt = n_kern_hebel(k, &m->standby, &m->hebel);
@@ -202,7 +207,6 @@ static void wahl_lesen(n_kern_t *k, nwk_t *x)
     x->dosis_g = rz && rz->dosis ? rz->dosis / 10.0 : nk_regel_zahl(k, "shot.dosis_doppelt_g", NAN);
     x->ende_rezept = rz && rz->ende_art;
     w.art = nwk_ende_art(k, rz);
-    if (!nwk_beim_bezug(k)) w.art = w.art == NWG_ART_GEWICHT ? NWG_ART_AUS : w.art == NWG_ART_ZUERST ? NWG_ART_ZEIT : w.art;
     w.ziel_ms = (uint32_t)nwk_ende_s(k, rz) * 1000u;
     w.grenze_ms = (uint32_t)lround(nk_regel_zahl(k, "shot.ende_notgrenze_s", 0) * 1000.0);
     w.ab_tropfen = !strcmp(nk_regel_text(k, "shot.ende_ab", "hebel"), "tropfen");
