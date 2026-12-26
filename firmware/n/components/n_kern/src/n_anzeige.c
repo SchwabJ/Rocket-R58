@@ -36,6 +36,8 @@ static const struct {
                           [NANZ_BL_SHOTS + NSH_B_LEISTE] = {NSH_VP_LEISTE, NSH_WORTE_LEISTE},
                           [NANZ_BL_SHOTS + NSH_B_KNOEPFE] = {NSH_VP_KNOEPFE, NSH_WORTE_KNOEPFE},
                           [NANZ_BL_SHOTS + NSH_B_NEU] = {NSH_VP_NEU, NSH_WORTE_NEU},
+                          [NANZ_BL_SHOTS + NSH_B_DOSIS_KNOPF] = {NSH_VP_DOSIS_KNOPF, NSH_WORTE_DOSIS_KNOPF},
+                          [NANZ_BL_SHOTS + NSH_B_ENDE_WORT] = {NSH_VP_ENDE_WORT, NSH_WORTE_ENDE_WORT},
                           [NANZ_BL_SHOTS + NSH_B_WAAGE] = {NSH_VP_WAAGE, NSH_WORTE_WAAGE},
                           [NANZ_BL_SHOTS + NSH_B_ENDE] = {NSH_VP_ENDE, NSH_WORTE_ENDE}};
 _Static_assert(NANZ_BL_ANZAHL <= 64, "die Blöcke stehen als Bits in uint64_t");
@@ -96,15 +98,18 @@ static uint8_t block_von(const nanz_t *n, uint8_t seite)
 #define SHOTS_REIHE(b, n) (((UINT64_C(1) << (n)) - 1) << (NANZ_BL_SHOTS + (b)))
 #define SHOTS_LISTE (SHOTS_REIHE(NSH_B_LISTE, NSH_BL_LISTE) | SHOTS_BIT(NSH_B_SCHALTER) | SHOTS_BIT(NSH_B_NEU))
 #define SHOTS_WERTE SHOTS_REIHE(NSH_B_WERTE, NSH_BL_WERTE)
+#define SHOTS_REZEPT (SHOTS_REIHE(NSH_B_REZEPT, NSH_BL_REZEPT) | SHOTS_BIT(NSH_B_KNOEPFE))
+#define SHOTS_DOSIS (SHOTS_REIHE(NSH_B_SHOT, NSH_BL_SHOT) | SHOTS_BIT(NSH_B_DOSIS_KNOPF))    // in den Paketen von „Shot“
+#define SHOTS_ENDE (SHOTS_BIT(NSH_B_ENDE) | SHOTS_BIT(NSH_B_ENDE_WORT))
 #define SHOTS_WAAGE (SHOTS_BIT(NSH_B_WAAGE) | SHOTS_REIHE(NSH_B_WAAGE_TEXT, NSH_BL_WAAGE))
 // Was eine Seite selbst zeigt. Das steht am Display, bevor der ESP sie verlangt
 static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
 {
     const uint8_t b = block_von(n, seite);
     const uint64_t shots = seite == NSH_S_LISTE ? SHOTS_LISTE
-                           : seite == NSH_S_REZEPT ? SHOTS_REIHE(NSH_B_REZEPT, NSH_BL_REZEPT) | SHOTS_BIT(NSH_B_KNOEPFE)
+                           : seite == NSH_S_REZEPT ? SHOTS_REZEPT : seite == NSH_S_DOSIS ? SHOTS_DOSIS
                            : seite == NSH_S_SHOT ? SHOTS_REIHE(NSH_B_SHOT, NSH_BL_SHOT) | SHOTS_BIT(NSH_B_STERNE)
-                           : seite == NSH_S_BEZUG ? SHOTS_WAAGE : seite == NSH_S_ENDE ? SHOTS_BIT(NSH_B_ENDE)
+                           : seite == NSH_S_BEZUG ? SHOTS_WAAGE : seite == NSH_S_ENDE ? SHOTS_ENDE
                            : seite == NSH_S_ZIEL ? SHOTS_WERTE : 0;
     return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) |
            (seite == NANZ_S_ANZEIGEN ? NANZ_BIT(NANZ_BL_MUEHLE) | NANZ_BIT(NANZ_BL_WAAGE) : 0) | shots |
@@ -119,12 +124,14 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
 static uint64_t bloecke_vorab(const nanz_t *n, uint8_t seite)
 {
     if (seite == NANZ_S_HAUPT) return SHOTS_BIT(NSH_B_LEISTE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_LISTE | SHOTS_WAAGE;
-    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE) | SHOTS_LISTE | SHOTS_WERTE;
+    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_ENDE | SHOTS_LISTE | SHOTS_WERTE;
     if (seite == NANZ_S_INFO) return NANZ_BIT(NANZ_BL_ZUSTAND);
     if (seite == NANZ_S_SPUELEN || seite == NANZ_S_WARTUNG) return SHOTS_WAAGE | SHOTS_BIT(NSH_B_LEISTE);    // 35: nach „Zurück“ gleich wieder frei
     if (seite == NANZ_S_REGION) return UHR_BLOECKE;
-    if (seite == NSH_S_ZIEL) return SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE);
-    if (seite == NSH_S_REZEPT || seite == NSH_S_ENDE) return SHOTS_WERTE;      // „Bearbeiten“ und der Pfeil auf 58 öffnen 99
+    if (seite == NSH_S_ZIEL) return SHOTS_BIT(NSH_B_ZIEL) | SHOTS_ENDE;
+    if (seite == NSH_S_REZEPT) return SHOTS_WERTE | SHOTS_DOSIS;    // „Bearbeiten“ öffnet 99, „Menge“ öffnet 59
+    if (seite == NSH_S_ENDE) return SHOTS_WERTE;    // der Pfeil öffnet 99
+    if (seite == NSH_S_DOSIS) return SHOTS_REZEPT;
     if (seite == NANZ_S_BEZUG) return SHOTS_BIT(NSH_B_ZIEL) | (nanz_w_nach_zug(n) ? NANZ_BIT(NANZ_BL_SP_BILD) | SHOTS_BIT(NSH_B_LEISTE) : 0);
     return 0;
 }
@@ -683,7 +690,7 @@ static bool rahmen_senden(nanz_t *n)
     if (!l || !n->a.senden(n->a.ctx, RR_ANZ_SCHREIBEN, nutz, l)) return false;
     n->u_ms = n->gesendet_ms = n->jetzt_ms;
     n->dicht = n->u_block >= NANZ_BL_SHOTS && (n->u_block < NANZ_BL_SHOTS + NSH_B_SCHALTER || (n->u_block >= NANZ_BL_SHOTS + NSH_B_WAAGE && n->u_block < NANZ_BL_SHOTS + NSH_B_ENDE) ||
-               n->u_block >= NANZ_BL_SHOTS + NSH_B_WERTE);
+               n->u_block == NANZ_BL_SHOTS + NSH_B_ENDE_WORT || n->u_block >= NANZ_BL_SHOTS + NSH_B_WERTE);
     n->u_versuche++;
     return true;
 }

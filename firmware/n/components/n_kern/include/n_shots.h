@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "n_waage_stand.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -33,6 +35,11 @@ extern "C" {
 #define NSH_WORTE_WAAGE 31              // Befehl, Anzahl, vier Pakete zu sieben Worten, Ende
 #define NSH_VP_WAAGE_TEXT 0x3E40
 #define NSH_BL_WAAGE 4
+#define NSH_VP_ENDE_WORT 0x3EC0         // Seite 58: Name der oberen Zeile, „Gewicht“ oder „Brew Ratio“
+#define NSH_WORTE_ENDE_WORT 32          // Befehl, Anzahl, zehn Zeichen
+// „Dosis“ (59) benutzt die Pakete von „Shot“ (33) mit, solange sie oder „Rezept“ steht: Beide sind nie zugleich zu sehen
+#define NSH_VP_DOSIS_KNOPF 0x3D90       // deckt „Übernehmen“ zu, solange nichts zu übernehmen ist; alles Null = Taste des Seitenbilds
+#define NSH_WORTE_DOSIS_KNOPF 10
 #define NSH_VP_ENDE 0x3F00
 #define NSH_WORTE_ENDE 30               // Befehl, Anzahl, neun Zeichen, Wahl
 #define NSH_VP_WERTE 0x3F20             // Seite 99: Name und Werte des gewählten Rezepts
@@ -52,6 +59,7 @@ extern "C" {
 
 typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B_SHOT = NSH_B_REZEPT + NSH_BL_REZEPT,
                NSH_B_SCHALTER = NSH_B_SHOT + NSH_BL_SHOT, NSH_B_STERNE, NSH_B_ZIEL, NSH_B_LEISTE, NSH_B_KNOEPFE, NSH_B_NEU,
+               NSH_B_DOSIS_KNOPF, NSH_B_ENDE_WORT,
                NSH_B_WAAGE, NSH_B_WAAGE_TEXT, NSH_B_ENDE = NSH_B_WAAGE_TEXT + NSH_BL_WAAGE,
                NSH_B_WERTE, NSH_B_ANZAHL = NSH_B_WERTE + NSH_BL_WERTE } nsh_block_t;
 
@@ -62,6 +70,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
 #define NSH_S_BEZUG 3
 #define NSH_S_ZIEL 99
 #define NSH_S_ENDE 58
+#define NSH_S_DOSIS 59                  // vom Rezept aus (Zeile „Menge“), das Display wechselt selbst
 #define NSH_T_LOESCHEN 160              // Seite 31: fragt nach, der zweite Tipp löscht
 #define NSH_T_REZEPTE 176
 #define NSH_T_VERLAUF 177
@@ -87,10 +96,12 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
     X(SH_NEU,     0x3D80, 10, "26")                                                                                          \
     X(SH_KNOEPFE, 0x3D60, 24, "31")                                                                                          \
     X(SH_REZEPT,  0x3B40, 242, "31")                                                                                         \
-    X(SH_SHOT,    0x3C40, 182, "33")                                                                                         \
+    X(SH_SHOT,    0x3C40, 182, "33, 59")                                                                                       \
     X(SH_WAAGE,   0x3E00, 31, "3")                /* Bezug mit Waage */                                                      \
     X(SP_BILD,    0x3130, 24, "36")               /* Rückspülen: Anweisung und Taste (n_anzeige_wartung.c) */               \
     X(SH_WAAGE_TEXT, 0x3E40, 122, "3")                                                                                       \
+    X(SH_DOSIS_KNOPF, 0x3D90, 10, "59")                                                                                      \
+    X(SH_ENDE_WORT, 0x3EC0, 32, "58")                                                                                        \
     X(SH_ENDE,    0x3F00, 29, "58")                                                                                          \
     X(SH_ENDE_WAHL, 0x3F1D, 1, "58")                                                                                         \
     X(SH_WERTE,   0x3F20, 212, "99")              /* „Rezept“: Werte, Ende und Name */                                             \
@@ -106,6 +117,10 @@ typedef enum { NSH_W_DOSIS = 0, NSH_W_AUSBEUTE, NSH_W_VON, NSH_W_BIS, NSH_W_KAFF
 #define NSH_T_GRAMM 217                 // 217 −, 218 + (Zielgewicht)
 #define NSH_T_ENDE 219                  // Seite 58: 219 aus, 220 Gewicht, 221 Zeit, 222 was zuerst eintritt
 #define NSH_T_VERHAELTNIS 161           // Seite 58: Brew Ratio
+// Seite 59. − und + sind 228 und 229 wie „Dosis“ auf 99, gelten hier aber nur für den nächsten Kaffee
+#define NSH_T_NEHMEN 162                // gewogene Dosis übernehmen
+#define NSH_T_LEER 163                  // der leere Siebträger steht auf der Waage
+#define NSH_T_WAAGE_AN 164              // Tipp auf das Gewicht: Waage wieder einschalten
 #define NSH_T_ENDE_ZIEL 223             // 223 Gewicht −, 224 +, 225 Zeit −, 226 +
 
 #define NSH_NOCHMAL_MS 500              // nach einem Lesefehler
@@ -161,7 +176,19 @@ typedef struct {                        // Waage und Ende des Bezugs
     uint16_t zeit_s, netto_dg, ziel_dg, dosis_dg;   // 0 = kein Ziel, Kaffeemehl unbekannt
     uint8_t ende_art;                   // Seite 58, allgemein eingestellt: wie art
     uint16_t ende_dg, ende_s;           // 0 = kein Zielgewicht
+    uint16_t ende_dosis_dg;             // Kaffeemehl dazu, für das Verhältnis (ende_art 4)
 } nsh_waage_t;
+
+typedef struct {                        // Seite „Dosis“: Kaffeemehl auf der zweiten Waage und was daraus folgt
+    uint8_t lage;                       // nwz_lage_t
+    bool aktiv;                         // das gezeigte Rezept ist das aktive: Nur ihm gilt eine gewogene Dosis
+    bool wert, ruhig;                   // wie nwz_stand_t
+    bool passt;                         // netto_dg liegt nahe genug an der Dosis des Rezepts
+    bool gewogen;                       // dosis_dg ist gewogen, sonst die des Rezepts
+    bool steht;                         // genau das liegt gerade auf der Waage: schon übernommen
+    uint16_t netto_dg, brutto_dg, leer_dg;   // leer_dg 0 = Siebträger nicht gewogen
+    uint16_t dosis_dg, ziel_dg;         // was für den nächsten Kaffee gilt, 0 = nichts
+} nsh_dosis_t;
 
 typedef struct {                        // Seite 99: das gewählte Rezept, ohne Wahl das aktive, sonst allgemein
     uint16_t w[NSH_W_ANZAHL];           // 0,1 g, 0,1 g, s, s, °C, ms, ms; 0 = nicht gesetzt, bei Vorbrühen aus
@@ -186,6 +213,7 @@ typedef struct {                        // Teil der Lage, billig zu lesen (kein 
     bool gesenkt;                       // Kessel abgesenkt: links unten steht „Aufwärmen“
     nsh_waage_t waage;
     nsh_stellen_t stellen;
+    nsh_dosis_t dosis;
 } nsh_lage_t;
 
 typedef struct {                        // NULL = dieser Teil fehlt
@@ -204,6 +232,10 @@ typedef struct {                        // NULL = dieser Teil fehlt
     void (*ende_ziel)(void *ctx, bool zeit, int richtung);
     int (*neu)(void *ctx, const char *wort, uint32_t *id);   // „wort N“ anlegen mit dem, was gerade gilt. 201 neu, 200 das unberührte vorige, 409 voll
     bool (*loeschen)(void *ctx, uint32_t id);
+    void (*dosis)(void *ctx, int richtung);              // Seite 59: − / + für den nächsten Kaffee
+    void (*dosis_nehmen)(void *ctx);
+    uint8_t (*dosis_leer)(void *ctx);                    // nwz_grund_t
+    void (*dosis_an)(void *ctx);                         // zweite Waage einschalten
 } nsh_anbindung_t;
 
 typedef struct {                        // Zustand, liegt in nanz_t
@@ -224,6 +256,11 @@ typedef struct {                        // Zustand, liegt in nanz_t
     uint16_t rezept_g[NSH_G_WORTE(NSH_BL_REZEPT)];
     uint16_t shot_g[NSH_G_WORTE(NSH_BL_SHOT)];
     uint16_t schalter[2], sterne[5], knoepfe[NSH_WORTE_KNOEPFE], neu[NSH_WORTE_NEU];
+    bool dosis_an;                      // in shot_g stehen die Zeichen von „Dosis“
+    uint8_t d_grund, d_sprache;         // warum der leere Siebträger nicht gewogen ist (nwz_grund_t), bis d_ms
+    int64_t d_ms;
+    nsh_dosis_t dosis;                  // womit gerechnet wurde
+    uint16_t dosis_knopf[NSH_WORTE_DOSIS_KNOPF], ende_wort[NSH_WORTE_ENDE_WORT];
     // Bezug mit Waage: ändert sich im Bezug laufend, braucht aber kein Flash
     bool lief;                          // seit Seite 3 steht, läuft oder lief ein Bezug
     bool mit;                           // Fassung mit Waage, steht ab dem Hebel fest

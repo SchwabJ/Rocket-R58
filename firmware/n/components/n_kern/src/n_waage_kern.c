@@ -177,6 +177,7 @@ bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m)
     m->bezug = m->bekannt && k->rg->status.zustand == RR_Z_BEZUG;
     m->misst = n_waage_bezug(k);
     m->ohne = !nwk_beim_bezug(k);
+    m->ratio = nwk_ende_art(k, nrz_aktiv(k)) == NWG_ART_VERHAELTNIS;
     m->aus_nach_min = (uint8_t)nk_regel_zahl(k, "waage.aus_nach_min", 2);
     return m->bekannt;
 }
@@ -532,8 +533,22 @@ void nwk_anzeige(const n_kern_t *k, nwk_anzeige_t *a)
     a->null_weg = g->phase != NWG_RUHE && g->null_weg;
     a->ziel_cg = x->wahl.ziel_cg;
     a->dosis_g = x->dosis_g > 0 ? x->dosis_g : NAN;
+    a->dosis_gewogen = x->dosis_gemessen;
     a->art = x->wahl.art;
     a->von_hand = x->von_hand;
+}
+
+bool nwk_dosis_passt(n_kern_t *k, double g) { return dosis_passt(g, dosis_soll(k)); }
+
+const char *nwk_dosis(n_kern_t *k, double g)
+{
+    nwk_t *x = k->wk;
+    if (!x) return "Kein Speicher";
+    if (n_waage_bezug(k)) return "Nicht während eines Bezugs";
+    if (!isnan(g) && !nwk_dosis_passt(k, g)) return "Passt nicht zur eingestellten Kaffeemenge";
+    x->gewogen_dg = (uint16_t)(isnan(g) ? 0 : lround(g * 10.0));
+    wahl_lesen(k, x);
+    return NULL;
 }
 
 void nwk_von_hand(n_kern_t *k)
@@ -655,12 +670,8 @@ int nwk_api(n_kern_t *k, const cJSON *b, n_json_t *aus)
     }
     if (!strcmp(akt, "dosis")) {     // gewogenes Kaffeemehl für den nächsten Kaffee
         const cJSON *g = cJSON_GetObjectItemCaseSensitive(b, "g");
-        if (n_waage_bezug(k)) return antwort(aus, "Nicht während eines Bezugs");
         if (!cJSON_IsNull(g) && !cJSON_IsNumber(g)) return antwort(aus, "g: Gramm oder null");
-        if (cJSON_IsNumber(g) && !dosis_passt(g->valuedouble, dosis_soll(k))) return antwort(aus, "Passt nicht zur eingestellten Kaffeemenge");
-        x->gewogen_dg = (uint16_t)(cJSON_IsNumber(g) ? lround(g->valuedouble * 10.0) : 0);
-        wahl_lesen(k, x);
-        return antwort(aus, NULL);
+        return antwort(aus, nwk_dosis(k, cJSON_IsNumber(g) ? g->valuedouble : NAN));
     }
     if (!strcmp(akt, "lernen_loeschen")) {
         if (n_waage_bezug(k)) return antwort(aus, "Nicht während eines Bezugs");

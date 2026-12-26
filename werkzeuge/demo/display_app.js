@@ -9,7 +9,7 @@
 const S = {STANDBY: 1, HAUPT: 2, BEZUG: 3, MENUE: 4, KAFFEE: 5, OHNE_DAMPF: 6, DAMPF: 7, KOPIERT: 8, KOPIEREN: 9, KAL_EIN1: 10,
   SPRACHE: 11, WASSER: 13, KAL_AUS1: 18, KAL_EIN2: 19, KAL_AUS2: 20, KAL_LEER: 21, HINWEIS: 24, WLAN: 25, ZUSTAND: 53, SHOTS: 26, REZEPT: 31, SHOT: 33, REGION: 34,
   EINRICHTEN: 27, MUEHLE: 29, AUFHEIZEN: 30, GERAETE: 55, GROSS: 32, KLEIN: 52, LED: 51, WARTUNG: 35, SPUELEN: 36, INFO: 37, SPERRE: 38,
-  FUELLZEIT: 54, UHR: 57, ENDE: 58, EINRICHTUNG: 60, ZIEL: 99};
+  FUELLZEIT: 54, UHR: 57, ENDE: 58, DOSIS: 59, EINRICHTUNG: 60, ZIEL: 99};
 
 // Störungen, die „Störung zeigen“ reihum meldet. art: fehler (verriegelt), hinweis (meldet sich nur), einrichtung
 const STOERUNGEN = [
@@ -24,7 +24,7 @@ const SOLL_MIN = 40, KAFFEE_MAX = 100, DAMPF_MAX = 126, RUHE_S = 60, NACH_BEZUG_
 const AUFHEIZ_S = 18, DURCH_ZEITRAFFER = 60;     // Aufheizen in gut 18 s, das Durchwärmen läuft 60-mal so schnell
 const kalSeite = s => (s >= 8 && s <= 10) || (s >= 18 && s <= 21);
 const espTaste = c => (c >= 26 && c <= 46) || c >= 100;
-const espSeite = s => (s >= 8 && s <= 10) || (s >= 18 && s <= 21) || (s >= 24 && s <= 38) || [50, 51, 52, 53, 55, 57, 58, 99].includes(s) || s === 4;
+const espSeite = s => (s >= 8 && s <= 10) || (s >= 18 && s <= 21) || (s >= 24 && s <= 38) || [50, 51, 52, 53, 55, 57, 58, 59, 99].includes(s) || s === 4;
 
 // ------------------------------------------------------------------ „Shots“ (firmware/n/components/n_kern/src/n_shots.c)
 const OHNE_REZEPT = 0xFFFFFFFF;                 // oberste Zeile der Liste, solange kein Rezept aktiv ist
@@ -43,6 +43,16 @@ const WORT = {               // Reihenfolge der Sprachen wie im Display: it en d
     ['Tempo', 'Time', 'Zeit', 'Temps', 'Tid'], ['Peso / Tempo', 'Weight / Time', 'Gewicht / Zeit', 'Poids / Temps', 'Vikt / Tid'],
     ['Brew ratio', 'Brew ratio', 'Brew Ratio', 'Brew ratio', 'Brew ratio']],
   ziel: ['Obiettivo', 'Target', 'Ziel', 'Cible', 'Mål'],
+  // Seite „Dosis“. Die nachgemachte Waage ist eingerichtet, an und erreichbar: Die Gründe dafür kommen hier nicht vor
+  verbindet: ['Connessione...', 'Connecting...', 'Verbindet...', 'Connexion...', 'Ansluter...'],
+  aufstellen: ['Appoggia il portafiltro', 'Put the portafilter on', 'Siebträger daraufstellen', 'Posez le porte-filtre', 'Ställ på portafiltern'],
+  fuellen: ['Riempi il portafiltro', 'Fill the portafilter', 'Siebträger füllen', 'Remplissez-le de café', 'Fyll portafiltern'],
+  passt_nicht: ['Non adatta alla ricetta', 'Does not fit the recipe', 'Passt nicht zum Rezept', 'Hors de la recette', 'Passar inte receptet'],
+  unruhig: ['Non ancora stabile', 'Not steady yet', 'Noch nicht ruhig', 'Pas encore stable', 'Inte stilla än'],
+  erst_verwenden: ['Prima usa la ricetta', 'Use the recipe first', 'Erst Rezept verwenden', "Activez la recette d'abord", 'Använd receptet först'],
+  uebernommen: ['Applicata', 'Applied', 'Übernommen', 'Appliquée', 'Sparad'],
+  gewogen: ['pesata', 'weighed', 'gewogen', 'pesée', 'vägd'],
+  laut_rezept: ['da ricetta', 'from recipe', 'laut Rezept', 'de la recette', 'från recept'],
   ohne_rezept: ['Senza ricetta', 'No recipe', 'Ohne Rezept', 'Sans recette', 'Utan recept']};
 const REZEPTE = [            // erfunden, dieselben wie in der Demo der App
   {id: 1, name: 'Haus-Espresso', k: 93, vorbr: [1, 3000, 5000], ziel: [25, 30], dosis: 180, ausbeute: 360, bestes: 0},
@@ -51,6 +61,8 @@ const REZEPTE = [            // erfunden, dieselben wie in der Demo der App
 const SHOTS = [[1, 25, 28, 4, 361], [2, 25, 41, 5, 358], [23, 26, 5, 0, 366], [26, 27, 30, 4, 360], [48, 29, 12, 3, 0], [50, 28, 44, 0, 0], [73, 24, 9, 2, 341]];
 // Nachgemachte Waage: geht mit dem Hebel an, erster Wert nach 2 s; 5 s bis zum ersten Tropfen, dann 1,7 g/s; nach dem Bezug tropfen noch 1,5 g nach
 const WAAGE_NACH_S = 120, WAAGE_AN_S = 2, TROPFEN_S = 5, FLUSS_DG = 17, NACHLAUF_DG = 15, GRAMM_MAX = 194, ENDE_G = [10, 200], ENDE_S = [5, 60];
+// Zweite Waage für das Kaffeemehl: leerer Siebträger 410 g, wer „Dosis“ öffnet, stellt nach 2 s einen mit 18,5 g darauf
+const LEER_DG = 4100, KAFFEE_DG = 185, DOSIS_PASST = 0.3;
 const WERTE_AB = [0, 6, 12, 15, 18, 23, 29, 33], NAME_AB = 45, WERTE_N = 70;   // Seite „Rezept“: erstes Zeichen je Zeile, „Ende“, danach der Name
 const ziffer = z => 1 + z % 10;                               // 0 = leer
 const SPUEL = {AUS: 0, AN: 1, SIEB: 2, FERTIG: 3};             // geführtes Rückspülen, n_anzeige.h › nanz_spuelen_t
@@ -152,6 +164,8 @@ class Maschine {
     this.tipp = 0; this.tipp_n = 0;
     this.nach_bezug = 0;
     this.wg = {dg: 0, ziel: 0, art: 0, hand: false, dosis: 0, gilt: false, seit: 0};      // Waage und Ende des laufenden oder letzten Bezugs
+    this.gewogen = 0;                    // Kaffeemehl für den nächsten Kaffee, 0 = laut Rezept
+    this.zwei = null;                    // was auf der zweiten Waage steht, seit „Dosis“ offen ist
     this.bezug = false; this.bezug_ds = 0; this.shot_ds = 0; this.vorbr_phase = ''; 
     this.bohne = false; this.heiz_s = -99; this.esp_im_bezug = false; this.esp_bezug_ende = -99; this.dauer_ds = 0;
     // Gedächtnis des kleinen Displays (firmware/shot_timer/kern/st_logik.c), Zeiten in s
@@ -236,7 +250,7 @@ class Maschine {
       this.vorbr_phase = this.einst.vorbr_an && !this.gefuehrt ? 'pumpe' : '';
       const e = this.esp, r = this.aktives(), ende = this.ende(r);
       if (e.waage && !this.gefuehrt) e.waage_an = true;           // geht mit dem Hebel an
-      this.wg = {dg: 0, ziel: ende.g * 10, art: ende.art, zeit: ende.s, hand: false, dosis: r ? r.dosis : 0, gilt: e.waage && !this.gefuehrt, seit: 0};
+      this.wg = {dg: 0, ziel: this.dosis(r).ziel, art: ende.art, zeit: ende.s, hand: false, dosis: this.dosis(r).dosis, gilt: e.waage && !this.gefuehrt, seit: 0};
       this.folgen();
     } else if (!oben && this.bezug) {
       this.bezug = false;
@@ -345,7 +359,8 @@ class Maschine {
     const sprache = this.von_region && vorher === S.SPRACHE && s === S.MENUE;
     this.von_region = vorher === S.REGION && s === S.SPRACHE;
     if (!kalSeite(s)) this.kal = null;
-    if (![S.SHOTS, S.REZEPT, S.SHOT, S.ZIEL, S.ENDE].includes(s)) this.sh.rezept = 0;    // die Wahl gilt nur unterwegs
+    if (![S.SHOTS, S.REZEPT, S.SHOT, S.ZIEL, S.ENDE, S.DOSIS].includes(s)) this.sh.rezept = 0;    // die Wahl gilt nur unterwegs
+    if (s === S.DOSIS) this.zwei = {ab: this.zeit, leer: false};
     if (s !== S.WARTUNG) e.frage = 0;
     if (sprache) { this.wunsch(S.REGION); return; }
     if (e.sp) {
@@ -386,6 +401,7 @@ class Maschine {
     if ((c === 160 || (c >= 176 && c <= 199)) && this.shotsTaste(seite, c)) return;
     if (c >= 228 && c <= 241 && seite === S.ZIEL) { this.wertTaste((c - 228) >> 1, c % 2 ? 1 : -1); return; }
     if (seite === S.ENDE && (c === 161 || (c >= 219 && c <= 226))) { this.endeTaste(c); return; }
+    if (seite === S.DOSIS && ((c >= 162 && c <= 164) || c === 228 || c === 229)) { this.dosisTaste(c); return; }
     if (seite === S.UHR && c >= 204 && c <= 215) { this.uhrTaste(c); return; }
     if (seite === S.MENUE && c === 104) { this.wunsch(S.AUFHEIZEN); return; }
     if ((seite === S.MUEHLE || seite === S.AUFHEIZEN) && c >= 105 && c <= 110) { this.muehleTaste(c); return; }
@@ -402,6 +418,7 @@ class Maschine {
   // -------------------------------------------------------------- „Shots“
   shotMerken() {
     const s = Math.floor(this.shot_ds / 10), h = this.sh;
+    this.gewogen = 0;                             // gilt für einen Kaffee
     if (s < 3 || this.esp.sp) return;             // zu kurz für einen Shot, oder Rückspülen
     h.shots.unshift({nr: 1 + (h.shots[0] ? h.shots[0].nr : 0), ms: this.uhr().getTime(), s, k: this.einst.soll_k, sterne: 0,
       dg: this.wg.gilt ? Math.round(this.wg.dg) + (this.wg.dg ? NACHLAUF_DG : 0) : 0, dosis: this.wg.gilt ? this.wg.dosis : 0});
@@ -476,6 +493,67 @@ class Maschine {
     h.neu = {id: r.id, wie, stand: JSON.stringify(r)};
     h.rezept = r.id;
   }
+  endeText(da, r, spr) {
+    const art = this.ende(da).art, name = WORT.ende[art][spr], mit = `${WORT.ende[ART.VERHAELTNIS][spr]} ${this.verhaeltnis(r.ausbeute, r.dosis)}`;
+    return art === ART.VERHAELTNIS && r.ausbeute && this.verhaeltnis(r.ausbeute, r.dosis) && breite8(mit) <= 8 * (RAND_R - WERT_X) ? mit : name;
+  }
+
+  // -------------------------------------------------------------- „Dosis“ (n_shots.c › bau_dosis, n_anzeige_kern.c › dosis_lage)
+  dosis(r = this.gewaehltes()) {
+    const a = this.aktives(), aktiv = r === a, soll = r ? r.dosis : 0, fest = r && r.ausbeute ? r.ausbeute : this.esp.ende.g * 10;
+    const gewogen = aktiv && this.gewogen ? this.gewogen : 0;
+    const ziel = gewogen && soll && this.ende(r).art === ART.VERHAELTNIS ? Math.round(fest * gewogen / soll) : fest;
+    const z = this.zwei, t = z ? this.zeit - z.ab : 0, wert = !!z && t >= 1, ruhig = wert && !(t >= 3 && t < 4);
+    const brutto = !wert ? 0 : t >= 3 ? LEER_DG + KAFFEE_DG : z.leer ? LEER_DG : 0, netto = brutto ? brutto - LEER_DG : 0;
+    const passt = !!soll && Math.abs(netto - soll) <= DOSIS_PASST * soll;
+    return {aktiv, wert, ruhig, passt, brutto, netto, gewogen: !!gewogen, dosis: gewogen || soll, ziel, steht: !!gewogen && wert && Math.abs(gewogen - netto) <= 1};
+  }
+  dosisStatus(d) {
+    if (!d.wert) return 'verbindet';
+    if (!d.aktiv) return 'erst_verwenden';
+    if (d.steht) return 'uebernommen';
+    if (d.netto < 20) return d.brutto ? 'fuellen' : 'aufstellen';
+    return !d.passt ? 'passt_nicht' : d.ruhig ? '' : 'unruhig';
+  }
+  dosisTaste(c) {
+    const d = this.dosis();
+    if (c === 162) { if (!this.dosisStatus(d)) this.gewogen = d.netto; }
+    else if (c === 163) this.zwei = {ab: this.zeit - 1, leer: true};       // der leere kommt darauf, danach der volle
+    else if (c >= 228 && d.aktiv && d.dosis) {
+      const soll = this.aktives() ? this.aktives().dosis : 0, neu = d.dosis + (c === 229 ? 1 : -1);
+      if (Math.abs(neu - soll) <= DOSIS_PASST * soll) this.gewogen = neu;
+    }
+  }
+  // Bei Brew Ratio übernimmt die Maschine den gefüllten Siebträger von selbst, jedes Mal nur einmal (n_waage_zwei.c › nwz_von_selbst)
+  dosisVonSelbst() {
+    const z = this.zwei;
+    if (!z || z.genommen || this.zeigt !== S.DOSIS) return;
+    const d = this.dosis();
+    if (this.ende(this.aktives()).art !== ART.VERHAELTNIS || !d.aktiv || this.dosisStatus(d)) return;
+    this.gewogen = d.netto; z.genommen = true;
+  }
+  dosisWerte(v) {
+    const spr = this.einst.sprache, d = this.dosis(), G = Maschine.glyphen, b = blatt(60), w = k => WORT[k][spr];
+    const t = d.wert ? this.gramm(d.netto, true) : '–', breit = satzBreite8(G.gross, t), einheit = satzBreite8(G.einheit, 'g');
+    const ab = 8 * 160 - Math.trunc((breit + 24 + einheit) / 2);
+    satzSetzen(b, G.gross, ab, 143, t);
+    b.n = 4; satzSetzen(b, G.einheit, ab + breit + (d.wert ? 24 : 88), 143, 'g');
+    b.n = 5; setzen(b, d.gewogen ? GOLD : TEXT, MITTE, 228, 322, 70, d.dosis ? `${this.gramm(d.dosis, false)} g` : '–');
+    b.n = 10; if (d.ziel && this.verhaeltnis(d.ziel, d.dosis)) setzen(b, GRAU, LINKS, 156, 370, 70, this.verhaeltnis(d.ziel, d.dosis));
+    b.n = 16; setzen(b, TEXT, RECHTS, RAND_R, 370, 70, d.ziel ? `${this.gramm(d.ziel, false)} g` : '–');
+    b.n = 21; if (d.dosis) setzen(b, d.gewogen ? GOLD : GRAU, RECHTS, RAND_R, 284, 130, w(d.gewogen ? 'gewogen' : 'laut_rezept'));
+    b.n = 32; setzen(b, GRAU, LINKS, RAND_L, 450, 100, `${this.gramm(LEER_DG, false)} g`);
+    b.n = 37;
+    const st = this.dosisStatus(d);
+    if (st) setzen(b, st === 'uebernommen' ? GOLD : GRAU, MITTE, 160, 226, RAND_R - RAND_L, w(st));
+    if ((!st || st === 'uebernommen') && d.brutto > d.netto) {
+      const komma = z => (z / 10).toString().replace('.', spr === 1 ? '.' : ',');
+      setzen(b, GRAU, MITTE, 160, 176, RAND_R - RAND_L, `${komma(d.brutto)} – ${komma(LEER_DG)} g`);
+    }
+    b.w.forEach((wort, i) => { v[0x3C40 + i] = wort; });
+    const deck = st ? [NSH_G_KOPIE, 1, G.waage.seite + 1, 0, 0, 319, 55, 0, 192, 0xFF00] : new Array(10).fill(0);
+    deck.forEach((wort, i) => { v[0x3D90 + i] = wort; });
+  }
   // Die Worte wie vom Modul (n_shots.c: bau_liste, bau_rezept, bau_shot, nsh_werte)
   shotsWerte(v) {
     const h = this.sh, spr = this.einst.sprache, w = k => WORT[k][spr];
@@ -517,7 +595,7 @@ class Maschine {
       setzen(rz, da ? TEXT : GRAU, LINKS, RAND_L, 96, RAND_R - RAND_L, da ? r.name : w('ohne_rezept'));
       const werte = [grad(r.k), !r.vorbr ? '–' : r.vorbr[0] ? `${komma(Math.floor(r.vorbr[1] / 100))} s + ${komma(Math.floor(r.vorbr[2] / 100))} s` : w('aus'),
         r.ziel[0] ? `${r.ziel[0]}–${r.ziel[1]} s` : '–',
-        r.dosis || r.ausbeute ? `${r.dosis ? komma(r.dosis) : '–'} / ${r.ausbeute ? komma(r.ausbeute) : '–'} g` : '–', WORT.ende[this.ende(da).art][spr]];
+        r.dosis || r.ausbeute ? `${r.dosis ? komma(r.dosis) : '–'} / ${r.ausbeute ? komma(r.ausbeute) : '–'} g` : '–', this.endeText(da, r, spr)];
       werte.forEach((s, i) => setzen(rz, TEXT, LINKS, WERT_X, wert_y(i), RAND_R - WERT_X, s));
     }
     const frage = da && h.frage;
@@ -546,6 +624,7 @@ class Maschine {
       if (x.dg && v && sh.n + 6 <= sh.max) setzen(sh, GRAU, RECHTS, 284, 110, 100, v);
     }
     lege(0x3C40, sh);
+    if (this.zeigt === S.DOSIS || this.zeigt === S.REZEPT) this.dosisWerte(v);      // dieselben Worte, beide stehen nie zugleich
 
     // Leiste der Hauptseite mit „Shots“: der Streifen der Sprache, kopiert von einer anderen Seite; alles Null = eingebaute Leiste
     const {seite, y, h: hoch} = Maschine.glyphen.leiste;
@@ -568,8 +647,8 @@ class Maschine {
     const kopien = [], b = blatt(40), lief = this.zeigt === S.BEZUG && x.gilt, wert = lief && x.seit >= WAAGE_AN_S;
     if (e.waage && !this.gefuehrt && (this.zeigt !== S.BEZUG || x.gilt)) {
       const netto = lief ? Math.round(x.dg) : 0, zeit = lief ? Math.floor(this.shot_ds / 10) : 0;
-      const r = this.aktives(), ende = this.ende(r), ziel = lief ? x.ziel : ende.g * 10, art = lief ? x.art : ende.art;
-      const dosis = lief ? x.dosis : r ? r.dosis : 0;
+      const r = this.aktives(), ende = this.ende(r), nun = this.dosis(r), ziel = lief ? x.ziel : nun.ziel, art = lief ? x.art : ende.art;
+      const dosis = lief ? x.dosis : nun.dosis;
       const kopie = (seite, x0, y0, x1, y1, nach) => kopien.push(seite, x0, y0, x1, y1, x0, nach);
       const unten = W.glas_y + W.glas_h - 2;
       const hoch = Math.min(unten - W.glas_y - 2, Math.floor((netto * (unten - W.glas_linie) + Math.floor(ziel / 2)) / ziel));
@@ -593,9 +672,13 @@ class Maschine {
     lege(0x3E00, Array.from({length: 31}, (_, i) => k[i] || 0));
     lege(0x3E40, b.w);
     const en = blatt(9), z = this.ende(this.gewaehltes());
-    setzen(en, TEXT, MITTE, 228, 388, 70, `${this.gramm(z.g * 10, false)} g`);
+    const r = this.gewaehltes(), ratio = z.art === ART.VERHAELTNIS;
+    setzen(en, TEXT, MITTE, 228, 388, 70, ratio ? this.verhaeltnis(z.g * 10, r ? r.dosis : 0) || '–' : `${this.gramm(z.g * 10, false)} g`);
     setzen(en, TEXT, MITTE, 228, 440, 70, `${z.s} s`);
     lege(0x3F00, [...en.w, z.art + 1]);
+    const wort = blatt(10);
+    setzen(wort, TEXT, LINKS, RAND_L, 388, 130, WORT.ende[ratio ? ART.VERHAELTNIS : ART.GEWICHT][spr]);
+    lege(0x3EC0, wort.w);
   }
   // Seite „Rezept“ (n_shots.c › bau_werte, n_anzeige_kern.c › cb_sh_wert)
   stellen() {
@@ -654,6 +737,11 @@ class Maschine {
       const art = c === 161 ? ART.VERHAELTNIS : c - 219;
       if (r) r.ende = art; else z.art = art;
       if (r && art === ART.VERHAELTNIS) { r.dosis ||= 180; r.ausbeute ||= 2 * r.dosis; }     // ohne beides gibt es kein Verhältnis
+      return;
+    }
+    if (c <= 224 && r && r.dosis && this.ende(r).art === ART.VERHAELTNIS) {      // Brew Ratio: je Tipp 0,1
+      const v = Math.floor((r.ausbeute * 10 + Math.floor(r.dosis / 2)) / r.dosis) + (c === 224 ? 1 : -1), g = Math.floor((v * r.dosis + 5) / 10);
+      if (v >= 10 && g >= 10 * ENDE_G[0] && g <= 10 * ENDE_G[1]) r.ausbeute = g;
       return;
     }
     const [k, [min, max]] = c <= 224 ? ['g', ENDE_G] : ['s', ENDE_S], ist = this.ende(r)[k];
@@ -878,6 +966,7 @@ class Maschine {
     if (this.kal && this.kal.ansicht === 'kopiert' && (this.kal.kopiert_s += dt) >= 6) {
       this.kal.ansicht = 'tag'; this.feldWaehlen(false); this.kalZeigen();
     }
+    this.dosisVonSelbst();
     if (this.gefuehrt && !e.sp_zug && this.zeit - e.sp_bewegt > 180) e.sp = SPUEL.AUS;
     if (e.sp === SPUEL.FERTIG && this.bezug) e.sp = SPUEL.AUS;
     // Tastensperre: zurückholen, sobald Haupt- oder Menüseite steht

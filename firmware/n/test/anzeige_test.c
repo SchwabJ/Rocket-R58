@@ -150,13 +150,16 @@ static bool shots_auf(int b, uint8_t s)
     b -= NANZ_BL_SHOTS;
     if (b < 0) return false;
     if (b < NSH_B_REZEPT || b == NSH_B_SCHALTER) return s == 2 || s == 4 || s == 26;
-    if (b < NSH_B_SHOT) return s == 31;
-    if (b < NSH_B_SCHALTER || b == NSH_B_STERNE) return s == 33;
+    if (b < NSH_B_SHOT) return s == 31 || s == 59;
+    if (b < NSH_B_SCHALTER) return s == 33 || s == 31 || s == 59;      // „Dosis“ benutzt sie mit
+    if (b == NSH_B_STERNE) return s == 33;
     switch (b) {
     case NSH_B_LEISTE: return s == 2 || s == 3 || s == 35 || s == 36;   // beim Rückspülen im Voraus, sonst nur auf der Hauptseite (haupt_frei)
-    case NSH_B_KNOEPFE: return s == 31;
+    case NSH_B_KNOEPFE:
+    case NSH_B_DOSIS_KNOPF: return s == 31 || s == 59;
     case NSH_B_NEU: return s == 2 || s == 4 || s == 26;
     case NSH_B_ZIEL: return s == 2 || s == 3 || s == 4 || s == 99;
+    case NSH_B_ENDE_WORT:
     case NSH_B_ENDE: return s == 4 || s == 58 || s == 99;
     }
     if (b >= NSH_B_WAAGE && b < NSH_B_ENDE) return s == 2 || s == 3 || s == 35 || s == 36;
@@ -171,6 +174,8 @@ static bool block_auf(int b, uint8_t seite)   // gehört der Block zur Seite?
 }
 static int block_vp(uint16_t vp)
 {
+    if (vp >= NSH_VP_DOSIS_KNOPF && vp < NSH_VP_DOSIS_KNOPF + NSH_WORTE_DOSIS_KNOPF) return NANZ_BL_SHOTS + NSH_B_DOSIS_KNOPF;
+    if (vp >= NSH_VP_ENDE_WORT && vp < NSH_VP_ENDE_WORT + NSH_WORTE_ENDE_WORT) return NANZ_BL_SHOTS + NSH_B_ENDE_WORT;
     if (vp >= NSH_VP_WERTE) return NANZ_BL_SHOTS + NSH_B_WERTE + (vp < NSH_VP_WERTE + 32 ? 0 : (vp - NSH_VP_WERTE - 2) / 30);
     if (vp >= NSH_VP_ENDE) return NANZ_BL_SHOTS + NSH_B_ENDE;
     if (vp >= NSH_VP_WAAGE_TEXT) return NANZ_BL_SHOTS + NSH_B_WAAGE_TEXT + (vp < NSH_VP_WAAGE_TEXT + 32 ? 0 : (vp - NSH_VP_WAAGE_TEXT - 2) / 30);
@@ -2778,6 +2783,95 @@ static void kern_waage_taste(void)
     PRUEFE(g_waage_n == 4 && g_waage_an && M.vp[0x305A] == 2 && M.seite == 55, "Schalter auf „Geräte“: %d ×, %d, Seite %d", g_waage_n, M.vp[0x305A], M.seite);
 }
 
+// „Dosis“ (59) am ganzen Kern: Das Display öffnet sie von „Rezept“ aus selbst, die zweite Waage wiegt, der nächste Kaffee folgt
+static nwz_stand_t g_zwei;
+static int g_zwei_halten, g_zwei_an, g_zwei_leer, g_zwei_antwort;
+static void c_zwei_stand(void *ctx, nwz_stand_t *s)
+{
+    PRUEFE(ctx == &g_zwei, "Zeiger");
+    *s = g_zwei;
+}
+static uint8_t c_zwei_wunsch(void *ctx, uint8_t was)
+{
+    PRUEFE(ctx == &g_zwei, "Zeiger");
+    if (was == NWZ_W_HALTEN) g_zwei_halten++;
+    else if (was == NWZ_W_AN) g_zwei_an++;
+    else g_zwei_leer++;
+    return (uint8_t)(was == NWZ_W_LEER ? g_zwei_antwort : NWZ_OK);
+}
+static void zwei_wiegt(double brutto, double leer)
+{
+    const int32_t b = (int32_t)lround(brutto * 100), l = (int32_t)lround(leer * 100);
+    g_zwei = (nwz_stand_t){.lage = NWZ_S_DA, .wert = true, .ruhig = true, .brutto_cg = b, .netto_cg = b > l / 2 ? b - l : b, .leer_cg = l};
+}
+static nwk_anzeige_t naechster(void)
+{
+    nwk_anzeige_t a;
+    nwk_anzeige(K, &a);
+    return a;
+}
+static void kern_dosis(void)
+{
+    c_start("Dosis am Kern", RR_G_ORIGINALPLATINE, NULL);
+    PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Crema\",\"dosis_g\":18,\"ausbeute_g\":36,\"ende_art\":\"verhaeltnis\"}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Mild\",\"dosis_g\":18,\"ausbeute_g\":45,\"ende_art\":\"verhaeltnis\"}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":1}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
+    g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS, .leer_cg = 41000};
+    g_zwei_halten = g_zwei_an = g_zwei_leer = g_zwei_antwort = 0;
+    nanz_kern_dosis(A, &g_zwei, c_zwei_stand, c_zwei_wunsch);
+    c_warte(5000);
+    c_druecke(NSH_T_LEISTE);
+    nsh_zeile_t z[4];
+    nrz_shots_liste(K, false, 0, z);
+    const int eins = z[0].id == 1 ? 0 : 1;
+    c_druecke(NSH_T_ZEILE + eins), c_warte(1500);
+    PRUEFE(M.seite == 31 && !g_zwei_halten && !g_zwei_an, "Seite %d; ohne „Dosis“ bleibt die Waage in Ruhe", M.seite);
+    PRUEFE(M.vp[NSH_VP_SHOT] == NSH_G_BEFEHL && M.vp[NSH_VP_DOSIS_KNOPF] == NSH_G_KOPIE, "„Dosis“ steht nicht bereit");
+    // Nur ein Tipp schaltet sie ein: Nach „an“ ginge sie sonst nie von selbst aus und leerte ihren Akku
+    seite_setzen(59);
+    c_warte(5000);
+    PRUEFE(M.seite == 59 && !g_zwei_an && g_zwei_halten >= 4 && g_zwei_halten <= 7, "geweckt %d, gehalten %d", g_zwei_an, g_zwei_halten);
+    zwei_wiegt(0, 410), c_warte(1500);
+    g_zwei.lage = NWZ_S_AUS, g_zwei.wert = false, c_warte(4000);
+    PRUEFE(!g_zwei_an, "ungefragt eingeschaltet: %d", g_zwei_an);
+    c_druecke(NSH_T_WAAGE_AN);
+    PRUEFE(g_zwei_an == 1, "Tipp: %d", g_zwei_an);
+    // Wiegen und übernehmen: 428,5 mit Siebträger sind 18,5 g, das Ziel folgt 1 : 2
+    zwei_wiegt(428.5, 410), c_warte(1500);
+    PRUEFE(!M.vp[NSH_VP_DOSIS_KNOPF], "„Übernehmen“ verdeckt");
+    c_druecke(NSH_T_NEHMEN), c_warte(500);
+    nwk_anzeige_t n = naechster();
+    PRUEFE(n.dosis_gewogen && fabs(n.dosis_g - 18.5) < 0.01 && n.ziel_cg == 3700 && M.vp[NSH_VP_DOSIS_KNOPF] == NSH_G_KOPIE, "%g g, Ziel %d", n.dosis_g, (int)n.ziel_cg);
+    PRUEFE(nrz_rezept(K, 1)->dosis == 180 && nrz_rezept(K, 1)->ausbeute == 360, "das Rezept bleibt");
+    // − und + feilen am nächsten Kaffee, auch über die Mitte hinweg und nie über die Grenze des Rezepts
+    c_druecke(NSH_T_WERT + 1), c_druecke(NSH_T_WERT + 1), c_druecke(NSH_T_WERT);
+    n = naechster();
+    PRUEFE(fabs(n.dosis_g - 18.6) < 0.01 && nrz_rezept(K, 1)->dosis == 180, "%g g", n.dosis_g);
+    // Zu weit weg, unruhig oder zu viel: Der Knopf ist verdeckt, ein Tipp ändert nichts
+    zwei_wiegt(440, 410), c_warte(1500);
+    c_druecke(NSH_T_NEHMEN);
+    PRUEFE(M.vp[NSH_VP_DOSIS_KNOPF] == NSH_G_KOPIE && fabs(naechster().dosis_g - 18.6) < 0.01, "30 g passt nicht");
+    zwei_wiegt(428, 410), g_zwei.ruhig = false, c_warte(1500);
+    c_druecke(NSH_T_NEHMEN);
+    PRUEFE(M.vp[NSH_VP_DOSIS_KNOPF] == NSH_G_KOPIE && fabs(naechster().dosis_g - 18.6) < 0.01, "unruhig");
+    c_druecke(NSH_T_LEER);
+    PRUEFE(g_zwei_leer == 1, "leer wiegen: %d", g_zwei_leer);
+    // Nach einer Minute ohne Taste geht das Display zur Hauptseite: Die Dosis bleibt, die Waage wird losgelassen
+    seite_setzen(2);
+    c_warte(1000);
+    const int halten = g_zwei_halten;
+    c_warte(4000);
+    PRUEFE(g_zwei_halten == halten && naechster().dosis_gewogen, "losgelassen %d → %d", halten, g_zwei_halten);
+    // Ein anderes Rezept nimmt keine Dosis an und zeigt seine eigenen Werte
+    c_druecke(NSH_T_LEISTE);
+    c_druecke(NSH_T_ZEILE + 1 - eins), c_warte(1500);
+    zwei_wiegt(428.5, 410);
+    seite_setzen(59);
+    c_warte(1500);
+    c_druecke(NSH_T_NEHMEN), c_druecke(NSH_T_WERT + 1);
+    PRUEFE(M.vp[NSH_VP_DOSIS_KNOPF] == NSH_G_KOPIE && fabs(naechster().dosis_g - 18.6) < 0.01 && nrz_rezept(K, 2)->dosis == 180, "inaktives Rezept: %g g", naechster().dosis_g);
+}
+
 static void kern_muehle(void)
 {
     c_start("Mühle am Kern", RR_G_ORIGINALPLATINE, NULL);
@@ -3438,6 +3532,7 @@ static void kern_anzeigen(void)
         c_warte(1000);
         nwk_maschine_t ma;
         n_waage_maschine(K, &ma);
+        PRUEFE(ma.ratio == !strcmp(MIT[i].art, "verhaeltnis"), "%s: ratio %d", MIT[i].art, ma.ratio);
         PRUEFE(ma.ohne == !MIT[i].mit, "%s: Hebel schaltet die Waage %d", MIT[i].art, !ma.ohne);
         snprintf(k99, sizeof k99, "\"beim_bezug\":%s", MIT[i].mit ? "true" : "false");
         PRUEFE(c_rest("GET", "/api/v1/zustand", NULL, g_t, sizeof g_t) == 200 && strstr(g_t, k99), "%s im Zustand", MIT[i].art);
@@ -3468,6 +3563,18 @@ static void kern_anzeigen(void)
     PRUEFE(nrz_aktiv(K)->dosis == 185 && nrz_aktiv(K)->ausbeute == 475, "festes Ziel: %d zu %d", nrz_aktiv(K)->dosis, nrz_aktiv(K)->ausbeute);
     seite_setzen(58);
     c_warte(900);
+    // Bei Brew Ratio stellt die obere Zeile das Verhältnis in 0,1, auf- und abwärts ohne zu klemmen
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/1", "{\"dosis_g\":18.5,\"ausbeute_g\":38.9,\"ende_art\":\"verhaeltnis\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_warte(1000);
+    static const int REIN[] = {223, 223, 223, 224, 224}, RAUS[] = {370, 352, 333, 352, 370};
+    for (int i = 0; i < 5; i++) {
+        c_druecke(REIN[i]);
+        PRUEFE(nrz_aktiv(K)->ausbeute == RAUS[i] && nrz_aktiv(K)->dosis == 185, "Schritt %d: %d statt %d", i, nrz_aktiv(K)->ausbeute, RAUS[i]);
+    }
+    for (int i = 0; i < 25; i++) c_druecke(223);
+    PRUEFE(nrz_aktiv(K)->ausbeute == 185, "nie unter 1 : 1: %d", nrz_aktiv(K)->ausbeute);
+    c_druecke(226);
+    PRUEFE(nrz_aktiv(K)->bis == 25 && nrz_aktiv(K)->ausbeute == 185, "die Zeit bleibt die Zeit: %d", nrz_aktiv(K)->bis);
     // Bezug mit Waage am ganzen Kern: Zustand, Waage, Ziel und Tasten. Vor 1.16 kommt keine Taste an, also steht auch keine da
     for (int fw = 0x010F; fw <= 0x0110; fw++) {
         g_fw = (uint16_t)fw;
@@ -4326,6 +4433,7 @@ static void teil_c(const char *pfad)
     kern_luecke();
     kern_muehle();
     kern_waage_taste();
+    kern_dosis();
     kern_durchwaermen();
     kern_anzeigen();
     kern_bearbeiten();

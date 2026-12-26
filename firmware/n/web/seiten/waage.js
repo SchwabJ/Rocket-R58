@@ -8,10 +8,10 @@ import { regelDa, fehltHier } from "../regel.js";
 import { STAND, ENDE, waageLaden, waageJetzt, waageAus, waageZeile, waageKlick, merken, waageDosisLaden } from "../waage.js";
 import { t as tr, kernText } from "../sprache.js";
 
-const INFO_WAAGE = tr("Die Suche findet Waagen in deinem WLAN, die ihr Gewicht über das Netz ausgeben, zum Beispiel die Half Decent Scale. Die Waage muss im selben WLAN sein wie der ESP, die Verbindung bleibt im Haus.\nEndet der Bezug nach Gewicht, geht die Waage mit dem Hebel von selbst an.");
+const INFO_WAAGE = tr("Die Suche findet Waagen, die ihr Gewicht über das WLAN oder per Direktfunk ausgeben, zum Beispiel die Half Decent Scale. Über WLAN muss die Waage im selben Netz sein wie der ESP. Die Verbindung bleibt im Haus.\nEndet der Bezug nach Gewicht, geht die Waage mit dem Hebel von selbst an.");
 const INFO_FEIN = tr("Zeit zählt ab: Ab Hebel zählt wie auf den Displays, mit Vorbrühen nach dessen Pause. Ab dem ersten Tropfen braucht eine Notgrenze, sonst zählt der Hebel.\nNotgrenze: So lange läuft ein Bezug höchstens, der von selbst enden soll.\nNachtropfen lernen: Jeder saubere Bezug verbessert, wie viel früher die Pumpe stoppt.");
 const INFO_AUS = tr("So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn du sie selbst einschaltest. Tarierst du sie in dieser Zeit in der App, beginnt die Zeit neu.\nAus: nur zusammen mit dem Standby.");
-const INFO_ZWEITE = tr("Eine zweite Waage wiegt vor dem Bezug den Kaffee im Siebträger. Tipp dafür auf der Startseite auf „Dosis“. Verbunden ist sie nur, solange du dort wiegst. Beim Bezug schaltet die Maschine sie weder ein noch aus.");
+const INFO_ZWEITE = tr("Eine zweite Waage wiegt vor dem Bezug den Kaffee im Siebträger. Wieg unter „Dosis“ auf der Startseite einmal den leeren Siebträger. Endet dein Rezept nach „Brew Ratio“, stellst du ihn danach nur noch gefüllt auf die eingeschaltete Waage, und die Maschine übernimmt die Dosis von selbst. Beim Bezug schaltet die Maschine diese Waage weder ein noch aus.");
 const HDS = "Half Decent Scale";
 const gross = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 

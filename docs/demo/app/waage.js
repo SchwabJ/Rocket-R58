@@ -81,7 +81,7 @@ export function dosisZeile() {
   return `<button type="button" class="zeile tipp wlan-netz" data-dosis><span class="links"><span class="titel">${tr("Dosis")}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span><span class="r"${wg.dosis_gemessen ? ' style="color:var(--kupfer)"' : ""}>${wg.dosis_g != null ? dosisText(wg.dosis_g) : tr("Festlegen")}</span></button>`;
 }
 /** Zweite Waage im Blatt „Dosis“: Gewicht ohne Siebträger, „Übernehmen“ erst, wenn sie stillsteht. */
-const INFO_ZWEI = tr("Stell zuerst den leeren Siebträger auf die Waage und tipp bei „Siebträger leer“ auf „Wiegen“. Das ist nur einmal je Siebträger nötig. Danach stellst du ihn gefüllt darauf und tippst auf „Übernehmen“.\nWenn du die Waage mit dem leeren Siebträger auf null setzt, zählt das Gewicht so, wie sie es zeigt.");
+const INFO_ZWEI = tr("Stell zuerst den leeren Siebträger auf die Waage und tipp bei „Siebträger leer“ auf „Wiegen“. Das ist nur einmal je Siebträger nötig. Danach stellst du ihn gefüllt darauf und tippst auf „Übernehmen“.\nEndet dein Rezept nach „Brew Ratio“, brauchst du dieses Blatt dafür nicht: Die Maschine übernimmt den gefüllten Siebträger von selbst, sobald er ruhig steht.\nWenn du die Waage mit dem leeren Siebträger auf null setzt, zählt das Gewicht so, wie sie es zeigt.");
 export const waageDosisLaden = async () => { try { return await api("/api/v1/waage/dosis"); } catch { return null; } };
 function zweiteHTML(d, folge) {
   const wert = d.netto_g != null, passt = wert && d.ruhig && d.netto_g >= 5 && d.netto_g <= 40;

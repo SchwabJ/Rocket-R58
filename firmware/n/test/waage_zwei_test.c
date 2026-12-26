@@ -100,6 +100,65 @@ static void netto(void)
     PRUEFE(!nwz_leer_von_hand(20, &z.leer_cg) && !nwz_leer_von_hand(2000.1, &z.leer_cg) && !nwz_leer_von_hand(NAN, &z.leer_cg) && z.leer_cg == 41000);
 }
 
+// Was das Display daraus macht: Lage in Worten der App, und der leere Siebträger zählt nur, wenn etwas ruhig dasteht
+static void fuers_display(void)
+{
+    PRUEFE(nwz_lage(false, "verbunden", false) == NWZ_S_KEINE && nwz_lage(true, "ruht", false) == NWZ_S_RUHT && nwz_lage(true, "verbindet", true) == NWZ_S_VERBINDET);
+    PRUEFE(nwz_lage(true, "verbunden", false) == NWZ_S_DA && nwz_lage(true, "verbunden", true) == NWZ_S_AUS);
+    PRUEFE(nwz_lage(true, "nicht_erreichbar", false) == NWZ_S_WEG && nwz_lage(true, "nicht_gefunden", true) == NWZ_S_WEG);
+    static const struct { int32_t cg; bool wackelt; nwz_grund_t soll; } F[] = {{41000, false, NWZ_OK}, {41000, true, NWZ_UNRUHIG}, {0, false, NWZ_NICHTS_DRAUF}, {250000, false, NWZ_NICHTS_DRAUF}};
+    for (int i = 0; i < 4; i++) {
+        nwz_t z = {0};
+        int32_t cg = -1;
+        PRUEFE(nwz_leer_wiegen(&z, 0, &cg) == NWZ_UNRUHIG && cg == -1, "noch kein Gewicht");
+        int64_t t = 1000;
+        for (int k = 0; k < 24; k++, t += 200) gewicht(&z, t, F[i].cg + (F[i].wackelt ? 300 * (k % 2) : 0));
+        PRUEFE(nwz_leer_wiegen(&z, t - 200, &cg) == F[i].soll && cg == (F[i].soll == NWZ_OK ? 41000 : -1), "Fall %d: %d", i, (int)cg);
+    }
+}
+
+// Von selbst („und dann weiß er automatisch, dass ich im Brew Ratio bin“): Endet das aktive Rezept nach Brew Ratio, hört
+// die Maschine zu, solange sie bereit ist, und nimmt den gefüllten Siebträger, sobald er ruhig steht
+static void von_selbst(void)
+{
+    nwz_t z = {.leer_cg = 60000};
+    nwk_maschine_t m = {.bekannt = true, .ratio = true};
+    PRUEFE(nwz_hoert_zu(&z, &m));
+    z.leer_cg = 0;
+    PRUEFE(!nwz_hoert_zu(&z, &m), "ohne Leergewicht könnte es alles Mögliche sein");
+    z.leer_cg = 60000;
+    for (int i = 0; i < 6; i++) {
+        nwk_maschine_t n = m;
+        if (i == 0) n.bekannt = false;
+        if (i == 1) n.ratio = false;
+        if (i == 2) n.standby = true;
+        if (i == 3) n.hebel = true;
+        if (i == 4) n.bezug = true;
+        if (i == 5) n.misst = true;
+        PRUEFE(!nwz_hoert_zu(&z, &n), "Fall %d", i);
+    }
+    nwz_auto_t a = {0};
+    nwz_stand_t s = {.lage = NWZ_S_DA, .wert = true, .ruhig = true, .leer_cg = 60000};
+    #define STEHT(b) (s.brutto_cg = (b), s.netto_cg = (b) - 60000, nwz_von_selbst(&a, &s, s.netto_cg >= 1260 && s.netto_cg <= 2340))
+    PRUEFE(!STEHT(0) && !STEHT(60000), "leer");
+    s.ruhig = false;
+    PRUEFE(!STEHT(61750), "wackelt noch");
+    s.ruhig = true;
+    PRUEFE(STEHT(61750) && !STEHT(61750) && !STEHT(61760), "genau einmal, Zappeln zählt nicht");
+    PRUEFE(STEHT(61800) && !STEHT(61800), "nachgefüllt");
+    s.wert = false;
+    PRUEFE(!STEHT(61800));
+    s.wert = true;
+    PRUEFE(!STEHT(61800), "nach einer Funklücke nicht über das hinweg, was jemand am Display gestellt hat");
+    PRUEFE(!STEHT(30) && STEHT(61800), "abgehoben und wieder daraufgestellt");
+    PRUEFE(!STEHT(63300), "nasser Puck nach dem Bezug");
+    nwz_auto_neu(&a);
+    PRUEFE(STEHT(61800), "nächster Kaffee");
+    s.leer_cg = 0;
+    nwz_auto_neu(&a);
+    PRUEFE(!STEHT(1800), "ohne Leergewicht nie");
+}
+
 // Der Hebel schaltet die zweite Waage nie: Sie bekommt nww_maschine() nicht. Was sie von selbst hört, sind Handschlag, Lebenszeichen und „info“
 static uint32_t zufall(void) { return 7; }
 static bool enthaelt(const nww_t *w, const char *t)
@@ -160,11 +219,26 @@ static void befehle(void)
     }
 }
 
+// War sie weg, etwa beim Akkutausch, soll die Maschine sie in wenigen Sekunden wiederhaben
+static void wiederfinden(void)
+{
+    PRUEFE(nwz_pause_ms(0) == 1000 && nwz_pause_ms(3) == 1000);
+    PRUEFE(nwz_pause_ms(4) == 3000 && nwz_pause_ms(60000) == 3000);
+    PRUEFE(nwz_name_fragen(false, 0) && nwz_name_fragen(false, 7));       // ohne Adresse immer
+    PRUEFE(!nwz_name_fragen(true, 0) && !nwz_name_fragen(true, 9));       // bekannte Adresse: gleich verbinden
+    int n = 0;
+    for (uint32_t k = 1; k <= 100; k++) n += nwz_name_fragen(true, k);
+    PRUEFE(n == 10 && nwz_name_fragen(true, 10));                          // sie kann eine neue Adresse bekommen haben
+}
+
 int main(void)
 {
     wann();
     werte();
     netto();
+    fuers_display();
+    von_selbst();
+    wiederfinden();
     befehle();
     printf("waage_zwei_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler != 0;

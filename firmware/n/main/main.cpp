@@ -153,6 +153,7 @@ static void takt(void *)
         if (zustand) web_ereignis("zustand", zustand);
         if (!flashmodus) matter_n_werte_melden();
         wache_takt();
+        if (!flashmodus) waage_zwei_takt();
         if (!flashmodus) nspr_arbeiten(leitung_sprache());   // Seitenbild einer anderen Sprache rechnen oder merken, was im Display steht
 
         uint32_t bytes = leitung_bytes(N_RICHTUNG_M_D) + leitung_bytes(N_RICHTUNG_D_M);

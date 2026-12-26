@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "n_kern.h"
+#include "n_waage_zwei.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -95,6 +96,9 @@ bool muehle_anlernen_laeuft(void);            // der ESP verlässt gleich das WL
 // ------------------------------------------------------------------ Funkwaage (waage_ws.c, Verbindung n_waage_ws.c, Rechnung n_waage.c)
 void waage_anzeige_schalten(void *ctx, bool an);   // Taste am Display (nanz_kern_waage), wartet nie auf das Netz
 void waage_start(void);                       // nach matter_n_start, vor web_start (meldet dort /api/v1/waage an)
+void waage_zwei_stand(void *ctx, nwz_stand_t *a);     // für die Seite „Dosis“ am Display (nanz_kern_dosis), warten nie auf Netz oder Flash
+uint8_t waage_zwei_wunsch(void *ctx, uint8_t was);
+void waage_zwei_takt(void);                   // aus dem Takt von main.cpp: übernimmt bei Brew Ratio den gewogenen Siebträger, schreibt ein am Display gewogenes Leergewicht ins Flash
 void waage_zwei_start(void);                  // zweite Waage für das Kaffeemehl (waage_zwei.c), nach waage_start: /api/v1/waage/dosis
 
 // ------------------------------------------------------------------ Selbstüberwachung (wache.c, Rechnung n_wache.c)

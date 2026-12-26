@@ -52,7 +52,7 @@ function kopie(m) {
 }
 const merkmale = m => JSON.stringify([m.zeigt, m.seite, m.zustand, m.verriegelt, m.hinweis, m.gesehen, m.einrichtung, m.einst.dampf_an,
   m.kalender, m.bezug, m.kal && [m.kal.ansicht, m.kal.feld, m.kal.entwurf[m.kal.tag].map(z => z.an)], m.herkunft, m.ziel,
-  m.zeigt === S.UHR && m.uhr_manuell, [S.ZIEL, S.ENDE].includes(m.zeigt) && [m.sh.rezept > 1, m.ende(m.gewaehltes()).art], m.bezug && m.wg.hand, m.esp.sp, m.esp.gesperrt, m.esp.tipps, m.esp.frage, m.soll_alt,
+  m.zeigt === S.UHR && m.uhr_manuell, [S.ZIEL, S.ENDE, S.DOSIS].includes(m.zeigt) && [m.sh.rezept > 1, m.ende(m.gewaehltes()).art], m.zeigt === S.DOSIS && m.dosisStatus(m.dosis()), m.bezug && m.wg.hand, m.esp.sp, m.esp.gesperrt, m.esp.tipps, m.esp.frage, m.soll_alt,
   [S.SHOTS, S.REZEPT, S.SHOT].includes(m.zeigt) && [m.sh.verlauf, m.sh.blatt, m.zeigt === S.REZEPT && m.sh.rezept > 1, m.sh.rezepte.length > 3]]);
 
 function schritte(m, mitKnoepfen) {
@@ -138,6 +138,7 @@ test('jede Tastfläche wirkt, jede Fehlerseite erscheint, und von überall führ
 // Tasten, die auch am Gerät nichts tun:
 const OHNE_WIRKUNG = [
   '70:48', '71:48',   // OK bei verklebtem Relais: nur Netzstecker ziehen hilft (or_anzeige.c, KLEBT)
+  '59:164',           // „Waage aus: antippen“: Die nachgemachte Waage schläft nie
   '2:145',            // „Aufwärmen“ weckt nur abgesenkte Kessel, die Demo senkt nie ab
 ];
 test('jede Tastfläche bewirkt irgendwann etwas', () => {
@@ -167,7 +168,7 @@ const ZUSTAENDE = (() => {
   const neu = (tun = () => {}) => { const m = new Maschine(UHR); tun(m, m.sh); return m; };
   const lang = 'Ein sehr langer Name – mit … ★ Sternen und ’ ☆ 中 Zeichen';
   const liste = [];
-  const fall = (name, seite, tun) => liste.push({name, seite, m: neu(tun)});
+  const fall = (name, seite, tun) => { const m = neu(tun); if (seite === S.REZEPT) m.zeigt = seite; liste.push({name, seite, m}); };
   for (let spr = 0; spr < 5; spr++) {
     const s = m => { m.einst.sprache = spr; m.fahrenheit = spr % 2 === 1; };
     fall('haupt' + spr, S.HAUPT, m => s(m));
@@ -190,6 +191,14 @@ const ZUSTAENDE = (() => {
     fall('bezug_hand' + spr, S.BEZUG, m => { s(m); bezug(m, 8); m.taste(216); m.taste(218); });
     fall('bezug_ende' + spr, S.BEZUG, m => { s(m); bezug(m, 27); });
     fall('ende' + spr, S.ENDE, (m, h) => { s(m); h.aktiv = 0; m.esp.ende = {art: spr, g: 28 + spr, s: 30 + spr}; });
+    const dosis = (m, s, id = 1, art = 1) => { m.sh.rezepte[id - 1].ende = art; m.sh.rezept = id; m.zeigt = S.DOSIS; m.gemeldet(S.DOSIS, S.REZEPT); for (let i = 0; i < 10 * s; i++) m.takt(0.1); };
+    fall('dosis_verbindet' + spr, S.DOSIS, m => { s(m); dosis(m, 0); });
+    fall('dosis_leer' + spr, S.DOSIS, m => { s(m); dosis(m, 2); });
+    fall('dosis_unruhig' + spr, S.DOSIS, m => { s(m); dosis(m, 3.5); });
+    fall('dosis_uebernehmen' + spr, S.DOSIS, m => { s(m); dosis(m, 6); });
+    fall('dosis_brew_ratio' + spr, S.DOSIS, m => { s(m); dosis(m, 6, 1, 4); });
+    fall('dosis_passt_nicht' + spr, S.DOSIS, (m, h) => { s(m); h.rezepte[0].dosis = 90; dosis(m, 6); });
+    fall('dosis_anderes' + spr, S.DOSIS, m => { s(m); dosis(m, 6, 2, 4); });
     fall('ohne_shots' + spr, S.SHOTS, (m, h) => { s(m); h.shots = []; h.verlauf = true; });
   }
   for (let spr = 0; spr < 5; spr++) {
@@ -391,11 +400,12 @@ test('die Texte sind Wort für Wort die von n_shots.c', () => {
     const sh = h.shots.map(x => { const d = new Date(x.ms);
       return `{${[x.nr, d.getDate(), d.getMonth() + 1, d.getHours(), d.getMinutes(), x.s, x.k, x.sterne, x.dg, x.dosis]}}`; });
     const w = m.wg, da = m.esp.waage, dort = m.zeigt === S.BEZUG && w.gilt, r1 = m.aktives(), en = m.ende(m.gewaehltes()), akt = m.ende(r1);
-    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : akt.art, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : 10 * akt.g,
-      dort ? w.dosis : r1 ? r1.dosis : 0, en.art, 10 * en.g, en.s];
+    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : akt.art, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : m.dosis(r1).ziel,
+      dort ? w.dosis : m.dosis(r1).dosis, en.art, 10 * en.g, en.s, m.gewaehltes()?.dosis || 0];
+    const d = m.dosis(), dosis = [3, +d.aktiv, +d.wert, +d.ruhig, +d.passt, +d.gewogen, +d.steht, d.netto, d.brutto, 4100, d.dosis, d.ziel];     // 3 = NWZ_S_DA
     teile.push(`static const rz_t R${i}[] = {${rz.join() || '{0}'}};\nstatic const sh_t H${i}[] = {${sh.join() || '{0}'}};`);
     faelle.push(`{${[m.einst.sprache, +m.fahrenheit, +m.esp.shots_taste, ...m.esp.ziel, +h.verlauf, h.blatt, h.rezept, h.shot, {voll: 1}[h.meldung] || 0, 0, +m.uhr_manuell]}, ${h.aktiv}, ${h.standard}, `
-      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${m.stellen().art}, ${c(m.stellen().name)}, 0}, ${+!!h.frage}}`);
+      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${m.stellen().art}, ${c(m.stellen().name)}, 0}, ${+!!h.frage}, 0, ${+[S.DOSIS, S.REZEPT].includes(m.zeigt)}, {${dosis}}}`);
   });
   const bau = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-nsh-'));
   try {
@@ -538,6 +548,41 @@ test('Ende des Bezugs: nach Gewicht, Zeit oder was zuerst eintritt; „Automatik
   assert.equal(dauer(1, m => { m.esp.waage = false; m.wg.gilt = false; })[1], 0);
   const sp = new Maschine(UHR); sp.esp.ende.art = 2; sp.esp.ende.s = 5;
   sp.gehe(S.WARTUNG); sp.taste(157); sp.taste(227); sp.hebel(true); lauf(sp, 9); assert.ok(sp.bezug);
+});
+
+test('Brew Ratio: Der gefüllte Siebträger gilt von selbst, genau für einen Kaffee', () => {
+  const m = warm(), h = m.sh, r = h.rezepte[0];
+  const tippe = (seite, was) => { assert.equal(m.zeigt, seite); m.tippe(daten.seiten[seite].tasten.find(was)); };
+  h.aktiv = r.id; Object.assign(r, {dosis: 180, ausbeute: 360, ende: 4});
+  h.rezept = r.id; m.zeigt = S.REZEPT;
+  tippe(S.REZEPT, t => t.nach === S.DOSIS);
+  assert.deepEqual([m.dosis().dosis, m.dosis().ziel], [180, 360]);
+  lauf(m, 6);
+  assert.deepEqual([m.dosis().dosis, m.dosis().ziel, m.dosisStatus(m.dosis())], [185, 370, 'uebernommen']);
+  assert.deepEqual([r.dosis, r.ausbeute], [180, 360], 'das Rezept bleibt');
+  tippe(S.DOSIS, t => t.code === 228);
+  assert.equal(m.dosis().dosis, 184, 'von Hand verstellt');
+  lauf(m, 5); assert.equal(m.dosis().dosis, 184, 'dasselbe Gewicht kommt nicht noch einmal');
+  tippe(S.DOSIS, t => t.nach === S.REZEPT);
+  assert.equal(m.zeigt, S.REZEPT);
+  m.hebel(true); assert.deepEqual([m.wg.dosis, m.wg.ziel], [184, 368]);
+  lauf(m, 8); m.hebel(false);
+  assert.deepEqual([m.dosis(r).dosis, m.dosis(r).ziel], [180, 360], 'nach dem Kaffee gilt wieder das Rezept');
+  // „Gewicht“ ist ein festes Ziel, und übernommen wird nur auf Tipp
+  r.ende = 1; h.rezept = r.id; m.gehe(S.DOSIS); h.rezept = r.id; lauf(m, 6);
+  assert.equal(m.dosis().gewogen, false);
+  tippe(S.DOSIS, t => t.code === 162);
+  assert.deepEqual([m.dosis().dosis, m.dosis().ziel], [185, 360]);
+});
+
+test('Brew Ratio: Das Verhältnis lässt sich in Schritten von 0,1 stellen', () => {
+  const m = warm(), h = m.sh, r = h.rezepte[0];
+  Object.assign(r, {dosis: 180, ausbeute: 360, ende: 4}); h.aktiv = r.id;
+  m.gehe(S.ENDE); h.rezept = r.id;
+  m.taste(224); assert.equal(r.ausbeute, 378);
+  m.taste(223); m.taste(223); assert.equal(r.ausbeute, 342);
+  for (let i = 0; i < 40; i++) m.taste(223);
+  assert.equal(r.ausbeute, 180, 'nie unter 1 : 1');
 });
 
 test('Brew Ratio: Die Dosis nimmt die Ausbeute mit, gestoppt wird nach Gewicht', () => {
@@ -710,7 +755,7 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await tippe(code(178), 26); await foto('handy_rezepte'); await tippe(code(182), 31); await foto('handy_rezept');
   await tippe(nach(99), 99); await tippe(code(229), 99); await foto('handy_bearbeiten');
   assert.deepEqual(await js('demo.maschine.stellen().w[0]'), 185);
-  await tippe(nach(58), 58); await tippe(code(222), 58); await tippe(code(224), 58); await foto('handy_ende');
+  await tippe(nach(58), 58); await tippe(code(161), 58); await foto('handy_verhaeltnis'); await tippe(code(222), 58); await tippe(code(224), 58); await foto('handy_ende');
   assert.deepEqual(await js('demo.maschine.ende(demo.maschine.aktives())'), {art: 3, g: 37, s: 30});
   await tippe(nach(99), 99); await tippe(code(239), 99); await foto('handy_vorbruehen'); await tippe(nach(31), 31); await tippe(nach(26), 26);
   await tippe(code(179), 31); await foto('handy_rezept_neu'); await tippe(nach(26), 26); await tippe(nach(2), 2); await tippe(nach(4), 4);

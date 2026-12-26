@@ -1,7 +1,9 @@
 // Zweite Waage im eigenen Netz: wiegt vor dem Bezug das Kaffeemehl (Regeln n_waage_zwei.h, Verbindung n_waage_ws.h und waage_tcp.c).
 // Die Waage unter der Tasse (waage_ws.c) merkt davon nichts. Aufgabe und Puffer liegen im PSRAM, entstehen beim ersten Wiegen oder Suchen
-// und bleiben bis zum nächsten Start. Ohne offenes Blatt „Dosis“ schläft die Aufgabe, dann gibt es auch keine Verbindung.
-// Weil der Stapel im PSRAM liegt, darf die Aufgabe nie ins Flash schreiben: Gespeichert wird aus dem Webserver.
+// und bleiben bis zum nächsten Start. Ohne offene Seite „Dosis“ und ohne Rezept nach Brew Ratio schläft die Aufgabe, dann gibt es auch
+// keine Verbindung.
+// Weil der Stapel im PSRAM liegt, darf die Aufgabe nie ins Flash schreiben: Gespeichert wird aus dem Webserver und, was am Display
+// gewogen wurde, aus dem Takt (waage_zwei_takt).
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,7 +35,6 @@ static const char *TAG = "waage2";
 #define FUNDE_MAX 6
 #define SUCHE_MS 2500
 #define AUFLOESEN_MS 2000
-#define NOCHMAL_MS 1000
 
 typedef enum { ART_WAAGE, ART_HDS, ART_ANZAHL } art_t;
 static const char *const ART[] = {"waage", "hds"}, *const DIENST[] = {"_rocketwaage", "_decentscale"};
@@ -52,6 +53,7 @@ static struct { ziel_t ziel, funde[FUNDE_MAX]; nwz_t z; } *s;   // im PSRAM: Der
 static uint32_t s_ziel_nr;            // zählt Änderungen: Die Aufgabe trennt die alte Verbindung
 static int s_funde_n;
 static bool s_suchen, s_an;           // Wünsche an die Aufgabe
+static bool s_leer_neu;               // Leergewicht vom Display, noch nicht im Flash
 static const char *s_zustand = "ruht";   // fester Text
 static char s_ip[16];
 static TaskHandle_t s_aufgabe;
@@ -62,6 +64,7 @@ typedef struct {
     uint32_t nr;
     nwk_maschine_t m;
     char ip[16];
+    uint32_t vergebens;               // Versuche seit der letzten Verbindung
 } arbeit_t;
 
 static int64_t jetzt(void) { return esp_timer_get_time() / 1000; }
@@ -181,6 +184,18 @@ static void aufloesen(arbeit_t *a)
     mdns_query_async_delete(f);
 }
 
+// Kein ulTaskNotifyTake: Wer zuhört, weckt die Aufgabe jede Sekunde
+static void pause(const arbeit_t *a)
+{
+    for (uint32_t t = nwz_pause_ms(a->vergebens); t; t -= 100) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        sperren();
+        const bool neu = s_suchen || a->nr != s_ziel_nr;
+        freigeben();
+        if (neu) return;
+    }
+}
+
 static void aufgabe(void *arg)
 {
     arbeit_t *a = arg;
@@ -192,6 +207,7 @@ static void aufgabe(void *arg)
             a->nr = s_ziel_nr;
             a->ziel = s->ziel;
             a->ip[0] = 0;
+            a->vergebens = 0;
             nww_neue_waage(&a->w, s->ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_UNBEKANNT);
         }
         freigeben();
@@ -214,7 +230,7 @@ static void aufgabe(void *arg)
         if (!strcmp(s_zustand, "ruht")) s_zustand = "verbindet";   // sonst bleibt der letzte Grund stehen
         nwz_leeren(&s->z);
         freigeben();
-        aufloesen(a);
+        if (nwz_name_fragen(a->ip[0], a->vergebens)) aufloesen(a);
         uint8_t ip[4];
         const char *grund = a->ip[0] ? "nicht_erreichbar" : "nicht_gefunden";
         if (a->ip[0] && waage_adresse_ok(a->ip, ip)) {
@@ -223,9 +239,12 @@ static void aufgabe(void *arg)
             freigeben();
             grund = wtcp_lauf(&a->w, ip, a->ziel.port, &u);
         }
+        sperren();
+        a->vergebens = strcmp(s_zustand, "verbunden") ? a->vergebens + 1 : 0;
+        freigeben();
         if (!grund) continue;         // Blatt zu, Hebel hoch oder andere Waage
         zustand(grund);
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(NOCHMAL_MS));
+        pause(a);
     }
 }
 
@@ -241,6 +260,87 @@ static bool wecken(void)              // unter s_sperre
     free(a);
     s_aufgabe = NULL;
     return false;
+}
+
+// ------------------------------------------------------------------ Großes Display, Seite „Dosis“ (nanz_kern_dosis)
+// Beide laufen unter der Kern-Sperre in der Aufgabe der Leitung: kein Netz, kein Flash, s_sperre nur kurz
+void waage_zwei_stand(void *ctx, nwz_stand_t *a)
+{
+    (void)ctx;
+    memset(a, 0, sizeof *a);
+    if (!s_sperre) return;
+    sperren();
+    const int64_t ms = jetzt();
+    const bool da = da_(&s->ziel);
+    a->wert = da && !s->z.aus && nwz_brutto(&s->z, ms, &a->brutto_cg);
+    a->ruhig = a->wert && nwz_ruhig(&s->z, ms);
+    if (a->wert) a->netto_cg = nwz_netto(&s->z, a->brutto_cg);
+    a->leer_cg = s->ziel.leer_cg;
+    a->lage = (uint8_t)nwz_lage(da, s_zustand, s->z.aus);
+    freigeben();
+}
+
+uint8_t waage_zwei_wunsch(void *ctx, uint8_t was)
+{
+    (void)ctx;
+    if (!s_sperre) return NWZ_OK;
+    uint8_t grund = NWZ_OK;
+    sperren();
+    if (was == NWZ_W_LEER) {
+        int32_t cg = 0;
+        grund = (uint8_t)nwz_leer_wiegen(&s->z, jetzt(), &cg);
+        if (grund == NWZ_OK) s->ziel.leer_cg = s->z.leer_cg = cg, s_leer_neu = true;
+    } else if (da_(&s->ziel)) {
+        nwz_wiegen(&s->z, jetzt());
+        if (was == NWZ_W_AN) s_an = true;
+        wecken();
+    }
+    freigeben();
+    return grund;
+}
+
+// Endet das aktive Rezept nach Brew Ratio, hört sie zu, solange die Maschine bereit ist, und übernimmt den gefüllten Siebträger von selbst.
+// Ist sie weg (Akku leer, neu gestartet, kein Empfang), fragt die Aufgabe an ihrer letzten Adresse ruhig weiter nach (nwz_pause_ms)
+#define HOERT_MS 1000
+static void hoert_zu(void)
+{
+    static nwz_auto_t a;
+    static int64_t gefragt = -HOERT_MS;
+    static bool vorher;
+    const int64_t ms = jetzt();
+    nwk_maschine_t m;
+    nwz_stand_t st;
+    waage_zwei_stand(NULL, &st);
+    if (st.lage == NWZ_S_KEINE || !st.leer_cg || !np_versuchen()) return;
+    if (!n_waage_maschine(g_kern, &m)) m.bekannt = false;
+    if (m.hebel || m.bezug) nwz_auto_neu(&a);
+    sperren();
+    const bool zu = nwz_hoert_zu(&s->z, &m);
+    freigeben();
+    if (zu && nwz_von_selbst(&a, &st, nwk_dosis_passt(g_kern, st.netto_cg / 100.0))) nwk_dosis(g_kern, st.netto_cg / 100.0);
+    np_freigeben();
+    if (zu && (!vorher || ms - gefragt >= HOERT_MS)) {
+        gefragt = ms;
+        waage_zwei_wunsch(NULL, NWZ_W_HALTEN);
+    }
+    vorher = zu;
+}
+
+void waage_zwei_takt(void)
+{
+    if (!s_sperre) return;
+    hoert_zu();
+    sperren();
+    const bool neu = s_leer_neu;
+    freigeben();
+    if (!neu) return;
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
+    sperren();
+    const ziel_t z = s->ziel;
+    s_leer_neu = false;
+    freigeben();
+    speichern(&z);
+    xSemaphoreGive(s_ablage);
 }
 
 // ------------------------------------------------------------------ Web: /api/v1/waage/dosis
@@ -366,11 +466,12 @@ static esp_err_t leer(httpd_req_t *req, const cJSON *g)
     }
     sperren();
     ziel_t z = s->ziel;
-    const bool da = da_(&z), ruhig = nwz_ruhig(&s->z, jetzt()) && nwz_brutto(&s->z, jetzt(), &cg);
+    const bool da = da_(&z);
+    const nwz_grund_t grund = nwz_leer_wiegen(&s->z, jetzt(), &cg);
     freigeben();
     if (!da) return waage_ablehnen(req, "409 Conflict", "Die Waage ist nicht verbunden", "getrennt");
-    if (!ruhig) return waage_ablehnen(req, "409 Conflict", "Die Waage steht noch nicht still", "unruhig");
-    if (cg < NWZ_LEER_MIN_CG || cg > NWZ_LEER_MAX_CG) return waage_ablehnen(req, "409 Conflict", "Es steht nichts auf der Waage", "leer");
+    if (grund == NWZ_UNRUHIG) return waage_ablehnen(req, "409 Conflict", "Die Waage steht noch nicht still", "unruhig");
+    if (grund != NWZ_OK) return waage_ablehnen(req, "409 Conflict", "Es steht nichts auf der Waage", "leer");
     z.leer_cg = cg;
     return uebernehmen(req, &z);
 }

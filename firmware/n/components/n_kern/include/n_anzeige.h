@@ -511,6 +511,8 @@ void nanz_kern_update(nanz_kern_t *a, bool neuer);
 void nanz_kern_muehle(nanz_kern_t *a, void *ctx, uint8_t (*stand)(void *ctx), void (*schalten)(void *ctx));
 // Funkwaage (main/waage_ws.c): ein- oder ausschalten, ebenso unter der Kern-Sperre und ohne zu warten
 void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool an));
+// Zweite Waage für die Seite „Dosis“ (main/waage_zwei.c). Beide warten nie auf Netz oder Flash; wunsch: nwz_wunsch_t, Rückgabe nwz_grund_t
+void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was));
 void nanz_kern_frei(nanz_kern_t *a);   // nur für Tests: r und k dürfen danach nicht weiterlaufen
 
 #ifdef __cplusplus

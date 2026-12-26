@@ -108,7 +108,7 @@ class RocketEigen(unittest.TestCase):
     def test_eins_zu_eins_wie_b_t5(self):
         alt = rb.t5_satz_lesen(VORLAGE)
         neu_ids = {s["id"] for s in self.r["t5"]["galerie"]["seiten"]} - {s["id"] for s in dwin_bau.laden(rb.QUELLE)["t5"]["galerie"]["seiten"]}
-        self.assertEqual(neu_ids, {25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 51, 52, 53, 54, 55, 56, 57, 58, 88, 60, 81, *(60 + n for n in self.kern["fehler"] if n != 12)})
+        self.assertEqual(neu_ids, {25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 51, 52, 53, 54, 55, 56, 57, 58, 59, 88, 60, 81, *(60 + n for n in self.kern["fehler"] if n != 12)})
         # wie im Prüfer: was weder B_T5 noch der Zusatz belegt, ist Auffangseite
         belegt = {s["id"] for s in [*self.r["seiten"], *self.r["t5"]["galerie"]["seiten"]]}
         verglichen = 0
@@ -565,7 +565,8 @@ class RocketEigen(unittest.TestCase):
             if code is not None:
                 self.assertEqual(t["code"], code, name)
         self.assertEqual(tuple(zeilen[1]["rechteck"]), (0, 109, 319, 153))
-        self.assertFalse([t for t in self.satz["tasten"] if 162 <= (t["code"] or 0) <= 164 or t["folgeseite"] == 50])
+        self.assertFalse([t for t in self.satz["tasten"] if t["folgeseite"] == 50])
+        self.assertEqual({t["seite"] for t in self.satz["tasten"] if 162 <= (t["code"] or 0) <= 164}, {59})     # „Dosis“
         self.assertEqual({t["seite"] for t in self.satz["tasten"] if t["code"] == 161}, {58})                  # „Brew Ratio“
         self.assertEqual({t["seite"] for t in self.satz["tasten"] if t["code"] == 160}, {31})                  # „Löschen“
         for i, a in enumerate(tasten):
@@ -705,7 +706,9 @@ class RocketEigen(unittest.TestCase):
     SEITEN_CODES[57] = [34, *range(204, 216)]
     # „Ende des Bezugs“ (58): von „Rezept“ (99) und zurück dorthin
     SEITEN_CODES[58] = [99, 161, *range(219, 227)]
-    KOPF = {58: "Ende des Bezugs", 57: "Uhrzeit", 55: "Geräte", 32: "Großes Display", 52: "Kleines Display", 34: "Region", 51: "Status-LED"}
+    # „Dosis“ (59): von „Rezept“ (31, Zeile „Menge“) und zurück
+    SEITEN_CODES[59] = [31, 162, 163, 164, 228, 229]
+    KOPF = {59: "Dosis", 58: "Ende des Bezugs", 57: "Uhrzeit", 55: "Geräte", 32: "Großes Display", 52: "Kleines Display", 34: "Region", 51: "Status-LED"}
 
     def test_menue_ohne_helligkeit_und_sprache(self):
         for els in self.satz["elemente"].values():
@@ -736,13 +739,13 @@ class RocketEigen(unittest.TestCase):
                     u0, v0, u1, v1 = b["rechteck"]
                     self.assertFalse(x0 <= u1 and u0 <= x1 and y0 <= v1 and v0 <= y1, (seite, a["rechteck"], b["rechteck"]))
         # − und + teilen die rechte Hälfte: 136–227 und 228–319, immer paarweise in einer Zeile
-        paare = {(seite, code) for seite, codes in ((55, (115, 117)), (32, (119, 121, 123)), (52, (130, 132, 134)), (58, (223, 225))) for code in codes}
+        paare = {(seite, code) for seite, codes in ((55, (115, 117)), (32, (119, 121, 123)), (52, (130, 132, 134)), (58, (223, 225)), (59, (228,))) for code in codes}
         je = {(t["seite"], t["code"]): t["rechteck"] for t in self.satz["tasten"]}
         for seite, code in paare:
             minus, plus = je[(seite, code)], je[(seite, code + 1)]
             self.assertEqual((minus[0], minus[2], plus[0], plus[2]), (136, 227, 228, 319), (seite, code))
             self.assertEqual((minus[1], minus[3]), (plus[1], plus[3]), (seite, code))
-        zurueck = {55: 4, 32: 55, 52: 55, 34: 4, 51: 55, 58: 99, 29: 55}
+        zurueck = {55: 4, 32: 55, 52: 55, 34: 4, 51: 55, 58: 99, 59: 31, 29: 55}
         for seite, ziel in zurueck.items():
             self.assertEqual([tuple(t["rechteck"]) for t in self.satz["tasten"] if t["seite"] == seite and t["folgeseite"] == ziel],
                              [(0, 0, 99, 63)], seite)
@@ -805,7 +808,7 @@ class RocketEigen(unittest.TestCase):
 
     def test_anzeigen_zeigt_alle_felder(self):
         soll = {55: {0x303D, 0x305A, 0x3047, 0x3048}, 32: {0x3049, 0x304A, 0x304B, 0x3059}, 52: set(range(0x304C, 0x3054)), 34: {0x3058}, 51: set(range(0x3054, 0x3058)),
-                57: {0x3D20, 0x3D46, 0x3D47}, 58: {0x3F00, 0x3F1D}, 99: {0x3F20}}
+                57: {0x3D20, 0x3D46, 0x3D47}, 58: {0x3EC0, 0x3F00, 0x3F1D}, 59: {0x3C40, 0x3D90}, 99: {0x3F20}}
         for seite, vps in soll.items():
             self.assertEqual({e["vp"] for e in self.satz["elemente"][seite]} - {0x1100}, vps, seite)
         self.assertEqual(self.r["eigen"]["esp_vps"], [[0x3000, 0x317F], [0x3800, 0x3848], [0x3900, 0x3FF3]])
@@ -966,9 +969,9 @@ class RocketEigen(unittest.TestCase):
         # Seite, die das Display selbst wechselt (Status-LED): ohne Eintrag darf dort kein Feld des ESP stehen, mit Eintrag
         # braucht sie den Weg hin und zurück
         text = QUELLE.read_text(encoding="utf-8")
-        self.assertIn("auf den Seiten [99], die er nicht zeigen darf", self.pruefer(yaml=text.replace("57, 58, 99]", "57, 58]")))
-        self.assertIn("auf den Seiten [51], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_selbst: [51, 52, 53, 55, 57, 58, 99]", "esp_selbst: []")))
-        self.assertIn("Seite 38: das Display wechselt nicht selbst", self.pruefer(yaml=text.replace("esp_selbst: [51, 52, 53, 55, 57, 58, 99]", "esp_selbst: [51, 52, 53, 55, 57, 58, 99, 38]")))
+        self.assertIn("auf den Seiten [99], die er nicht zeigen darf", self.pruefer(yaml=text.replace("57, 58, 59, 99]", "57, 58, 59]")))
+        self.assertIn("auf den Seiten [51], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_selbst: [51, 52, 53, 55, 57, 58, 59, 99]", "esp_selbst: []")))
+        self.assertIn("Seite 38: das Display wechselt nicht selbst", self.pruefer(yaml=text.replace("esp_selbst: [51, 52, 53, 55, 57, 58, 59, 99]", "esp_selbst: [51, 52, 53, 55, 57, 58, 59, 99, 38]")))
 
     def test_probe_seite_fuer_unmoeglichen_fehler(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1074,9 +1077,9 @@ class RocketEigen(unittest.TestCase):
         self.assertEqual(seitenbild.bauen(self.b["sprachseiten"], self.b["kennung"], d), d)
 
     def test_datei_fuer_den_esp_laesst_platz(self):
-        # App-Bereich 3.604.480 Byte, mit ESP 0.4.7 noch 15 KB frei: Die 17. Seite („Mühle“) passte, weil protokoll.json seither ohne
-        # Einrückung eingebettet ist. Eine weitere Seite (bis 28 KB) geht erst, wenn wieder an anderer Stelle Platz entsteht
-        self.assertLess(seitenbild.DATEI.stat().st_size, 430_000)
+        # App-Bereich 3.604.480 Byte. Mit ESP 0.4.15 und der Seite „Dosis“ (13 KB) sind noch 28 KB frei. Eine weitere Seite (bis 28 KB)
+        # geht erst, wenn an anderer Stelle Platz entsteht
+        self.assertLess(seitenbild.DATEI.stat().st_size, 445_000)
 
     def test_kennung(self):
         dateien, liste, index = self.b["dateien"], self.b["liste"], self.b["index"]

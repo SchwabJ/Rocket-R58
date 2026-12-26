@@ -241,6 +241,10 @@ struct nanz_kern {
     void (*muehle_schalten)(void *ctx);
     void *waage_ctx;
     void (*waage_schalten)(void *ctx, bool an);
+    void *zwei_ctx;
+    void (*zwei_stand)(void *ctx, nwz_stand_t *s);
+    uint8_t (*zwei_wunsch)(void *ctx, uint8_t was);
+    int64_t zwei_ms;                   // „Dosis“ steht: zuletzt um das Gewicht gebeten
     uint8_t waage, waage_wunsch;       // zuletzt sicher bekannt bzw. getippt: 1 aus, 2 an, 0 = nichts
     int64_t waage_ms, waage_wunsch_ms;
     // Vorbrühen: Gewünschtes steht sofort in der Lage, geschrieben wird je Wert ein Auftrag nach dem anderen
@@ -414,6 +418,7 @@ static uint8_t waage_taste(nanz_kern_t *a)
 
 static void shots_lage(const n_kern_t *k, nsh_lage_t *l);
 static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *l);
+static void dosis_lage(const nanz_kern_t *a, nsh_dosis_t *d);
 static void stellen_lage(nanz_kern_t *a, nsh_stellen_t *x);
 static void cb_lage(void *ctx, nanz_lage_t *l)
 {
@@ -467,6 +472,7 @@ static void cb_lage(void *ctx, nanz_lage_t *l)
     wartung_lage(a->k, l);
     shots_lage(a->k, &l->shots);
     waage_lage(a, l, &l->shots.waage);
+    dosis_lage(a, &l->shots.dosis);
     stellen_lage(a, &l->shots.stellen);
     n_uhr_lage_t uhr;
     n_uhr_lage(a->k, a->k->ms, &uhr);
@@ -1007,6 +1013,9 @@ static void shots_lage(const n_kern_t *k, nsh_lage_t *l)
     l->gesenkt = nau_gesenkt(k);
 }
 
+// Kaffeemehl, mit dem ein Rezept rechnet, in 0,1 g. 0 = keins eingestellt
+static uint16_t dosis_von(n_kern_t *k, const nrz_rezept_t *rz) { return rz && rz->dosis ? (uint16_t)rz->dosis : dg(nk_regel_zahl(k, "shot.dosis_doppelt_g", NAN)); }
+
 // Bezug mit Waage und „Ende des Bezugs“. Beim geführten Rückspülen gehört Seite 3 der Anleitung
 static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *l)
 {
@@ -1031,6 +1040,74 @@ static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *
     l->ende_art = nwk_ende_art(k, rz);
     l->ende_dg = rz && rz->ausbeute ? (uint16_t)rz->ausbeute : dg(nk_regel_zahl(k, "shot.ausbeute_g", NAN));
     l->ende_s = (uint16_t)nwk_ende_s(k, rz);
+    l->ende_dosis_dg = dosis_von(k, rz);
+}
+
+// Seite „Dosis“. Eine gewogene Dosis gilt dem aktiven Rezept; steht ein anderes da, zeigt sie dessen Werte und übernimmt nichts
+static void dosis_lage(const nanz_kern_t *a, nsh_dosis_t *d)
+{
+    n_kern_t *k = a->k;
+    memset(d, 0, sizeof *d);
+    const nrz_rezept_t *rz;
+    if (gewaehltes(a, &rz)) {
+        d->aktiv = !rz || rz->id == k->rz.aktiv;
+        nwk_anzeige_t w;
+        nwk_anzeige(k, &w);
+        d->gewogen = d->aktiv && w.dosis_gewogen;
+        d->dosis_dg = d->gewogen ? dg(w.dosis_g) : dosis_von(k, rz);
+        d->ziel_dg = d->aktiv ? dg(w.ziel_cg / 100.0) : rz && rz->ausbeute ? (uint16_t)rz->ausbeute : dg(nk_regel_zahl(k, "shot.ausbeute_g", NAN));
+    }
+    if (!a->zwei_stand) return;
+    nwz_stand_t s = {0};
+    a->zwei_stand(a->zwei_ctx, &s);
+    d->lage = s.lage, d->wert = s.wert, d->ruhig = s.ruhig;
+    d->leer_dg = dg(s.leer_cg / 100.0);
+    if (!s.wert) return;
+    d->netto_dg = dg(s.netto_cg / 100.0), d->brutto_dg = dg(s.brutto_cg / 100.0);
+    d->passt = nwk_dosis_passt(k, d->netto_dg / 10.0);
+    d->steht = d->gewogen && abs((int)d->dosis_dg - (int)d->netto_dg) <= 1;
+}
+
+static void cb_sh_dosis(void *ctx, int richtung)
+{
+    nanz_kern_t *a = ctx;
+    nsh_dosis_t d;
+    dosis_lage(a, &d);
+    if (d.aktiv) nwk_dosis(a->k, d.dosis_dg ? (d.dosis_dg + richtung) / 10.0 : DOSIS_DG / 10.0);
+}
+
+static void cb_sh_dosis_nehmen(void *ctx)
+{
+    nanz_kern_t *a = ctx;
+    nsh_dosis_t d;
+    dosis_lage(a, &d);
+    if (d.aktiv && d.wert && d.ruhig && d.passt) nwk_dosis(a->k, d.netto_dg / 10.0);
+}
+
+static uint8_t cb_sh_dosis_leer(void *ctx)
+{
+    nanz_kern_t *a = ctx;
+    return a->zwei_wunsch ? a->zwei_wunsch(a->zwei_ctx, NWZ_W_LEER) : NWZ_OK;
+}
+
+static void cb_sh_dosis_an(void *ctx)
+{
+    nanz_kern_t *a = ctx;
+    if (a->zwei_wunsch) a->zwei_wunsch(a->zwei_ctx, NWZ_W_AN);
+}
+
+// Solange „Dosis“ steht, bleibt die zweite Waage verbunden. Einschalten nur auf Tipp oder an ihrer Taste: Nach „an“ schaltet sie sich ohne
+// Sparmodus nach jeder Selbstabschaltung wieder ein und leerte so ihren Akku
+static void dosis_takt(nanz_kern_t *a)
+{
+    if (!a->zwei_stand || !a->zwei_wunsch) return;
+    if (a->n.seite != NSH_S_DOSIS) {
+        a->zwei_ms = INT64_MIN / 2;
+        return;
+    }
+    if (a->jetzt_ms - a->zwei_ms < 1000) return;
+    a->zwei_ms = a->jetzt_ms;
+    a->zwei_wunsch(a->zwei_ctx, NWZ_W_HALTEN);
 }
 
 // „Automatik“ und − + im Bezug gelten nur für diesen
@@ -1067,6 +1144,18 @@ static void cb_sh_ende_ziel(void *ctx, bool zeit, int richtung)
     const nv_regel_t *r = nv_regel(&a->k->v, id, &idx);
     const nrz_rezept_t *rz;
     if (!r || !gewaehltes(a, &rz)) return;
+    const int dosis = dosis_von(a->k, rz);
+    if (!zeit && nwk_ende_art(a->k, rz) == NWG_ART_VERHAELTNIS && dosis) {
+        // Brew Ratio: Die Zeile zeigt das Verhältnis, ein Tipp ist 0,1. Gerechnet ab dem gerundeten, sonst käme − bei 1 : 2,103 nicht voran
+        const int ist = rz && rz->ausbeute ? rz->ausbeute : dg(nk_regel_zahl(a->k, id, NAN));
+        const int v = (ist ? (ist * 10 + dosis / 2) / dosis : 20) + (ist ? richtung : 0), g = (v * dosis + 5) / 10;
+        if (v < 10 || g < lround(r->lo * 10.0) || g > lround(r->hi * 10.0)) return;
+        char q[48];
+        snprintf(q, sizeof q, "{\"%s\":%d.%d}", rz ? "ausbeute_g" : id, g / 10, g % 10);
+        if (rz) rezept_setzen(a, rz->id, q);
+        else regeln_setzen(a, q);
+        return;
+    }
     // Die Zeitgrenze eines Rezepts ist sein „bis“ (10–60 s, über „von“). Ohne Shot-Ziel im Rezept steht sie für sich
     const bool bis = rz && zeit && rz->bis;
     const double alt = !rz ? nk_regel_zahl(a->k, id, NAN) : zeit ? nwk_ende_s(a->k, rz) : rz->ausbeute ? rz->ausbeute / 10.0 : NAN;
@@ -1091,7 +1180,8 @@ nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
     static const nanz_anbindung_t anb = {NULL, cb_senden, cb_lage, cb_woche_lesen, cb_woche_schreiben, cb_kalender, cb_muehle, cb_muehle_regel,
                                         cb_regel, cb_wlan_oeffnen, cb_kopplung_starten, cb_wartung_erledigt, cb_reinigung, cb_einheit,
                                         {NULL, cb_sh_liste, cb_sh_rezept, cb_sh_shot, cb_sh_verwenden, cb_sh_standard,
-                                         cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel, cb_sh_neu, cb_sh_loeschen},
+                                         cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel, cb_sh_neu, cb_sh_loeschen,
+                                         cb_sh_dosis, cb_sh_dosis_nehmen, cb_sh_dosis_leer, cb_sh_dosis_an},
                                         cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt};
     nanz_kern_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
@@ -1131,6 +1221,7 @@ void nanz_kern_takt(nanz_kern_t *a, int64_t ms)
     }
     stellen_takt(a);
     vorbr_takt(a);
+    dosis_takt(a);
     nanz_takt(&a->n, ms);
 }
 
@@ -1152,6 +1243,14 @@ void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool
     if (!a) return;
     a->waage_ctx = ctx;
     a->waage_schalten = schalten;
+}
+
+void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was))
+{
+    if (!a) return;
+    a->zwei_ctx = ctx;
+    a->zwei_stand = stand;
+    a->zwei_wunsch = wunsch;
 }
 
 void nanz_kern_frei(nanz_kern_t *a) { free(a); }

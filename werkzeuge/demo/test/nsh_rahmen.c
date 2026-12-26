@@ -24,6 +24,8 @@ typedef struct {
     nsh_stellen_t stellen;
     int frage;                          // auf „Löschen“ steht „Wirklich?“
     int gesenkt;                        // am Ende: Der Test der Demo füllt der Reihe nach
+    int offen;                          // Seite 59 „Dosis“ steht: In den Worten von „Shot“ stehen ihre
+    nsh_dosis_t dosis;
 } fall_t;
 
 #include "faelle.h"
@@ -107,7 +109,7 @@ int main(void)
         F = &FAELLE[i];
         nsh_lage_t l = {.da = true, .echt = true, .voll = F->n_rz >= 20, .sprache = (uint8_t)F->sprache, .fahrenheit = F->fahrenheit, .taste = F->taste, .gesenkt = F->gesenkt,
                         .ziel_von = (uint8_t)F->ziel_von, .ziel_bis = (uint8_t)F->ziel_bis, .anw_id = (uint32_t)F->rezept,
-                        .anw = (uint8_t)F->anw, .stellen = F->stellen};
+                        .anw = (uint8_t)F->anw, .stellen = F->stellen, .dosis = F->dosis};
         static nsh_t s;
         memset(&s, 0, sizeof s);
         s.verlauf = F->verlauf, s.blatt = (uint8_t)F->blatt, s.rezept = (uint32_t)F->rezept, s.shot = (uint32_t)F->shot;
@@ -144,6 +146,17 @@ int main(void)
         nsh_werte(&z, &l, NSH_B_WAAGE, w), aus(i, NSH_VP_WAAGE, w, NSH_WORTE_WAAGE);
         for (int k = 0; k < NSH_BL_WAAGE; k++) nsh_werte(&z, &l, (nsh_block_t)(NSH_B_WAAGE_TEXT + k), w), aus(i, NSH_G_VP(NSH_VP_WAAGE_TEXT, k), w, k ? 30 : 32);
         nsh_werte(&z, &l, NSH_B_ENDE, w), aus(i, NSH_VP_ENDE, w, NSH_WORTE_ENDE);
+        nsh_werte(&z, &l, NSH_B_ENDE_WORT, w), aus(i, NSH_VP_ENDE_WORT, w, NSH_WORTE_ENDE_WORT);
+        if (F->offen) {
+            static nsh_t d;
+            memset(&d, 0, sizeof d);
+            l.dosis = F->dosis;
+            const struct nsh_umgebung o = {&A, &l, 1000, NSH_S_DOSIS};
+            nsh_takt(&d, &o);
+            for (int k = 0; k < NSH_BL_SHOT; k++) nsh_werte(&d, &l, (nsh_block_t)(NSH_B_SHOT + k), w), aus(i, NSH_G_VP(NSH_VP_SHOT, k), w, k ? 30 : 32);
+            memset(w, 0, sizeof w);
+            nsh_werte(&d, &l, NSH_B_DOSIS_KNOPF, w), aus(i, NSH_VP_DOSIS_KNOPF, w, NSH_WORTE_DOSIS_KNOPF);
+        }
         for (int k = 0; k < NSH_BL_WERTE; k++) nsh_werte(&s, &l, (nsh_block_t)(NSH_B_WERTE + k), w), aus(i, NSH_G_VP(NSH_VP_WERTE, k), w, k ? 30 : 32);
         memset(w, 0, sizeof w);
         nsh_uhr(w, F->manuell, true, F->feld), aus(i, 0x3D20, w, 38);

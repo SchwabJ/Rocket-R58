@@ -110,7 +110,14 @@ static int loeschen_n;
 static uint32_t loeschen_id;
 static bool loeschen(void *c, uint32_t id) { (void)c; loeschen_n++, loeschen_id = id; return geht; }
 
-static const nsh_anbindung_t A = {NULL, liste, rezept, shot, verwenden, standard, bewerten, speichern, wert, von_hand, gramm, ende, ende_ziel, neu, loeschen};
+static int dosis_n, nehmen_n, leer_n, leer_st, an_n;
+static void dosis(void *c, int r) { (void)c; dosis_n += r; }
+static void dosis_nehmen(void *c) { (void)c; nehmen_n++; }
+static uint8_t dosis_leer(void *c) { (void)c; leer_n++; return (uint8_t)leer_st; }
+static void dosis_an(void *c) { (void)c; an_n++; }
+
+static const nsh_anbindung_t A = {NULL, liste, rezept, shot, verwenden, standard, bewerten, speichern, wert, von_hand, gramm, ende, ende_ziel, neu, loeschen,
+                                  dosis, dosis_nehmen, dosis_leer, dosis_an};
 static struct nsh_umgebung U = {&A, &L, 1000, 2};
 
 // Was auf der Seite steht, aus den Paketen zurückgelesen: alle Zeichen zwischen den Höhen oben und unten und ab links, nach x.
@@ -191,18 +198,18 @@ static uint8_t taste(uint16_t code)
 // ------------------------------------------------------------------ Bezug mit Waage (3) und „Ende des Bezugs“ (58)
 // Alle Zeichen eines Blocks mit Schriftlinie y, mit ihren eigenen Größen; Stil 3 groß, 4 „s“ und „g“, 5 grüne Zahl
 static int w_links, w_rechts, w_pakete;
-static const char *w_lies(int stil, int y)
+static const char *x_lies(nsh_block_t ab, int bloecke, int stil, int y)
 {
     static const struct { int ab, n; const char *z; const nsh_glyphe_t *g; } X[3] = {
         {NSH_GROSS_AB, sizeof NSH_GROSS_ZEICHEN - 1, NSH_GROSS_ZEICHEN, NSH_GROSS}, {NSH_EINHEIT_AB, sizeof NSH_EINHEIT_ZEICHEN - 1, NSH_EINHEIT_ZEICHEN, NSH_EINHEIT},
         {NSH_MARKE_AB, sizeof NSH_MARKE_ZEICHEN - 1, NSH_MARKE_ZEICHEN, NSH_MARKE}};
     static char t[64];
-    uint16_t w[2 + 30 * NSH_BL_WAAGE] = {0};
+    uint16_t w[2 + 30 * NSH_BL_SHOT] = {0};
     int n = 0, marke = 0;
-    for (int i = 0; i < NSH_BL_WAAGE; i++) nsh_werte(&S, &L, (nsh_block_t)(NSH_B_WAAGE_TEXT + i), i ? &w[2 + 30 * i] : w);
-    PRUEFE((w[0] == 0x1707 && w[1] == 40) || (!w[0] && !w[1]), "Kopf %04x %u", w[0], w[1]);
+    for (int i = 0; i < bloecke; i++) nsh_werte(&S, &L, (nsh_block_t)(ab + i), i ? &w[2 + 30 * i] : w);
+    PRUEFE((w[0] == 0x1707 && w[1] == (ab == NSH_B_ENDE ? 9 : 10 * bloecke)) || (!w[0] && !w[1]), "Kopf %04x %u", w[0], w[1]);
     w_links = w_rechts = -1, w_pakete = 0;
-    for (int i = 0; i < 10 * NSH_BL_WAAGE; i++) {
+    for (int i = 0; i < 10 * bloecke; i++) {
         const int x = w[2 + 3 * i], yy = w[3 + 3 * i], k = w[4 + 3 * i];
         if (!k) continue;
         w_pakete++;
@@ -224,6 +231,8 @@ static const char *w_lies(int stil, int y)
     t[n] = 0;
     return t;
 }
+static const char *w_lies(int stil, int y) { return x_lies(NSH_B_WAAGE_TEXT, NSH_BL_WAAGE, stil, y); }
+#define D_LIES(stil, y) x_lies(NSH_B_SHOT, NSH_BL_SHOT, stil, y)      // Seite „Dosis“ benutzt die Pakete von „Shot“ mit
 #define KOPIEN(...) kopien(__LINE__, sizeof (uint16_t[][7]){__VA_ARGS__} / 14, (uint16_t[][7]){__VA_ARGS__})
 static void kopien(int zeile, size_t n, uint16_t p[][7])
 {
@@ -245,6 +254,7 @@ static void w_taste(uint16_t code)
 }
 
 // Die Waage geht erst mit dem Hebel an: Die Fassung steht ab dem Hebel fest, das Gewicht kommt nach
+static bool ende_zeile(int y, const char *soll) { return !strcmp(x_lies(NSH_B_ENDE, 1, NSH_TEXT, y), soll); }
 static void strich(const char *was, const char *zeit)
 {
     char soll[16];
@@ -309,6 +319,122 @@ static void test_waage_kommt_spaet(nsh_waage_t *w)
     U.seite = 2, w->bezug = false;
     nsh_takt(&S, &U);
     U.seite = 3;
+}
+
+// ------------------------------------------------------------------ „Dosis“ (59), vom Rezept aus
+static bool knopf_da(void)            // „Übernehmen“ steht im Seitenbild; geht es gerade nicht, liegt leere Fläche darüber
+{
+    static const uint16_t LEER[NSH_WORTE_DOSIS_KNOPF] = {0x0006, 1, NSH_WAAGE_SEITE + 1, 0, 0, 319, 55, 0, 192, 0xFF00};
+    if (!wort(NSH_B_DOSIS_KNOPF, 0)) return true;
+    for (int i = 0; i < NSH_WORTE_DOSIS_KNOPF; i++) PRUEFE(wort(NSH_B_DOSIS_KNOPF, i) == LEER[i], "Knopf, Wort %d: %u", i, wort(NSH_B_DOSIS_KNOPF, i));
+    return false;
+}
+static const char *d_status(void)
+{
+    static char t[64];
+    snprintf(t, sizeof t, "%s", D_LIES(NSH_GRAU, 226));
+    if (!t[0]) snprintf(t, sizeof t, "%s", D_LIES(NSH_GOLD, 226));
+    return t;
+}
+static void test_dosis(void)
+{
+    const nsh_lage_t l_vorher = L;
+    const nsh_t s_vorher = S;
+    const uint8_t seite = U.seite;
+    L.da = true, L.sprache = 2, L.stand++, U.seite = NSH_S_REZEPT, U.jetzt_ms += 10000;
+    nsh_dosis_t *d = &L.dosis;
+    *d = (nsh_dosis_t){.lage = NWZ_S_DA, .aktiv = true, .wert = true, .ruhig = true, .passt = true, .netto_dg = 185, .brutto_dg = 4285, .leer_dg = 4100, .dosis_dg = 180, .ziel_dg = 360};
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(D_LIES(3, 143), "18,5"), "schon auf „Rezept“ bereit: „%s“", D_LIES(3, 143));
+    U.seite = NSH_S_DOSIS;
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(D_LIES(3, 143), "18,5") && !strcmp(D_LIES(4, 143), "g"), "Gewicht „%s“", D_LIES(3, 143));
+    PRUEFE(!strcmp(D_LIES(NSH_GRAU, 176), "428,5 \x80 410 g") && abs(w_links + w_rechts - 320) <= 4, "Rechnung „%s“", D_LIES(NSH_GRAU, 176));
+    PRUEFE(knopf_da() && !d_status()[0], "bereit: „%s“", d_status());
+    PRUEFE(!strcmp(D_LIES(NSH_TEXT, 322), "18 g") && !strcmp(D_LIES(NSH_GRAU, 284), "laut Rezept"), "eingestellt „%s“ „%s“", D_LIES(NSH_TEXT, 322), D_LIES(NSH_GRAU, 284));
+    PRUEFE(!strcmp(D_LIES(NSH_TEXT, 370), "36 g") && !strcmp(D_LIES(NSH_GRAU, 370), "1 : 2,0"), "Ziel „%s“ „%s“", D_LIES(NSH_TEXT, 370), D_LIES(NSH_GRAU, 370));
+    PRUEFE(!strcmp(D_LIES(NSH_GRAU, 450), "410 g"), "Siebträger „%s“", D_LIES(NSH_GRAU, 450));
+    // Übernehmen: Dosis und Ziel folgen, golden heißt gewogen, und statt der Taste steht „Übernommen“
+    w_taste(NSH_T_NEHMEN);
+    PRUEFE(nehmen_n == 1, "übernehmen");
+    d->gewogen = d->steht = true, d->dosis_dg = 185, d->ziel_dg = 370;
+    nsh_takt(&S, &U);
+    PRUEFE(!knopf_da() && !strcmp(d_status(), "\xDC" "bernommen") && !strcmp(D_LIES(NSH_GOLD, 322), "18,5 g") && !strcmp(D_LIES(NSH_GOLD, 284), "gewogen") &&
+           !strcmp(D_LIES(NSH_TEXT, 370), "37 g") && D_LIES(NSH_GRAU, 176)[0], "gewogen: „%s“ „%s“", d_status(), D_LIES(NSH_GOLD, 322));
+    w_taste(NSH_T_NEHMEN);
+    PRUEFE(nehmen_n == 1, "ohne Taste geschieht nichts");
+    // − und + stellen die Dosis für den nächsten Kaffee, nie das Rezept
+    wert_n = 0, dosis_n = 0;
+    w_taste(NSH_T_WERT + 1), w_taste(NSH_T_WERT + 1), w_taste(NSH_T_WERT);
+    PRUEFE(dosis_n == 1 && !wert_n, "%d, Rezept %d", dosis_n, wert_n);
+    // Was fehlt, steht an der Stelle der Taste
+    static const struct { nsh_dosis_t d; const char *text; } F[] = {
+        {{.lage = NWZ_S_KEINE, .aktiv = true}, "Keine zweite Waage"},
+        {{.lage = NWZ_S_RUHT, .aktiv = true}, "Verbindet..."},
+        {{.lage = NWZ_S_VERBINDET, .aktiv = true}, "Verbindet..."},
+        {{.lage = NWZ_S_DA, .aktiv = true}, "Verbindet..."},
+        {{.lage = NWZ_S_WEG, .aktiv = true}, "Waage nicht erreichbar"},
+        {{.lage = NWZ_S_AUS, .aktiv = true}, "Waage aus: antippen"},
+        {{.lage = NWZ_S_DA, .aktiv = true, .wert = true, .ruhig = true}, "Siebtr\xE4ger daraufstellen"},
+        {{.lage = NWZ_S_DA, .aktiv = true, .wert = true, .ruhig = true, .brutto_dg = 4100, .leer_dg = 4100}, "Siebtr\xE4ger f\xFCllen"},
+        {{.lage = NWZ_S_DA, .aktiv = true, .wert = true, .ruhig = true, .brutto_dg = 4285, .netto_dg = 4285}, "Siebtr\xE4ger leer wiegen"},
+        {{.lage = NWZ_S_DA, .aktiv = true, .wert = true, .ruhig = true, .brutto_dg = 4400, .leer_dg = 4100, .netto_dg = 300}, "Passt nicht zum Rezept"},
+        {{.lage = NWZ_S_DA, .aktiv = true, .wert = true, .passt = true, .brutto_dg = 4285, .leer_dg = 4100, .netto_dg = 185}, "Noch nicht ruhig"},
+        {{.lage = NWZ_S_DA, .wert = true, .ruhig = true, .passt = true, .brutto_dg = 4285, .leer_dg = 4100, .netto_dg = 185}, "Erst Rezept verwenden"}};
+    for (int sp = 0; sp < 5; sp++) {
+        L.sprache = (uint8_t)sp;
+        for (size_t i = 0; i < sizeof F / sizeof *F; i++) {
+            *d = F[i].d, d->dosis_dg = 185, d->ziel_dg = 375;
+            nsh_takt(&S, &U);
+            const char *t = d_status();
+            PRUEFE(!knopf_da() && t[0] && (sp != 2 || !strcmp(t, F[i].text)), "Sprache %d, %d: „%s“", sp, (int)i, t);
+            const int st = D_LIES(NSH_GRAU, 226)[0] ? NSH_GRAU : NSH_GOLD;
+            PRUEFE(D_LIES(st, 226)[0] && w_links >= 20 && w_rechts <= 300 && abs(w_links + w_rechts - 320) <= 5 && !(strlen(t) > 3 && strstr(t, "...") && i != 1 && i != 2 && i != 3),
+                   "Sprache %d, %d: „%s“ %d–%d", sp, (int)i, t, w_links, w_rechts);
+            PRUEFE(!strcmp(D_LIES(3, 143), d->wert ? D_LIES(3, 143) : "\x80") && D_LIES(4, 143)[0] == 'g', "großer Strich");
+            const int vorher = nehmen_n;
+            w_taste(NSH_T_NEHMEN);
+            PRUEFE(nehmen_n == vorher, "gesperrt");
+            PRUEFE(!strcmp(D_LIES(NSH_TEXT, 322), sp == 1 ? "18.5 g" : "18,5 g") && !strcmp(D_LIES(NSH_TEXT, 370), sp == 1 ? "37.5 g" : "37,5 g"), "Werte bleiben");
+        }
+    }
+    L.sprache = 2;
+    PRUEFE(!strcmp(D_LIES(NSH_GRAU, 450), "410 g"), "leer");
+    d->leer_dg = 0, d->dosis_dg = d->ziel_dg = 0;
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(D_LIES(NSH_GRAU, 450), "\x80") && !strcmp(D_LIES(NSH_TEXT, 322), "\x80") && !strcmp(D_LIES(NSH_TEXT, 370), "\x80"), "nichts bekannt: Striche");
+    // Leeren Siebträger wiegen: Was dagegen spricht, steht kurz in Gold da
+    *d = F[10].d;
+    leer_st = 1, leer_n = 0;
+    w_taste(NSH_T_LEER);
+    nsh_takt(&S, &U);
+    PRUEFE(leer_n == 1 && !strcmp(D_LIES(NSH_GOLD, 226), "Noch nicht ruhig"), "unruhig „%s“", d_status());
+    leer_st = 2;
+    w_taste(NSH_T_LEER);
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(D_LIES(NSH_GOLD, 226), "Nichts auf der Waage"), "leer „%s“", d_status());
+    U.jetzt_ms += 3100;
+    nsh_takt(&S, &U);
+    PRUEFE(!D_LIES(NSH_GOLD, 226)[0], "die Meldung geht wieder");
+    leer_st = 0;
+    w_taste(NSH_T_LEER), w_taste(NSH_T_WAAGE_AN);
+    PRUEFE(leer_n == 3 && an_n == 1, "%d %d", leer_n, an_n);
+    // Seite „Shot“ bekommt ihre Zeichen zurück, und nur auf 59 gelten die Tasten
+    U.seite = NSH_S_LISTE;
+    taste(NSH_T_VERLAUF);
+    PRUEFE(taste(NSH_T_ZEILE) == NSH_S_SHOT && !strncmp(SHOT(76, 115), "01.02. 03:04", 12), "Shot „%s“", SHOT(76, 115));
+    U.seite = NSH_S_SHOT;
+    nsh_takt(&S, &U);
+    PRUEFE(!strncmp(SHOT(76, 115), "01.02. 03:04", 12), "Shot „%s“", SHOT(76, 115));
+    const int vorher = nehmen_n + leer_n + an_n;
+    w_taste(NSH_T_NEHMEN), w_taste(NSH_T_LEER), w_taste(NSH_T_WAAGE_AN);
+    PRUEFE(nehmen_n + leer_n + an_n == vorher, "nur auf 59");
+    // „Rezept“ (31) nennt das Verhältnis, nach dem es endet
+    U.seite = NSH_S_REZEPT, rez_ende = 4, L.stand++;
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(WERT(4), "Brew Ratio 1 : 2,1"), "Ende „%s“", WERT(4));
+    rez_ende = 1;
+    L = l_vorher, S = s_vorher, U.seite = seite;
 }
 
 // „Neues Rezept“ unter der Liste („Da fehlt der Neu-Button“). Die Taste steht im Seitenbild, wo es sie nicht gibt,
@@ -494,6 +620,18 @@ static void test_waage(void)
         w_taste((uint16_t)(NSH_T_ENDE_ZIEL + i));
         PRUEFE(ende_zeit == i / 2 && ende_richtung == (i % 2 ? 1 : -1), "Ziel %d %d", ende_zeit, ende_richtung);
     }
+    // Brew Ratio: Die obere Zeile heißt dann so und stellt das Verhältnis, sonst „Gewicht“ in Gramm
+    PRUEFE(!strcmp(x_lies(NSH_B_ENDE_WORT, 1, NSH_TEXT, 388), "Gewicht") && w_links >= 20 && w_links <= 22, "Zeile „%s“ ab %d", x_lies(NSH_B_ENDE_WORT, 1, NSH_TEXT, 388), w_links);
+    w->ende_art = 4, w->ende_dg = 389, w->ende_dosis_dg = 185, w->ende_s = 180;
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(x_lies(NSH_B_ENDE_WORT, 1, NSH_TEXT, 388), "Brew Ratio") && w_rechts < 156, "Zeile „%s“ bis %d", x_lies(NSH_B_ENDE_WORT, 1, NSH_TEXT, 388), w_rechts);
+    PRUEFE(ende_zeile(388, "1 : 2,1") && ende_zeile(440, "180 s") && wort(NSH_B_ENDE, 29) == 5, "Verhältnis");
+    w->ende_dosis_dg = 195;
+    nsh_takt(&S, &U);
+    PRUEFE(ende_zeile(388, "1 : 2,0"), "eine andere Dosis zählt sofort");
+    w->ende_dosis_dg = 0;
+    nsh_takt(&S, &U);
+    PRUEFE(ende_zeile(388, "\x80"), "ohne Dosis kein Verhältnis");
     U.seite = 2, ende_art = -1;
     w_taste(NSH_T_ENDE);
     PRUEFE(ende_art == -1, "nur auf Seite 58");
@@ -857,6 +995,7 @@ int main(void)
     PRUEFE(verwendet == 1 && standard_id == 1, "gelten dem gezeigten: %d %d", verwendet, standard_id);
 
     test_neu();
+    test_dosis();
 
     // Was nicht mehr da ist, steht als Null im Speicher: Icon 0 ist unsichtbar
     PRUEFE(!NSH_GLYPHE[0xAD - 0x20].b, "weiches Trennzeichen hat kein Bild");

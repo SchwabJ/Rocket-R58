@@ -96,7 +96,9 @@ static void stern(blatt_t *b, int rechts, int y, uint8_t code)
 // ------------------------------------------------------------------ Wörter in fünf Sprachen (Reihenfolge wie n_sprache: it en de fr sv)
 typedef enum {
     W_KEINE_REZEPTE, W_KEINE_SHOTS, W_AKTIV, W_FEHLER, W_GESPEICHERT, W_VOLL, W_GING_NICHT, W_AUS, W_BEWERTUNG, W_ZIEL, W_OHNE_REZEPT,
-    W_VON_HAND, W_GEWICHT, W_ZEIT, W_BEIDES, W_RATIO, W_REZEPT, W_WIRKLICH, W_ANZAHL
+    W_VON_HAND, W_GEWICHT, W_ZEIT, W_BEIDES, W_RATIO, W_REZEPT, W_WIRKLICH,
+    W_KEINE_ZWEITE, W_VERBINDET, W_NICHT_DA, W_WAAGE_AUS, W_AUFSTELLEN, W_FUELLEN, W_ERST_LEER, W_PASST_NICHT, W_UNRUHIG, W_NICHTS_DRAUF, W_ERST_VERWENDEN,
+    W_UEBERNOMMEN, W_GEWOGEN, W_LAUT_REZEPT, W_ANZAHL
 } wort_t;
 static const char *const WORT[W_ANZAHL][5] = {
     [W_KEINE_REZEPTE] = {"Nessuna ricetta", "No recipes yet", "Noch keine Rezepte", "Aucune recette", "Inga recept än"},
@@ -118,6 +120,21 @@ static const char *const WORT[W_ANZAHL][5] = {
     [W_RATIO] = {"Brew ratio", "Brew ratio", "Brew Ratio", "Brew ratio", "Brew ratio"},
     [W_REZEPT] = {"Ricetta", "Recipe", "Rezept", "Recette", "Recept"},      // Name eines neuen: „Rezept 1“
     [W_WIRKLICH] = {"Sicuro?", "Sure?", "Wirklich?", "Vraiment ?", "Säkert?"},     // auf der Taste „Löschen“
+    // Seite „Dosis“: höchstens 23 Zeichen ohne Leerzeichen, 280 px
+    [W_KEINE_ZWEITE] = {"Nessuna seconda bilancia", "No second scale", "Keine zweite Waage", "Pas de deuxième balance", "Ingen andra våg"},
+    [W_VERBINDET] = {"Connessione...", "Connecting...", "Verbindet...", "Connexion...", "Ansluter..."},
+    [W_NICHT_DA] = {"Bilancia irraggiungibile", "Scale not reachable", "Waage nicht erreichbar", "Balance injoignable", "Vågen kan inte nås"},
+    [W_WAAGE_AUS] = {"Bilancia spenta: tocca", "Scale off: tap here", "Waage aus: antippen", "Balance éteinte : touchez", "Vågen av: tryck här"},
+    [W_AUFSTELLEN] = {"Appoggia il portafiltro", "Put the portafilter on", "Siebträger daraufstellen", "Posez le porte-filtre", "Ställ på portafiltern"},
+    [W_FUELLEN] = {"Riempi il portafiltro", "Fill the portafilter", "Siebträger füllen", "Remplissez-le de café", "Fyll portafiltern"},
+    [W_ERST_LEER] = {"Prima pesalo vuoto", "Weigh it empty first", "Siebträger leer wiegen", "Pesez-le d'abord vide", "Väg den tom först"},
+    [W_PASST_NICHT] = {"Non adatta alla ricetta", "Does not fit the recipe", "Passt nicht zum Rezept", "Hors de la recette", "Passar inte receptet"},
+    [W_UNRUHIG] = {"Non ancora stabile", "Not steady yet", "Noch nicht ruhig", "Pas encore stable", "Inte stilla än"},
+    [W_NICHTS_DRAUF] = {"Bilancia vuota", "Nothing on the scale", "Nichts auf der Waage", "Rien sur la balance", "Inget på vågen"},
+    [W_ERST_VERWENDEN] = {"Prima usa la ricetta", "Use the recipe first", "Erst Rezept verwenden", "Activez la recette d'abord", "Använd receptet först"},
+    [W_UEBERNOMMEN] = {"Applicata", "Applied", "Übernommen", "Appliquée", "Sparad"},
+    [W_GEWOGEN] = {"pesata", "weighed", "gewogen", "pesée", "vägd"},
+    [W_LAUT_REZEPT] = {"da ricetta", "from recipe", "laut Rezept", "de la recette", "från recept"},
 };
 static const char *wort(const nsh_lage_t *l, wort_t w) { return WORT[w][l->sprache < 5 ? l->sprache : 2]; }
 
@@ -269,6 +286,7 @@ static void bau_rezept(nsh_t *s, const struct nsh_umgebung *u)
     if (!u->a->rezept || !u->a->rezept(u->a->ctx, s->rezept, &r)) return;
     s->gezeigt = r.id;
     char t[96], a[16], b[16];
+    int n;
     setzen(&bl, r.id ? NSH_TEXT : NSH_GRAU, LINKS, RAND_L, 96, RAND_R - RAND_L, r.id ? r.name : wort(l, W_OHNE_REZEPT));
     grad(t, sizeof t, l, r.kaffee);
     setzen(&bl, NSH_TEXT, LINKS, WERT_X, WERT_Y(0), RAND_R - WERT_X, t);
@@ -293,7 +311,10 @@ static void bau_rezept(nsh_t *s, const struct nsh_umgebung *u)
         snprintf(t, sizeof t, "–");
     }
     setzen(&bl, NSH_TEXT, LINKS, WERT_X, WERT_Y(3), RAND_R - WERT_X, t);
-    setzen(&bl, NSH_TEXT, LINKS, WERT_X, WERT_Y(4), RAND_R - WERT_X, ende_wort(l, r.ende_art));
+    // Brew Ratio samt Verhältnis, solange beides hineinpasst
+    n = r.ende_art == W_RATIO - W_VON_HAND && r.ausbeute ? snprintf(t, sizeof t, "%s ", wort(l, W_RATIO)) : 0;
+    const bool ratio = n && verhaeltnis(t + n, sizeof t - (size_t)n, l, r.ausbeute, r.dosis) && breite8(t) <= 8 * (RAND_R - WERT_X);
+    setzen(&bl, NSH_TEXT, LINKS, WERT_X, WERT_Y(4), RAND_R - WERT_X, ratio ? t : ende_wort(l, r.ende_art));
     // Sofort beim Tippen, nicht erst, wenn alles gestellt ist. Scheitert es, heißt die Taste wieder „Verwenden“, bis es klappt
     const uint8_t anw = r.id && l->anw_id == r.id ? l->anw : NSH_A_KEINS;
     if (r.aktiv && anw != NSH_A_FEHLER) knopf(s, anw == NSH_A_WARTET ? NSH_K_WARTET : NSH_K_AKTIV, l->sprache);
@@ -433,7 +454,10 @@ static void bau_ende(nsh_t *s, const nsh_lage_t *l, const nsh_waage_t *x)
     s->ende[1] = 9;
     blatt_t b = {s->ende + 2, 0, 9};
     char t[24] = "–", z[16];
-    if (x->ende_dg) {
+    const bool ratio = x->ende_art == W_RATIO - W_VON_HAND;
+    if (ratio) {
+        if (!x->ende_dg || !verhaeltnis(t, sizeof t, l, x->ende_dg, x->ende_dosis_dg)) snprintf(t, sizeof t, "–");
+    } else if (x->ende_dg) {
         gramm(z, sizeof z, l, x->ende_dg, false);
         snprintf(t, sizeof t, "%s g", z);
     }
@@ -441,6 +465,99 @@ static void bau_ende(nsh_t *s, const nsh_lage_t *l, const nsh_waage_t *x)
     snprintf(t, sizeof t, "%u s", x->ende_s);
     setzen(&b, NSH_TEXT, MITTE, 228, 440, 70, t);
     s->ende[NSH_WORTE_ENDE - 1] = (uint16_t)(x->ende_art + 1);
+    blatt_t n = blatt(s->ende_wort, 1);
+    setzen(&n, NSH_TEXT, LINKS, RAND_L, 388, 130, wort(l, ratio ? W_RATIO : W_GEWICHT));
+}
+
+// ------------------------------------------------------------------ „Dosis“ (Seite 59)
+#define D_KNOPF_Y 192                   // „Übernehmen“ im Seitenbild samt Rand
+#define D_KNOPF_H 56
+#define D_STATUS_Y 226
+#define D_MELDUNG_MS 3000
+
+// Was an der Stelle der Taste steht, −1 = nichts: Dann ist die Taste zu sehen und gilt
+static int dosis_status(const nsh_dosis_t *x)
+{
+    switch (x->lage) {
+    case NWZ_S_KEINE: return W_KEINE_ZWEITE;
+    case NWZ_S_WEG: return W_NICHT_DA;
+    case NWZ_S_AUS: return W_WAAGE_AUS;
+    default: break;
+    }
+    if (x->lage != NWZ_S_DA || !x->wert) return W_VERBINDET;
+    if (!x->aktiv) return W_ERST_VERWENDEN;
+    if (x->steht) return W_UEBERNOMMEN;
+    if (x->netto_dg < 20) return x->leer_dg && x->brutto_dg > x->leer_dg / 2 ? W_FUELLEN : W_AUFSTELLEN;
+    if (!x->leer_dg && x->netto_dg > 1000) return W_ERST_LEER;
+    if (!x->passt) return W_PASST_NICHT;
+    return x->ruhig ? -1 : W_UNRUHIG;
+}
+
+// Feste Plätze je Angabe wie im Bezug: Ein neues Gewicht verschiebt nicht alles dahinter
+static void bau_dosis(nsh_t *s, const nsh_lage_t *l)
+{
+    const nsh_dosis_t *x = &l->dosis;
+    blatt_t b = blatt(s->shot_g, NSH_BL_SHOT);
+    char t[48], z[16];
+    if (x->wert) gramm(z, sizeof z, l, x->netto_dg, true);
+    else strcpy(z, "\x80");
+    const int breit = satz_breite8(&GROSS, z), einheit = satz_breite8(&EINHEIT, "g"), ab = 8 * 160 - (breit + 24 + einheit) / 2;
+    satz_setzen(&b, &GROSS, ab, 143, z);
+    b.n = 4;
+    satz_setzen(&b, &EINHEIT, ab + breit + (x->wert ? 24 : 88), 143, "g");
+    b.n = 5;
+    snprintf(t, sizeof t, "–");
+    if (x->dosis_dg) gramm(z, sizeof z, l, x->dosis_dg, false), snprintf(t, sizeof t, "%s g", z);
+    setzen(&b, x->gewogen ? NSH_GOLD : NSH_TEXT, MITTE, 228, 322, 70, t);
+    b.n = 10;
+    if (x->ziel_dg && verhaeltnis(t, sizeof t, l, x->ziel_dg, x->dosis_dg)) setzen(&b, NSH_GRAU, LINKS, 156, 370, 70, t);
+    b.n = 16;
+    snprintf(t, sizeof t, "–");
+    if (x->ziel_dg) gramm(z, sizeof z, l, x->ziel_dg, false), snprintf(t, sizeof t, "%s g", z);
+    setzen(&b, NSH_TEXT, RECHTS, RAND_R, 370, 70, t);
+    b.n = 21;
+    if (x->dosis_dg) setzen(&b, x->gewogen ? NSH_GOLD : NSH_GRAU, RECHTS, RAND_R, 284, 130, wort(l, x->gewogen ? W_GEWOGEN : W_LAUT_REZEPT));
+    b.n = 32;
+    snprintf(t, sizeof t, "–");
+    if (x->leer_dg) gramm(z, sizeof z, l, x->leer_dg, false), snprintf(t, sizeof t, "%s g", z);
+    setzen(&b, NSH_GRAU, LINKS, RAND_L, 450, 100, t);
+    b.n = 37;
+    const int st = s->d_grund ? (s->d_grund == NWZ_NICHTS_DRAUF ? W_NICHTS_DRAUF : W_UNRUHIG) : dosis_status(x);
+    if (st >= 0) setzen(&b, s->d_grund || st == W_UEBERNOMMEN ? NSH_GOLD : NSH_GRAU, MITTE, 160, D_STATUS_Y, RAND_R - RAND_L, wort(l, (wort_t)st));
+    if ((st < 0 || st == W_UEBERNOMMEN) && x->leer_dg && x->brutto_dg > x->netto_dg) {
+        char leer[16];                  // wie viel davon der Siebträger ist
+        zahl_komma(z, sizeof z, l, x->brutto_dg);
+        zahl_komma(leer, sizeof leer, l, x->leer_dg);
+        snprintf(t, sizeof t, "%s – %s g", z, leer);
+        setzen(&b, NSH_GRAU, MITTE, 160, 176, RAND_R - RAND_L, t);
+    }
+    memset(s->dosis_knopf, 0, sizeof s->dosis_knopf);
+    if (st >= 0) nsh_kopie(s->dosis_knopf, NSH_WAAGE_SEITE + 1, 0, 0, 319, D_KNOPF_H - 1, D_KNOPF_Y);
+}
+
+static bool dosis_gleich(const nsh_dosis_t *a, const nsh_dosis_t *b)
+{
+    return a->lage == b->lage && a->aktiv == b->aktiv && a->wert == b->wert && a->ruhig == b->ruhig && a->passt == b->passt && a->gewogen == b->gewogen &&
+           a->steht == b->steht && a->netto_dg == b->netto_dg && a->brutto_dg == b->brutto_dg && a->leer_dg == b->leer_dg && a->dosis_dg == b->dosis_dg &&
+           a->ziel_dg == b->ziel_dg;
+}
+
+static void bau_shot(nsh_t *s, const struct nsh_umgebung *u);
+
+// Schon auf „Rezept“, damit „Dosis“ fertig dasteht, wenn das Display dorthin wechselt
+static void dosis_takt(nsh_t *s, const struct nsh_umgebung *u)
+{
+    const bool an = u->l->da && (u->seite == NSH_S_DOSIS || u->seite == NSH_S_REZEPT), vorher = s->dosis_an;
+    s->dosis_an = an;
+    const bool grund = s->d_grund && (u->seite != NSH_S_DOSIS || u->jetzt_ms - s->d_ms >= D_MELDUNG_MS);
+    if (grund) s->d_grund = NWZ_OK;
+    if (!an) {
+        if (vorher) bau_shot(s, u);
+        return;
+    }
+    if (vorher && !grund && s->d_sprache == u->l->sprache && dosis_gleich(&s->dosis, &u->l->dosis)) return;
+    s->dosis = u->l->dosis, s->d_sprache = u->l->sprache;
+    bau_dosis(s, u->l);
 }
 
 // Seite 99: jede Zeile hat feste Plätze, ein Tipp ändert so nur die Zeichen seiner Zeile
@@ -484,7 +601,8 @@ static bool waage_gleich(const nsh_waage_t *a, const nsh_waage_t *b)
 {
     return a->bezug == b->bezug && a->da == b->da && a->bereit == b->bereit && a->weg == b->weg && a->misst == b->misst && a->hand == b->hand && a->tasten == b->tasten &&
            a->art == b->art && a->zeit_s == b->zeit_s && a->netto_dg == b->netto_dg && a->ziel_dg == b->ziel_dg &&
-           a->dosis_dg == b->dosis_dg && a->ende_art == b->ende_art && a->ende_dg == b->ende_dg && a->ende_s == b->ende_s;
+           a->dosis_dg == b->dosis_dg && a->ende_art == b->ende_art && a->ende_dg == b->ende_dg && a->ende_s == b->ende_s &&
+           a->ende_dosis_dg == b->ende_dosis_dg;
 }
 
 // Bis der Bezug wirklich läuft, steht alles auf null: Zeit und Gewicht des vorigen gehören nicht mehr hierher. Danach bleibt sein
@@ -524,6 +642,7 @@ void nsh_takt(nsh_t *s, const struct nsh_umgebung *u)
 {
     waage_takt(s, u);
     werte_takt(s, u->l);
+    dosis_takt(s, u);
     if (s->st_neu && u->seite == NSH_S_REZEPT) {      // auf 99 geändert: ohne Rezept merkt das sonst niemand
         s->st_neu = false;
         s->gueltig = false;
@@ -531,7 +650,8 @@ void nsh_takt(nsh_t *s, const struct nsh_umgebung *u)
     if (s->frage_ms && (u->seite != NSH_S_REZEPT || u->jetzt_ms - s->frage_ms > FRAGE_MS)) s->frage_ms = 0, s->gueltig = false;
     if (u->seite != 4) s->gewaehlt = false;
     // Nicht auf den Seiten von „Shots“: Die Liste zeigt schon, womit „Shots“ aufgehen wird
-    if (u->seite != NSH_S_LISTE && u->seite != NSH_S_REZEPT && u->seite != NSH_S_SHOT && u->seite != NSH_S_ZIEL && u->seite != NSH_S_ENDE && !s->gewaehlt) {
+    if (u->seite != NSH_S_LISTE && u->seite != NSH_S_REZEPT && u->seite != NSH_S_SHOT && u->seite != NSH_S_ZIEL && u->seite != NSH_S_ENDE && u->seite != NSH_S_DOSIS &&
+        !s->gewaehlt) {
         if (s->rezept) s->rezept = 0, s->gueltig = false;       // die Wahl gilt nur unterwegs von der Liste bis „Ende des Bezugs“
         const bool verlauf = neuer_shot(s, u->l);
         if (verlauf != s->verlauf || s->blatt) {
@@ -547,6 +667,7 @@ void nsh_takt(nsh_t *s, const struct nsh_umgebung *u)
     s->gueltig = true;
     if (!u->l->da) {                    // ohne Rezepte und Logbuch bleibt alles leer
         blatt(s->liste, NSH_BL_LISTE), blatt(s->rezept_g, NSH_BL_REZEPT), blatt(s->shot_g, NSH_BL_SHOT);
+        memset(s->dosis_knopf, 0, sizeof s->dosis_knopf);
         memset(s->schalter, 0, sizeof s->schalter);
         memset(s->sterne, 0, sizeof s->sterne);
         memset(s->knoepfe, 0, sizeof s->knoepfe);
@@ -560,7 +681,7 @@ void nsh_takt(nsh_t *s, const struct nsh_umgebung *u)
         s->gueltig = false;                  // beim nächsten Mal noch einmal
     }
     bau_rezept(s, u);
-    bau_shot(s, u);
+    if (!s->dosis_an) bau_shot(s, u);
 }
 
 void nsh_uhr(uint16_t *w, bool manuell, bool gueltig, const uint16_t feld[5])
@@ -599,6 +720,8 @@ void nsh_werte(const nsh_t *s, const nsh_lage_t *l, nsh_block_t b, uint16_t *w)
     case NSH_B_ENDE: memcpy(w, s->ende, sizeof s->ende); return;
     case NSH_B_SCHALTER: memcpy(w, s->schalter, sizeof s->schalter); return;
     case NSH_B_KNOEPFE: memcpy(w, s->knoepfe, sizeof s->knoepfe); return;
+    case NSH_B_DOSIS_KNOPF: memcpy(w, s->dosis_knopf, sizeof s->dosis_knopf); return;
+    case NSH_B_ENDE_WORT: memcpy(w, s->ende_wort, sizeof s->ende_wort); return;
     case NSH_B_NEU: memcpy(w, s->neu, sizeof s->neu); return;
     case NSH_B_STERNE: memcpy(w, s->sterne, sizeof s->sterne); return;
     case NSH_B_ZIEL:
@@ -632,11 +755,28 @@ uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *e
 {
     const nsh_anbindung_t *a = u->a;
     const nsh_lage_t *l = u->l;
-    *erledigt = code == NSH_T_LOESCHEN || code == NSH_T_VERHAELTNIS || (code >= NSH_T_REZEPTE && code <= NSH_T_STANDARD && code != NSH_T_TASTE_AN && code != 189 && code != 195) ||
+    *erledigt = (code >= NSH_T_LOESCHEN && code <= NSH_T_WAAGE_AN) || (code >= NSH_T_REZEPTE && code <= NSH_T_STANDARD && code != NSH_T_TASTE_AN && code != 189 && code != 195) ||
                 (code >= NSH_T_WERT && code < NSH_T_WERT + 2 * NSH_W_ANZAHL) || (code >= NSH_T_AUTOMATIK && code < NSH_T_ENDE_ZIEL + 4);
     if (!*erledigt) return 0;
     if (code == NSH_T_VERHAELTNIS) {
         if (u->seite == NSH_S_ENDE && a->ende_art) a->ende_art(a->ctx, W_RATIO - W_VON_HAND);
+        return 0;
+    }
+    if (code >= NSH_T_NEHMEN && code <= NSH_T_WAAGE_AN) {
+        if (u->seite != NSH_S_DOSIS) return 0;
+        if (code == NSH_T_NEHMEN) {     // gilt nur, was auch zu sehen ist
+            if (!s->d_grund && dosis_status(&l->dosis) < 0 && a->dosis_nehmen) a->dosis_nehmen(a->ctx);
+        } else if (code == NSH_T_WAAGE_AN) {
+            if (a->dosis_an) a->dosis_an(a->ctx);
+        } else if (a->dosis_leer && l->dosis.lage == NWZ_S_DA && l->dosis.wert) {
+            s->d_grund = a->dosis_leer(a->ctx);
+            s->d_ms = u->jetzt_ms;
+            s->dosis_an = false;        // neu rechnen
+        }
+        return 0;
+    }
+    if (u->seite == NSH_S_DOSIS && (code == NSH_T_WERT || code == NSH_T_WERT + 1)) {
+        if (l->dosis.aktiv && a->dosis) a->dosis(a->ctx, code == NSH_T_WERT ? -1 : 1);
         return 0;
     }
     if (code >= NSH_T_WERT) {           // aus dem Menü geöffnet, meldet die Hauptplatine für 99 weiter 4

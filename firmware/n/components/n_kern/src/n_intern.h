@@ -767,6 +767,7 @@ typedef struct {                                     // für die Displays, zum l
     bool null_weg;                                   // der Nullwert dieses Bezugs ist endgültig verloren: Es kommt kein Gewicht mehr
     int32_t netto_cg, ziel_cg;                       // ziel_cg 0 = keins
     double dosis_g;                                  // NAN = unbekannt
+    bool dosis_gewogen;                              // sonst die des Rezepts bzw. der Regel
     uint8_t art;                                     // nwg_art_t
     bool von_hand;                                   // dieser Bezug endet von Hand
 } nwk_anzeige_t;

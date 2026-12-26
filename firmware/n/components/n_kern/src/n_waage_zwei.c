@@ -1,6 +1,7 @@
 #include "n_waage_zwei.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define FRISCH_MS 1500
@@ -60,6 +61,46 @@ bool nwz_ruhig(const nwz_t *z, int64_t ms)
         alt = z->wert[fach(z, k)].ms;
     }
     return neu - alt >= SPANNE_MS && hi - lo <= RUHIG_CG;
+}
+
+#define ANDERS_CG 15                  // weniger ist Zappeln der letzten Stelle
+
+bool nwz_hoert_zu(const nwz_t *z, const nwk_maschine_t *m)
+{
+    return z->leer_cg > 0 && m->ratio && m->bekannt && !m->standby && !m->hebel && !m->bezug && !m->misst;
+}
+
+bool nwz_von_selbst(nwz_auto_t *a, const nwz_stand_t *s, bool passt)
+{
+    if (!s->wert || !s->ruhig || s->leer_cg <= 0) return false;
+    if (s->brutto_cg <= s->leer_cg / 2) return nwz_auto_neu(a), false;     // abgehoben
+    if (!passt || abs(s->netto_cg - a->cg) <= ANDERS_CG) return false;
+    a->cg = s->netto_cg;
+    return true;
+}
+
+uint32_t nwz_pause_ms(uint32_t vergebens) { return vergebens < 4 ? 1000 : 3000; }
+
+bool nwz_name_fragen(bool adresse, uint32_t vergebens) { return !adresse || (vergebens && vergebens % 10 == 0); }
+
+void nwz_auto_neu(nwz_auto_t *a) { a->cg = 0; }
+
+nwz_lage_t nwz_lage(bool eingerichtet, const char *zustand, bool aus)
+{
+    if (!eingerichtet) return NWZ_S_KEINE;
+    if (!strcmp(zustand, "ruht")) return NWZ_S_RUHT;
+    if (!strcmp(zustand, "verbindet")) return NWZ_S_VERBINDET;
+    if (!strcmp(zustand, "verbunden")) return aus ? NWZ_S_AUS : NWZ_S_DA;
+    return NWZ_S_WEG;
+}
+
+nwz_grund_t nwz_leer_wiegen(const nwz_t *z, int64_t ms, int32_t *cg)
+{
+    int32_t w;
+    if (!nwz_ruhig(z, ms) || !nwz_brutto(z, ms, &w)) return NWZ_UNRUHIG;
+    if (w < NWZ_LEER_MIN_CG || w > NWZ_LEER_MAX_CG) return NWZ_NICHTS_DRAUF;
+    *cg = w;
+    return NWZ_OK;
 }
 
 bool nwz_leer_von_hand(double g, int32_t *cg)
