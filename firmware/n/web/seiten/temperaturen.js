@@ -40,7 +40,7 @@ export default function seite() {
   // War der Standby aus, weckt der Hebel wie ab Werk bei Rocket. Erst die Zeiten, dann der Schalter: So bleibt der Standby immer an
   async function standbySichern(v, weckt = einst("eco_an") || !einst("auto_standby_min")) {
     const plan = v ? { eco_nach_min: v, auto_standby_min: v, eco_an: weckt ? 1 : 0 } : { eco_an: 0, auto_standby_min: 0 };
-    for (const n in plan) if (einst(n) !== plan[n] && !await einstSetzen(n, plan[n])) break;
+    for (const n in plan) if (einst(n) !== plan[n] && !await einstSetzen(n, plan[n])) return;   // die Zeit im ESP bleibt dann stehen
     if (regeln["leerlauf.standby_nach_min"] > 0) try { regeln = await api("/api/v1/regeln", { methode: "PUT", koerper: { "leerlauf.standby_nach_min": 0 } }); } catch { /* bleibt, die Zeile zeigt es */ }
   }
   /** − oder + an „Standby nach“: 5 min je Schritt, über einer Stunde 10. Gesendet wird, wenn der Finger ruht. */

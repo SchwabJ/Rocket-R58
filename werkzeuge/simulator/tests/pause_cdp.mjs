@@ -87,6 +87,13 @@ try {
   await klick('[data-hebel-weckt]');
   await schlaf(2500);
   aus.nurEco = await werte();
+  // Die Hauptplatine nimmt nichts an: Die Zeit im ESP muss stehen bleiben, sonst ginge die Maschine gar nicht mehr in Standby
+  await schicken("regeln", { "leerlauf.standby_nach_min": 45 });
+  await cdp("Page.reload");
+  await muss(`/45.min/.test(document.querySelector("#ez-eco_nach_min")?.innerText || "")`, 15000);
+  await js(`{ const echt = window.fetch; window.fetch = (u, o) => o?.method === "PUT" && String(u).includes("/regel/einstellungen/") ? Promise.reject(new TypeError("weg")) : echt(u, o); }`);
+  await standby(1, 1);
+  aus.ohnePlatine = (await get("/api/v1/regeln"))["leerlauf.standby_nach_min"];
   aus.fehler = fehler;
   console.log(JSON.stringify(aus));
 } finally {

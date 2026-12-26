@@ -38,6 +38,7 @@ class Pause(unittest.TestCase):
         self.assertNotIn("Hebel weckt", a["ausText"])
         self.assertEqual([1, 5, 5], a["wiederAn"])
         self.assertEqual([0, 60, 60], a["nurEco"], "„Hebel weckt“ aus darf den Standby nicht mit abschalten")
+        self.assertEqual(45, a["ohnePlatine"], "scheitert die Hauptplatine, bleibt die Zeit im ESP")
         self.assertEqual(0, a["esp"], "eine alte Zeit des ESP geht in der einen auf")
 
     def test_ersatzplatine_behaelt_ihr_eco(self):
