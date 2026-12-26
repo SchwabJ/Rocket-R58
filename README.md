@@ -37,7 +37,7 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 - **Sie kennt das Nachtropfen.** Nach dem Stopp läuft immer noch etwas in die Tasse. Die Maschine rechnet mit dem Durchfluss voraus, stoppt entsprechend früher und lernt aus jedem Bezug, wie viel wirklich nachkam.
 - **Alles live.** Gewicht, Durchfluss und Verhältnis als Kurve in der App, ein Glas mit Ziellinie auf dem großen Display, die Gramm auf dem kleinen. Das Ziel verstellst du mitten im Bezug.
-- **Kein verdorbener Shot.** Bricht das WLAN ab oder nimmst du die Tasse weg, läuft der Bezug einfach weiter, und du beendest ihn wie immer am Hebel.
+- **WLAN weg?** Dann stoppt sie nach der Zeit aus deinem Rezept, ebenso wenn du die Tasse wegnimmst. Steht im Rezept als Ende nur „Gewicht“, beendest du den Bezug am Hebel.
 - **Welche Waage?** Eine Half Decent Scale oder eine umgebaute Timemore mit eigener Software. Ihr Bauplan bekommt ein eigenes Repo.
 
 <img src="docs/readme/2026/zeig_regler.png" alt="App: Anlernen und gemessener Kessel" width="100%">
