@@ -138,6 +138,7 @@ test('jede Tastfläche wirkt, jede Fehlerseite erscheint, und von überall führ
 // Tasten, die auch am Gerät nichts tun:
 const OHNE_WIRKUNG = [
   '70:48', '71:48',   // OK bei verklebtem Relais: nur Netzstecker ziehen hilft (or_anzeige.c, KLEBT)
+  '2:145',            // „Aufwärmen“ weckt nur abgesenkte Kessel, die Demo senkt nie ab
 ];
 test('jede Tastfläche bewirkt irgendwann etwas', () => {
   const nie = [...tasten].filter(([k, wirkt]) => {
@@ -227,7 +228,7 @@ test('Rezept: „✓ Aktiv“ und „✓ Standard“ sofort auf der Taste, darü
   assert.ok(!zeile());
 });
 
-test('Menü: „Rezepte“ öffnet immer die Übersicht, „Shots“ immer den Verlauf; ein Rezept lässt sich von dort bearbeiten', () => {
+test('Menü: „Shots“ öffnet immer die Rezepte, der Verlauf ist der zweite Reiter; ein Rezept lässt sich von dort bearbeiten', () => {
   const m = new Maschine(UHR), h = m.sh;
   const tippe = (seite, was) => { assert.equal(m.zeigt, seite); m.tippe(daten.seiten[seite].tasten.find(was)); };
   h.neu_s = 0; h.shots[0].nr = 99;                       // ein frischer Shot ändert daran nichts
@@ -248,8 +249,27 @@ test('Menü: „Rezepte“ öffnet immer die Übersicht, „Shots“ immer den V
   tippe(S.ZIEL, t => t.nach === S.REZEPT);
   assert.deepEqual([m.zeigt, h.rezept], [S.REZEPT, 2]);
   m.gehe(S.HAUPT); assert.equal(h.rezept, 0);
-  m.gehe(S.MENUE); tippe(S.MENUE, t => t.code === 181);
+  m.gehe(S.MENUE); tippe(S.MENUE, t => t.code === 178); tippe(S.SHOTS, t => t.code === 177);
   assert.deepEqual([m.zeigt, h.verlauf], [S.SHOTS, true]);
+  m.gehe(S.MENUE); tippe(S.MENUE, t => t.code === 178);
+  assert.deepEqual([m.zeigt, h.verlauf], [S.SHOTS, false]);
+});
+
+test('Geräte: Waage und Mühle schalten dort, die Zeile „Mühle“ führt zu ihren Regeln; Region steht im Menü', () => {
+  const m = new Maschine(UHR), w = vp => m.werte()[vp];
+  const tippe = (seite, was) => { assert.equal(m.zeigt, seite); m.tippe(daten.seiten[seite].tasten.find(was)); };
+  m.gehe(S.MENUE); tippe(S.MENUE, t => t.nach === S.GERAETE);
+  for (const [code, vp] of [[144, 0x305A], [103, 0x303D]]) {
+    const vorher = w(vp);
+    tippe(S.GERAETE, t => t.code === code); assert.notEqual(w(vp), vorher);
+    tippe(S.GERAETE, t => t.code === code); assert.equal(w(vp), vorher);
+  }
+  tippe(S.GERAETE, t => t.nach === S.MUEHLE); tippe(S.MUEHLE, t => t.code === 106); assert.equal(w(0x303E), 2);
+  tippe(S.MUEHLE, t => t.nach === S.GERAETE); tippe(S.GERAETE, t => t.nach === S.MENUE);
+  tippe(S.MENUE, t => t.code === 104); assert.equal(m.zeigt, S.AUFHEIZEN);
+  tippe(S.AUFHEIZEN, t => t.code === 109); assert.equal(w(0x303F), 115);
+  tippe(S.AUFHEIZEN, t => t.code === 102);
+  tippe(S.MENUE, t => t.nach === S.REGION); tippe(S.REGION, t => t.nach === S.MENUE); assert.equal(m.zeigt, S.MENUE);
 });
 
 test('Waage: Die Taste zeigt, ob sie an ist; der Bezug schaltet sie ein, danach geht sie aus', () => {
@@ -617,7 +637,9 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await foto('handy_soll');
   await tippe(code(47), 4);
   await tippe(code(26), 10); await foto('handy_kalender'); await tippe(code(43), 4);
-  await tippe(code(104), 29); await foto('handy_aufheizen'); await tippe(code(102), 4);
+  await tippe(code(104), 30); await foto('handy_aufheizen'); await tippe(code(102), 4);
+  await tippe(nach(55), 55); await tippe(code(144), 55); await tippe(code(144), 55); await foto('handy_geraete');
+  await tippe(nach(29), 29); await foto('handy_muehle'); await tippe(nach(55), 55); await tippe(nach(4), 4);
   await tippe(code(178), 26); await foto('handy_rezepte'); await tippe(code(182), 31); await foto('handy_rezept');
   await tippe(nach(99), 99); await tippe(code(229), 99); await foto('handy_bearbeiten');
   assert.deepEqual(await js('demo.maschine.stellen().w[0]'), 185);
@@ -626,14 +648,14 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await tippe(nach(99), 99); await tippe(nach(31), 31); await tippe(nach(26), 26); await tippe(nach(2), 2); await tippe(nach(4), 4);
   await tippe(nach(50), 50); await tippe(code(160), 50); await foto('handy_vorbruehen'); await tippe(nach(4), 4);
   await tippe(code(150), 35); await foto('handy_wartung'); await tippe(code(157), 36); await tippe(code(158), 35); await tippe(code(158), 4);
-  await tippe(nach(55), 55); await tippe(nach(34), 34);
+  await tippe(nach(34), 34);
   await tippe(nach(57), 57); await foto('handy_uhr_internet');
   await tippe(code(205), 57); await tippe(code(207), 57); await foto('handy_uhr_manuell');
   assert.equal(await js('demo.maschine.uhr_manuell && demo.maschine.uhr_versatz !== 0'), true, 'Uhr nicht gestellt');
   await tippe(code(204), 57); await tippe(nach(34), 34);
   await tippe(nach(11), 11);
   await tippe('t.wert === 1', 11); await tippe(code(12), 34);
-  await tippe(nach(55), 55); await tippe(nach(32), 32); await foto('handy_display');
+  await tippe(nach(4), 4); await tippe(nach(55), 55); await tippe(nach(32), 32); await foto('handy_display');
   await tippe(code(174), 38); await foto('handy_sperre');
   await tippe(code(170)); await tippe(code(170)); await tippe(code(170), 4);
   await tippe(code(101), 37); await foto('handy_info'); await tippe(nach(53), 53); await tippe(nach(37), 37); await tippe(code(102), 4);

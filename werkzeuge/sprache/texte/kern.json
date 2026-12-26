@@ -585,6 +585,7 @@
  "Gesperrt": "protokoll.json",
  "Geste bis": "protokoll.json",
  "Gewicht auf der Waage verändert": "n_waage_kern.c",
+ "Gewogen bis „Hebel runter“: {0} g. Danach kamen {1} g Wasser und Tropfen dazu, sie zählen nicht": "n_waage_kern.c",
  "Gilt für die App": "protokoll.json",
  "Ging nicht an die Hauptplatine": "n_rezepte.c",
  "Google Home": "n_matter.c",

@@ -23,7 +23,7 @@ extern "C" {
 #define NSB_BREITE 320
 #define NSB_HOEHE 480
 #define NSB_SPRACHEN 5
-#define NSB_SEITEN_MAX 16
+#define NSB_SEITEN_MAX 20
 #define NSB_FARBEN_MAX 512
 #define NSB_VP_KENNUNG 0x317Eu           // zwei Worte, die sonst niemand beschreibt: So sagt das Display, welcher Satz darauf liegt
 #define NSB_JPEG_MAX 65536u              // Puffer im Display ab VP 8000: 2 × 0x8000 Byte

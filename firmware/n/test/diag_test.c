@@ -447,13 +447,14 @@ static void test_waage_bezug(void)
     w = hole("/api/v1/regel/waage");
     PRUEFE(jz(w, "stopp_gesendet") == 1 && jz(w, "ziel_erreicht") == 1);   // Becher läuft im Test weiter bis über 36 g
     cJSON_Delete(w);
+    tick(300);             // nach dem Stopp steht der Hebel noch oben
     hebel(false);
     g_st.waage_cg += 80;   // Nachtropfen
     tick(1500);
     cJSON *b = hole("/api/v1/regel/bezug_plus");
     const cJSON *e0 = cJSON_GetArrayItem(pfad(b, "bezuege"), 0);
     PRUEFE(e0 != NULL);
-    PRUEFE(fabs(jz(e0, "netto_g") - 40.8) < 0.5);   // 40 × 1 g und 0,8 g nachgetropft, gegen die Tasse vor dem Hebel
+    PRUEFE(fabs(jz(e0, "netto_g") - 40) < 0.5);   // 40 × 1 g gegen die Tasse vor dem Hebel. Was nach „Hebel runter“ kommt, zählt nicht
     PRUEFE(jz(e0, "ziel_g") == 36 && jz(e0, "stopp") == 1);
     PRUEFE(jz(e0, "energie_wh") > 1.0 && jz(e0, "energie_wh") < 1.6);   // 5 A × 230 V × 4 s / 3600 ≈ 1,28 Wh
     PRUEFE(cJSON_IsNull(pfad(e0, "kosten_ct")));                         // ohne Strompreis keine Kosten
@@ -474,6 +475,7 @@ static void test_waage_bezug(void)
     g_st.waage_cg = 15000;
     tick(1500);
     hebel(true);
+    tick(500);             // Kaffee kommt nicht sofort mit dem Hebel
     for (i = 0; i < 40; i++) {
         g_st.waage_cg += 100;
         tick(100);
@@ -515,6 +517,8 @@ static struct {
 static void fw_takt(int ms)          // Kaffee läuft und die Waage meldet alle 250 ms
 {
     for (int t = 0; t < ms; t += 50) {
+        // „Hebel runter“ entlastet die Brühgruppe, ohne Druck läuft kaum noch Kaffee (an der R58: 0,6 g in 3 s)
+        if (!(g_st.eingaenge >> RR_I_HEBEL & 1u) && FW.nach > 0.3) FW.nach = 0.3;
         if (g_st.ausgaenge >> RR_A_PUMPE & 1u) {
             if (FW.fluss > 0 && g_st.bezug_ds >= 50) FW.g += FW.fluss * 0.05;
             g_st.bezug_ds = (uint16_t)(g_st.bezug_ds + (g_mono % 100 == 0));
@@ -593,18 +597,22 @@ static void test_waage_funk(void)
         fw_takt(3000);               // Hebel noch oben: nichts läuft wieder an
         PRUEFE(g_st.zustand == RR_Z_BEREIT && stopps() == 1);
         hebel(false);
+        fw_takt(300);
+        const double wasser = n == 3 ? 2.5 : 0;   // aus der Brühgruppe auf den Träger: zählt nicht, steht aber im Journal
+        FW.g += wasser;
         fw_takt(12000);
-        printf("  Funkwaage: %.1f g nach Stopp und Nachtropfen\n", FW.g - leer);
-        PRUEFE(fabs(FW.g - leer - 36) < (n ? 1.0 : 1.6));
+        printf("  Funkwaage: %.1f g nach Stopp und Nachtropfen\n", FW.g - leer - wasser);
+        PRUEFE(fabs(FW.g - leer - wasser - 36) < (n ? 1.0 : 6));   // ab Werk rechnet er mit 9 g Nachtropfen, hier sind es 3
         w = waage();
         PRUEFE(js(w, "quelle", "funk") && js(w, "stand", "an") && jz(w, "gelernt_aus") == n + 1);
-        PRUEFE(fabs(jz(w, "letzter.netto_g") - (FW.g - leer)) < 0.2 && jz(w, "letzter.stopp") == 1);
+        PRUEFE(fabs(jz(w, "letzter.netto_g") - (FW.g - leer - wasser)) < 0.4 && jz(w, "letzter.stopp") == 1);
         cJSON_Delete(w);
     }
     // Journal: wie gut die Werte im Bezug ankamen
     a = hole("/api/v1/journal");
     char *jt = cJSON_PrintUnformatted(a);
     PRUEFE(jt && strstr(jt, "Verzug meist bis 0 ms, höchstens 0 ms, längste Pause 250 ms"));
+    PRUEFE(jt && strstr(jt, "Danach kamen 2.") && strstr(jt, "sie zählen nicht"));
     free(jt);
     cJSON_Delete(a);
     // Logbuch: gewogenes Gewicht neben der von Hand eingetragenen Ausbeute, dazu die Kurve
@@ -619,7 +627,7 @@ static void test_waage_funk(void)
     const cJSON *kurve = pfad(a, "gewicht_g");
     const int punkte = cJSON_GetArraySize(kurve);
     PRUEFE(jz(a, "abstand_s") == 0.5 && punkte > 40 && punkte <= 120);
-    PRUEFE(cJSON_GetArrayItem(kurve, 0)->valuedouble == 0 && fabs(cJSON_GetArrayItem(kurve, punkte - 1)->valuedouble - jz(e, "waage.gewicht_g")) < 0.3);
+    PRUEFE(cJSON_GetArrayItem(kurve, 0)->valuedouble == 0 && fabs(cJSON_GetArrayItem(kurve, punkte - 1)->valuedouble - jz(e, "waage.gewicht_g")) < 0.5);   // der letzte Punkt ist bis zu 0,5 s älter
     cJSON_Delete(a);
     cJSON_Delete(e);
 
@@ -640,6 +648,7 @@ static void test_waage_funk(void)
             }
         }
         PRUEFE(stopps() == 1);
+        fw_takt(3000);
         hebel(false);
         fw_takt(12000);
         printf("  Funkwaage, Stempel %s: %.1f g\n", n ? "200 ms alt" : "30 ms voraus", FW.g - leer);
@@ -723,7 +732,8 @@ static void test_waage_funk(void)
     cJSON_Delete(a);
     double leer = FW.g;
     fw_hebel();
-    fw_takt(40000);
+    for (int t = 0; t < 40000 && g_st.zustand == RR_Z_BEZUG; t += 50) fw_takt(50);
+    fw_takt(3000);
     hebel(false);
     fw_takt(12000);
     PRUEFE(fabs(FW.g - leer - 25) < 1);
@@ -785,6 +795,7 @@ static void test_waage_funk(void)
         for (int t = 0; n < 2 && t < 40000 && g_st.zustand == RR_Z_BEZUG; t += 50) fw_takt(50);
         PRUEFE(stopps() == (n < 2));
         PRUEFE(n_waage_maschine(K, &m) && m.misst);
+        fw_takt(3000);
         hebel(false);
         fw_takt(20000);
         PRUEFE(n_waage_maschine(K, &m) && !m.misst);

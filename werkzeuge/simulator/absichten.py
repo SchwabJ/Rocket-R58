@@ -39,9 +39,11 @@ def grundsaetzlich(vertrag, art: str, quelle: str, stufe: str) -> tuple[bool, st
 
 
 def verfuegbarkeit(vertrag, art: str, quelle: str, stufe: str, zustand: str | None,
-                   sperre: bool, regeln: dict, werte: dict, sicher: bool = False, senden: bool = True) -> tuple[bool, str | None]:
+                   sperre: bool, regeln: dict, werte: dict, sicher: bool = False, senden: bool = True,
+                   gesenkt: bool = False) -> tuple[bool, str | None]:
     """Prüft in genau der Reihenfolge aus §7. Ergebnis (verfügbar, Grund).
-    sicher = sicherer Modus aktiv (Schritt 3a, §11.3). senden = False: Firmware ohne Sendefreigabe (Schritt 3s)."""
+    sicher = sicherer Modus aktiv (Schritt 3a, §11.3). senden = False: Firmware ohne Sendefreigabe (Schritt 3s).
+    gesenkt = Standby in Stufen hat gerade abgesenkt (Schritt 5: „Ein“ weckt daraus)."""
     ok, grund = grundsaetzlich(vertrag, art, quelle, stufe)
     if not ok:
         return ok, grund
@@ -66,7 +68,7 @@ def verfuegbarkeit(vertrag, art: str, quelle: str, stufe: str, zustand: str | No
             return False, "Maschine aus"
         if zustand == "fehler":
             return False, "Fehler aktiv"
-        if art == "ein" and zustand not in ("standby", "eco", "aus"):
+        if art == "ein" and zustand not in ("standby", "eco", "aus") and not gesenkt:     # abgesenkt weckt „Ein“
             return False, "läuft schon"
     # 6. Fern-Ein: jede Quelle außer „lokal“ gilt als Fern-Ein (auch matter, system und
     #    künftige Quellen), damit eine neue Quelle eine Sperre nie umgehen kann.

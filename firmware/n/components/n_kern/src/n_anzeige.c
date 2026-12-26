@@ -108,7 +108,8 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
                            : seite == NSH_S_SHOT ? SHOTS_REIHE(NSH_B_SHOT, NSH_BL_SHOT) | SHOTS_BIT(NSH_B_STERNE)
                            : seite == NSH_S_BEZUG ? SHOTS_WAAGE : seite == NSH_S_ENDE ? SHOTS_BIT(NSH_B_ENDE)
                            : seite == NSH_S_ZIEL ? SHOTS_WERTE : 0;
-    return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_MENUE ? NANZ_BIT(NANZ_BL_VORBRUEHEN) : 0) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) | shots |
+    return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_MENUE ? NANZ_BIT(NANZ_BL_VORBRUEHEN) : 0) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) |
+           (seite == NANZ_S_ANZEIGEN ? NANZ_BIT(NANZ_BL_MUEHLE) | NANZ_BIT(NANZ_BL_WAAGE) : 0) | shots |
            (seite == NANZ_S_UHR ? UHR_BLOECKE : 0) | (seite == NANZ_S_SPUELEN ? NANZ_BIT(NANZ_BL_SP_BILD) | NANZ_BIT(NANZ_BL_SP_ZAHL) : 0) | nanz_info_bloecke(seite);
 }
 
@@ -119,7 +120,7 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
 static uint64_t bloecke_vorab(uint8_t seite)
 {
     if (seite == NANZ_S_HAUPT) return SHOTS_BIT(NSH_B_LEISTE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_LISTE | SHOTS_WAAGE;
-    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE) | SHOTS_LISTE | SHOTS_WERTE;
+    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE) | SHOTS_LISTE | SHOTS_WERTE;
     if (seite == NANZ_S_INFO) return NANZ_BIT(NANZ_BL_ZUSTAND);
     if (seite == NANZ_S_SPUELEN) return SHOTS_WAAGE;
     if (seite == NANZ_S_REGION) return UHR_BLOECKE;
@@ -407,6 +408,8 @@ static void seite_gemeldet(nanz_t *n, uint8_t s)
     const uint8_t vorher = n->seite;
     const bool neu = s != vorher;
     n->seite = s;
+    // Von der Hauptseite ins Menü (4) oder zu einem Kessel (5 bis 7) kommt nur, wer tippt. Alle anderen Wechsel gibt es auch von allein
+    if (neu && vorher == NANZ_S_HAUPT && n->wunsch != s && s >= NANZ_S_MENUE && s <= NANZ_S_MENUE + 3 && n->a.beruehrt) n->a.beruehrt(n->a.ctx);
     if (n->wunsch == s) n->wunsch = 0;
     if (!neu) return;
     n->seit_ms = n->halten_ms = n->jetzt_ms;
@@ -570,12 +573,12 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
         schliessen(n);
         if (ziel != seite) nanz_wuenschen(n, ziel);
     } else if (code == NANZ_T_MUEHLE) {
-        if ((seite == NANZ_S_HAUPT || seite == NANZ_S_MUEHLE) && n->lage.muehle && n->a.muehle_schalten) {
+        if ((seite == NANZ_S_HAUPT || seite == NANZ_S_MUEHLE || seite == NANZ_S_ANZEIGEN) && n->lage.muehle && n->a.muehle_schalten) {
             n->a.muehle_schalten(n->a.ctx);
             lage_holen(n);                  // gleich der Wunsch am Display
         }
     } else if (code == NANZ_T_WAAGE) {
-        if (seite == NANZ_S_HAUPT && n->lage.waage && n->a.waage_schalten) {
+        if ((seite == NANZ_S_HAUPT || seite == NANZ_S_ANZEIGEN) && n->lage.waage && n->a.waage_schalten) {
             n->a.waage_schalten(n->a.ctx);
             lage_holen(n);
         }
@@ -585,7 +588,7 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
         anzeigen_taste(n, seite, code);
     } else if (seite == NANZ_S_MENUE && code == NANZ_T_MUEHLE_SEITE) {
         schliessen(n);
-        nanz_wuenschen(n, n->lage.muehle ? NANZ_S_MUEHLE : NANZ_S_AUFHEIZEN);
+        nanz_wuenschen(n, NANZ_S_AUFHEIZEN);
     } else if ((seite == NANZ_S_MUEHLE || seite == NANZ_S_AUFHEIZEN) && code >= NANZ_T_MUEHLE_EIN && code <= NANZ_T_MUEHLE_STANDBY) {
         muehle_taste(n, code);
     } else if (seite == NANZ_S_VORBRUEHEN && code >= NANZ_T_VORBR_AN && code <= NANZ_T_VORBR_PAUSE_PLUS) {
@@ -635,6 +638,7 @@ static void meldung(nanz_t *n, const rr_anzeige_t *m)
         if (rr_anz_taste_esp(m->taste) || m->taste == RR_TASTE_EINHEIT) {
             lage_holen(n);                  // auch nach der vorigen Taste desselben Takts
             taste(n, m->seite, m->taste);
+            if (n->a.beruehrt) n->a.beruehrt(n->a.ctx);
         }
         break;
     default: break;
@@ -813,13 +817,11 @@ void nanz_takt(nanz_t *n, int64_t ms)
         feld_waehlen(n, false);
         kal_zeigen(n);
     }
-    // Steckdose entfernt oder eingerichtet, während „Aufheizen“ steht: Die Seite wechselt mit
-    if ((n->seite == NANZ_S_MUEHLE || n->seite == NANZ_S_AUFHEIZEN) && !n->wunsch) {
-        const uint8_t ziel = n->lage.muehle ? NANZ_S_MUEHLE : NANZ_S_AUFHEIZEN;
-        if (ziel != n->seite && ziel != n->selbst) {
-            nanz_wuenschen(n, ziel);
-            n->selbst = ziel;
-        }
+    // Keine Steckdose eingerichtet (oder gerade entfernt), und „Mühle“ steht: „Weitere Einstellungen“ mit dem Weg in die App. Von „Geräte“
+    // aus wechselt das Display selbst, denn von 55 holt der Kern niemanden weg
+    if (n->seite == NANZ_S_MUEHLE && !n->lage.muehle && !n->wunsch && n->selbst != NANZ_S_INFO) {
+        nanz_wuenschen(n, NANZ_S_INFO);
+        n->selbst = NANZ_S_INFO;
     }
     nanz_info_takt(n);
     // Die Lage hat sich geändert, während eine der drei WLAN-Seiten steht. Ein Versuch je Ziel, der Auftrag wiederholt sich selbst

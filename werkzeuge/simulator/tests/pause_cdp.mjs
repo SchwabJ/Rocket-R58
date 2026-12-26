@@ -34,7 +34,7 @@ try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   const get = pfad => js(`fetch(${JSON.stringify(pfad)}).then(r => r.json())`);
   const bis = async (code, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
-  const muss = async (code, ms) => { if (!await bis(code, ms)) throw new Error(`kam nicht: ${code}\n${fehler.join("\n")}\n${await js('location.hash + " " + document.querySelector("#inhalt")?.innerText.slice(0, 700)')}\n${JSON.stringify((await get("/api/v1/logbuch?anzahl=2")).eintraege)}\n${JSON.stringify(await waage())}`); };
+  const muss = async (code, ms) => { if (!await bis(code, ms)) throw new Error(`kam nicht: ${code}\n${fehler.join("\n")}\n${await js('location.hash + " " + document.querySelector("#inhalt")?.innerText.slice(0, 700)')}\n${JSON.stringify((await get("/api/v1/logbuch?anzahl=2")).eintraege)}`); };
   const foto = async (name, breite = 390, hoehe = 844) => {
     if (!bilder) return;
     await cdp("Emulation.setDeviceMetricsOverride", { width: breite, height: hoehe, deviceScaleFactor: breite < 600 ? 2 : 1, mobile: breite < 600 });
@@ -94,6 +94,23 @@ try {
   await js(`{ const echt = window.fetch; window.fetch = (u, o) => o?.method === "PUT" && String(u).includes("/regel/einstellungen/") ? Promise.reject(new TypeError("weg")) : echt(u, o); }`);
   await standby(1, 1);
   aus.ohnePlatine = (await get("/api/v1/regeln"))["leerlauf.standby_nach_min"];
+  // Abgesenkt: Die Hauptseite sagt es und weckt mit einem Tipp, ohne Hebel
+  await js(`location.hash = "#/maschine"`);
+  await schlaf(1500);
+  await cdp("Page.reload");
+  await schlaf(1500);
+  await muss(`!!document.querySelector(".bedienung .knopf")`, 15000);
+  await js(`fetch("/api/v1/absicht", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"art":"zeitplan_aktiv","wert":false}' })`);   // sein Zeitfenster „bereit“ hielte die Kessel heiß
+  await schicken("regel/einstellungen/eco_nach_min", { wert: 120 });
+  await schicken("regeln", { "leerlauf.absenken_nach_min": 1, "leerlauf.standby_nach_min": 0, "leerlauf.abgesenkt_kaffee_c": 90 });
+  const knoepfe = () => js(`[...document.querySelectorAll(".bedienung .knopf")].map(k => k.innerText.trim())`);
+  await muss(`document.querySelector(".held-titel")?.innerText.trim() === "Abgesenkt"`, 100000);
+  aus.wecken = await knoepfe();
+  await foto("abgesenkt");
+  await klick('.bedienung [data-knopf="ein"]');
+  await muss(`document.querySelector(".held-titel")?.innerText.trim() !== "Abgesenkt"`, 15000);
+  aus.geweckt = await knoepfe();
+  aus.sollGeweckt = (await get("/api/v1/zustand")).werte["kessel.kaffee.soll"].wert;
   aus.fehler = fehler;
   console.log(JSON.stringify(aus));
 } finally {

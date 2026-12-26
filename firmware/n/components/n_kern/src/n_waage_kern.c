@@ -51,6 +51,8 @@ typedef struct n_waage_kern {
     int64_t offen_ms;
     nrz_wiegung_t fertig;
     int64_t kurve_t;
+    int64_t spritz_ms;               // dann nachsehen, was nach „Hebel runter“ noch auf die Waage kam, 0 = nichts vor
+    int32_t spritz_cg;               // Anzeige der Waage bei „Hebel runter“
     bool speichern;
     nfk_verzug_t verzug;             // der Funkwaage im laufenden Bezug
 } nwk_t;
@@ -361,6 +363,19 @@ static void verzug_melden(n_kern_t *k, nwk_t *x)
     nfk_verzug_neu(&x->verzug);
 }
 
+// Beleg im Journal: Das Wasser aus der Brühgruppe trifft den Träger und zählt nicht
+static void spritzer_melden(n_kern_t *k, nwk_t *x, int64_t ms)
+{
+    if (!x->spritz_ms || ms < x->spritz_ms) return;
+    x->spritz_ms = 0;
+    const int32_t mehr = x->g.letzt_cg - x->spritz_cg;
+    if (x->g.phase != NWG_RUHE || !nwg_frisch(&x->g, ms) || mehr < -100 || mehr > 3000) return;   // Tasse schon weg
+    char t[160];
+    snprintf(t, sizeof t, "Gewogen bis „Hebel runter“: %.1f g. Danach kamen %.1f g Wasser und Tropfen dazu, sie zählen nicht", x->g.erg.end_cg / 100.0,
+             mehr / 100.0);
+    nk_journal(k, "waage", t);
+}
+
 void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms)
 {
     nwk_t *x = k->wk;
@@ -410,7 +425,10 @@ void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms)
     if (e & NWG_E_FERTIG) {
         ergebnis(x, ms);
         verzug_melden(k, x);
+        x->spritz_ms = x->g.erg.bis_hebel ? ms + 3000 : 0;
+        x->spritz_cg = x->g.null_cg + x->g.erg.end_cg;
     }
+    spritzer_melden(k, x, ms);
     int32_t cg;
     if (bezug && !x->ziel_gemeldet && x->wahl.ziel_cg > 0 && nwg_netto(&x->g, &cg) && cg >= x->wahl.ziel_cg) {
         x->ziel_gemeldet = true;

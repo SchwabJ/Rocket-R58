@@ -345,7 +345,7 @@ static void hebel_hoch_runter(void)
 
 static void test_eco(void)
 {
-    printf("ECO wie Rocket: Standby nach dem letzten Bezug, der Hebel weckt nur daraus\n");
+    printf("ECO: Standby nach dem letzten Bezug oder der letzten Bedienung, der Hebel weckt nur daraus\n");
     sim_neu(20, 20, 1.4);
     sim_start(1);
     PRUEF_GL(OR_W(ECO_NACH_MIN), 90);
@@ -354,10 +354,10 @@ static void test_eco(void)
     ee_einst(RR_E_ECO_NACH_MIN, 5);
     PRUEF(bis_bereit());
     sim(200);
-    hebel_hoch_runter();                        // ein Bezug beginnt die Frist von vorn, eine Taste nicht
+    hebel_hoch_runter();                        // ein Bezug beginnt die Frist von vorn, jede Bedienung auch
     sim(200);
-    PRUEF_GL(befehl(RR_B_EIN, 0), RR_OK);
-    sim(95);
+    PRUEF_GL(befehl(RR_B_EIN, 0), RR_OK);       // Bedienung am Display oder Wecken aus der App
+    sim(295);
     PRUEF(or_betrieb());
     sim(10);
     PRUEF(or_zustand == RR_Z_STANDBY && S.aus == 0 && !or_verriegelt);
@@ -382,14 +382,14 @@ static void test_eco(void)
     PRUEF_GL(einst(RR_E_KENNLINIE_BELEGT, 0), RR_OK);                      // Freigabe weg: auch der Hebel weckt nicht
     hebel_hoch_runter();
     PRUEF(or_zustand == RR_Z_STANDBY && S.aus == 0);
-    // ECO erst nach langer Zeit eingeschaltet: nicht unter den Fingern weg
+    // ECO erst nach langer Zeit eingeschaltet: nicht unter den Fingern weg, die Frist zählt ab der Bedienung
     warm();
     ee_einst(RR_E_ECO_NACH_MIN, 5);
     PRUEF(bis_bereit());
     sim(400);
     PRUEF_GL(befehl(RR_B_EIN, 0), RR_OK);
     PRUEF_GL(einst(RR_E_ECO_AN, 1), RR_OK);
-    sim(55);
+    sim(295);
     PRUEF(or_betrieb());
     sim(8);
     PRUEF_GL(or_zustand, RR_Z_STANDBY);

@@ -18,6 +18,10 @@
 #define STILL_CG 8
 #define TROPF_CG 80                  // je 1,5 s: kein Strahl mehr, nur noch Tropfen. Das hört erst mit „Hebel runter“ auf und zählt nicht
 #define TROPF_AB_MS 8000             // vorher auf Ruhe warten
+#define RUNTER_WARTE_MS 3000         // so lange auf Werte warten, die vor „Hebel runter“ gemessen, aber noch unterwegs sind (Pause bis 2,7 s gemessen)
+#define RUNTER_VOR_MS 200            // so viel später erfährt der ESP davon (Entprellen, STATUS, Takt), das Wasser ist dann schon da
+#define RUNTER_FENSTER_MS 1100       // Gerade bis „Hebel runter“: länger überschätzt sie, weil das Nachtropfen abklingt
+#define RUNTER_LERN_MS 1500          // ging der Hebel früher runter, war vom Nachtropfen noch zu wenig zu sehen, um daraus zu lernen
 #define DANEBEN_G 5.0f               // größere Abweichung: Ausrutscher, bis sie sich wiederholt
 #define CG_MAX 1000000               // 10 kg: mehr ist kein Gewicht, sondern Unsinn
 
@@ -100,10 +104,10 @@ static void dazu(nwg_t *w, int64_t t, int32_t cg)
 }
 
 // Ausgleichsgerade über die letzten 2 s: Gewicht zum Zeitpunkt t und Durchfluss
-static bool gerade(const nwg_t *w, int64_t t, float *g, float *f, float *rest)
+static bool gerade(const nwg_t *w, int64_t fenster, int64_t t, float *g, float *f, float *rest)
 {
     int a = w->n;
-    while (a > 0 && w->t[w->n - 1] - w->t[a - 1] <= FENSTER_MS) a--;
+    while (a > 0 && w->t[w->n - 1] - w->t[a - 1] <= fenster) a--;
     const int n = w->n - a;
     if (n < 4) return false;
     const int64_t t0 = w->t[w->n - 1];
@@ -236,9 +240,22 @@ static void im_bezug(nwg_t *w, int64_t t, int32_t cg)
     }
 }
 
+// „Hebel runter“ entlastet die Brühgruppe, das Wasser trifft den Träger der Tassen (schlagartig mehr Gewicht). Es gilt der
+// letzte Wert, der vorher gemessen wurde. Was seit dem Stopp nicht gemessen wurde, bleibt beim Stand von dort
+static void runter(nwg_t *w, int64_t jetzt)
+{
+    w->runter_t = jetzt - RUNTER_VOR_MS;
+    if (w->gesprungen) return;
+    for (int i = w->n - 1; i >= 0; i--)
+        if (w->t[i] <= w->runter_t) {
+            w->netto = w->cg[i] - w->null_cg;
+            return;
+        }
+}
+
 static void danach(nwg_t *w, int64_t t, int32_t cg)
 {
-    if (w->gesprungen) return;
+    if (w->gesprungen || (w->runter_t && t > w->runter_t)) return;
     const int32_t netto = cg - w->null_cg;
     const int64_t dt = w->roh_t ? t - w->roh_t : 0;
     if (dt > 0 && (fabsf((float)cg - (float)w->roh_cg) * 1000.0f / (float)(dt < 200 ? 200 : dt) > STOSS_CGS || netto < w->netto - SPRUNG_CG)) {
@@ -391,7 +408,7 @@ static void beginn(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
     w->pumpe_vor = l->pumpe;
     w->rezept = l->rezept;
     w->hebel_t = jetzt;
-    w->tropf_t = w->nach_seit = w->stopp_t = w->stoss_seit = 0;
+    w->tropf_t = w->nach_seit = w->stopp_t = w->stoss_seit = w->runter_t = 0;
     w->fluss = 0;
     memset(&w->erg, 0, sizeof w->erg);
     if (!w->war_unten) {             // der Bezug lief schon, als der ESP startete: von Hand zu Ende
@@ -453,11 +470,23 @@ static uint32_t abschluss(nwg_t *w, bool still, bool tropft, int32_t mittel)
     e->grund = w->grund;
     e->tropf_ms = w->tropf_t > w->hebel_t ? (uint32_t)(w->tropf_t - w->hebel_t) : 0;
     e->ungenau = w->stopp_t && w->stopp_fluss > UNGENAU_GS;
+    e->bis_hebel = e->gewogen && w->runter_t && !w->gesprungen;
+    if (e->bis_hebel) {              // die Gerade davor ist ruhiger als ein einzelner Wert
+        const int n = w->n;
+        float g, f, rest;
+        while (w->n && w->t[w->n - 1] > w->runter_t) w->n--;
+        if (w->runter_t - w->nach_seit >= FENSTER_MS && w->n && w->runter_t - w->t[w->n - 1] <= NWG_FRISCH_MS &&
+            gerade(w, RUNTER_FENSTER_MS, w->runter_t + RUNTER_VOR_MS, &g, &f, &rest) && fabsf(g * 100.0f - (float)w->netto) <= 200.0f)
+            e->end_cg = (int32_t)lroundf(g * 100.0f);
+        w->n = n;
+    }
+    // Bis „Hebel runter“ gemessen und lange genug: So viel läuft bei diesen Gewohnheiten nach
+    const bool genug = e->bis_hebel && w->stopp_t && w->runter_t - w->stopp_t >= RUNTER_LERN_MS && w->runter_t - w->roh_t <= NWG_FRISCH_MS;
     if (e->stopp != NWG_S_KEINER) {
         e->abweichung_g = e->gewogen && w->ziel_cg > 0 ? (float)(e->end_cg - w->ziel_cg) / 100.0f : 0;
         // Die Zeit war zuerst da, und es fehlen mehr als 10 %: zu fein gemahlen oder zu viel Kaffee
         if (e->stopp != NWG_S_GEWICHT && w->ziel_cg > 0 && e->gewogen && e->end_cg < w->ziel_cg / 10 * 9) e->hinweis = NWG_H_ZU_LANGSAM;
-        if ((still || tropft) && e->gewogen && w->lernbar && !e->ungenau && w->lernen_an) lernen(w);
+        if ((still || tropft || genug) && e->gewogen && w->lernbar && !e->ungenau && w->lernen_an) lernen(w);
     }
     w->offen = false;
     return NWG_E_FERTIG;
@@ -478,7 +507,7 @@ static uint32_t takt_bezug(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
     if (!w->null_da && !w->null_weg && jetzt - w->hebel_t > NWG_WARTE_MS) null_aufgeben(w, NWG_AUS_WAAGE_WEG);
     float g = 0, f = 0, rest = 0;
     const bool gilt = w->null_da && !w->null_weg && w->tropft && !w->unruhig && w->weg_n == 0;
-    const bool da = gilt && juenger(w, jetzt, RECHNE_MS) && gerade(w, jetzt, &g, &f, &rest);
+    const bool da = gilt && juenger(w, jetzt, RECHNE_MS) && gerade(w, FENSTER_MS, jetzt, &g, &f, &rest);
     w->fluss = da ? f : juenger(w, jetzt, RECHNE_MS) ? w->fluss : 0;
     w->rest_ms = 0;
 
@@ -518,16 +547,18 @@ uint32_t nwg_takt(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
         if (!l->bezug) w->war_unten = true;
         if (!l->hebel && !w->hebel_unten) {
             w->hebel_unten = true;
+            if (w->offen) runter(w, jetzt);
             if (w->stopp_t) w->erg.hebel_ms = (uint32_t)(jetzt - w->stopp_t);
         }
         const bool wieder = l->bezug && w->war_unten;   // schon der nächste Bezug: erst den alten abschließen
         if (w->offen) {
             int32_t mittel = 0;
             bool tropft = false;
-            const bool still = nwg_frisch(w, jetzt) && ruhe(w, &mittel, &tropft);
+            const bool still = !w->runter_t && nwg_frisch(w, jetzt) && ruhe(w, &mittel, &tropft);
+            const bool ende = w->runter_t && (w->wert_t > w->runter_t + RUNTER_VOR_MS || jetzt - w->runter_t >= RUNTER_VOR_MS + RUNTER_WARTE_MS);
             const int64_t seit = jetzt - w->nach_seit;
             tropft = tropft && seit >= TROPF_AB_MS;
-            if (still || tropft || w->gesprungen || wieder || seit >= NACH_MAX_MS) return abschluss(w, still, tropft, mittel);
+            if (still || tropft || ende || w->gesprungen || wieder || seit >= NACH_MAX_MS) return abschluss(w, still, tropft, mittel);
         }
         if (!wieder) {
             if (!w->offen && w->war_unten && w->hebel_unten) w->phase = NWG_RUHE;

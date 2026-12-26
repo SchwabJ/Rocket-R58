@@ -565,6 +565,8 @@ static void regeln_setzen(nanz_kern_t *a, const char *koerper)
     nj_frei(&j);
 }
 
+static void cb_beruehrt(void *ctx) { nau_beruehrt(((nanz_kern_t *)ctx)->k); }
+
 static void cb_waage(void *ctx)
 {
     nanz_kern_t *a = ctx;
@@ -950,6 +952,7 @@ static void shots_lage(const n_kern_t *k, nsh_lage_t *l)
     l->sprache = (uint8_t)(sprache < 0 ? 2 : sprache);
     l->fahrenheit = fahrenheit(k);
     l->taste = !strcmp(nk_regel_text(k, "anzeige.shots_taste", "an"), "an");
+    l->gesenkt = nau_gesenkt(k);
 }
 
 // Bezug mit Waage und „Ende des Bezugs“. Beim geführten Rückspülen gehört Seite 3 der Anleitung
@@ -1041,7 +1044,7 @@ nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
                                         cb_vorbruehen,
                                         {NULL, cb_sh_liste, cb_sh_rezept, cb_sh_shot, cb_sh_verwenden, cb_sh_standard,
                                          cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel},
-                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage};
+                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt};
     nanz_kern_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
     a->k = k;

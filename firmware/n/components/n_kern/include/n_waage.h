@@ -87,6 +87,7 @@ typedef struct {                     // Ergebnis eines Bezugs
     uint32_t shot_ms, dauer_ms;      // Bezugszeit wie angezeigt und ab Hebel, bis zum Stopp oder Hebel unten
     uint32_t tropf_ms;               // Hebel bis zum ersten Tropfen, 0 = unbekannt
     uint32_t hebel_ms;               // Stopp bis Hebel unten, 0 = noch oben oder ohne Stopp
+    bool bis_hebel;                  // gewogen bis „Hebel runter“: Das Wasser aus der Brühgruppe danach zählt nicht
     float fluss, abweichung_g;       // Durchfluss kurz vor dem Stopp
 } nwg_erg_t;
 
@@ -120,6 +121,7 @@ typedef struct {
     nwg_aus_t grund;
     int32_t null_cg, netto, hoechst, roh_cg, null_kand;
     int64_t roh_t, stoss_seit, hebel_t, tropf_t, nach_seit, stopp_t;
+    int64_t runter_t;                // „Hebel runter“ nach dem Stopp, 0 = noch oben. Werte danach zählen nicht
     int ruhig_n, fliesst_n, weg_n, ueber_n;
     float fluss, stopp_g, stopp_fluss;
     uint32_t rezept, rest_ms;        // rest_ms: geschätzt bis zum Stopp, 0 = unbekannt

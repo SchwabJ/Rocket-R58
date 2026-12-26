@@ -425,6 +425,16 @@ static void ll_ausfuehren(n_kern_t *k, const ll_auftrag_t *a)
     nk_journal(k, "leerlauf", text);
 }
 
+bool nau_gesenkt(const n_kern_t *k) { return k->ll_lief && ll_gesenkt(k); }
+
+void nau_beruehrt(n_kern_t *k)
+{
+    char grund[120];
+    const char *code;
+    // „Ein“ geht bis zur Hauptplatine: Auch ihr Standby zählt dann von vorn. Lehnt der Kern es ab (Sperre), zählt nur der Tipp
+    if (!nau_gesenkt(k) || nk_absicht(k, "ein", NULL, "lokal", grund, sizeof grund, &code, NULL) != 202) nau_lokal_melden(k);
+}
+
 void nau_leerlauf_schritt(n_kern_t *k, int64_t ms)
 {
     char grund[8];   // der Grund interessiert hier nicht (nur frei ja/nein), abgeschnitten reicht

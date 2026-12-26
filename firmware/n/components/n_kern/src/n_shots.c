@@ -602,9 +602,9 @@ void nsh_werte(const nsh_t *s, const nsh_lage_t *l, nsh_block_t b, uint16_t *w)
         return;
     case NSH_B_LEISTE:
         // Ausgeschaltet bleibt der ganze Block Null: Schon ein Paket aus Nullen kopierte einen Punkt von Seite 0
-        if (l->da && l->taste) {
+        if (l->gesenkt || (l->da && l->taste)) {
             const uint16_t oben = (uint16_t)(NSH_LEISTE_H * (l->sprache < 5 ? l->sprache : 2));
-            const uint16_t kopie[NSH_WORTE_LEISTE] = {NSH_G_KOPIE, 1, NSH_LEISTE_SEITE, 0, oben, 319, (uint16_t)(oben + NSH_LEISTE_H - 1),
+            const uint16_t kopie[NSH_WORTE_LEISTE] = {NSH_G_KOPIE, 1, l->gesenkt ? NSH_GESENKT_SEITE : NSH_LEISTE_SEITE, 0, oben, 319, (uint16_t)(oben + NSH_LEISTE_H - 1),
                                                       0, NSH_LEISTE_Y, 0xFF00};
             memcpy(w, kopie, sizeof kopie);
         }
@@ -646,7 +646,7 @@ uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *e
     bool neu = true;
     s->meldung = M_KEINE;
     if (code == NSH_T_LEISTE || code == NSH_T_MENUE || code == NSH_T_MENUE_REZEPTE) {
-        if (code == NSH_T_LEISTE ? u->seite != 2 || !(l->da && l->taste) : u->seite != 4) return 0;
+        if (code == NSH_T_LEISTE ? u->seite != 2 || l->gesenkt || !(l->da && l->taste) : u->seite != 4) return 0;
         s->verlauf = code == NSH_T_LEISTE ? neuer_shot(s, l) : code == NSH_T_MENUE;
         s->gewaehlt = code != NSH_T_LEISTE;
         s->blatt = 0;

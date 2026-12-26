@@ -41,11 +41,11 @@ F04, F05, F06 und F08 bis F11 stehen nach Netz aus und ein wieder an, bis sie qu
 
 - **Ab Werk nie beide Heizungen gleichzeitig.** Heizen beide, wechseln sie sich ab. Ab 1.12 kannst du in der App erlauben, dass beide zugleich heizen (Einstellung `heiz_summe_prozent`, nur im Standby änderbar), höchstens beide voll, bei 2 × 1.400 W also 2.800 W. Steckdose und Sicherung müssen das tragen. Die Temperaturgrenzen gelten unverändert.
 - **Kaffee-Soll** höchstens 100 °C (ab 1.12, davor 98 °C). Die feste Grenze F04 bleibt 105 °C.
-- **Kontrollpause:** Bleibt ein Fühlerwert trotz Heizung stehen oder fällt er, setzt die Heizung kurz aus. So zeigt sich, ob der Fühler noch am Kessel sitzt. Ab 1.12 kommt beim Kaffeekessel zuerst ein kurzer Kontrollpuls, und eine Pause endet, sobald der Fühler den Beweis liefert. Beim dritten Mal ohne Wirkung kommt F06 oder F07. Die App zeigt solche Eingriffe im Journal.
+- **Kontrollpause:** Bleibt ein Fühlerwert trotz Heizung stehen oder fällt er, setzt die Heizung kurz aus. So zeigt sich, ob der Fühler noch am Kessel sitzt. Ab 1.12 kommt beim Kaffeekessel zuerst ein kurzer Kontrollpuls, und eine Pause endet, sobald der Fühler den Beweis liefert. Beim dritten Mal ohne Wirkung kommt F06 oder F07. Ab 1.17 bekommt der Dampfkessel dafür mehr Zeit, wenn gerade kaltes Wasser nachgelaufen ist: Er darf über den Servicehahn ganz leer laufen. Die App zeigt solche Eingriffe im Journal.
 - **Kaltstart:** Ist der Kaffeefühler unter 80 °C, heizt zuerst nur der Kaffeekessel. Steigt der andere Fühler, sind die Stecker vertauscht: Standby, Einrichtung neu.
 - **Vor dem ersten Heizen** muss die Einrichtung bestanden sein. Sie fragt, ob Wasser aus der Brühgruppe kommt, und ordnet die Heizungen zu (höchstens 10 s je Versuch).
 - **Service:** Ausgänge einzeln schalten geht nur mit Zeitgrenze (Wasser 5 s, Heizung 2 s je Befehl). Reißt die Verbindung ab, ist alles aus.
-- **Standby:** Ohne ESP und Display nach 15 Minuten. Auto-Standby ab Werk nach 120 Minuten (auf 0 gestellt ist er aus). ECO ist ab Werk aus; eingeschaltet geht die Maschine 90 Minuten nach dem letzten Bezug in Standby.
+- **Standby:** Ohne ESP und Display nach 15 Minuten. Auto-Standby ab Werk nach 120 Minuten (auf 0 gestellt ist er aus). ECO ist ab Werk aus; eingeschaltet geht die Maschine 90 Minuten nach dem letzten Bezug oder der letzten Bedienung in Standby.
 - **Chip:** Hardware-Watchdog, Prüfsumme über das Programm, Stapel- und Ausgangsprüfung.
 - **Update:** Bei F04, F05, F10 und F11 lehnt die Hauptplatine ein Update ab. Während eines Updates sind alle Lasten aus.
 - **Hinweise vom ESP** (nur mit Wi-Fi-Modul): „Füllventil prüfen“ und „Wassersonde prüfen“.

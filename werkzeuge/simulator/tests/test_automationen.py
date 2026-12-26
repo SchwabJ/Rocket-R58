@@ -371,6 +371,14 @@ class KernLeerlauf(unittest.TestCase):
         n.api("POST", "/api/v1/sim", {}, {"aktion": "bezug", "dauer_s": 25}, "web")
         self.assertTrue(ticken_bis(n, lambda: wert(n, "kessel.kaffee.soll") == 96))
 
+    def test_app_weckt_aus_der_absenkung(self):
+        n = self._abgesenkt()
+        self.assertEqual(n.api("POST", "/api/v1/absicht", {}, {"art": "ein"}, "web")[0], 202)
+        self.assertTrue(ticken_bis(n, lambda: wert(n, "kessel.kaffee.soll") == 96 and wert(n, "kessel.dampf.soll") == 124))
+        self.assertTrue(ticken_bis(n, lambda: wert(n, "leerlauf.phase") == "bereit"))
+        s, d = n.api("POST", "/api/v1/absicht", {}, {"art": "ein"}, "web")[:2]      # sonst weiter wie bisher
+        self.assertEqual(s, 409, d)
+
     def test_wiederherstellen_bei_lokaler_absicht(self):
         n = self._abgesenkt()
         n.api("POST", "/api/v1/absicht", {}, {"art": "sperre", "wert": False}, "lokal")

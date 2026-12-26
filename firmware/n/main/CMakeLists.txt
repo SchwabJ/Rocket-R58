@@ -3,10 +3,19 @@ set(N_WEB "${CMAKE_CURRENT_LIST_DIR}/../web")
 set(N_PROTOKOLL "${CMAKE_CURRENT_LIST_DIR}/../../../protokoll/erzeugt")
 set(N_WEB_C "${CMAKE_CURRENT_BINARY_DIR}/web_daten.c")
 
+# Eingebettet ohne Einrückung: spart rund 15 KB, der Programmspeicher ist fast voll. Gleicher Inhalt, lesbar bleibt protokoll/erzeugt
+set(N_PROTOKOLL_KURZ "${CMAKE_CURRENT_BINARY_DIR}/protokoll.json")
+if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${N_PROTOKOLL}/protokoll.json")
+    idf_build_get_property(N_PYTHON PYTHON)
+    execute_process(COMMAND ${N_PYTHON} -c "import json,sys; a,b=sys.argv[1:]; open(b,'w',encoding='utf-8').write(json.dumps(json.load(open(a,encoding='utf-8')),ensure_ascii=False,separators=(',',':')))"
+        "${N_PROTOKOLL}/protokoll.json" "${N_PROTOKOLL_KURZ}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+
 idf_component_register(
     SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "wache.c" "absturz.c" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
     INCLUDE_DIRS "."
-    EMBED_TXTFILES "${N_PROTOKOLL}/protokoll.json")
+    EMBED_TXTFILES "${N_PROTOKOLL_KURZ}")
 
 # Absturz merken (absturz.c)
 target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")

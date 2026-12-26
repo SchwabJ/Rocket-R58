@@ -237,7 +237,7 @@ int nk_absicht(n_kern_t *k, const char *art_text, const n_wert_t *wert, const ch
         *code = "nicht_verfuegbar";
         return 409;
     }
-    if (strcmp(quelle, "lokal") == 0) nau_lokal_melden(k);
+    if (strcmp(quelle, "lokal") == 0 || (art == RP_A_EIN && nau_gesenkt(k))) nau_lokal_melden(k);
     na_eintrag_t *e = na_neu(k, k->ms, art, &w, quelle);
     if (!e) {
         n_kopieren(grund, gmax, "kein Speicher für die Absicht");

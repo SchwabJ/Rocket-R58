@@ -546,6 +546,11 @@ class N:
             return False, "gesperrt"
         return True, None
 
+    def _gesenkt(self) -> bool:
+        """Absenkung wirkt gerade: „Ein“ weckt daraus (nau_gesenkt)"""
+        return self.leerlauf.lief and self.leerlauf.gesenkt(self.werte.get("kessel.kaffee.soll", {}).get("wert"),
+                                                            self.werte.get("kessel.dampf.soll", {}).get("wert"))
+
     def _automatik(self, ms: int) -> None:
         frei, _ = self._automatik_frei()
         w = self.werte
@@ -739,7 +744,8 @@ class N:
         for a in self.v.absichten:
             ok, grund = absichten_mod.verfuegbarkeit(self.v, a["art"], quelle, self.stufe, zustand,
                                                      self.sperre, self.regeln, self.werte,
-                                                     sicher=self.bootschutz.aktiv, senden=self.darf_senden)
+                                                     sicher=self.bootschutz.aktiv, senden=self.darf_senden,
+                                                     gesenkt=self._gesenkt())
             e = {"verfuegbar": ok, "grund": grund, "quellen": a["quellen"]}
             b = absichten_mod.bereich(a, self._einst(a["art"]))
             if b:
@@ -846,10 +852,11 @@ class N:
         zustand = self._maschine()
         ok, grund = absichten_mod.verfuegbarkeit(self.v, art, quelle, self.stufe, zustand,
                                                  self.sperre, self.regeln, self.werte,
-                                                 sicher=self.bootschutz.aktiv, senden=self.darf_senden)
+                                                 sicher=self.bootschutz.aktiv, senden=self.darf_senden,
+                                                 gesenkt=self._gesenkt())
         if not ok:
             fehler(409, grund, "nicht_verfuegbar")
-        if quelle == "lokal":
+        if quelle == "lokal" or (art == "ein" and self._gesenkt()):
             self._lokal = True
         e = self.abs.neu(self.ms, art, wert, quelle, self._ausfuehren)
         self._zustand_bauen()
@@ -928,7 +935,8 @@ class N:
         zustand = self._maschine()
         return absichten_mod.verfuegbarkeit(self.v, art, "matter", self.stufe, zustand,
                                             self.sperre, self.regeln, self.werte,
-                                            sicher=self.bootschutz.aktiv, senden=self.darf_senden)
+                                            sicher=self.bootschutz.aktiv, senden=self.darf_senden,
+                                            gesenkt=self._gesenkt())
 
     def matter_info(self) -> dict:
         if not self.matter.vorhanden:

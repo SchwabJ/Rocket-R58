@@ -166,7 +166,7 @@ static bool shots_auf(int b, uint8_t s)
 static bool block_auf(int b, uint8_t seite)   // gehört der Block zur Seite?
 {
     return b == block(seite) || (seite == 36 && (b == NANZ_BL_SP_BILD || b == NANZ_BL_SP_ZAHL)) || (seite == 27 && (b == NANZ_BL_QRWLAN || b == NANZ_BL_SCHLUESSEL)) ||
-           (seite == 4 && (b == NANZ_BL_VORBRUEHEN || b == NANZ_BL_ANZEIGEN)) ||   // schon im Menü, das Display wechselt selbst
+           (seite == 4 && (b == NANZ_BL_VORBRUEHEN || b == NANZ_BL_ANZEIGEN || b == NANZ_BL_WAAGE)) || (seite == 55 && (b == NANZ_BL_MUEHLE || b == NANZ_BL_WAAGE)) ||   // schon im Menü, das Display wechselt selbst
            (seite == 37 && b == NANZ_BL_ZUSTAND) || ((seite == 34 || seite == 57) && (b == NANZ_BL_UHR || b == NANZ_BL_UHR2)) || shots_auf(b, seite);
 }
 static int block_vp(uint16_t vp)
@@ -376,8 +376,14 @@ static void vorbruehen_setzen(void *ctx, nanz_vorbr_t was, int32_t wert)
     PRUEFE(was < NANZ_V_ANZAHL && L.vorbr.kann, "Vorbrühen %d", was);
     if (was < NANZ_V_ANZAHL) L.vorbr.wert[was] = wert;
 }
+static int g_beruehrt;
+static void beruehrt(void *ctx)
+{
+    (void)ctx;
+    g_beruehrt++;
+}
 static const nanz_anbindung_t ANB = {NULL, senden, lage, woche_lesen, woche_schreiben, kalender_setzen, muehle_schalten, muehle_regel,
-                                     regel_setzen, wlan_oeffnen, kopplung_starten, wartung_erledigt, reinigung, NULL, vorbruehen_setzen, {0}, NULL, NULL, NULL};
+                                     regel_setzen, wlan_oeffnen, kopplung_starten, wartung_erledigt, reinigung, NULL, vorbruehen_setzen, {0}, NULL, NULL, NULL, beruehrt};
 // Ab Werk: Nacht 22:00–06:00, Helligkeit 100/40/15, kleines Display alles an, 20 s, 100/30, LED aus, Standby aus, blinkt an/an
 static const uint16_t WERK[NANZ_R_ANZAHL] = {1320, 360, 100, 40, 15, 1, 1, 1, 1, 1, 20, 100, 30, 0, 1, 1, 1, 1, 1};
 
@@ -574,7 +580,7 @@ static int erwartet(int seite, int code)
     if (seite == 4 && (code == 181 || code == 178)) return 26;      // Menüzeilen „Shots“ und „Rezepte“
     if (seite == 4 && code == 26) return 10;
     if (seite == 4 && code == 44) return 24;
-    if (seite == 4 && code == 104) return 30;                       // ohne Mühle: „Aufheizen“ ohne Mühlenteil
+    if (seite == 4 && code == 104) return 30;                       // „Aufheizen“: nur das Durchwärmen
     if (seite == 24 && code == 27) return 4;
     if (seite == 9 && code == 46) return 8;
     if (seite == 9 && code == 43) return 10;
@@ -851,6 +857,43 @@ static void test_fremde_seite(void)
         warte(8000);
         PRUEFE(M.seite == 3, "Bezug verdrängt (%d ms, vorher %d)", ms, noch);
     }
+}
+
+// Wer das Display anfasst, weckt die Maschine aus der Absenkung. Was von allein wechselt, zählt nicht
+static void test_beruehrt(void)
+{
+    for (int s = 4; s <= 7; s++) {     // 4 Menü, 5 Kaffee, 6 Dampf bei ausgeschaltetem Kessel, 7 Dampf
+        start("Tipp auf der Hauptseite");
+        g_beruehrt = 0;
+        seite_setzen((uint8_t)s);
+        warte(300);
+        PRUEFE(g_beruehrt == 1, "Seite %d: %d Mal", s, g_beruehrt);
+        seite_setzen(2);
+        warte(300);
+        PRUEFE(g_beruehrt == 1, "zurück von Seite %d zählt", s);
+    }
+    static const uint8_t allein[] = {1, 3, 54, 60, 65};
+    for (size_t i = 0; i < sizeof allein; i++) {
+        start("Seite wechselt von allein");
+        g_beruehrt = 0;
+        seite_setzen(allein[i]);
+        warte(300);
+        seite_setzen(2);
+        warte(300);
+        PRUEFE(g_beruehrt == 0, "Seite %d zählt als Tipp", allein[i]);
+    }
+    start("Aufwärmen");
+    g_beruehrt = 0;
+    druecke(NANZ_T_WECKEN);
+    warte(300);
+    PRUEFE(g_beruehrt == 1 && M.seite == 2, "„Aufwärmen“: %d Mal, Seite %d", g_beruehrt, M.seite);
+    start("Taste des ESP");
+    menue();
+    g_beruehrt = 0;
+    druecke(26);
+    PRUEFE(g_beruehrt == 1, "Taste: %d Mal", g_beruehrt);
+    warte(20000);
+    PRUEFE(g_beruehrt == 1, "ohne Tipp gezählt: %d", g_beruehrt);
 }
 
 // Eine ESP-Seite ohne ihre Taste (Meldung der Taste verloren): Der Entwurf des Kalenders verfällt
@@ -2404,6 +2447,43 @@ static void kern_kalender(void)
     PRUEFE(im_journal("nicht gespeichert: höchstens"), "Journal: %s", g_t);
 }
 
+// Abgesenkt (90/117): Ein Tipp auf das Display holt die volle Temperatur zurück, ohne Hebel
+static void kern_wecken(void)
+{
+    c_start("Wecken am Display", RR_G_ORIGINALPLATINE, NULL);
+    g_st.zustand = RR_Z_BEREIT;
+    g_einst[RR_E_SOLL_KAFFEE] = 9600;
+    g_einst[RR_E_SOLL_DAMPF] = 12400;
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"leerlauf.absenken_nach_min\":5}", g_t, sizeof g_t) == 200, "PUT /regeln: %s", g_t);
+    c_warte(7 * 60000);
+    PRUEFE(!strcmp(K->ll_phase, "abgesenkt") && g_einst[RR_E_SOLL_KAFFEE] == 9000, "nicht abgesenkt: %s, %d", K->ll_phase, (int)g_einst[RR_E_SOLL_KAFFEE]);
+    c_menue();
+    c_warte(3000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600 && g_einst[RR_E_SOLL_DAMPF] == 12400, "nach dem Tipp %d/%d", (int)g_einst[RR_E_SOLL_KAFFEE], (int)g_einst[RR_E_SOLL_DAMPF]);
+    PRUEFE(!strcmp(K->ll_phase, "bereit"), "Phase %s", K->ll_phase);
+    c_warte(4 * 60000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600, "gleich wieder abgesenkt");
+    // „Aufwärmen“ links unten erscheint von selbst und reicht über zwei Tastflächen: Auch rechts, wo sonst „Shots“ liegt, weckt es nur
+    static const int FLAECHE[] = {NANZ_T_WECKEN, NSH_T_LEISTE};
+    for (int i = 0; i < 2; i++) {
+        c_start("Aufwärmen", RR_G_ORIGINALPLATINE, NULL);
+        g_einst[RR_E_SOLL_KAFFEE] = 9600, g_einst[RR_E_SOLL_DAMPF] = 12400;
+        g_st.t_kaffee = 9600;
+        PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"leerlauf.absenken_nach_min\":5}", g_t, sizeof g_t) == 200, "PUT /regeln: %s", g_t);
+        c_warte(2000);
+        PRUEFE(M.seite == 2 && M.vp[0x3D02] != NSH_GESENKT_SEITE, "warm: Leiste von Seite %d", M.vp[0x3D02]);
+        c_warte(7 * 60000);
+        g_st.t_kaffee = 9000;
+        PRUEFE(M.seite == 2 && g_einst[RR_E_SOLL_KAFFEE] == 9000 && M.vp[0x3D02] == NSH_GESENKT_SEITE, "abgesenkt: Seite %d, Leiste von %d", M.seite, M.vp[0x3D02]);
+        c_druecke(FLAECHE[i]);
+        c_warte(3000);
+        PRUEFE(M.seite == 2 && g_einst[RR_E_SOLL_KAFFEE] == 9600 && g_einst[RR_E_SOLL_DAMPF] == 12400, "Taste %d: Seite %d, %d/%d", FLAECHE[i], M.seite,
+               (int)g_einst[RR_E_SOLL_KAFFEE], (int)g_einst[RR_E_SOLL_DAMPF]);
+        PRUEFE(M.vp[0x3D02] != NSH_GESENKT_SEITE, "warm: „Aufwärmen“ steht noch");
+        if (getenv("ZEIG")) printf("Taste %d: 3041 = %d, Leiste %d\n", FLAECHE[i], M.vp[0x3041], M.vp[0x3D02]);
+    }
+}
+
 static void kern_schalter(void)
 {
     c_start("Schalter Kalender", RR_G_ORIGINALPLATINE, NULL);
@@ -2622,7 +2702,16 @@ static void kern_waage_taste(void)
     n_waage_netz(K, &n);
     c_menue();
     c_druecke(144);
-    PRUEFE(g_waage_n == 3, "gilt nur auf der Hauptseite");
+    PRUEFE(g_waage_n == 3, "gilt nur auf der Hauptseite und auf „Geräte“");
+    // „Geräte“ (55) öffnet das Display selbst: Beide Schalter stehen dort schon richtig
+    n.schlaeft = true;
+    n_waage_netz(K, &n);
+    c_menue();
+    PRUEFE(M.vp[0x305A] == 1, "im Menü noch nicht bereit: %d", M.vp[0x305A]);
+    seite_setzen(55);
+    c_warte(300);
+    c_druecke(144);
+    PRUEFE(g_waage_n == 4 && g_waage_an && M.vp[0x305A] == 2 && M.seite == 55, "Schalter auf „Geräte“: %d ×, %d, Seite %d", g_waage_n, M.vp[0x305A], M.seite);
 }
 
 static void kern_muehle(void)
@@ -2637,9 +2726,14 @@ static void kern_muehle(void)
     c_druecke(103);
     PRUEFE(g_taste_n == 1 && M.vp[0x303D] == 2, "ein: %d, %d", g_taste_n, M.vp[0x303D]);
 
-    // Seite 29 und die Regeln: derselbe Weg wie in der App
+    // Seite 29 und die Regeln: derselbe Weg wie in der App. Zu ihr führt „Geräte“ (55), das Durchwärmen steht auf 30
     c_menue();
-    c_druecke(104);
+    seite_setzen(55);
+    c_warte(500);
+    c_druecke(103);
+    PRUEFE(g_taste_n == 2 && M.vp[0x303D] == 1 && M.seite == 55, "Schalter auf „Geräte“: %d, %d, Seite %d", g_taste_n, M.vp[0x303D], M.seite);
+    seite_setzen(29);                              // das Display wechselt selbst
+    c_warte(500);
     PRUEFE(M.seite == 29 && M.vp[0x303E] == 3 && M.vp[0x303F] == 110 && M.vp[0x3040] == 1, "ab Werk: Seite %d, %d %d %d", M.seite,
            M.vp[0x303E], M.vp[0x303F], M.vp[0x3040]);
     c_druecke(106);
@@ -2756,7 +2850,7 @@ static void kern_durchwaermen(void)
     c_warte(5000);
     PRUEFE(M.vp[0x3041] == 1, "ECO: %d", M.vp[0x3041]);
 
-    // Ohne Mühle führt die Taste im Menü auf Seite 30, mit Mühle auf 29, und die Seite wechselt mit
+    // „Aufheizen“ ist mit und ohne Mühle Seite 30
     c_menue();
     c_druecke(104);
     PRUEFE(M.seite == 30 && M.vp[0x303F] == 102 && M.vp[0x303D] == 0, "ohne Mühle: Seite %d, %d", M.seite, M.vp[0x303F]);
@@ -2765,12 +2859,21 @@ static void kern_durchwaermen(void)
     g_stand = 1;
     nanz_kern_muehle(A, &g_stand, c_muehle_stand, c_muehle_taste);
     c_warte(2000);
-    PRUEFE(M.seite == 29 && M.vp[0x303D] == 1 && M.vp[0x303E] == 3, "Mühle eingerichtet: Seite %d", M.seite);
-    g_stand = 0;
-    c_warte(2000);
-    PRUEFE(M.seite == 30 && M.vp[0x303D] == 0 && M.vp[0x303E] == 0, "Mühle entfernt: Seite %d, %d %d", M.seite, M.vp[0x303D], M.vp[0x303E]);
+    PRUEFE(M.seite == 30 && M.vp[0x303D] == 1 && M.vp[0x303E] == 3, "Mühle eingerichtet: Seite %d", M.seite);
     c_druecke(102);
     PRUEFE(M.seite == 4, "zurück: %d", M.seite);
+    seite_setzen(55);
+    c_warte(500);
+    seite_setzen(29);
+    c_warte(500);
+    PRUEFE(M.seite == 29, "Geräte → Mühle: %d", M.seite);
+    g_stand = 0;
+    c_warte(2000);
+    PRUEFE(M.seite == 37, "Mühle entfernt: Seite %d", M.seite);
+    c_menue();
+    seite_setzen(55);
+    c_warte(500);
+    PRUEFE(M.vp[0x303D] == 0, "„Geräte“ ohne Mühle: %d", M.vp[0x303D]);
 }
 
 // Die drei Regeln stehen noch nicht in protokoll.yaml: für den Test in den Vertrag setzen
@@ -4024,6 +4127,7 @@ static void teil_c(const char *pfad)
     fclose(f);
     regeln_ergaenzen();
     kern_kalender();
+    kern_wecken();
     kern_schalter();
     kern_seiten();
     kern_schluessel();
@@ -4096,13 +4200,16 @@ static void test_muehle(void)
     PRUEFE(g_muehle_n == 2 && M.vp[0x303D] == 1 && M.seite == 2 && M.seiten_n == 0, "aus: %d, Seite %d", M.vp[0x303D], M.seite);
     menue();
     L.muehle = 2;
-    druecke(NANZ_T_MUEHLE);      // gehört zu Seite 2 und 29
+    druecke(NANZ_T_MUEHLE);      // gehört zu Seite 2, 29 und 55
     druecke(105);                // gehören zu Seite 29
     druecke(108);
     PRUEFE(g_muehle_n == 2 && g_regel_n == 0 && M.seite == 4 && M.vp[0x303D] == 2, "im Menü: %d %d, Seite %d", g_muehle_n, g_regel_n, M.seite);
 
-    druecke(104);
-    PRUEFE(M.seite == 29, "Menü → Mühle: %d", M.seite);
+    seite_setzen(55);
+    warte(700);
+    seite_setzen(29);            // das Display wechselt selbst
+    warte(700);
+    PRUEFE(M.seite == 29, "Geräte → Mühle: %d", M.seite);
     muehle_pruefe(2, 3, 110, 1, "Seite 29");
     druecke(103);
     PRUEFE(g_muehle_n == 3 && M.vp[0x303D] == 1, "Schalten auf 29: %d %d", g_muehle_n, M.vp[0x303D]);
@@ -4134,7 +4241,6 @@ static void test_muehle(void)
     PRUEFE(M.vp[0x303E] == 1, "Stand aus der App: %d", M.vp[0x303E]);
     druecke(NANZ_T_MENUE);
     PRUEFE(M.seite == 4, "zurück ins Menü: %d", M.seite);
-    druecke(104);
     seite_setzen(2);             // Aufheizen: zwei Ziffern oder nichts
     static const uint16_t NOCH[][4] = {{4, 18, 2, 9}, {4, 7, 0, 8}, {4, 99, 10, 10}, {5, 0, 0, 0}, {3, 0, 0, 0}};
     for (size_t i = 0; i < sizeof NOCH / sizeof *NOCH; i++) {
@@ -4147,12 +4253,13 @@ static void test_muehle(void)
     }
     L.durch = 0;
     L.durch_s = 0;
-    seite_setzen(4);
-    druecke(104);
+    seite_setzen(55);
+    warte(700);
+    seite_setzen(29);
+    warte(700);
     L.muehle = 0;                // Steckdose in der App entfernt: Die Seite geht, nichts bleibt stehen
     warte(1500);
-    PRUEFE(M.seite == 30, "entfernt auf Seite 29: %d", M.seite);
-    muehle_pruefe(0, 0, 120, 0, "entfernt");
+    PRUEFE(M.seite == 37, "entfernt auf Seite 29: %d", M.seite);
     seite_setzen(2);
     warte(700);
     muehle_pruefe(0, 0, 120, 0, "Seite 2 nach dem Entfernen");
@@ -4554,6 +4661,7 @@ int main(int argc, char **argv)
     test_schalter();
     test_web();
     test_fremde_seite();
+    test_beruehrt();
     test_seite_ohne_taste();
     test_wlan();
     test_sperre();

@@ -22,6 +22,7 @@ typedef struct {
     int bezug;                          // Seite 3: 0 noch nicht, 1 läuft, 2 vorbei
     nsh_waage_t waage;
     nsh_stellen_t stellen;
+    int gesenkt;                        // am Ende: Der Test der Demo füllt der Reihe nach
 } fall_t;
 
 #include "faelle.h"
@@ -103,7 +104,7 @@ int main(void)
     static const nsh_anbindung_t A = {.liste = liste, .rezept = rezept, .shot = shot};
     for (int i = 0; i < (int)(sizeof FAELLE / sizeof *FAELLE); i++) {
         F = &FAELLE[i];
-        nsh_lage_t l = {.da = true, .echt = true, .sprache = (uint8_t)F->sprache, .fahrenheit = F->fahrenheit, .taste = F->taste,
+        nsh_lage_t l = {.da = true, .echt = true, .sprache = (uint8_t)F->sprache, .fahrenheit = F->fahrenheit, .taste = F->taste, .gesenkt = F->gesenkt,
                         .ziel_von = (uint8_t)F->ziel_von, .ziel_bis = (uint8_t)F->ziel_bis, .anw_id = (uint32_t)F->rezept,
                         .anw = (uint8_t)F->anw, .stellen = F->stellen};
         static nsh_t s;

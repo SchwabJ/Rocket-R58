@@ -37,6 +37,7 @@ static const nsh_glyphe_t NSH_GLYPHE[224] = {
 
 // Leiste der Hauptseite mit „Shots“: je Sprache ein Streifen über die ganze Breite, untereinander auf dieser Seite
 #define NSH_LEISTE_SEITE 40
+#define NSH_GESENKT_SEITE 44          // ebenso, mit „Aufwärmen“ statt „Maschine“ und „Shots“
 #define NSH_LEISTE_Y 416              // Ort auf der Hauptseite
 #define NSH_LEISTE_H 64
 

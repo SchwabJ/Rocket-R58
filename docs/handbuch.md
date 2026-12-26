@@ -7,7 +7,7 @@ Rocket R58 mit eigener Software auf der Originalplatine.
 Die Hauptplatine von Rocket bleibt in der Maschine und bekommt eigene Software. Dazu kommt ein kleiner ESP für WLAN, App und Apple Home.
 
 - **Hauptplatine:** heizt, pumpt, füllt und schützt. Sie entscheidet allein, auch wenn ESP oder Display fehlen.
-- **Großes Display:** Bedienung im Aufbau wie bei Rocket, dazu Vorbrühen, Aufheizen, Mühle, Anzeigen und Wartung.
+- **Großes Display:** Bedienung im Aufbau wie bei Rocket, dazu Vorbrühen, Aufheizen, Shots, Geräte (mit Waage und Mühle) und Wartung.
 - **Kleines Display:** Zustand der Maschine und Shot-Zeit.
 - **ESP:** App im Browser, Apple Home, Kalender, Verlauf, Mühle, Diagnose und Updates.
 - **Klebt ein Heizungsschalter**, kann die Platine die Heizung nicht abschalten, nur melden. Dann schützen die Sicherheitsthermostate an beiden Kesseln, und du ziehst den Netzstecker.
@@ -68,9 +68,9 @@ Fühler, Wasser, Ausgänge und Zuordnung lassen sich nicht überspringen.
 - **Ein und Standby:** am großen Display. Ganz stromlos ist die Maschine erst mit gezogenem Netzstecker.
 - **Bezug:** Hebel hoch startet, Hebel runter stoppt. Stand der Hebel beim Einschalten schon oben, erst einmal nach unten legen.
 - **Temperaturen:** im Menü unter Heizkessel. Kaffee 40 bis 100 °C (vor Hauptplatine 1.12 bis 98 °C), Dampf 40 bis 126 °C. Dort lässt sich auch der Dampfkessel abschalten.
-- **ECO:** im Menü, ab Werk aus. 90 Minuten nach dem letzten Bezug geht die Maschine in Standby. Hebel hoch und wieder runter schaltet sie ein. Das geht nur aus diesem Standby, nicht nach dem Ausschalten von Hand.
-- **Nach dem letzten Kaffee:** Erst werden die Kessel kühler gehalten („Absenken nach“), später gehen die Heizungen aus („Standby nach“). Einstellen: App › Einstellungen › Temperaturen und Eco. Beispiel: absenken nach 30 Minuten auf 90 °C, Standby nach 60. Der Hebel oder ein Tipp auf das große Display holt die volle Temperatur zurück. Vor dem nächsten Kaffee kurz tippen und warten, sonst startet er noch zu kühl. Ab Werk wird nicht abgesenkt, Standby nach 120 Minuten.
-- **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, von Hand geht es unter Menü › Anzeigen › Region › Uhrzeit.
+- **ECO:** im Menü, ab Werk aus. 90 Minuten nach dem letzten Bezug oder der letzten Bedienung geht die Maschine in Standby. Hebel hoch und wieder runter schaltet sie ein. Das geht nur aus diesem Standby, nicht nach dem Ausschalten von Hand.
+- **Nach dem letzten Kaffee:** Erst werden die Kessel kühler gehalten („Absenken nach“), später gehen die Heizungen aus („Standby nach“). Einstellen: App › Einstellungen › Temperaturen und Eco. Beispiel: absenken nach 30 Minuten auf 90 °C, Standby nach 60. Ein Tipp auf das große Display, „Aufwärmen“ in der App oder der Hebel holt die volle Temperatur zurück. Vor dem nächsten Kaffee kurz tippen und warten, sonst startet er noch zu kühl. Ab Werk wird nicht abgesenkt, Standby nach 120 Minuten.
+- **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, von Hand geht es unter Menü › Region › Uhrzeit.
 - **Kalender:** nur mit ESP. Ohne ihn erscheint „nur mit WLAN-Modul“.
 - **Bohne:** Sie erscheint, wenn die ganze Maschine durchgewärmt ist.
 - **Fehler:** erscheinen mit Namen und Hinweis. OK quittiert, sobald die Ursache weg ist.
@@ -117,9 +117,9 @@ Menü › Wartung zeigt drei Erinnerungen: Rückspülen (nach Bezügen), Wasserf
 
 Diese Züge zählen nicht als Bezüge. Die Anleitung bricht ab, wenn du die Seite verlässt, länger als 20 Sekunden beziehst oder den Hebel 3 Minuten nicht anfasst.
 
-## Anzeigen und Tastensperre
+## Geräte und Tastensperre
 
-Am großen Display im Menü unter Anzeigen, in der App unter Einstellungen › An der Maschine:
+Am großen Display im Menü unter Geräte, in der App unter Einstellungen › An der Maschine:
 
 - **Nachtzeit:** von und bis.
 - **Großes Display:** Helligkeit am Tag, nachts und im Standby, Tastensperre.
@@ -143,7 +143,7 @@ Im selben WLAN unter rocket.local. Vier Reiter:
 | Verlauf | „Bezüge“ mit Zeit, Gewicht und Bewertung, „Heizung“ mit beiden Kesseln, Aufheizen und Strom. Welche Hälfte zuerst kommt, änderst du durch Ziehen |
 | Einstellungen | alles Übrige. Manche Werte lassen sich nur im Standby ändern |
 
-- **Sprache:** unter Einstellungen › Region oder am großen Display unter Anzeigen › Region. Sie gilt überall zugleich: großes Display, kleines Display (ab Version 5) und App. Einige Seiten des großen Displays, zum Beispiel Menü und Wartung, wechseln erst im nächsten Standby. Das dauert rund eine Minute, das Display zeigt solange „Software wird aktualisiert“. Schaltest du dabei ein, geht das vor, und der Rest folgt im nächsten Standby.
+- **Sprache:** unter Einstellungen › Region oder am großen Display unter Region. Sie gilt überall zugleich: großes Display, kleines Display (ab Version 5) und App. Einige Seiten des großen Displays, zum Beispiel Menü und Wartung, wechseln erst im nächsten Standby. Das dauert rund eine Minute, das Display zeigt solange „Software wird aktualisiert“. Schaltest du dabei ein, geht das vor, und der Rest folgt im nächsten Standby.
 - **Einheiten:** unter Einstellungen › Region °C oder °F (App und großes Display) und bar oder psi (App), unabhängig von der Sprache.
 - **Zeitplan:** Pläne nach Wochentagen und „Abwesend“. Ab Werk gibt es keine. Der Kalender am großen Display gehört dazu.
 - **Strom:** Verbrauch heute und der letzten Tage, mit Strompreis auch in Euro. Die Werte sind aus der Heizleistung geschätzt, die Platine misst keinen Strom.

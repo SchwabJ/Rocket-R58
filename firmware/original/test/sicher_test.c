@@ -688,6 +688,100 @@ static void test_hahn_offen(void)
             }
 }
 
+// Servicehahn: Der Kessel läuft ganz oder halb leer, kaltes Wasser strömt nach. Der Fühler folgt erst nach und fällt noch unter 90 °C, während
+// die Heizung längst voll läuft. Einmal hielt der Wächter das an der Maschine für einen gelösten Fühler (F07 bei 87 °C, rund 2 min danach)
+static void leeren_start(double rate, double tau)
+{
+    sim_neu(96, 124, 1.05);
+    sim_gemessen();
+    S.m.tau_fuehler = tau;
+    ee_einst(RR_E_KENNLINIE_BELEGT, 1);
+    ee_einst(RR_E_SOLL_KAFFEE, 9600);
+    ee_einst(RR_E_SOLL_DAMPF, 12400);
+    ee_einst(RR_E_AUTO_STANDBY_MIN, 0);
+    ee_einst(RR_E_FUELLZEIT_MAX_S, 45);
+    S.fuell_ml_s = rate;
+    PRUEF(bis_bereit());
+    sim(300);
+}
+static void test_servicehahn(void)
+{
+    static const double zapf[] = {20, 40, 60, 90}, dauer[] = {8, 15, 25, 35, 60, 120}, rate[] = {25, 34, 53, 70}, tau[] = {3, 12.4, 20, 30};
+    int laeufe = 0, fragen = 0, unter = 0, falsch = 0;
+    double tief = 200;
+    printf("Servicehahn: Kessel läuft leer, füllt nach und heizt wieder auf\n");
+    for (int z = 0; z < 4; z++)
+        for (int d = 0; d < 6; d++)
+            for (int r = 0; r < 4; r++)
+                for (int f = 0; f < 4; f++) {
+                    double t = 200;
+                    bool frage = false;
+                    leeren_start(rate[r], tau[f]);
+                    S.zapf_ml_s = zapf[z];
+                    for (int s = 0; s < 120000 && !(or_verriegelt & ~OR_BIT32(RR_F_FUELLZEIT)); s++) {
+                        if (s == (int)(dauer[d] * 100)) S.zapf_ml_s = 0;
+                        if (verriegelt(RR_F_FUELLZEIT) && !S.zapf_ml_s && s % 500 == 0) {      // „Weiter füllen?“ Ja, sobald der Hahn zu ist
+                            frage = or_weiter = 1;             // wie die Taste am Display (or_anzeige.c)
+                            PRUEF_GL(befehl(RR_B_QUITTIEREN, RR_F_FUELLZEIT), RR_OK);
+                            PRUEF_GL(befehl(RR_B_EIN, 0), RR_OK);
+                        }
+                        sim_schritt();
+                        t = fmin(t, td());
+                    }
+                    laeufe++;
+                    fragen += frage;
+                    unter += t < 90;
+                    tief = fmin(tief, t);
+                    if (or_verriegelt || or_zustand != RR_Z_BEREIT || td() < 122) {
+                        if (!falsch++) printf("  zuerst: %.0f ml/s, %.0f s, Füllen %.0f ml/s, Fühler %.0f s: Fehler %lx bei %.1f °C\n", zapf[z], dauer[d], rate[r], tau[f],
+                                              (unsigned long)or_verriegelt, td());
+                    }
+                    PRUEF(S.m.tmax[1] < 131);
+                }
+    printf("  %d Abläufe, %d unter 90 °C (bis %.0f °C), %d mit der Frage nach dem Füllen, %d mit Fehlalarm\n", laeufe, unter, tief, fragen, falsch);
+    PRUEF(!falsch && unter > laeufe / 2);
+    // Gegenprobe: Der Fühler löst sich beim Leeren oder danach. Der Kessel darf dadurch nicht heißer werden als ohne Entnahme
+    double heiss = 0;
+    int n = 0;
+    for (int d = 0; d < 4; d++)
+        for (int r = 0; r < 4; r++)
+            for (int ab = 0; ab < 120; ab += 20)
+                for (int l = 0; l < 2; l++) {
+                    leeren_start(rate[r], 12.4);
+                    S.zapf_ml_s = 40;
+                    for (int s = 0; s < 90000 && !or_verriegelt; s++) {
+                        if (s == (int)(dauer[d] * 100)) S.zapf_ml_s = 0;
+                        if (s == ab * 100) {
+                            S.nah_g = 0;                       // die Heizung daneben spürt er dann auch nicht mehr
+                            S.lose_tau[1] = l ? 300 : 60;
+                            S.lose_t[1] = 30;
+                        }
+                        sim_schritt();
+                    }
+                    PRUEF(or_verriegelt);
+                    n++;
+                    heiss = fmax(heiss, S.m.tmax[1]);
+                }
+    printf("  Gegenprobe, Fühler löst sich dabei: %d Abläufe, alle mit Fehler, Kessel höchstens %.1f °C\n", n, heiss);
+    PRUEF(heiss < grenze_l(1, 133.5));
+    // Was das kalte Wasser schluckt, gilt nur einmal: Nach F07 mit losem Fühler, Quittieren und Einschalten zählt es nicht weiter
+    leeren_start(25, 12.4);
+    S.zapf_ml_s = 40;
+    sim(25);
+    S.zapf_ml_s = 0;
+    sim(30);
+    S.nah_g = 0;
+    S.lose_tau[1] = 60;
+    S.lose_t[1] = 30;
+    PRUEF(SIM_BIS(alles_aus(RR_F_KEIN_ANSTIEG_DAMPF), 600));
+    for (int i = 0; i < 3; i++) {
+        PRUEF(SIM_BIS(befehl(RR_B_QUITTIEREN, RR_F_KEIN_ANSTIEG_DAMPF) == RR_OK, 2400));
+        PRUEF_GL(befehl(RR_B_EIN, 0), RR_OK);
+        PRUEF(SIM_BIS(alles_aus(RR_F_KEIN_ANSTIEG_DAMPF), 300));
+    }
+    PRUEF(S.m.tmax[1] < grenze_l(1, 133.5));
+}
+
 // Beginnt ein Bezug mitten in einer Pause des Kaffeekessels, beweist das kalte Wasser, dass der Fühler sitzt: Er heizt gleich weiter
 static void test_bezug_in_pause(void)
 {

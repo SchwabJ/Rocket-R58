@@ -47,9 +47,9 @@ extern "C" {
 #define NANZ_S_ZUSTAND 53              // Versionen, letzter Fehler, Update; wechselt das Display selbst (von 37 aus). 26 gehört „Shots“
 #define NANZ_S_EINRICHTEN 27           // eigenes WLAN „Rocket-R58-XXXX“ offen: fester QR http://192.168.4.1, Name
 #define NANZ_S_KEIN_WLAN 28            // weder verbunden noch eigenes WLAN offen, keine Felder
-#define NANZ_S_MUEHLE 29               // „Aufheizen“ mit Mühle: Durchwärmen, schalten und ihre Regeln
-#define NANZ_S_AUFHEIZEN 30            // „Aufheizen“ ohne eingerichtete Steckdose: nur das Durchwärmen
-#define NANZ_S_ANZEIGEN 55             // „Anzeigen“: Wege zu 32, 52, 51 und 34, Nacht von/bis; wechselt das Display selbst. 31 gehört „Shots“
+#define NANZ_S_MUEHLE 29               // „Mühle“, von „Geräte“ aus: schalten und ihre Regeln. Wechselt das Display selbst
+#define NANZ_S_AUFHEIZEN 30            // „Aufheizen“: das Durchwärmen
+#define NANZ_S_ANZEIGEN 55             // „Geräte“: Wege zu 32, 52, 51 und 29, Waage und Mühle schalten, Nacht von/bis; wechselt das Display selbst. 31 gehört „Shots“
 #define NANZ_S_GROSS 32                // „Großes Display“: Helligkeit, Tastensperre
 #define NANZ_S_KLEIN 52                // „Kleines Display“; wechselt das Display selbst. 33 gehört „Shots“
 #define NANZ_S_REGION 34               // „Region“: Weg zur Sprache (Seite 11, gehört dem Kern), Einheiten °C/°F
@@ -86,7 +86,7 @@ extern "C" {
 #define NANZ_T_MUEHLE_MINUS 108        // Seiten 29 und 30: Durchwärmen (bereitschaft.n_min) in Schritten von NANZ_MUEHLE_SCHRITT
 #define NANZ_T_MUEHLE_PLUS 109
 #define NANZ_T_MUEHLE_STANDBY 110      // „Mit Standby aus“ umschalten
-// 111–114 sind frei: „Anzeigen“ und seine Unterseiten wechselt das Display selbst
+// 111–114 sind frei: „Geräte“ und seine Unterseiten wechselt das Display selbst
 #define NANZ_T_NACHT_VON_MINUS 115     // Seite 31, in halben Stunden, läuft über Mitternacht. Die geraden Codes daneben sind Plus
 #define NANZ_T_NACHT_VON_PLUS 116
 #define NANZ_T_NACHT_BIS_MINUS 117
@@ -113,6 +113,7 @@ extern "C" {
 #define NANZ_T_LED_AUFHEIZEN 140       // Schalter: blinkt beim Aufheizen
 #define NANZ_T_LED_FEHLER 141          // Schalter: blinkt bei Fehlern
 #define NANZ_T_WAAGE 144               // Seite 2: Waage ein/aus
+#define NANZ_T_WECKEN 145              // Seite 2, links unten: „Aufwärmen“, wenn die Kessel abgesenkt sind. Tut selbst nichts, jede Taste weckt (beruehrt)
 #define NANZ_T_EINHEIT_C 142           // Seite 34: setzen °C bzw. °F (anzeige.temperatur), nicht umschalten wie RR_TASTE_EINHEIT
 #define NANZ_T_EINHEIT_F 143
 #define NANZ_T_UHR_QUELLE 204          // Seite 57: 204 Internet, 205 manuell
@@ -196,7 +197,7 @@ typedef enum {            // Bildersatz
 // Durchwärmens, Restzeit „MM:SS“ (nur Seite 2, führende Null leer)
 #define NANZ_VP_MUEHLE 0x303D
 #define NANZ_MUEHLE_WORTE 10
-#define NANZ_VP_WAAGE 0x305A           // Seite 2: ein Wort
+#define NANZ_VP_WAAGE 0x305A           // Seiten 2 und 55: ein Wort
 #define NANZ_VP_ANZEIGEN 0x3047        // Seiten 55, 32, 52, 34 in einem Block
 #define NANZ_ANZEIGEN_WORTE 19
 // Obere Hälfte des VP-Bereichs des ESP: Info, Tastensperre und WLAN einrichten (ab 0x3800)
@@ -269,9 +270,9 @@ typedef enum {            // Bildersatz
     X(FEHLER,       0x3030,  1, NANZ_K_FEHLER,   NANZ_B_FEHLER,    "53")          /* zuletzt aufgetretener Fehler */               \
     X(FEHLER_ZEIT,  0x3031, 11, NANZ_K_LINKS,    NANZ_B_ZEICHEN,   "53")          /* „TT.MM.HH:MM“, 0 = Zeit unbekannt */          \
     X(UPDATE,       0x303C,  1, NANZ_K_HINWEIS,  NANZ_B_UPDATE,    "53")          /* neuere Software für das Mainboard im ESP */   \
-    X(MUEHLE,       0x303D,  1, NANZ_K_MUEHLE,   NANZ_B_MUEHLE,    "2, 4, 29")                                                     \
+    X(MUEHLE,       0x303D,  1, NANZ_K_MUEHLE,   NANZ_B_MUEHLE,    "2, 4, 29, 55")                                                     \
     X(MUEHLE_EIN,   0x303E,  1, NANZ_K_WAHL,     NANZ_B_MUEHLE,    "29")                                                           \
-    X(MUEHLE_NACH,  0x303F,  1, NANZ_K_MINUTEN,  NANZ_B_MUEHLE,    "4, 29, 30")      /* Durchwärmen */                                 \
+    X(MUEHLE_NACH,  0x303F,  1, NANZ_K_MINUTEN,  NANZ_B_MUEHLE,    "4, 30")          /* Durchwärmen */                                 \
     X(MUEHLE_STANDBY, 0x3040, 1, NANZ_K_SCHALTER, NANZ_B_ROCKET,   "29")                                                           \
     X(DURCH,        0x3041,  1, NANZ_K_DURCH,    NANZ_B_MUEHLE,    "2")                                                         \
     X(DURCH_ZEIT,   0x3042,  5, NANZ_K_LINKS,    NANZ_B_ZEICHEN,   "2")           /* „ 9:41“, „18   “ */                         \
@@ -293,7 +294,7 @@ typedef enum {            // Bildersatz
     X(LED_AUFHEIZEN, 0x3056, 1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "51")                                                           \
     X(LED_FEHLER,   0x3057,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "51")                                                           \
     X(EINHEIT,      0x3058,  1, NANZ_K_DREI,     NANZ_B_ANZEIGEN,  "34")          /* 1 °C, 2 °F */                                \
-    X(WAAGE,        0x305A,  1, NANZ_K_MUEHLE,   NANZ_B_MUEHLE,    "2")           /* Taste der Waage, Stand wie die Mühle */       \
+    X(WAAGE,        0x305A,  1, NANZ_K_MUEHLE,   NANZ_B_MUEHLE,    "2, 55")       /* Taste der Waage, Stand wie die Mühle */       \
     X(SHOTS_TASTE,  0x3059,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "32")          /* Taste „Shots“ auf der Hauptseite */            \
     X(QR_WLAN,      0x3800, 24, NANZ_K_ASCII,    NANZ_B_QR,        "27")                                                           \
     X(SCHLUESSEL,   0x3818, 12, NANZ_K_HEX,      NANZ_B_HEX,       "27")          /* drei Gruppen zu vier */                       \
@@ -429,6 +430,7 @@ typedef struct {
     void (*uhr_quelle)(void *ctx, bool manuell);                            // Tasten 204, 205; NULL = keine stellbare Uhr
     void (*uhr_aendern)(void *ctx, int feld, int delta);                    // Tasten 206–215
     void (*waage_schalten)(void *ctx);                                      // Taste 144; NULL = keine Funkwaage
+    void (*beruehrt)(void *ctx);                                            // jemand bedient das Display, nicht im Bezug
 } nanz_anbindung_t;
 
 typedef enum { NANZ_BL_KAL = 0, NANZ_BL_WLAN, NANZ_BL_ZUSTAND, NANZ_BL_MUEHLE, NANZ_BL_ANZEIGEN, NANZ_BL_QRWLAN, NANZ_BL_SCHLUESSEL,

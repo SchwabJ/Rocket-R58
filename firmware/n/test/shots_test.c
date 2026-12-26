@@ -430,6 +430,15 @@ int main(void)
         const unsigned oben = s < 5 ? 64u * s : 128u;
         PRUEFE(wort(NSH_B_LEISTE, 4) == oben && wort(NSH_B_LEISTE, 6) == oben + 63, "Leiste, Sprache %u", s);
     }
+    // Abgesenkt steht links unten „Aufwärmen“, auch ohne die Taste „Shots“. Ein Tipp weckt nur und öffnet nichts
+    L.gesenkt = true;
+    for (uint8_t s = 0; s < 5; s++) {
+        L.sprache = s, L.taste = s & 1;
+        PRUEFE(wort(NSH_B_LEISTE, 0) == 6 && wort(NSH_B_LEISTE, 2) == NSH_GESENKT_SEITE && wort(NSH_B_LEISTE, 4) == 64u * s, "abgesenkt, Sprache %u", s);
+    }
+    L.taste = true;
+    PRUEFE(taste(NSH_T_LEISTE) == 0, "abgesenkt öffnet „Aufwärmen“ den Verlauf");
+    L.gesenkt = false;
     L.sprache = 2;
     // nach neuem Shot: Verlauf
     PRUEFE(taste(NSH_T_LEISTE) == NSH_S_LISTE && S.verlauf, "Verlauf nach neuem Shot");

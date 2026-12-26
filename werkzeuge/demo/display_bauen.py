@@ -36,8 +36,8 @@ import dwin_t5  # noqa: E402
 import glyphen  # noqa: E402
 
 # Seiten, die in der Demo vorkommen. Nicht dabei, weil sie ohne echtes Gerät nie erscheinen: 22/23 (Seitenmenü,
-# entfallen), 12 und 14–17 („Datum / Uhrzeit“ ohne WLAN-Modul), 28 (kein WLAN), 30 (ohne Mühle), 39 und 56 (ohne WLAN-Modul), 88 (Update) und die Auffangseiten.
-SEITEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 19, 20, 21, 24, 25, 26, 27, 29, 31, 32, 33, 34, 35,
+# entfallen), 12 und 14–17 („Datum / Uhrzeit“ ohne WLAN-Modul), 28 (kein WLAN), 39 und 56 (ohne WLAN-Modul), 88 (Update) und die Auffangseiten.
+SEITEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35,
           36, 37, 38, 50, 51, 52, 53, 54, 55, 57, 58, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85, 99]
 SPALTEN = 8          # Seitenbilder je Zeile im Sammelbild
 ATLAS_BREITE = 4096

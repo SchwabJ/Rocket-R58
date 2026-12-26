@@ -58,6 +58,8 @@ export default function seite() {
   const teile = l => l.filter(Boolean).map(t => `<span class="nw">${esc(t)}</span>`).join(" · ");
   const durchRest = durchUhr();
   const kuehlt = () => w("bereitschaft.phase") === "kuehlt";   // Soll gesenkt: in Betrieb, aber es wird nicht geheizt
+  // Standby in Stufen: Kessel gewollt kühler, „Aufwärmen“ holt die volle Temperatur zurück
+  const abgesenkt = () => ["aufheizen", "bereit"].includes(w("maschine.zustand")) && w("leerlauf.phase") === "abgesenkt";
   // Restzeit nur, solange der Timer läuft (Phase „gruppe“); sonst null, damit die Uhr neu ansetzt
   // Heizung pausiert zur Fühlerkontrolle (n_eingriff.c): Dann darf nichts behaupten, dieser Kessel heize
   const pausiert = art => regelBlock()?.eingriffe?.pause?.[art] === true;
@@ -107,8 +109,9 @@ export default function seite() {
       case "fehler": t = tr("Fehler"); farbe = "var(--rot)"; u = w("fehler.seit") ? teile([tr("seit {a}", { a: uhr(w("fehler.seit")) })]) : ""; break;
       default: t = tr("Aus"); u = naechsterText();
     }
+    if (abgesenkt()) { t = tr("Abgesenkt"); farbe = "var(--leise)"; zk = "abgesenkt"; u = lauf != null ? tr("ein seit {a}", { a: uhr(ms() - lauf * 1000) }) : ""; }
     const noch = durchText();
-    if (durchwaermt()) { t = tr("Durchwärmen"); farbe = "var(--heizt)"; u = teile([noch || "", lauf != null ? tr("ein seit {a}", { a: uhr(ms() - lauf * 1000) }) : ""]); }
+    if (durchwaermt() && !abgesenkt()) { t = tr("Durchwärmen"); farbe = "var(--heizt)"; u = teile([noch || "", lauf != null ? tr("ein seit {a}", { a: uhr(ms() - lauf * 1000) }) : ""]); }
     if (shotFertig() && z !== "fehler") { t = tr("Shot fertig"); farbe = "var(--kupfer)"; zk = "fertig"; u = teile([uhr(shotFertig().start_ms + shotFertig().dauer_s * 1000), heute]); }
     if (u && !u.includes("<span")) u = esc(u);
     return `<div class="held"><p class="held-titel" data-z="${esc(zk)}"${z === "fehler" ? ' style="color:var(--rot)"' : ""}>${zustandPunkt(farbe)}${esc(t)}</p>${u ? `<p class="held-unter">${u}</p>` : ""}</div>`;
@@ -329,6 +332,7 @@ export default function seite() {
     if (z === "fehler") return "";
     const aus = ["standby", "aus", "eco", null, undefined, "unbekannt"].includes(z);
     if (aus) return ausstehend("ein") ? `<button class="knopf haupt" disabled>${DREH}${tr("Schaltet ein …")}</button>` : `<button class="knopf haupt" data-knopf="ein">${I.power}${tr("Einschalten")}</button>`;
+    if (abgesenkt() && !ausstehend("standby")) return `<div class="tasten-paar">${ausstehend("ein") ? `<button class="knopf haupt" disabled>${DREH}${tr("Aufwärmen")}</button>` : `<button class="knopf haupt" data-knopf="ein">${I.power}${tr("Aufwärmen")}</button>`}<button class="knopf" data-knopf="standby">${I.mond}${tr("Standby")}</button></div>`;
     return ausstehend("standby") ? `<button class="knopf" disabled>${DREH}${tr("Geht in Standby …")}</button>` : `<button class="knopf" data-knopf="standby">${I.mond}${tr("Standby")}</button>`;
   }
   function zeitplanZeile() {

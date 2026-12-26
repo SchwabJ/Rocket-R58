@@ -69,7 +69,8 @@ bool na_verfuegbarkeit(n_kern_t *k, int art, const char *quelle, const char *zus
         if (art == RP_A_EIN) {
             bool ruht = zustand && (strcmp(zustand, "standby") == 0 || strcmp(zustand, "eco") == 0 || z_aus);
             // Nur mit Regelrechner: Dort hält n_regel das EIN bis zum neuen STATUS, per Tastenfolge gibt es das nicht
-            if (!ruht && !(k->rg && standby_unterwegs(k))) return setze(grund, max, "läuft schon");
+            // Abgesenkt weckt „Ein“ (sonst ginge das nur mit dem Hebel)
+            if (!ruht && !nau_gesenkt(k) && !(k->rg && standby_unterwegs(k))) return setze(grund, max, "läuft schon");
         }
     }
     // 5b. Tastenfolge über die Display-Emulation (Brücke „Eigenes DWIN“): Sollwerte nur so, wie sie belegt sind.

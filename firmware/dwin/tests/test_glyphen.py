@@ -115,7 +115,8 @@ class Leiste(unittest.TestCase):
     def setUpClass(cls):
         cls.satz = t5.t5_satz_lesen(SATZ)
         n = len(gl.LEISTE_SPRACHEN)
-        cls.worte = esp_worte([{"sprache": s, "taste": an} for an in (1, 0) for s in range(n)])
+        cls.worte = esp_worte([{"sprache": s, "taste": an} for an in (1, 0) for s in range(n)] +
+                              [{"sprache": s, "taste": 1, "gesenkt": 1} for s in range(n)])
 
     def seite(self, sprache, worte, brett=None):
         """Hauptseite mit den Worten des ESP; brett: Sprache der Hauptplatine (VP 1100)"""
@@ -127,6 +128,19 @@ class Leiste(unittest.TestCase):
             soll = gl._leiste_malen(CFG, name, zip(gl.LEISTE, gl.LEISTE_MITTEN))
             for brett in range(len(gl.LEISTE_SPRACHEN)):             # auch, solange die Sprachen kurz auseinander sind
                 self.assertLess(hoechstens(self.seite(s, self.worte[s], brett).crop((0, 416, 320, 480)), soll), 9, (name, brett))
+
+    def test_abgesenkt_steht_links_aufwaermen(self):
+        """Gefüllte Taste links, Soll und Menü bleiben. Der Text passt in jeder Sprache hinein, die Tastflächen darunter wecken beide"""
+        n = len(gl.LEISTE_SPRACHEN)
+        for s, name in enumerate(gl.LEISTE_SPRACHEN):
+            a = self.seite(s, self.worte[2 * n + s]).crop((0, 416, 320, 480))
+            self.assertLess(hoechstens(a, gl._gesenkt_malen(CFG, name)), 9, name)
+            self.assertLess(hoechstens(a.crop((146, 0, 320, 64)), self.seite(s, self.worte[s]).crop((146, 416, 320, 480))), 9, name)
+            gold = a.getpixel((20, 32))
+            self.assertTrue(gold[0] > 200 and gold[2] < 120, (name, gold))
+            self.assertLessEqual(gl.gesenkt_breite(CFG, name), 116, name)
+        tasten = {t["code"]: t["rechteck"] for t in self.satz["tasten"] if t["seite"] == 2 and t["code"] in (145, 180)}
+        self.assertEqual({c: tuple(r) for c, r in tasten.items()}, {145: (0, 416, 89, 479), 180: (90, 416, 143, 479)})
 
     def test_darueber_aendert_sich_nichts(self):
         for s, name in enumerate(gl.LEISTE_SPRACHEN):

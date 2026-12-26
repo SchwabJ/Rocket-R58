@@ -1420,6 +1420,30 @@ static void mainboard_display(void)
     PRUEFE(g_befehle == 1 && g_st.zustand == RR_Z_STANDBY, "Standby nach Leerlauf fehlt");
 }
 
+// Abgesenkt wecken ohne Hebel: „Ein“ aus der App. Es geht bis zur Hauptplatine, damit auch ihre Standby-Frist neu beginnt
+static void wecken(void)
+{
+    printf("Teil C: Aus der Absenkung wecken, ohne den Hebel\n");
+    char t[600];
+    aufbau(true, NULL);
+    PRUEFE(rest("PUT", "/api/v1/regeln", "{\"leerlauf.absenken_nach_min\":5}", t, sizeof t) == 200, "PUT /regeln: %s", t);
+    g_einst[RR_E_SOLL_KAFFEE] = 9600;
+    g_einst[RR_E_SOLL_DAMPF] = 12400;
+    gegenstelle(2);
+    laufen(2000);
+    PRUEFE(rest("POST", "/api/v1/absicht", "{\"art\":\"ein\"}", t, sizeof t) == 409 && strstr(t, "läuft schon"), "nicht abgesenkt: %s", t);
+    laufen(6 * 60000);
+    PRUEFE(!strcmp(K->ll_phase, "abgesenkt") && g_einst[RR_E_SOLL_KAFFEE] == 9000, "nicht abgesenkt: %s", K->ll_phase);
+    const int vorher = g_befehle;
+    PRUEFE(rest("POST", "/api/v1/absicht", "{\"art\":\"ein\"}", t, sizeof t) == 202, "App weckt: %s", t);
+    laufen(3000);
+    PRUEFE(g_befehle == vorher + 1 && letzte_absicht()->zustand != NA_GESCHEITERT, "Ein nicht an der Platine: %d", g_befehle - vorher);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600 && g_einst[RR_E_SOLL_DAMPF] == 12400 && !strcmp(K->ll_phase, "bereit"), "nach dem Wecken %d/%d, %s",
+           (int)g_einst[RR_E_SOLL_KAFFEE], (int)g_einst[RR_E_SOLL_DAMPF], K->ll_phase);
+    laufen(4 * 60000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600, "gleich wieder abgesenkt");
+}
+
 static int soll_senden(const char *art, int wert, char *antwort, size_t n)
 {
     char b[80];
@@ -1713,6 +1737,7 @@ int main(int argc, char **argv)
     an_cn4();
     cn4_update();
     mainboard_display();
+    wecken();
     soll_grenzen();
     ein_standby();
     cn4_lage();

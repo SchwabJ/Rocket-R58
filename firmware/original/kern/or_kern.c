@@ -76,8 +76,7 @@ static uint8_t konto_teiler;
 static uint8_t gestoppt;                          // Bezug per BEZUG_STOP beendet, der Hebel ist noch oben
 static uint8_t gehoert;                           // seit dem Start hat sich der ESP oder das Display gemeldet
 static uint16_t verb_ds, anz_ds;                  // Zehntel seit dem letzten Lebenszeichen von ESP und Display
-static uint16_t ruhe_s;                           // seit der letzten Bedienung
-static uint16_t ohne_bezug_s;                     // seit dem letzten Bezug oder dem Einschalten
+static uint16_t ruhe_s;                           // seit der letzten Bedienung: Bezug, Taste am Display oder EIN
 static uint8_t eco_schlaf;                        // 1 = von ECO in Standby geschickt, der Hebel weckt; 2 = er war dafür schon oben
 static uint16_t ende_takte;
 static uint8_t eimer[EIMER], eimer_pos, eimer_s, pumpe_ds;
@@ -102,7 +101,6 @@ uint8_t or_wdog_frei(void)
     return ok;
 }
 
-#define ECO_BEDIENT_S 60          // so lange nach einer Taste oder einem EIN schickt ECO die Maschine nicht weg
 #define ENDE_MIN 5                // Takte: Der Lauf mit der Antwort ist sicher vorbei
 #define ENDE_MAX 400
 uint8_t or_neustart_noetig(void) { return or_neustart; }
@@ -236,7 +234,7 @@ void or_init(uint8_t ursache)
     gestoppt = 0;
     verb_ds = anz_ds = 0;
     gehoert = 0;
-    ruhe_s = ohne_bezug_s = 0;
+    ruhe_s = 0;
     for (i = 0; i < EIMER; i++) eimer[i] = 0;
     eimer_pos = eimer_s = pumpe_ds = 0;
     ablauf = ablauf_ok = 0;
@@ -261,7 +259,7 @@ void or_init(uint8_t ursache)
 
 static void betrieb_starten(void)
 {
-    ruhe_s = ohne_bezug_s = 0;
+    ruhe_s = 0;
     or_probe = or_t[KAFFEE] < OR_T_PROBE && OR_WACHT(OR_P_TAUSCH);
     or_zustand_setzen(OR_W(DAMPF_AN) && or_sonde[0] != RR_S_NASS ? RR_Z_FUELLEN : RR_Z_AUFHEIZEN);
 }
@@ -310,7 +308,6 @@ static void sonden_100ms(void)
 static void bezug_beenden(void)
 {
     or_bezug = or_vorbr_pause = 0;
-    ohne_bezug_s = 0;
     ereignis(RR_EV_BEZUG_ENDE, or_shot_ds);
     if (or_zustand == RR_Z_BEZUG) or_zustand_setzen(zustand_vor);
 }
@@ -533,9 +530,8 @@ static void ablaeufe_100ms(void)
     default:
         break;
     }
-    // ECO wie in der Betriebsanleitung (2020 v7, S. 27): so lange nach dem letzten Bezug in Standby. Nie, während jemand bedient
-    if (OR_W(ECO_AN) && ohne_bezug_s >= (uint16_t)(OR_W(ECO_NACH_MIN) * 60) && ruhe_s >= ECO_BEDIENT_S && or_betrieb() &&
-        or_zustand != RR_Z_BEZUG) {
+    // ECO: so lange nach dem letzten Bezug oder der letzten Bedienung in Standby, danach weckt der Hebel
+    if (OR_W(ECO_AN) && ruhe_s >= (uint16_t)(OR_W(ECO_NACH_MIN) * 60) && or_betrieb() && or_zustand != RR_Z_BEZUG) {
         or_zustand_setzen(RR_Z_STANDBY);
         eco_schlaf = 1;
         return;
@@ -554,7 +550,6 @@ static void lauf_100ms(void)
     if (++zehntel >= 10) {
         zehntel = 0;
         if (ruhe_s < 0xFFFF) ruhe_s++;
-        if (ohne_bezug_s < 0xFFFF) ohne_bezug_s++;
         if (++stunde_s >= STUNDE_TEIL_S) {
             stunde_s = 0;
             if (++stunde_pos >= EIMER) stunde_pos = 0;

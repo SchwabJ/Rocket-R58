@@ -47,7 +47,8 @@ eigen:
   tipp_min: {4: 41, 52: 40}   # Menü: zehn Zeilen mit 41 px Tippfläche; „Kleines Display“: acht zu 42 px; sonst gelten 44
   # Das Menü (Seite 4) hat hier zehn Zeilen im Raster von 41 px ab y 64: „Aufheizen“ als zweite (Den Weg über ein
   # Zeichen im Kopf findet niemand), „Vorbrühen“ nach „Shot-Ziel“ (eine Funktion für den Kaffee, nicht für die Wartung),
-  # „Anzeigen“ und „Wartung“ als letzte. „Sprache“ steht jetzt auf „Region“ (34, unter „Anzeigen“), die Helligkeitsfelder entfallen:
+  # „Shots“ mit Rezepten und Verlauf als ein Punkt, „Geräte“ (Displays, LED, Waage, Mühle) und „Region“ (Sprache, Uhr, Einheiten; der Betreiber
+  # 26.12.2026), „Wartung“ als letzte. Die Helligkeitsfelder entfallen:
   # Die Helligkeit schreibt nur noch die Hauptplatine. Anders als der Rest dieser Datei ändert `umbau` Werte aus
   # dwin_rocket.yaml, nur an den genannten Stellen und nur in diesem Satz: wo = Weg durch die YAML (ein Muster {k: v} wählt
   # jeden passenden Listeneintrag), setze überschreibt, dazu hängt an, entferne nimmt Einträge weg
@@ -60,17 +61,18 @@ eigen:
       entferne: [{text: "Sprache"}]
     - {wo: *zeilen, dazu: [{reihe: 105, hoehe: 40, symbol: flame, text: "Aufheizen", weiter: true},
                            {reihe: 187, hoehe: 40, symbol: vorbruehen, text: "Vorbrühen", weiter: true, fest: true},
-                           {reihe: 392, hoehe: 40, symbol: anzeige, text: "Anzeigen", weiter: true},
+                           {reihe: 351, hoehe: 40, symbol: regler, text: "Geräte", weiter: true, fest: true},
+                           {reihe: 392, hoehe: 40, symbol: globus, text: "Region", weiter: true},
                            {reihe: 433, hoehe: 40, symbol: werkzeug, text: "Wartung", weiter: true, fest: true, ohne_linie: true}]}
     - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Heizkessel"}], setze: {reihe: 64, hoehe: 40}}
-    # „Rezepte“ statt „Shot-Ziel“: öffnet die Übersicht (26), ein Rezept (31) führt mit „Bearbeiten“ auf 99
-    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Shot-Ziel"}], setze: {reihe: 146, hoehe: 40, text: "Rezepte", fest: true}}
+    # „Shots“ statt „Shot-Ziel“: öffnet die Übersicht (26) mit den Reitern Rezepte und Verlauf, ein Rezept (31) führt mit „Bearbeiten“ auf 99
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Shot-Ziel"}], setze: {reihe: 146, hoehe: 40, symbol: siebtraeger, text: "Shots"}}
     - {wo: [t5, galerie, seiten, {id: 99}], setze: {kopf: "Rezept", kopf_fest: true}}
     - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "ECO-Modus"}], setze: {reihe: 228, hoehe: 40}}
     - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Kalender"}], setze: {reihe: 269, hoehe: 40}}
-    # „Datum / Uhrzeit“ steht nur noch auf „Nur mit WLAN-Modul“ (39), mit Modul gibt es „Uhrzeit“ (57) unter „Region“; an ihrer Stelle „Shots“
-    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Datum / Uhrzeit"}], setze: {reihe: 310, hoehe: 40, symbol: siebtraeger, text: "Shots"}}
-    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Wassereinlauf"}], setze: {reihe: 351, hoehe: 40}}
+    # „Datum / Uhrzeit“ steht nur noch auf „Nur mit WLAN-Modul“ (39), mit Modul gibt es „Uhrzeit“ (57) unter „Region“
+    - {wo: *zeilen, entferne: [{text: "Datum / Uhrzeit"}]}
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Wassereinlauf"}], setze: {reihe: 310, hoehe: 40}}
     # Zeile „Helligkeit“ entfällt: Trennstrich, Sonne, Wort, die sechs Felder, ihr Feld, ihre Tasten. Das Feld behält ohne
     # Ort nur seinen Anfangswert in 22_Config.bin, damit die Datei Byte für Byte bleibt
     - wo: [t5, galerie, zusatz, {seiten: [4]}, elemente]
@@ -94,13 +96,13 @@ eigen:
     - {wo: [t5, galerie, felder, {name: g_kalender}, orte, {y: 207}], setze: {y: 274}}
     - {wo: [t5, galerie, tasten, {name: heizkessel}], setze: {rechteck: [0, 64, 319, 104]}}
     - {wo: [t5, galerie, tasten], entferne: [{name: shot_ziel}]}
-    - {wo: [t5, galerie, tasten], dazu: [{name: rezepte, seiten: [4], rechteck: [0, 146, 319, 186], code: 178}]}
+    - {wo: [t5, galerie, tasten], dazu: [{name: menue_shots, seiten: [4], rechteck: [0, 146, 319, 186], code: 178}]}
     - {wo: [t5, galerie, tasten, {name: shot_ziel_zurueck}], setze: {seite: 31}}
     - {wo: [t5, galerie, tasten, {name: eco}], setze: {rechteck: [0, 228, 319, 268]}}
     - {wo: [t5, galerie, tasten, {name: kalender_oeffnen}], setze: {rechteck: [0, 269, 223, 309]}}
     - {wo: [t5, galerie, tasten, {name: kalender_schalter}], setze: {rechteck: [224, 269, 319, 309]}}
-    - {wo: [t5, galerie, tasten, {name: datum_uhrzeit}], setze: {rechteck: [0, 310, 319, 350], code: 181, beleg: abgeleitet}}
-    - {wo: [t5, galerie, tasten, {name: wassereinlauf}], setze: {rechteck: [0, 351, 319, 391]}}
+    - {wo: [t5, galerie, tasten], entferne: [{name: datum_uhrzeit}]}
+    - {wo: [t5, galerie, tasten, {name: wassereinlauf}], setze: {rechteck: [0, 310, 319, 350]}}
     # Shot-Ziel: ein Wert für Display, App und Rezept. Der ESP schreibt ihn (von − 25, bis − 30), − und + auf 99 gehen an ihn.
     # 0 = 25–30, so steht es ohne ESP. Zahlen 10–60 (eigene Sätze), Linien und Band nur im Bereich der Grafik (15–27, 28–45)
     - {wo: [t5, galerie, felder, {name: g_ziel_von}], setze: {vp: 0x39F0, orte: [{seiten: [3], satz: g_ziel_linie, x: 44, je_wert: [417, -4]},
@@ -354,12 +356,13 @@ t5:
       "EINSCHALTEN": {en: "SWITCH ON", it: "ACCENSIONE", fr: "ALLUMAGE", sv: "PÅSLAGNING"}
       "Von Hand": {en: "Manually", it: "Manualmente", fr: "À la main", sv: "Manuellt"}
       "Mit der Maschine": {en: "With the machine", it: "Con la macchina", fr: "Avec la machine", sv: "Med maskinen"}
+      "Aufwärmen": {en: "Warm up", it: "Riscalda", fr: "Réchauffer", sv: "Värm upp"}
       "Aufheizen": {en: "Warm-up", it: "Riscaldamento", fr: "Chauffe", sv: "Uppvärmning"}
       "Durchwärmen": {en: "Heat soak", it: "Assestamento", fr: "Stabilisation", sv: "Värmetid"}
       "Wenn durchgewärmt": {en: "Once heat soaked", it: "A macchina calda", fr: "Une fois chaude", sv: "När den är varm"}
       "AUSSCHALTEN": {en: "SWITCH OFF", it: "SPEGNIMENTO", fr: "EXTINCTION", sv: "AVSTÄNGNING"}
       "Mit dem Standby": {en: "With standby", it: "Con lo standby", fr: "Avec la veille", sv: "Med standby"}
-      "Anzeigen": {en: "Displays", it: "Display", fr: "Écrans", sv: "Skärmar"}
+      "Geräte": {en: "Devices", it: "Dispositivi", fr: "Appareils", sv: "Enheter"}
       "Großes Display": {en: "Large display", it: "Display grande", fr: "Grand écran", sv: "Stor skärm"}
       "Kleines Display": {en: "Small display", it: "Display piccolo", fr: "Petit écran", sv: "Liten skärm"}
       "Status-LED": {en: "Status LED", it: "LED di stato", fr: "LED d’état", sv: "Status-LED"}
@@ -396,6 +399,7 @@ t5:
       "Nach dem Bezug": {en: "After this shot", it: "Dopo l'erogazione", fr: "Après l'extraction", sv: "Efter bryggningen"}
       "Uhrzeit": {en: "Time", it: "Ora", fr: "Heure", sv: "Tid"}
       "Internet": gleich
+      "Waage": {en: "Scale", it: "Bilancia", fr: "Balance", sv: "Våg"}
       "Manuell": {en: "Manual", it: "Manuale", fr: "Manuel", sv: "Manuell"}
       "Vorbrühen": {en: "Pre-infusion", it: "Preinfusione", fr: "Pré-infusion", sv: "Förbryggning"}
       "Koppeln": {en: "Pair", it: "Abbina", fr: "Associer", sv: "Para"}
@@ -569,7 +573,7 @@ t5:
       - {name: esp_fehler, vp: 0x3030, satz: esp_fehler, elemente: [{versatz: 0, namen: {keiner: 0}}], orte: [{seiten: [53], x: 20, y: 314}]}
       - {name: esp_update, vp: 0x303C, satz: esp_update, elemente: [{namen: {nein: 0, ja: 1}}], orte: [{seiten: [53], x: 274, y: 217}]}
       - {name: esp_muehle, vp: 0x303D, satz: esp_muehle, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}],
-         orte: [{seiten: [2], x: 187, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 127},
+         orte: [{seiten: [2], x: 187, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 75}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 265},
                 {seiten: [4], satz: esp_muehle_zeile, x: 192, y: 116}]}
       - {name: esp_vor_zeit, vp: 0x3041, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 2}}, {namen: {heizt: 4}}], orte: [{seiten: [2], x: 217, y: 64}]}
       - {name: esp_bohne, vp: 0x3041, satz: esp_bohne, elemente: [{namen: {fertig: 3}}], orte: [{seiten: [2], x: 265, y: 63}]}
@@ -578,17 +582,17 @@ t5:
       - {name: esp_flamme_weg, vp: 0x3041, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}, {namen: {e2: 2}}, {namen: {e3: 3}},
          {namen: {e4: 4}}, {namen: {e5: 5}}], orte: [{seiten: [2], x: 103, y: 12, ueber: true}]}
       # nach esp_flamme_weg: liegt über der Flamme des Kerns und ihrer Abdeckung
-      - {name: esp_waage_taste, vp: 0x305A, satz: esp_waage_taste, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}], orte: [{seiten: [2], x: 81, y: 6, ueber: true}]}
-      - {name: esp_muehle_hand, vp: 0x303E, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 206}]}
-      - {name: esp_muehle_maschine, vp: 0x303E, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 254}]}
-      - {name: esp_muehle_heiss, vp: 0x303E, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 302}]}
-      - {name: esp_durchwaermen, vp: 0x303F, satz: esp_minuten, elemente: [{versatz: 100}], orte: [{seiten: [29, 30], x: 194, y: 78},
+      - {name: esp_waage_taste, vp: 0x305A, satz: esp_waage_taste, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}], orte: [{seiten: [2], x: 81, y: 6, ueber: true}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 217}]}
+      - {name: esp_muehle_hand, vp: 0x303E, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 162}]}
+      - {name: esp_muehle_maschine, vp: 0x303E, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 210}]}
+      - {name: esp_muehle_heiss, vp: 0x303E, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 258}]}
+      - {name: esp_durchwaermen, vp: 0x303F, satz: esp_minuten, elemente: [{versatz: 100}], orte: [{seiten: [30], x: 194, y: 78},
                                                                                           {seiten: [4], satz: esp_menue_minuten, x: 215, y: 115}]}
       - {name: esp_muehle_standby, vp: 0x3040, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
-         orte: [{seiten: [29], x: 248, y: 391}]}
+         orte: [{seiten: [29], x: 248, y: 347}]}
       # Seiten 31–34 und 51 „Anzeigen“
-      - {name: esp_nacht_von, vp: 0x3047, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 309}]}
-      - {name: esp_nacht_bis, vp: 0x3048, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 357}]}
+      - {name: esp_nacht_von, vp: 0x3047, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 357}]}
+      - {name: esp_nacht_bis, vp: 0x3048, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 405}]}
       - {name: esp_hell_tag, vp: 0x3049, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [32], x: 200, y: 121}]}
       - {name: esp_hell_nacht, vp: 0x304a, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [32], x: 200, y: 169}]}
       - {name: esp_hell_standby, vp: 0x304b, satz: esp_prozent, elemente: [{versatz: 100}], orte: [{seiten: [32], x: 200, y: 217}]}
@@ -854,15 +858,16 @@ t5:
       - {name: haupt_muehle, seiten: [2], rechteck: [185, 0, 244, 47], code: 103}
       # Menüzeile „Aufheizen“: ohne ESP führt der Kern von hier auf Seite 39
       - {name: menue_aufheizen, seiten: [4], rechteck: [0, 105, 319, 145], code: 104}
-      - {name: menue_anzeigen, seiten: [4], rechteck: [0, 392, 319, 432], seite: 55, beleg: abgeleitet}
-      # Seiten 29 und 30 „Aufheizen“: ganze Zeilen wie im Menü
-      - {name: durchwaermen_minus, seiten: [29, 30], rechteck: [136, 60, 227, 115], code: 108}
-      - {name: durchwaermen_plus, seiten: [29, 30], rechteck: [228, 60, 319, 115], code: 109}
-      - {name: muehle_schalter, seiten: [29], rechteck: [0, 116, 319, 167], code: 103}
-      - {name: muehle_hand, seiten: [29], rechteck: [0, 200, 319, 247], code: 105}
-      - {name: muehle_maschine, seiten: [29], rechteck: [0, 248, 319, 295], code: 106}
-      - {name: muehle_heiss, seiten: [29], rechteck: [0, 296, 319, 343], code: 107}
-      - {name: muehle_standby, seiten: [29], rechteck: [0, 380, 319, 431], code: 110}
+      - {name: menue_geraete, seiten: [4], rechteck: [0, 351, 319, 391], seite: 55, beleg: abgeleitet}
+      - {name: menue_region, seiten: [4], rechteck: [0, 392, 319, 432], seite: 34, beleg: abgeleitet}
+      # Seiten 30 „Aufheizen“ und 29 „Mühle“: ganze Zeilen wie im Menü
+      - {name: durchwaermen_minus, seiten: [30], rechteck: [136, 60, 227, 115], code: 108}
+      - {name: durchwaermen_plus, seiten: [30], rechteck: [228, 60, 319, 115], code: 109}
+      - {name: muehle_schalter, seiten: [29], rechteck: [0, 64, 319, 115], code: 103}
+      - {name: muehle_hand, seiten: [29], rechteck: [0, 156, 319, 203], code: 105}
+      - {name: muehle_maschine, seiten: [29], rechteck: [0, 204, 319, 251], code: 106}
+      - {name: muehle_heiss, seiten: [29], rechteck: [0, 252, 319, 299], code: 107}
+      - {name: muehle_standby, seiten: [29], rechteck: [0, 336, 319, 387], code: 110}
       - {name: auffang_ok, seiten: auffang, rechteck: [52, 332, 267, 407], code: 48}
       # Pfeil zurück wie auf 54 und den Auffangseiten zur Hauptseite; auf 60 und 81 ist die Maschine aus, dort zu Standby
       - {name: fehler_eigen_zurueck, seiten: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85],
@@ -872,15 +877,17 @@ t5:
       # Menü → WLAN und App (100), Zustand (101), von dort zurück (102). Der ESP schaltet die Seite um
       - {name: menue_wlan, seiten: [4], rechteck: [212, 0, 263, 63], code: 100}
       - {name: menue_zustand, seiten: [4], rechteck: [264, 0, 319, 63], code: 101}
-      - {name: esp_zurueck, seiten: [25, 27, 28, 29, 30, 37], rechteck: [0, 0, 99, 63], code: 102}
+      - {name: esp_zurueck, seiten: [25, 27, 28, 30, 37], rechteck: [0, 0, 99, 63], code: 102}
       # „Status-LED“ (51): Zeile auf 31 und Pfeil wechselt das Display selbst, wie bei „Vorbrühen“
       - {name: led_zurueck, seiten: [51], rechteck: [0, 0, 99, 63], seite: 55, beleg: abgeleitet}
-      # „Anzeigen“ (55) und „Zustand“ (53) wechselt das Display selbst, Pfeile ebenso
-      - {name: anzeigen_zurueck, seiten: [55], rechteck: [0, 0, 99, 63], seite: 4, beleg: abgeleitet}
-      - {name: anzeigen_unter_zurueck, seiten: [32, 34, 52], rechteck: [0, 0, 99, 63], seite: 55, beleg: abgeleitet}
+      # „Geräte“ (55), „Region“ (34) und „Zustand“ (53) wechselt das Display selbst, Pfeile ebenso
+      - {name: geraete_zurueck, seiten: [34, 55], rechteck: [0, 0, 99, 63], seite: 4, beleg: abgeleitet}
+      - {name: geraete_unter_zurueck, seiten: [29, 32, 52], rechteck: [0, 0, 99, 63], seite: 55, beleg: abgeleitet}
       - {name: zustand_zurueck, seiten: [53], rechteck: [0, 0, 99, 63], seite: 37, beleg: abgeleitet}
-      # „Shots“: Leiste (180) und Menüzeile (181) gehen an den ESP, er verlangt Seite 26. Zeilen: erst er weiß, ob es sie gibt
+      # „Shots“: Leiste (180) und Menüzeile (178) gehen an den ESP, er verlangt Seite 26. Zeilen: erst er weiß, ob es sie gibt
       - {name: haupt_shots, seiten: [2], rechteck: [90, 416, 143, 479], code: 180}
+      # Links daneben: Sind die Kessel abgesenkt, liegt über beiden Flächen die Taste „Aufwärmen“ (glyphen.py, GESENKT_SEITE)
+      - {name: haupt_wecken, seiten: [2], rechteck: [0, 416, 89, 479], code: 145}
       - {name: shots_zurueck, seiten: [26], rechteck: [0, 0, 99, 63], seite: 2, beleg: abgeleitet}
       - {name: shots_detail_zurueck, seiten: [31, 33], rechteck: [0, 0, 99, 63], seite: 26, beleg: abgeleitet}
       - {name: shots_rezepte, seiten: [26], rechteck: [20, 64, 159, 115], code: 176}
@@ -959,15 +966,18 @@ t5:
       - {name: sperre_ein, seiten: [32], rechteck: [0, 292, 319, 339], code: 174}
       - {name: sperre_tipp, seiten: [38], rechteck: [0, 360, 319, 479], code: 170}
       - {name: sperre_daneben, seiten: [38], rechteck: [0, 0, 319, 359], code: 171}
-      # Seiten 31–34 und 51 „Anzeigen“: ganze Zeilen, bei − und + je die ganze Hälfte wie auf 29
-      - {name: anzeigen_gross, seiten: [55], rechteck: [0, 64, 319, 111], seite: 32, beleg: abgeleitet}
-      - {name: anzeigen_klein, seiten: [55], rechteck: [0, 112, 319, 159], seite: 52, beleg: abgeleitet}
-      - {name: anzeigen_led, seiten: [55], rechteck: [0, 160, 319, 207], seite: 51, beleg: abgeleitet}
-      - {name: anzeigen_region, seiten: [55], rechteck: [0, 208, 319, 255], seite: 34, beleg: abgeleitet}
-      - {name: nacht_von_minus, seiten: [55], rechteck: [136, 296, 227, 343], code: 115}
-      - {name: nacht_von_plus, seiten: [55], rechteck: [228, 296, 319, 343], code: 116}
-      - {name: nacht_bis_minus, seiten: [55], rechteck: [136, 344, 227, 391], code: 117}
-      - {name: nacht_bis_plus, seiten: [55], rechteck: [228, 344, 319, 391], code: 118}
+      # Seiten 32, 51, 52 und 55 „Geräte“, 34 „Region“: ganze Zeilen, bei − und + je die ganze Hälfte wie auf 29
+      - {name: geraete_gross, seiten: [55], rechteck: [0, 64, 319, 111], seite: 32, beleg: abgeleitet}
+      - {name: geraete_klein, seiten: [55], rechteck: [0, 112, 319, 159], seite: 52, beleg: abgeleitet}
+      - {name: geraete_led, seiten: [55], rechteck: [0, 160, 319, 207], seite: 51, beleg: abgeleitet}
+      # Waage: die ganze Zeile schaltet. Mühle: links ihre Seite (29), rechts der Schalter, wie „Kalender“ im Menü
+      - {name: geraete_waage, seiten: [55], rechteck: [0, 208, 319, 255], code: 144}
+      - {name: geraete_muehle, seiten: [55], rechteck: [0, 256, 223, 303], seite: 29, beleg: abgeleitet}
+      - {name: geraete_muehle_schalter, seiten: [55], rechteck: [224, 256, 319, 303], code: 103}
+      - {name: nacht_von_minus, seiten: [55], rechteck: [136, 344, 227, 391], code: 115}
+      - {name: nacht_von_plus, seiten: [55], rechteck: [228, 344, 319, 391], code: 116}
+      - {name: nacht_bis_minus, seiten: [55], rechteck: [136, 392, 227, 439], code: 117}
+      - {name: nacht_bis_plus, seiten: [55], rechteck: [228, 392, 319, 439], code: 118}
       - {name: hell_tag_minus, seiten: [32], rechteck: [136, 108, 227, 155], code: 119}
       - {name: hell_tag_plus, seiten: [32], rechteck: [228, 108, 319, 155], code: 120}
       - {name: hell_nacht_minus, seiten: [32], rechteck: [136, 156, 227, 203], code: 121}
@@ -1035,25 +1045,25 @@ t5:
          bisher aus dem Menü und schickt keinen Tastencode; der Pfeil dort führt ins Menü, der ESP holt dann Seite 34 wieder"}
       - {seite_nach: 51, seiten_von: [55], grund: "Zeile Status-LED: Das Display wechselt selbst auf 51 und meldet die Seite
          in VP 1001, die der Kern an den ESP weitergibt"}
-      - {seite_nach: 55, seiten_von: [4, 32, 34, 51, 52], grund: "„Anzeigen“ und der Pfeil seiner Unterseiten: Das Display wechselt selbst,
+      - {seite_nach: 55, seiten_von: [4, 29, 32, 51, 52], grund: "„Geräte“ und der Pfeil seiner Unterseiten: Das Display wechselt selbst,
          der Kern meldet dem ESP die Seite"}
       - {seite_nach: 32, seiten_von: [55], grund: "Zeile Großes Display: Das Display wechselt selbst"}
       - {seite_nach: 52, seiten_von: [55], grund: "Zeile Kleines Display: Das Display wechselt selbst"}
-      - {seite_nach: 34, seiten_von: [55, 57], grund: "Zeile Region und der Pfeil von „Uhrzeit“: Das Display wechselt selbst"}
+      - {seite_nach: 29, seiten_von: [55], grund: "Zeile Mühle: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
+      - {seite_nach: 34, seiten_von: [4, 57], grund: "Zeile Region und der Pfeil von „Uhrzeit“: Das Display wechselt selbst"}
       - {seite_nach: 57, seiten_von: [34], grund: "Zeile Uhrzeit: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
       - {seite_nach: 58, seiten_von: [99], grund: "Zeile „Ende des Bezugs“: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
       - {seite_nach: 99, seiten_von: [31, 58], grund: "„Bearbeiten“ auf „Rezept“ und Pfeil zurück auf „Ende des Bezugs“: Das Display wechselt
          selbst, der Kern meldet dem ESP die Seite"}
       - {seite_nach: 31, seiten_von: [99], grund: "Pfeil zurück vom Bearbeiten zum Rezept, der ESP hat es noch stehen"}
-      - {seite_nach: 4, seiten_von: [55], grund: "Pfeil zurück auf „Anzeigen“: Das Display wechselt selbst ins Menü"}
+      - {seite_nach: 4, seiten_von: [34, 55], grund: "Pfeil zurück auf „Region“ und „Geräte“: Das Display wechselt selbst ins Menü"}
       - {seite_nach: 53, seiten_von: [37], grund: "Zeile Zustand: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
       - {seite_nach: 37, seiten_von: [53], grund: "Pfeil zurück auf „Zustand“"}
       - {seite_nach: 2, seiten_von: [26], grund: "Pfeil zurück auf „Shots“"}
       - {seite_nach: 56, seiten_von: [39], grund: "„Datum / Uhrzeit“ ohne ESP: eigene Seite des Displays, von dort geht Code 13 an den Kern"}
       - {seite_nach: 4, seiten_von: [56], grund: "Pfeil zurück von dort ins Menü"}
       - {seite_nach: 26, seiten_von: [31, 33], grund: "Pfeil zurück von Rezept und Shot zur Liste, der ESP hat sie noch stehen"}
-      - {code: 178, seiten: [4], grund: "Menüzeile „Rezepte“ an der Stelle von „Shot-Ziel“: neuer Code, geht an den ESP"}
-      - {code: 181, seiten: [4], grund: "Menüzeile „Shots“ an der Stelle von „Datum / Uhrzeit“: neuer Code, geht an den ESP"}
+      - {code: 178, seiten: [4], grund: "Menüzeile „Shots“ an der Stelle von „Shot-Ziel“: neuer Code, geht an den ESP"}
       - {seite_nach: 50, seiten_von: [4], grund: "Menüzeile Vorbrühen: Das Display wechselt selbst auf 50 und meldet die Seite
          in VP 1001, die der Kern an den ESP weitergibt"}
       - {seite_nach: 4, seiten_von: [50], grund: "Pfeil zurück auf Vorbrühen: Das Display wechselt selbst ins Menü, denn eine
@@ -1102,30 +1112,30 @@ t5:
           {text: "Keine Verbindung", x: 160, y: 232, g: 20, f: text, fett: true, anker: m},
           {text: "zum WLAN", x: 160, y: 262, g: 20, f: text, fett: true, anker: m},
           {text: "Router prüfen.", x: 160, y: 299, g: 18, f: gedaempft, fett: true, anker: m}, {baustein: e_ok}]}
-      - {id: 29, name: aufheizen, kopf: "Aufheizen", elemente: [
-          {reihe: 64, text: "Durchwärmen"},
-          &dw1 {rect: [156, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, &dw2 {symbol: minus, x: 165, y: 81, g: 18, f: text, strich: 2.0},
-          &dw3 {rect: [264, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, &dw4 {symbol: plus, x: 273, y: 81, g: 18, f: text, strich: 2.0},
-          {reihe: 116, text: "Mühle", ohne_linie: true},
-          {text: "EINSCHALTEN", x: 20, y: 192, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
-          {reihe: 200, hoehe: 48, text: "Von Hand"}, {reihe: 248, hoehe: 48, text: "Mit der Maschine"},
-          {reihe: 296, hoehe: 48, text: "Wenn durchgewärmt", ohne_linie: true},
-          {text: "AUSSCHALTEN", x: 20, y: 372, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
-          {reihe: 380, text: "Mit dem Standby", ohne_linie: true}]}
-      # Ohne Mühle: nur das Durchwärmen (der ESP wählt die Seite)
-      - {id: 30, name: aufheizen_ohne_muehle, kopf: "Aufheizen", elemente: [
-          {reihe: 64, text: "Durchwärmen", ohne_linie: true}, *dw1, *dw2, *dw3, *dw4]}
-      # „Anzeigen“: beide Displays und die Status-LED. Zeilen und − Wert + wie auf 29
-      - {id: 55, name: anzeigen, kopf: "Anzeigen", elemente: [
+      # „Mühle“, von „Geräte“ aus. Ohne eingerichtete Mühle holt der ESP stattdessen 37 (Weg in die App)
+      - {id: 29, name: muehle, kopf: "Mühle", kopf_fest: true, elemente: [
+          {reihe: 64, text: "Mühle", ohne_linie: true},
+          {text: "EINSCHALTEN", x: 20, y: 148, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 156, hoehe: 48, text: "Von Hand"}, {reihe: 204, hoehe: 48, text: "Mit der Maschine"},
+          {reihe: 252, hoehe: 48, text: "Wenn durchgewärmt", ohne_linie: true},
+          {text: "AUSSCHALTEN", x: 20, y: 328, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 336, text: "Mit dem Standby", ohne_linie: true}]}
+      - {id: 30, name: aufheizen, kopf: "Aufheizen", elemente: [
+          {reihe: 64, text: "Durchwärmen", ohne_linie: true},
+          {rect: [156, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 81, g: 18, f: text, strich: 2.0},
+          {rect: [264, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 81, g: 18, f: text, strich: 2.0}]}
+      # „Geräte“: beide Displays, die Status-LED, Waage und Mühle. Zeilen und − Wert + wie auf 30
+      - {id: 55, name: geraete, kopf: "Geräte", kopf_fest: true, elemente: [
           {reihe: 64, hoehe: 48, text: "Großes Display", weiter: true}, {reihe: 112, hoehe: 48, text: "Kleines Display", weiter: true},
-          {reihe: 160, hoehe: 48, text: "Status-LED", weiter: true}, {reihe: 208, hoehe: 48, text: "Region", weiter: true, ohne_linie: true},
-          {text: "NACHT", x: 20, y: 288, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
-          {reihe: 296, hoehe: 48, text: "Von"},
-          {rect: [156, 302, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 311, g: 18, f: text, strich: 2.0},
-          {rect: [264, 302, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 311, g: 18, f: text, strich: 2.0},
-          {reihe: 344, hoehe: 48, text: "Bis", ohne_linie: true},
+          {reihe: 160, hoehe: 48, text: "Status-LED", weiter: true}, {reihe: 208, hoehe: 48, text: "Waage", fest: true},
+          {reihe: 256, hoehe: 48, text: "Mühle", ohne_linie: true},
+          {text: "NACHT", x: 20, y: 336, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 344, hoehe: 48, text: "Von"},
           {rect: [156, 350, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 359, g: 18, f: text, strich: 2.0},
-          {rect: [264, 350, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 359, g: 18, f: text, strich: 2.0}]}
+          {rect: [264, 350, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 359, g: 18, f: text, strich: 2.0},
+          {reihe: 392, hoehe: 48, text: "Bis", ohne_linie: true},
+          {rect: [156, 398, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 407, g: 18, f: text, strich: 2.0},
+          {rect: [264, 398, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 407, g: 18, f: text, strich: 2.0}]}
       - {id: 32, name: grosses_display, kopf: "Großes Display", elemente: [
           {text: "HELLIGKEIT", x: 20, y: 96, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
           {reihe: 108, hoehe: 48, text: "Am Tag"},

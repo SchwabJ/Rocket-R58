@@ -9,7 +9,7 @@ import { I, regelZeile, regelKlick, kopfInfo, nurAnzeige, schalter, stepper } fr
 import { summeZuWatt, wattZuSumme, stufen, stufeVon, ampere } from "../heizlast.js";
 import { t as tr, locale } from "../sprache.js";
 
-const INFO_NACH = tr("Gezählt wird ab dem letzten Kaffee oder ab dem Einschalten.\nAbsenken: Beide Kessel bleiben warm, aber kühler. Der Hebel oder ein Tipp auf das große Display holt die volle Temperatur zurück. Tippe vor dem nächsten Kaffee kurz darauf und warte, sonst startet er noch zu kühl.\nStandby: Die Heizungen gehen aus. Er gehört hinter das Absenken, sonst wird nie abgesenkt.\nHebel weckt: Aus diesem Standby schaltet der Hebel die Maschine ein, hoch und wieder herunter. Kaffee läuft dabei nicht.\nBeispiel: absenken nach 30 min, Standby nach 60 min.");
+const INFO_NACH = tr("Gezählt wird ab dem letzten Kaffee oder der letzten Bedienung.\nAbsenken: Beide Kessel bleiben warm, aber kühler. Ein Tipp auf das große Display, „Aufwärmen“ in der App oder der Hebel holt die volle Temperatur zurück. Warte vor dem nächsten Kaffee kurz, sonst startet er noch zu kühl.\nStandby: Die Heizungen gehen aus. Er gehört hinter das Absenken, sonst wird nie abgesenkt.\nHebel weckt: Aus diesem Standby schaltet der Hebel die Maschine ein, hoch und wieder herunter. Kaffee läuft dabei nicht.\nBeispiel: absenken nach 30 min, Standby nach 60 min.");
 
 export default function seite() {
   let el, regeln = null, einstGeholt = false;

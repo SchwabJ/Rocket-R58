@@ -41,6 +41,7 @@ typedef struct {
     int uhr_bei, uhr_ms;                         // Laufzeit der Waage springt um so viel
     int an_bei;                                  // bis dahin aus
     int hebel_nach, pause_ab, pause_ms;
+    double spritz;                               // „Hebel runter“ entlastet die Brühgruppe: so viel Wasser trifft den Träger (g), nicht die Tasse
     int takt_ms;                                 // Abstand der Werte
     int ablehnen;                                // Stopp wird abgelehnt
     bool mitten;                                 // ESP startet mitten im Bezug
@@ -61,7 +62,7 @@ typedef struct {
 static const fall_t NORMAL = {.fluss = 1.8, .ziel = 38, .start = 900, .funk = 60, .filter = 0.35, .puls = 0.05, .nachlauf_s = 0.5,
                               .nachlauf_g = 1.2, .nach_tau = 0.8, .tropf_ab = 6000, .tasse_bei = -1, .weg_bei = -1, .ausreisser_bei = -1, .luecke_ab = -1,
                               .stoss_bei = -1, .aus_bei = -1, .neustart_bei = -1, .tara_bei = -1, .uhr_bei = -1, .an_bei = -1,
-                              .hebel_nach = 1200, .pause_ab = -1, .takt_ms = 250, .automatik = true, .wahl = {.art = NWG_ART_GEWICHT}};
+                              .hebel_nach = 2500, .pause_ab = -1, .takt_ms = 250, .automatik = true, .wahl = {.art = NWG_ART_GEWICHT}};
 
 static bool zwischen(int64_t b, int ab, int ms) { return ab >= 0 && b >= ab && b < ab + ms; }
 
@@ -77,6 +78,7 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
     int64_t post_zuletzt = 0;
     const int64_t t0 = uhr + 5000;
     int64_t naechst = uhr + (int64_t)(zufall() * c->takt_ms), stopp = -1, runter = -1;
+    const int meldung = 40 + (int)(160 * zufall());
     uint32_t ms0 = 4000000000u;                  // läuft im Bezug über
     bool hebel = false, bezug = false, steht = false;
     for (int64_t t = uhr; t < t0 + 110000; t += 10) {
@@ -84,9 +86,10 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
         if (b >= 0 && stopp < 0) hebel = bezug = true;
         if (stopp >= 0 && t - stopp > 150 && !c->ablehnen) bezug = false;          // die Hauptplatine beendet den Bezug, der Hebel ist noch oben
         if (stopp >= 0 && t - stopp > c->hebel_nach && runter < 0) {
-            hebel = bezug = false;
             runter = t;
+            nach_soll = fmin(nach_soll, nach_ist + 0.3);   // ohne Druck läuft kaum noch Kaffee
         }
+        if (runter >= 0 && t - runter >= meldung) hebel = bezug = false;   // Entprellen 30 ms, STATUS alle 100 ms, Übertragung und Takt
         if (runter >= 0 && c->zweiter_ms && t - runter > c->zweiter_ms) hebel = bezug = true;
         const bool pause = zwischen(b, c->pause_ab, c->pause_ms);
         if (b > c->tropf_ab && stopp < 0 && !pause) {
@@ -102,6 +105,7 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
         if (c->tasse_bei >= 0 && b < c->tasse_bei) last -= 150;
         if (c->weg_bei >= 0 && b >= c->weg_bei && (!c->weg_ms || b < c->weg_bei + c->weg_ms)) last = c->start - 150;
         if (zwischen(b, c->stoss_bei, 400)) last += 60;
+        if (runter >= 0) last += c->spritz * fmin(1, (double)(t - runter) / 100.0);
         const bool schnell = c->stoss_bei >= 0 || c->tasse_bei >= 0 || c->weg_bei >= 0;
         anzeige += (last - anzeige) * 0.01 / (schnell ? 0.2 : c->filter);
         const bool aus = zwischen(b, c->aus_bei, c->aus_ms) || (c->an_bei >= 0 && b < c->an_bei);
@@ -190,8 +194,10 @@ static void reihe(const char *name, fall_t c, double f0, double f1, int n)
             c.anstieg = fmax(0.004 * normal(), -0.002 * c.fluss);   // versiegt nie vor dem Ziel
             const lauf_t r = lauf(&w, &c);
             const double a = fabs(r.end_g - c.ziel);
+            // 1,2 g: Was nach „Hebel runter“ noch tropft (0,3 g), zählt nicht, und die Waage hinkt ihrem Filter hinterher. Fehlen kurz vorher Werte,
+            // fehlt auch, was in der Zeit lief
             PRUEFE(r.stopps == 1, "%s: %d Stopps (Grund %d, Bezug %d)", name, r.stopps, r.grund, i);
-            PRUEFE(r.e.gewogen && fabs(r.e.end_cg / 100.0 - r.end_g) < 0.5 + c.puls, "%s: gewogen %d, %.2f statt %.2f g", name, r.e.gewogen, r.e.end_cg / 100.0, r.end_g);
+            PRUEFE(r.e.gewogen && fabs(r.e.end_cg / 100.0 - r.end_g) < 1.2 + 3 * c.puls + (c.verlust > 0 ? 1.4 : 0), "%s: gewogen %d, %.2f statt %.2f g", name, r.e.gewogen, r.e.end_cg / 100.0, r.end_g);
             if (i < 3) erst += a <= 1;
             else {
                 gut += a <= 1;
@@ -211,7 +217,7 @@ static void reihe(const char *name, fall_t c, double f0, double f1, int n)
 static void zaeh(void)
 {
     fall_t c = NORMAL;
-    c.fluss = 1.9, c.nachlauf_s = 0, c.nachlauf_g = 9.2, c.nach_tau = 4.6, c.hebel_nach = 3000;
+    c.fluss = 1.9, c.nachlauf_s = 0, c.nachlauf_g = 9.2, c.nach_tau = 4.6, c.hebel_nach = 11500;   // so lange blieb er damals oben
     for (int alt = 0; alt < 2; alt++) {          // Werkswerte und die alten, viel zu kleinen
         nwg_t w;
         nwg_init(&w, NULL);
@@ -232,6 +238,39 @@ static void zaeh(void)
         const lauf_t r = lauf(&w, &kurz);
         PRUEFE(fabs(r.end_g - 38) < 1.5, "neue Gewohnheit: %.1f g", r.end_g);
     }
+}
+
+// 2 bis 3 s nach dem Stopp geht der Hebel runter, dabei spritzt Wasser aus der Brühgruppe auf den Träger der Tassen. Das ist kein
+// Kaffee: Es darf weder im Ergebnis noch in den gelernten Werten stehen
+static void spritzer(void)
+{
+    for (int f = 0; f < 4; f++) {
+        fall_t c = NORMAL;
+        c.fluss = 1.9, c.nachlauf_s = 0, c.nachlauf_g = 9.2, c.nach_tau = 4.6, c.spritz = 3, c.filter = 0.15;
+        if (f == 1) c.verlust = 0.15, c.funk = 150;
+        if (f == 2) c.stau = 0.05;               // Werte kommen bis 1,5 s später an: Es zählt, wann gemessen wurde
+        if (f == 3) c.spritz = 8;
+        nwg_t w;
+        nwg_init(&w, NULL);
+        for (int i = 0; i < 12; i++) {
+            c.hebel_nach = 2000 + (int)(1000 * zufall());
+            const lauf_t r = lauf(&w, &c);
+            PRUEFE(r.stopps == 1 && r.fertig == 1 && r.e.gewogen, "Spritzer %d, Bezug %d: %d Stopps, gewogen %d", f, i, r.stopps, r.e.gewogen);
+            PRUEFE(fabs(r.e.end_cg / 100.0 - r.end_g) < 1.4, "Spritzer %d, Bezug %d: %.2f g gemeldet, %.2f g in der Tasse", f, i, r.e.end_cg / 100.0, r.end_g);
+            if (i >= 4) PRUEFE(fabs(r.end_g - 38) < 1.6, "Spritzer %d, Bezug %d: %.1f g statt 38 g", f, i, r.end_g);
+        }
+    }
+    // Von Hand beendet: Stopp und „Hebel runter“ sind eins
+    fall_t c = NORMAL;
+    c.wahl.art = NWG_ART_AUS, c.spritz = 3, c.hebel_nach = 0, c.nachlauf_g = 0.3, c.nachlauf_s = 0;
+    nwg_t w;
+    nwg_init(&w, NULL);
+    const lauf_t r = lauf(&w, &c);
+    PRUEFE(!r.stopps && r.e.gewogen && fabs(r.e.end_cg / 100.0 - r.end_g) < 1.0, "von Hand: %.2f statt %.2f g", r.e.end_cg / 100.0, r.end_g);
+    // Zieht der Hebel sofort nach, war vom Nachtropfen noch nichts zu sehen: daraus nicht lernen
+    c = NORMAL;
+    c.hebel_nach = 500;
+    PRUEFE(!lauf(&w, &c).e.gelernt, "aus 0,5 s Nachtropfen gelernt");
 }
 
 static nwg_t W;
@@ -465,6 +504,7 @@ int main(void)
     c = NORMAL;
     c.puls = 0.25;
     reihe("Pumpe schwingt, 0,25 g", c, 1.2, 2.4, 20);
+    spritzer();
     lagen();
     nullwert();
     unsinn();

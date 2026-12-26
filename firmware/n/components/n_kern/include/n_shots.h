@@ -177,6 +177,7 @@ typedef struct {                        // Teil der Lage, billig zu lesen (kein 
     uint8_t sprache;                    // 0 it, 1 en, 2 de, 3 fr, 4 sv
     bool fahrenheit;
     bool taste;                         // Taste „Shots“ an
+    bool gesenkt;                       // Kessel abgesenkt: links unten steht „Aufwärmen“
     nsh_waage_t waage;
     nsh_stellen_t stellen;
 } nsh_lage_t;

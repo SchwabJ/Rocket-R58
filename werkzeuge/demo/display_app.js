@@ -8,7 +8,7 @@
 // ------------------------------------------------------------------ Seiten
 const S = {STANDBY: 1, HAUPT: 2, BEZUG: 3, MENUE: 4, KAFFEE: 5, OHNE_DAMPF: 6, DAMPF: 7, KOPIERT: 8, KOPIEREN: 9, KAL_EIN1: 10,
   SPRACHE: 11, WASSER: 13, KAL_AUS1: 18, KAL_EIN2: 19, KAL_AUS2: 20, KAL_LEER: 21, HINWEIS: 24, WLAN: 25, ZUSTAND: 53, SHOTS: 26, REZEPT: 31, SHOT: 33, REGION: 34,
-  EINRICHTEN: 27, MUEHLE: 29, ANZEIGEN: 55, GROSS: 32, KLEIN: 52, LED: 51, WARTUNG: 35, SPUELEN: 36, INFO: 37, SPERRE: 38,
+  EINRICHTEN: 27, MUEHLE: 29, AUFHEIZEN: 30, GERAETE: 55, GROSS: 32, KLEIN: 52, LED: 51, WARTUNG: 35, SPUELEN: 36, INFO: 37, SPERRE: 38,
   VORBRUEHEN: 50, FUELLZEIT: 54, UHR: 57, ENDE: 58, EINRICHTUNG: 60, ZIEL: 99};
 
 // Störungen, die „Störung zeigen“ reihum meldet. art: fehler (verriegelt), hinweis (meldet sich nur), einrichtung
@@ -368,22 +368,23 @@ class Maschine {
     if ((c >= 150 && c <= 158) || c === 227) { this.wartungTaste(seite, c); return; }
     if (c === 100) { const z = e.wechsel || this.einrichtung ? S.EINRICHTEN : S.WLAN; if (z !== seite) this.wunsch(z); return; }
     if (c === 101) { this.wunsch(seite === S.MENUE ? S.INFO : S.ZUSTAND); return; }
-    if (c === 103) { if (seite === S.HAUPT || seite === S.MUEHLE) e.muehle = e.muehle === 2 ? 1 : 2; return; }
-    if (seite === S.HAUPT && c === 144) {
+    if (c === 103) { if ([S.HAUPT, S.GERAETE, S.MUEHLE].includes(seite)) e.muehle = e.muehle === 2 ? 1 : 2; return; }
+    if ((seite === S.HAUPT || seite === S.GERAETE) && c === 144) {
       if (!this.bezug) e.waage_an = !e.waage_an, e.waage_s = 0, e.waage = e.waage || e.waage_an;     // ein und aus, wie an der Waage selbst
       return;
     }
+    if (seite === S.HAUPT && c === 145) return;     // „Aufwärmen“: Die Demo senkt die Kessel nie ab
     if (c === 102) { this.wunsch(S.MENUE); return; }
-    // „Anzeigen“ und seine Unterseiten wechselt das Display selbst, hier kommen nur ihre Werte und Schalter an
-    if ([S.ANZEIGEN, S.GROSS, S.KLEIN, S.LED].includes(seite) && c >= 115 && c <= 141) { this.anzeigenTaste(seite, c); return; }
+    // „Geräte“ und seine Unterseiten wechselt das Display selbst, hier kommen nur ihre Werte und Schalter an
+    if ([S.GERAETE, S.GROSS, S.KLEIN, S.LED].includes(seite) && c >= 115 && c <= 141) { this.anzeigenTaste(seite, c); return; }
     if (seite === S.REGION && (c === 142 || c === 143)) { this.fahrenheit = c === 143; return; }
     if (seite === S.GROSS && c === 197) { e.shots_taste = !e.shots_taste; return; }
     if (c >= 176 && c <= 199 && this.shotsTaste(seite, c)) return;
     if (c >= 228 && c <= 241 && seite === S.ZIEL) { this.wertTaste((c - 228) >> 1, c % 2 ? 1 : -1); return; }
     if (seite === S.ENDE && c >= 219 && c <= 226) { this.endeTaste(c); return; }
     if (seite === S.UHR && c >= 204 && c <= 215) { this.uhrTaste(c); return; }
-    if (seite === S.MENUE && c === 104) { this.wunsch(S.MUEHLE); return; }
-    if (seite === S.MUEHLE && c >= 105 && c <= 110) { this.muehleTaste(c); return; }
+    if (seite === S.MENUE && c === 104) { this.wunsch(S.AUFHEIZEN); return; }
+    if ((seite === S.MUEHLE || seite === S.AUFHEIZEN) && c >= 105 && c <= 110) { this.muehleTaste(c); return; }
     if (seite === S.VORBRUEHEN && c >= 160 && c <= 164) { this.vorbrTaste(c); return; }
     if (seite === S.MENUE && c === 26) {
       this.kal = {entwurf: this.woche.map(t => t.map(z => ({an: z.an, t: z.t.slice()}))), tag: 0, feld: 0, ansicht: 'tag'};
@@ -419,8 +420,8 @@ class Maschine {
   shotsTaste(seite, c) {
     const h = this.sh, E = this.einst, r = this.gewaehltes(), x = h.shots.find(y => y.nr === h.shot);
     h.meldung = '';
-    if ((seite === S.HAUPT && c === 180 && this.esp.shots_taste) || (seite === S.MENUE && (c === 178 || c === 181))) {
-      h.verlauf = c === 180 ? this.neuerShot() : c === 181; h.blatt = 0;  // die Leiste zeigt nach einem neuen Shot gleich den Verlauf
+    if ((seite === S.HAUPT && c === 180 && this.esp.shots_taste) || (seite === S.MENUE && c === 178)) {
+      h.verlauf = c === 180 && this.neuerShot(); h.blatt = 0;  // die Leiste zeigt nach einem neuen Shot gleich den Verlauf
       this.wunsch(S.SHOTS);
     } else if (seite === S.SHOTS && (c === 176 || c === 177)) { h.verlauf = c === 177; h.blatt = 0; }
     else if (seite === S.SHOTS && c === 187) h.blatt = Math.max(0, h.blatt - 1);

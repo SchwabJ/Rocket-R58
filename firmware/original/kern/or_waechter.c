@@ -36,6 +36,10 @@
 #define RUHE_S 15                 // nach Bezug und Füllen: Das kalte Wasser mischt sich noch (abgeleitet)
 #define T_DAMPF_MIN 9000          // 90 °C: Tiefer bringt den Kessel keine Dampfentnahme, auch nicht auf 1.500 m Höhe mit 5 K Offset. Bei tieferem Soll gibt es keinen Dampf
 #define AUSSETZEN_S 20            // Abschnitt beim Aussetzen; der erste zählt nicht (Nachlaufen der Heizung)
+// Kaltes Wasser aus dem Nachfüllen kühlt den Kessel auch unter 90 °C, und der Fühler folgt erst nach. Einmal kam darum nach dem Leeren über den
+// Servicehahn F07 bei 87 °C. Eine Sekunde Füllen sind mindestens 25 ml, von 15 auf 120 °C also 11 kJ. Die Heizung bringt 1,9 kJ/s (0,33 K/s bei 1,4 l):
+// Jede Sekunde erklärt 570 % × s, bevor der Fühler steigen muss. Gerechnet wird mit 512
+#define KALT_MAX_S 60             // mehr füllt er in einer Stunde nicht (F12), und die Summe bleibt weit unter WIRK_MAX
 #define VERSUCHE 3
 #define WIRK_PROBE 2500           // K4 braucht bis zu 20 s. Unter 80 °C ist das ungefährlich
 #define WIRK_NOCHMAL_D 3000       // % × s: weitere Versuche kürzer, 4,8 K genügen, um 1 K zu sehen, auch wenn nebenbei der Kaffeekessel heizt
@@ -122,6 +126,7 @@ static int32_t puls_i;            // und der I-Anteil: Was der Regler im Puls au
 static uint8_t kalt;              // 1 = das kalte Wasser des letzten Bezugs hat den Kaffeefühler bewiesen, seither kein Puls und keine Pause
 static uint8_t frisch;            // 1 = das des laufenden Bezugs
 static OR_NULL int8_t zapf;       // Dampf: über 0 = fiel eben rasch, unter 0 = sprang, zählt je Sekunde gegen 0
+static uint8_t zulauf;            // Dampf: so viele Sekunden lief seit dem letzten Beweis kaltes Wasser nach
 static uint8_t steig;             // Dampf: ruhige Sekunden, dann Anstiege nacheinander (HAHN_RUHE, HAHN_ZU)
 static uint8_t gehalten;          // bis zu dieser Stellgröße hielt der Kaffeekessel sein Soll mit heilem Fühler
 static kessel_t kessel[2];
@@ -162,7 +167,7 @@ void or_waechter_init(void) OR_STAPEL
     or_klebt[KAFFEE] = or_klebt[DAMPF] = 0;
     haelt_s = 0;
     puls_s = kalt = frisch = 0;
-    zapf = steig = 0;
+    zapf = steig = zulauf = 0;
     sonde_ds = 0;
     crc_s = 0;
     heiss_s = HEISS_S;
@@ -250,6 +255,11 @@ static void klebt(uint8_t i, int16_t d) OR_STAPEL
 static OR_NULL uint8_t nr;        // Kessel, der im 1-s-Lauf dran ist
 static OR_NULL uint8_t stell;     // seine Stellgröße
 static OR_NULL int16_t temp;      // seine Temperatur
+static void kein_anstieg(void)
+{
+    zulauf = 0;                   // sonst zählte das kalte Wasser nach Quittieren und Einschalten noch einmal
+    melde(RR_F_KEIN_ANSTIEG_KAFFEE, nr, temp);
+}
 static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spart 180 Byte
 {
     int16_t d;
@@ -276,6 +286,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
             if (or_ausgesetzt[nr]) k->wirk = 0;    // sonst folgte gleich nach dem Füllen die nächste Pause
             or_ausgesetzt[nr] = 0;
             k->versuche = 0;
+            if (zulauf < KALT_MAX_S) zulauf++;
         }
         k->ruhe = RUHE_S;
     } else if (k->ruhe) k->ruhe--;
@@ -336,6 +347,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
                 }
             }
         }
+        genug += (uint16_t)(uint8_t)(zulauf << 1) << 8;
     } else {
         // Fiel er zuletzt wie ein heiler, dann einmal mehr Geduld. Nach einem Bezug halb so viel: So hat der Regler den Kessel am Soll, bevor der Puls kommt
         lange = k->steht_n == 1 ? 2 * STEHT_KA : kalt ? STEHT_KA + STEHT_KA / 2 : STEHT_KA;
@@ -408,7 +420,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
     if (temp - k->wirk_tief >= WIRK_K) {             // Heizen wirkt: Der Fühler sitzt am Kessel
         k->wirk = k->hoch_s = 0;                  // auch die 120 s von vorn: Sonst reichten 45 s Dampf und das Aufholen danach für F07
         k->versuche = 0;
-        if (nr) k->steht_n = 0;
+        if (nr) k->steht_n = zulauf = 0;
         return;
     }
     if (k->ruhe) {
@@ -425,7 +437,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
     }
 fehler:
     if (!OR_WACHT(OR_P_LOSE_K + nr) || !OR_WACHT(RR_F_KEIN_ANSTIEG_KAFFEE + nr)) return;
-    melde(RR_F_KEIN_ANSTIEG_KAFFEE, nr, temp);
+    kein_anstieg();
 }
 
 // K4: Beim Start mit kaltem Kaffeekessel heizt zuerst nur er. Steigt dafür der Fühler am Dampfkessel, sind die beiden vertauscht: Standby,
@@ -474,7 +486,7 @@ static void sekunde(void) OR_STAPEL
             k->hoch_s = 1;
         } else if ((k->hoch_s = (uint8_t)(k->hoch_s + stark)) > 2 * ANSTIEG_S) {
             if (temp - k->hoch_t0 < ANSTIEG_K && OR_WACHT(RR_F_KEIN_ANSTIEG_KAFFEE + nr))
-                melde(RR_F_KEIN_ANSTIEG_KAFFEE, nr, temp);
+                kein_anstieg();
             k->hoch_s = 0;
         }
     } else if (nr || puls_s < 2) k->hoch_s = 0;

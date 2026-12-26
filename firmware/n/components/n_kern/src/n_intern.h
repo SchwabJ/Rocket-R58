@@ -968,6 +968,8 @@ void nau_lokal_erkennen(n_kern_t *k);                 // nach zusammensetzen (ke
 void nau_leerlauf_neustart(n_kern_t *k);
 void nau_normal_vergessen(n_kern_t *k);               // gemerkte normale Sollwerte weg (gehören zur anderen Software)
 void nau_lokal_melden(n_kern_t *k);                   // lokale Bedienung (Absicht der Quelle lokal, Berührung am eigenen Display)
+bool nau_gesenkt(const n_kern_t *k);                  // Absenkung wirkt gerade: „Ein“ weckt daraus (kern.py)
+void nau_beruehrt(n_kern_t *k);                       // Tipp am großen Display: weckt aus der Absenkung, sonst zählt die Frist neu
 void nau_normal_setzen(n_kern_t *k, int kessel, double soll);   // am Mainboard-Display gewählter Sollwert (0 Kaffee, 1 Dampf)
 void nau_leerlauf_json(n_kern_t *k, n_json_t *j);
 

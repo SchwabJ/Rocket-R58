@@ -148,14 +148,14 @@ static void esp_seiten(void)
     PRUEFE(wischen(37) && auf(102, 4) && wischen(2) && DA.seite == 2, "Seite %d", DA.seite);
 }
 
-// „Anzeigen“ gegen den echten Kern. „Anzeigen“ (55) und seine Unterseiten wechselt das Display selbst. „Region“ (34): °C/°F setzen die
+// „Geräte“ und „Region“ gegen den echten Kern. „Geräte“ (55) und seine Unterseiten wechselt das Display selbst. „Region“ (34, im Menü): °C/°F setzen die
 // Regel und gehen an die Hauptplatine; die Sprachwahl wechselt das Display selbst, ihr Pfeil führt ins Menü, der ESP holt 34 zurück
-static void anzeigen_display(void)
+static void geraete_display(void)
 {
-    g_wo = "Anzeigen am Display";
+    g_wo = "Geräte am Display";
     anlage_neu(93, 122);
     PRUEFE(BIS(DA.seite == 2 && web_stimmt() && n_regel_bereit(&R), 30), "Start: Seite %d", DA.seite);
-    PRUEFE(wischen(4) && wischen(55), "Anzeigen: Seite %d", DA.seite);
+    PRUEFE(wischen(4) && wischen(55), "Geräte: Seite %d", DA.seite);
     PRUEFE(wischen(32) && wischen(55), "Großes Display und zurück: Seite %d", DA.seite);
     g_wo = "Status-LED am Display";
     PRUEFE(wischen(51), "Zeile Status-LED: Seite %d", DA.seite);
@@ -169,7 +169,7 @@ static void anzeigen_display(void)
     PRUEFE(da_vp(0x3054) == led && wischen(55), "Pfeil zurück: Seite %d", DA.seite);
     laufen(2000);
     g_wo = "Region am Display";
-    PRUEFE(wischen(34), "Region: Seite %d", DA.seite);
+    PRUEFE(wischen(4) && wischen(34), "Region: Seite %d", DA.seite);
     laufen(2000);
     PRUEFE(da_vp(0x3058) == 1, "Marke %u", da_vp(0x3058));
     PRUEFE(tippen(143), "°F");
@@ -187,7 +187,7 @@ static void anzeigen_display(void)
     laufen(1000);
     PRUEFE(tippen(12) && seite(34), "zurück von der Sprache: Seite %d", DA.seite);
     laufen(3000);
-    PRUEFE(wischen(55) && wischen(4), "Pfeile: Seite %d", DA.seite);
+    PRUEFE(wischen(4), "Pfeil: Seite %d", DA.seite);
     // Gespeichert hat die Hauptplatine: Ein neu gestarteter ESP liest die Sprache von ihr
     esp_aus();
     laufen(3000);
@@ -202,6 +202,6 @@ static void teil_kalender(void)
 {
     g_echt = ms_lokal(2027, 6, 7, 10, 0, 0);   // ein Montag
     kalender_display();
-    anzeigen_display();
+    geraete_display();
     esp_seiten();
 }

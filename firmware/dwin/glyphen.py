@@ -49,6 +49,9 @@ LEISTE_Y, LEISTE_H = 416, 64
 # Auffangseite, die nie jemand zeigt: Fehlerseiten beginnen bei 60, die übrigen Nummern stehen in or_anzeige.c und n_anzeige.h, die der
 # Original-Software enden bei 24 und 54. Käme sie doch, blieben Pfeil und OK
 LEISTE_SEITE = 40
+# Dieselbe Leiste, solange die Kessel abgesenkt sind: links statt „Maschine“ und „Shots“ die gefüllte Taste „Aufwärmen“ (
+# „es sieht alles aus wie normal“)
+GESENKT_SEITE, GESENKT_X, GESENKT_B = 44, 8, 132
 # Tasten von „Rezept“ (31), auf denen steht, was gilt: Zustand → (Symbol, Text, Reihe, Füllung). Je Zustand eine Auffangseite wie oben, ab
 # KNOPF_SEITE. Der Streifen reicht über die ganze Breite und deckt die Taste des Seitenbilds samt Rand
 KNOEPFE = {"aktiv": ("check", "Aktiv", 0, "grund"), "wartet": ("uhr", "Nach dem Bezug", 0, "grund"), "standard": ("check", "Standard", 1, "grund")}
@@ -71,7 +74,7 @@ SPUEL_SEITE, SPUEL_TEXT, SPUEL_KNOPF, SPUEL_ZAHL = 92, 94, 97, 98
 SPUEL_ZAHL_B, SPUEL_ZAHL_H = 160, 96
 SPUEL_B, SPUEL_H, SPUEL_G, SPUEL_BREIT = 160, 48, 34, 288       # Höhe Bild und Streifen, Schriftgröße und größte Breite
 SPUEL_KNOEPFE = ("Start", "Weiter")
-QUELLSEITEN = (LEISTE_SEITE, *range(KNOPF_SEITE, KNOPF_SEITE + len(KNOEPFE)), *range(WAAGE_SEITE, WAAGE_SEITE + 3),
+QUELLSEITEN = (LEISTE_SEITE, GESENKT_SEITE, *range(KNOPF_SEITE, KNOPF_SEITE + len(KNOEPFE)), *range(WAAGE_SEITE, WAAGE_SEITE + 3),
                *range(SPUEL_SEITE, SPUEL_ZAHL + 1))
 MASSE = Path(__file__).resolve().parents[1] / "n/components/n_kern/include/n_glyphen.h"
 RAND = 4
@@ -149,6 +152,30 @@ def leisten_seite(cfg: dict, seite: Image.Image) -> Image.Image:
     im = seite.copy()
     for i, s in enumerate(LEISTE_SPRACHEN):
         im.paste(_leiste_malen(cfg, s, zip(LEISTE, LEISTE_MITTEN)), (0, LEISTE_H * i))
+    return im
+
+
+def _gesenkt_lauf(cfg: dict, sprache: str) -> list[dict]:
+    return [{"t": wort(cfg, "Aufwärmen", sprache), "g": 17, "f": "dunkel", "fett": True}]
+
+
+def gesenkt_breite(cfg: dict, sprache: str) -> float:
+    return db.Leinwand(cfg, 320, 480, "grund").lauf_breite(_gesenkt_lauf(cfg, sprache))
+
+
+def _gesenkt_malen(cfg: dict, sprache: str) -> Image.Image:
+    lw = db.Leinwand(cfg, GESENKT_B, LEISTE_H, "leiste_grund")
+    lw.rechteck(0, 9, GESENKT_B, 46, 23, "kaffee", None, 0)
+    lw.laeufe(_gesenkt_lauf(cfg, sprache), GESENKT_B / 2, 38, "m")
+    im = _leiste_malen(cfg, sprache, list(zip(LEISTE, LEISTE_MITTEN))[2:])
+    im.paste(lw.bild().crop((0, 5, GESENKT_B, 60)), (GESENKT_X, 5))
+    return im
+
+
+def gesenkt_seite(cfg: dict, seite: Image.Image) -> Image.Image:
+    im = seite.copy()
+    for i, s in enumerate(LEISTE_SPRACHEN):
+        im.paste(_gesenkt_malen(cfg, s), (0, LEISTE_H * i))
     return im
 
 
@@ -280,7 +307,7 @@ def spuel_seiten(cfg: dict) -> dict[int, Image.Image]:
 
 def quellseiten(cfg: dict, bilder: dict) -> dict[int, Image.Image]:
     """Alle Seiten, von denen das Display nur kopiert. bilder: ihre Bilder als Auffangseiten"""
-    return {LEISTE_SEITE: leisten_seite(cfg, bilder[LEISTE_SEITE]),
+    return {LEISTE_SEITE: leisten_seite(cfg, bilder[LEISTE_SEITE]), GESENKT_SEITE: gesenkt_seite(cfg, bilder[GESENKT_SEITE]),
             **{KNOPF_SEITE + i: knopf_seite(cfg, z, bilder[KNOPF_SEITE + i]) for i, z in enumerate(KNOEPFE)}, **waage_seiten(cfg), **spuel_seiten(cfg)}
 
 
@@ -367,7 +394,7 @@ def masse(cfg: dict) -> str:
             "typedef struct { uint8_t b; int8_t dx, dy; uint16_t vor8; } nsh_glyphe_t;    // Breite, Lage zur Schreibmarke, Vorschub in 1/8 px\n"
             f"static const nsh_glyphe_t NSH_GLYPHE[{JE_STIL}] = {{\n{reihen}\n}};\n\n"
             "// Leiste der Hauptseite mit „Shots“: je Sprache ein Streifen über die ganze Breite, untereinander auf dieser Seite\n"
-            f"#define NSH_LEISTE_SEITE {LEISTE_SEITE}\n#define NSH_LEISTE_Y {LEISTE_Y}              // Ort auf der Hauptseite\n#define NSH_LEISTE_H {LEISTE_H}\n\n"
+            f"#define NSH_LEISTE_SEITE {LEISTE_SEITE}\n#define NSH_GESENKT_SEITE {GESENKT_SEITE}          // ebenso, mit „Aufwärmen“ statt „Maschine“ und „Shots“\n#define NSH_LEISTE_Y {LEISTE_Y}              // Ort auf der Hauptseite\n#define NSH_LEISTE_H {LEISTE_H}\n\n"
             "// Tasten von „Rezept“ in ihren Zuständen: je Zustand eine Seite, je Sprache ein Streifen, untereinander\n"
             f"#define NSH_KNOPF_SEITE {KNOPF_SEITE}\n#define NSH_KNOPF_H {KNOPF_H}\n"
             f"typedef enum {{ {', '.join('NSH_K_' + z.upper() for z in KNOEPFE)} }} nsh_knopf_t;\n"

@@ -1863,6 +1863,7 @@ int main(int argc, char **argv)
     test_flattert_heiss();
     test_stunde();
     test_hahn_offen();
+    test_servicehahn();
     test_bezug_in_pause();
     test_entnahme();
     test_hundert();
