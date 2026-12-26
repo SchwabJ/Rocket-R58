@@ -27,12 +27,12 @@ const LAGEN = `(() => {
     led: neu(9, 41, m => { m.regel.led_an = 1; m.gehe(51); }), uhrzeit: neu(9, 41, m => { m.gehe(34); m.gehe(57); m.taste(205); }), vorbruehen: neu(9, 41, m => { m.einst.vorbr_an = 1; m.gehe(50); }),
     wartung: neu(9, 41, m => m.gehe(35)), spuelen: neu(9, 41, m => { m.gehe(35); m.taste(157); m.taste(227); m.esp.sp_n = 2; m.takt(0.1); }),
     spuelzug: neu(9, 41, m => { m.gehe(35); m.taste(157); m.taste(227); m.esp.sp_n = 2; m.takt(0.1); m.hebel(true); for (let i = 0; i < 42; i++) m.takt(0.1); }), info: neu(9, 41, m => m.gehe(37)), sperre: neu(9, 41, m => m.gehe(38)), einrichten: neu(9, 41, m => m.gehe(27)),
-    soll: neu(9, 41, m => m.gehe(5)), ziel: neu(9, 41, m => m.gehe(99)), standby: neu(6, 12, m => m.standby()),
+    soll: neu(9, 41, m => m.gehe(5)), bearbeiten: neu(9, 41, m => { m.taste(180); m.taste(182); m.gehe(99); }), ende: neu(9, 41, m => { m.taste(180); m.taste(182); m.gehe(99); m.gehe(58); }), standby: neu(6, 12, m => m.standby()),
   };
 })()`;
-const EINZELN = { display_hauptseite: "haupt", display_shot: "shot", display_waage: "waage", display_spuelen: "spuelen", display_spuelzug: "spuelzug", display_menue: "menue", display_anzeigen: "anzeigen", display_kalender: "kalender", display_muehle: "aufheizen", display_rezepte: "rezepte" };
+const EINZELN = { display_hauptseite: "haupt", display_shot: "shot", display_waage: "waage", display_spuelen: "spuelen", display_spuelzug: "spuelzug", display_menue: "menue", display_anzeigen: "anzeigen", display_kalender: "kalender", display_muehle: "aufheizen", display_rezepte: "rezepte", display_rezept: "rezept", display_bearbeiten: "bearbeiten", display_ende: "ende" };
 const BOGEN = { display_kontaktbogen_1: ["haupt", "shot", "waage", "menue", "kalender"], display_shots: ["rezepte", "rezept", "verlauf", "bewerten"],
-  display_kontaktbogen_2: ["anzeigen", "gross", "region", "uhrzeit", "klein"], display_kontaktbogen_3: ["soll", "ziel", "vorbruehen", "led", "standby"],
+  display_kontaktbogen_2: ["anzeigen", "gross", "region", "uhrzeit", "klein"], display_kontaktbogen_3: ["soll", "bearbeiten", "ende", "vorbruehen", "standby"],
   display_kontaktbogen_4: ["wartung", "spuelen", "spuelzug", "info", "sperre"] };
 const b = await browser(1000, 900, 1);
 await b.geh(`${S}/demo/display/`, 2500);

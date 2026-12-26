@@ -1111,8 +1111,7 @@ static void test_rezept_nach_wartendem_wert(void)
     PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_MS, 2300, 0));
     PRUEFE(n_regel_einst_schreiben(&R, RR_E_VORBRUEHEN_PAUSE, 3700, 0));
     tick(5000);
-    const int id = rz_neu("{\"kurzname\":\"D\",\"vorbruehen_an\":true,\"vorbruehen_ms\":3000,\"vorbruehen_pause_ms\":3000}");
-    PRUEFE(nrz_shots_uebernehmen(K, (uint32_t)id));
+    const int id = rz_neu("{\"kurzname\":\"D\",\"vorbruehen_an\":true,\"vorbruehen_ms\":2300,\"vorbruehen_pause_ms\":3700}");
     g_st.zustand = RR_Z_BEZUG;
     g_st.bezug_ds = 50;
     tick(1000);

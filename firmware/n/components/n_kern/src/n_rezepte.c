@@ -2346,8 +2346,14 @@ int nrz_shots_liste(n_kern_t *k, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILE
     nrz_t *z = &k->rz;
     if (!verlauf) {
         rz_voll_t *r = (rz_voll_t *)malloc(sizeof(rz_voll_t));
-        for (int i = 0; r && i < NSH_ZEILEN && ab + i < z->n_r; i++) {
-            const nrz_rezept_t *x = &z->r[ab + i];
+        const int vor = nrz_aktiv(k) ? 0 : 1;       // oben „Ohne Rezept“, solange keins aktiv ist
+        for (int i = 0; r && i < NSH_ZEILEN && ab + i < z->n_r + vor; i++) {
+            if (ab + i < vor) {
+                out[i].id = NSH_OHNE_REZEPT;
+                out[i].aktiv = true;
+                continue;
+            }
+            const nrz_rezept_t *x = &z->r[ab + i - vor];
             out[i].id = x->id;
             out[i].aktiv = x->id == z->aktiv;
             out[i].standard = x->id == z->standard;
@@ -2355,7 +2361,7 @@ int nrz_shots_liste(n_kern_t *k, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILE
         }
         const bool ohne = !r && z->n_r;
         free(r);
-        return ohne ? -1 : z->n_r;               // −1: nicht gelesen ist nicht „leer“
+        return ohne ? -1 : z->n_r + vor;         // −1: nicht gelesen ist nicht „leer“
     }
     int n = 0;
     bool gelesen;
@@ -2399,6 +2405,8 @@ bool nrz_shots_rezept(n_kern_t *k, uint32_t id, nsh_rezept_t *aus)
         aus->bis = (uint8_t)x->bis;
         aus->dosis = x->dosis;
         aus->ausbeute = x->ausbeute;
+        aus->id = id;
+        aus->ende_art = nwk_ende_art(k, x);
         aus->aktiv = id == k->rz.aktiv;
         aus->standard = id == k->rz.standard;
     }
@@ -2432,14 +2440,14 @@ bool nrz_shots_shot(n_kern_t *k, uint32_t nr, nsh_shot_t *aus)
     return ok;
 }
 
-// PUT rezepte/{id} bzw. logbuch/{nr} mit einem JSON-Text, wie ihn die App schickt
-static bool setzen(n_kern_t *k, bool rezept, uint32_t id, const char *json)
+// PUT logbuch/{nr} mit einem JSON-Text, wie ihn die App schickt
+static bool setzen(n_kern_t *k, uint32_t nr, const char *json)
 {
     if (!bereit(k)) return false;
     cJSON *b = cJSON_Parse(json);
     n_json_t aus;
     nj_init(&aus, 256);
-    const int st = !b ? 500 : rezept ? put_rezept(k, id, b, &aus) : put_eintrag(k, id, b, &aus);
+    const int st = !b ? 500 : put_eintrag(k, nr, b, &aus);
     nj_frei(&aus);
     cJSON_Delete(b);
     return st == 200;
@@ -2455,34 +2463,5 @@ bool nrz_shots_bewerten(n_kern_t *k, uint32_t nr, int sterne)
 {
     char t[32];
     snprintf(t, sizeof t, "{\"bewertung\":%d}", sterne);
-    return setzen(k, false, nr, t);
-}
-
-// „Aktuelle Werte übernehmen“: Temperatur, Vorbrühen und Bezugszeit, wie sie gerade eingestellt sind
-bool nrz_shots_uebernehmen(n_kern_t *k, uint32_t id)
-{
-    if (!bereit(k) || !nrz_rezept(k, id)) return false;
-    char t[220];
-    int n = snprintf(t, sizeof t, "{");
-    const n_wert_t *soll = &k->wert[RP_W_KESSEL_KAFFEE_SOLL];
-    const rp_absicht_def_t *sk = &rp_absichten[RP_A_SOLL_KAFFEE];
-    if (soll->art == NW_ZAHL && soll->z >= sk->min && soll->z <= sk->max)
-        n += snprintf(t + n, sizeof t - (size_t)n, "\"kaffee_soll\":%ld,", lround(soll->z));
-    const nrz_vorbr_t v = nrz_vorbr_jetzt(k);
-    if (v.da && v.an && v.ms)
-        n += snprintf(t + n, sizeof t - (size_t)n, "\"vorbruehen_an\":true,\"vorbruehen_ms\":%u,\"vorbruehen_pause_ms\":%u,", v.ms,
-                      v.pause_ms);
-    else if (v.da)
-        n += snprintf(t + n, sizeof t - (size_t)n, "\"vorbruehen_an\":false,");
-    nl_ziel_t z;
-    if (nl_ziel(k, nl_rezept_jetzt(k, k->rz.aktiv), &z) && z.von < z.bis)
-        n += snprintf(t + n, sizeof t - (size_t)n, "\"ziel_von_s\":%ld,\"ziel_bis_s\":%ld,", lround(z.von), lround(z.bis));
-    if (n < 2) return false;
-    snprintf(t + n - 1, sizeof t - (size_t)n + 1, "}");         // letztes Komma ersetzen
-    if (!setzen(k, true, id, t)) return false;
-    if (id == k->rz.aktiv && k->rz.ziel_hand) {                // jetzt stimmt das Rezept wieder mit dem Stand überein
-        k->rz.ziel_hand = false;
-        nk_einstellungen_speichern(k);
-    }
-    return true;
+    return setzen(k, nr, t);
 }

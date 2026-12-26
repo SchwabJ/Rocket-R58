@@ -1338,18 +1338,16 @@ def _gegen_kern(y: dict, seiten: dict, tasten: list, wurzel: Path, p: Pruefung):
         for el in els:
             gezeigt.setdefault(el["vp"], set()).add(sid)
     taste_vp, seite_vp, menue = y["vp"]["taste"], y["vp"]["seite"], k["seiten"]["S_MENUE"]
-    # Seiten des Kerns, die das Display selbst aus dem Menü öffnet und dorthin zurück (99 „Rezept“). Der Kern hält 99 dabei für das
-    # Menü (Code 4). Auch von dort geht es weiter, und auf denen aus esp_vorab schreibt der ESP schon, solange das Menü steht
+    # Seiten des Kerns, die das Display selbst aus dem Menü öffnet und dorthin zurück. Auch von dort geht es weiter
     hin = {t["folgeseite"] for t in tasten if t["vp"] == seite_vp and t["seite"] == menue and t["folgeseite"]}
     vom_menue = {s for s in hin - set(eigen.get("esp_selbst") or [])
                  if any(t["vp"] == seite_vp and t["seite"] == s and t["code"] == menue for t in tasten)}
-    vorab = vom_menue & set(eigen.get("esp_vorab") or [])
     for vp, wo in sorted(gezeigt.items()):
         if vp not in k["vps"] and not k["vp_esp"](vp, 1) and not von <= vp <= bis:
             p.f(f"Seite {min(wo)}: VP {vp:#06x} schreibt weder der Kern noch der ESP")
         if k["vp_esp"](vp, 1):
             fremd = sorted(s for s in wo if not k["seite_esp"](s))
-            fremd = [s for s in fremd if s not in (eigen.get("esp_selbst") or []) and s not in vorab]
+            fremd = [s for s in fremd if s not in (eigen.get("esp_selbst") or [])]
             if fremd and vp not in (eigen.get("esp_haupt") or []):
                 p.f(f"VP {vp:#06x}: Feld des ESP auf den Seiten {fremd}, die er nicht zeigen darf")
     laufend = {vp for vp, a in k["vps"].items() if a - {"A_LISTE", "A_HELL"}}      # Liste nur nach dem Start, Helligkeit nur bei Standby

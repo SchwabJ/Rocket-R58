@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -30,7 +31,10 @@ DATEN = HIER / "app_daten.json"
 MODELL = HIER / "demo.js"
 SIM = REPO / "werkzeuge/simulator"
 
-VERSION = "1.14"                                   # Hauptplatine, die die Demo zeigt
+# Die Fassungen in der Demo sind die des Quellstands: Hauptplatine und ESP
+_OR = int(re.search(r"#define OR_FW_VERSION 0x(\w+)", (REPO / "firmware/original/kern/or_kern.h").read_text(encoding="utf-8"))[1], 16)
+VERSION = f"{_OR >> 8}.{_OR & 255}"
+ESP = re.search(r'PROJECT_VER "([^"]+)"', (REPO / "firmware/n/CMakeLists.txt").read_text(encoding="utf-8"))[1]
 TEXTE = {".js", ".html", ".css", ".json", ".svg"}
 EINSATZ = '<meta charset="utf-8">\n'
 SKRIPT = '<script src="demo.js"></script>\n'
@@ -148,7 +152,7 @@ def saeubern(d: dict) -> None:
     """Keine Netzangaben, keine Kopplungscodes, nichts, was nach Simulator aussieht."""
     d["vertrag"]["art"] = "echt"                   # „demo“ setzte auf jede Seite das Band „Demo-Werte“
     d["system"].update(simulator=False)
-    d["system"]["n"].update(fw="0.3.9", heap_frei=148000, heap_min=121000, wlan={"ssid": "Demo-WLAN", "rssi": -56, "ip": ""})
+    d["system"]["n"].update(fw=ESP, heap_frei=148000, heap_min=121000, wlan={"ssid": "Demo-WLAN", "rssi": -56, "ip": ""})
     z = d["zustand"]
     z["meldungen"] = []
     z["verbindung"]["quelle"] = "leitung"

@@ -63,8 +63,8 @@ eigen:
                            {reihe: 392, hoehe: 40, symbol: anzeige, text: "Anzeigen", weiter: true},
                            {reihe: 433, hoehe: 40, symbol: werkzeug, text: "Wartung", weiter: true, fest: true, ohne_linie: true}]}
     - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Heizkessel"}], setze: {reihe: 64, hoehe: 40}}
-    # „Rezept“ statt „Shot-Ziel“ (Das Rezept steuert es): 99 stellt das aktive Rezept, ohne Rezept die Regeln
-    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Shot-Ziel"}], setze: {reihe: 146, hoehe: 40, text: "Rezept", fest: true}}
+    # „Rezepte“ statt „Shot-Ziel“: öffnet die Übersicht (26), ein Rezept (31) führt mit „Bearbeiten“ auf 99
+    - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Shot-Ziel"}], setze: {reihe: 146, hoehe: 40, text: "Rezepte", fest: true}}
     - {wo: [t5, galerie, seiten, {id: 99}], setze: {kopf: "Rezept", kopf_fest: true}}
     - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "ECO-Modus"}], setze: {reihe: 228, hoehe: 40}}
     - {wo: [t5, galerie, seiten, {id: 4}, elemente, {text: "Kalender"}], setze: {reihe: 269, hoehe: 40}}
@@ -93,7 +93,9 @@ eigen:
     - {wo: [t5, galerie, felder, {name: g_eco}, orte, {y: 163}], setze: {y: 233}}
     - {wo: [t5, galerie, felder, {name: g_kalender}, orte, {y: 207}], setze: {y: 274}}
     - {wo: [t5, galerie, tasten, {name: heizkessel}], setze: {rechteck: [0, 64, 319, 104]}}
-    - {wo: [t5, galerie, tasten, {name: shot_ziel}], setze: {rechteck: [0, 146, 319, 186]}}
+    - {wo: [t5, galerie, tasten], entferne: [{name: shot_ziel}]}
+    - {wo: [t5, galerie, tasten], dazu: [{name: rezepte, seiten: [4], rechteck: [0, 146, 319, 186], code: 178}]}
+    - {wo: [t5, galerie, tasten, {name: shot_ziel_zurueck}], setze: {seite: 31}}
     - {wo: [t5, galerie, tasten, {name: eco}], setze: {rechteck: [0, 228, 319, 268]}}
     - {wo: [t5, galerie, tasten, {name: kalender_oeffnen}], setze: {rechteck: [0, 269, 223, 309]}}
     - {wo: [t5, galerie, tasten, {name: kalender_schalter}], setze: {rechteck: [224, 269, 319, 309]}}
@@ -109,8 +111,8 @@ eigen:
       entferne: [{name: ziel_von_minus}, {name: ziel_von_plus}, {name: ziel_bis_minus}, {name: ziel_bis_plus}]
     - {wo: [t5, galerie, abgeleitet], entferne: [{vp: 0x6000}, {vp: 0x6001}]}
     - {wo: [t5, galerie], setze: {ziel: null}}
-    # 99 „Rezept“ („nicht alle relevanten Rezeptdaten pflegbar“): Name des aktiven Rezepts, dann jede Angabe mit − Wert +,
-    # unten „Ende des Bezugs“ (58). Name und Werte setzt der ESP (0x3F20), die Tasten sind 228–241
+    # 99 „Rezept“ („nicht alle relevanten Rezeptdaten pflegbar“): Name des Rezepts von 31, dann jede Angabe mit − Wert +,
+    # unten „Ende“ mit der Wahl von 58. Name und Werte setzt der ESP (0x3F20), die Tasten sind 228–241
     - wo: [t5, galerie, seiten, {id: 99}]
       setze:
         elemente: [
@@ -135,7 +137,7 @@ eigen:
           {reihe: 384, hoehe: 48, text: "Pause", fest: true},
           {rect: [156, 390, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 399, g: 18, f: text, strich: 2.0},
           {rect: [264, 390, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: plus, x: 273, y: 399, g: 18, f: text, strich: 2.0},
-          {reihe: 432, hoehe: 48, text: "Ende des Bezugs", weiter: true, ohne_linie: true, fest: true}]
+          {reihe: 432, hoehe: 48, text: "Ende", weiter: true, ohne_linie: true, fest: true}]
     # Bezug (3): höchstens 64 Elemente je Seite, zwei braucht das Gewicht. „s“ ist in jeder Sprache gleich und steht im Seitenbild, „Bezug
     # läuft“ und „Kaffee“ sind ein gemeinsames Icon
     - {wo: [t5, galerie, seiten, {id: 3}, elemente, {text: "s"}], setze: {fest: true}}
@@ -207,16 +209,14 @@ eigen:
   belegt: {block: 106, byte: 68500000}
   # Seiten, die das Display selbst wechselt und auf denen trotzdem der ESP schreibt: Der Kern meldet ihm die Seite, verlangen
   # darf er sie nicht (rr_anz_seite_esp). Menüzeile und Pfeil zurück stehen deshalb als Seitenwechsel in den Tasten
-  esp_selbst: [50, 51, 52, 53, 55, 57, 58]
-  # „Rezept“ öffnet das Display selbst, der Kern meldet dort weiter das Menü (4): Der ESP schreibt ihre Felder, solange das Menü steht
-  esp_vorab: [99]
+  esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99]
   # Felder, die der ESP schreibt (firmware/n/components/n_kern/include/n_anzeige.h › NANZ_FELDER)
   # 0x3000–0x317F: Felder, Wartung und geführtes Rückspülen (Seiten 3, 35, 36)
   # Zweiter Bereich ab 0x3800: Info (37) und WLAN einrichten (27), n_anzeige.h › NANZ_VP_QRWLAN ff.
-  esp_vps: [[0x3000, 0x317F], [0x3800, 0x3848], [0x3900, 0x3FB7]]
+  esp_vps: [[0x3000, 0x317F], [0x3800, 0x3848], [0x3900, 0x3FF3]]
   # Texte des ESP: Er setzt sie Zeichen für Zeichen in der Schrift der Oberfläche (Basisgrafik, firmware/dwin/glyphen.py; Orte und
   # Längen in n_shots.c). Auf Seite 2 kopiert dasselbe Element die Leiste mit vier Reitern von Seite 40 (glyphen.py, LEISTE_SEITE), auf
-  # 31 ein zweites die Tasten mit ihrem Zustand von 41–45 (KNOEPFE). Es steht vor dem mit den Texten, sie liegen immer oben
+  # 31 ein zweites die Tasten mit ihrem Zustand von 41–43 (KNOEPFE). Es steht vor dem mit den Texten, sie liegen immer oben
   grafiken:
     - {seite: 26, vp: 0x3A00, worte: 302}
     - {seite: 31, vp: 0x3D60, worte: 24}
@@ -229,7 +229,7 @@ eigen:
     - {seite: 3, vp: 0x3E00, worte: 31}
     - {seite: 3, vp: 0x3E40, worte: 122}
     - {seite: 58, vp: 0x3F00, worte: 29}
-    - {seite: 99, vp: 0x3F20, worte: 152}
+    - {seite: 99, vp: 0x3F20, worte: 212}
     # Geführtes Rückspülen: die eine Anweisung (Bild und Text) und die Taste „Start“ oder „Weiter“ von den Seiten 92–97, darüber die Sekunden.
     # Auf 3 liegt der große Countdown (Seite 98) über den Worten der Waage, 0x3E00
     - {seite: 36, vp: 0x3130, worte: 24}
@@ -304,7 +304,7 @@ t5:
       # Waage: Seite 58 „Ende des Bezugs“, Zeile dorthin auf 99, „Automatik“ im Bezug (glyphen.py)
       "Ende des Bezugs": {en: "End of shot", it: "Fine erogazione", fr: "Fin de l’extraction", sv: "Bryggningens slut"}
       "Automatik": {en: "Automatic", it: "Auto", fr: "Auto", sv: "Automatik"}
-      "Von Hand beenden": {de: "Aus", en: "Off", it: "Off", fr: "Arrêt", sv: "Av"}
+      "Ende": {en: "End", it: "Fine", fr: "Fin", sv: "Slut"}
       "Gewicht": {en: "Weight", it: "Peso", fr: "Poids", sv: "Vikt"}
       "Zeit": {en: "Time", it: "Tempo", fr: "Temps", sv: "Tid"}
       "Was zuerst eintritt": {en: "Whichever comes first", it: "Ciò che arriva prima", fr: "Au premier atteint", sv: "Det som inträffar först"}
@@ -318,7 +318,7 @@ t5:
       "Menge": {en: "Dose / out", it: "Dose", fr: "Dose", sv: "Mängd"}
       "Verwenden": {en: "Use", it: "Usa", fr: "Utiliser", sv: "Använd"}
       "Als Standard": {en: "Make default", it: "Come standard", fr: "Par défaut", sv: "Som standard"}
-      "Aktuelle Werte übernehmen": {en: "Take current settings", it: "Prendi i valori attuali", fr: "Reprendre les réglages", sv: "Hämta nuvarande värden"}
+      "Bearbeiten": {en: "Edit", it: "Modifica", fr: "Modifier", sv: "Redigera"}
       "BEWERTUNG": {en: "RATING", it: "VOTO", fr: "NOTE", sv: "BETYG"}
       "Als Rezept speichern": {en: "Save as recipe", it: "Salva come ricetta", fr: "Enregistrer en recette", sv: "Spara som recept"}
       "HAUPTSEITE": {en: "MAIN SCREEN", it: "SCHERMATA", fr: "ACCUEIL", sv: "STARTSIDA"}
@@ -394,8 +394,6 @@ t5:
       "Aktiv": {en: "Active", it: "Attiva", fr: "Active", sv: "Aktiv"}
       "Standard": {en: "Default", it: "Standard", fr: "Par défaut", sv: "Standard"}
       "Nach dem Bezug": {en: "After this shot", it: "Dopo l'erogazione", fr: "Après l'extraction", sv: "Efter bryggningen"}
-      "Sicher? Nochmal tippen": {en: "Sure? Tap again", it: "Sicuro? Toccare ancora", fr: "Sûr ? Toucher encore", sv: "Säker? Tryck igen"}
-      "Werte übernommen": {en: "Values saved", it: "Valori salvati", fr: "Valeurs reprises", sv: "Värden sparade"}
       "Uhrzeit": {en: "Time", it: "Ora", fr: "Heure", sv: "Tid"}
       "Internet": gleich
       "Manuell": {en: "Manual", it: "Manuale", fr: "Manuel", sv: "Manuell"}
@@ -701,10 +699,10 @@ t5:
       - {name: esp_sh_links, vp: 0x3955, satz: esp_pfeil_links, elemente: [{namen: {l1: 1}}, {namen: {l3: 3}}], orte: [{seiten: [26], x: 68, y: 384}]}
       - {name: esp_sh_rechts, vp: 0x3955, satz: esp_pfeil_rechts, elemente: [{namen: {r2: 2, r3: 3}}], orte: [{seiten: [26], x: 204, y: 384}]}
       - {name: esp_shots_taste, vp: 0x3059, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [32], x: 248, y: 398}]}
-      - {name: esp_ziel_von_zehner, vp: 0x39F2, satz: esp_ziel_klein_z, start: 3, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 148, y: 193}, {seiten: [4], x: 216, y: 158}]}
-      - {name: esp_ziel_von_einer, vp: 0x39F3, satz: esp_ziel_klein, start: 6, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 159, y: 193}, {seiten: [4], x: 227, y: 158}]}
-      - {name: esp_ziel_bis_zehner, vp: 0x39F4, satz: esp_ziel_klein_strich, start: 4, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 170, y: 193}, {seiten: [4], x: 238, y: 158}]}
-      - {name: esp_ziel_bis_einer, vp: 0x39F5, satz: esp_ziel_klein_s, start: 1, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 190, y: 193}, {seiten: [4], x: 258, y: 158}]}
+      - {name: esp_ziel_von_zehner, vp: 0x39F2, satz: esp_ziel_klein_z, start: 3, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 148, y: 193}]}
+      - {name: esp_ziel_von_einer, vp: 0x39F3, satz: esp_ziel_klein, start: 6, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 159, y: 193}]}
+      - {name: esp_ziel_bis_zehner, vp: 0x39F4, satz: esp_ziel_klein_strich, start: 4, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 170, y: 193}]}
+      - {name: esp_ziel_bis_einer, vp: 0x39F5, satz: esp_ziel_klein_s, start: 1, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 190, y: 193}]}
     gedeutet:
       0x3A00: {name: esp_sh_3a00, status: esp, anzeigen: true}
       0x3B40: {name: esp_sh_3b40, status: esp, anzeigen: true}
@@ -896,7 +894,7 @@ t5:
       - {name: shots_blatt_weiter, seiten: [26], rechteck: [192, 380, 299, 439], code: 188}
       - {name: rezept_verwenden, seiten: [31], rechteck: [0, 312, 319, 359], code: 198}
       - {name: rezept_standard, seiten: [31], rechteck: [0, 364, 319, 411], code: 199}
-      - {name: rezept_uebernehmen, seiten: [31], rechteck: [0, 416, 319, 463], code: 195}
+      - {name: rezept_bearbeiten, seiten: [31], rechteck: [0, 416, 319, 463], seite: 99, beleg: abgeleitet}
       - {name: shot_stern_1, seiten: [33], rechteck: [50, 206, 93, 253], code: 190}
       - {name: shot_stern_2, seiten: [33], rechteck: [94, 206, 137, 253], code: 191}
       - {name: shot_stern_3, seiten: [33], rechteck: [138, 206, 181, 253], code: 192}
@@ -1044,7 +1042,9 @@ t5:
       - {seite_nach: 34, seiten_von: [55, 57], grund: "Zeile Region und der Pfeil von „Uhrzeit“: Das Display wechselt selbst"}
       - {seite_nach: 57, seiten_von: [34], grund: "Zeile Uhrzeit: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
       - {seite_nach: 58, seiten_von: [99], grund: "Zeile „Ende des Bezugs“: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
-      - {seite_nach: 99, seiten_von: [58], grund: "Pfeil zurück auf „Ende des Bezugs“"}
+      - {seite_nach: 99, seiten_von: [31, 58], grund: "„Bearbeiten“ auf „Rezept“ und Pfeil zurück auf „Ende des Bezugs“: Das Display wechselt
+         selbst, der Kern meldet dem ESP die Seite"}
+      - {seite_nach: 31, seiten_von: [99], grund: "Pfeil zurück vom Bearbeiten zum Rezept, der ESP hat es noch stehen"}
       - {seite_nach: 4, seiten_von: [55], grund: "Pfeil zurück auf „Anzeigen“: Das Display wechselt selbst ins Menü"}
       - {seite_nach: 53, seiten_von: [37], grund: "Zeile Zustand: Das Display wechselt selbst, der Kern meldet dem ESP die Seite"}
       - {seite_nach: 37, seiten_von: [53], grund: "Pfeil zurück auf „Zustand“"}
@@ -1052,6 +1052,7 @@ t5:
       - {seite_nach: 56, seiten_von: [39], grund: "„Datum / Uhrzeit“ ohne ESP: eigene Seite des Displays, von dort geht Code 13 an den Kern"}
       - {seite_nach: 4, seiten_von: [56], grund: "Pfeil zurück von dort ins Menü"}
       - {seite_nach: 26, seiten_von: [31, 33], grund: "Pfeil zurück von Rezept und Shot zur Liste, der ESP hat sie noch stehen"}
+      - {code: 178, seiten: [4], grund: "Menüzeile „Rezepte“ an der Stelle von „Shot-Ziel“: neuer Code, geht an den ESP"}
       - {code: 181, seiten: [4], grund: "Menüzeile „Shots“ an der Stelle von „Datum / Uhrzeit“: neuer Code, geht an den ESP"}
       - {seite_nach: 50, seiten_von: [4], grund: "Menüzeile Vorbrühen: Das Display wechselt selbst auf 50 und meldet die Seite
          in VP 1001, die der Kern an den ESP weitergibt"}
@@ -1172,7 +1173,7 @@ t5:
           {reihe: 368, hoehe: 48, text: "Jahr", ohne_linie: true, fest: true}]}
       # Wann ein Bezug von selbst endet: Wahl und Ziele, die allgemein gelten (wie in der App). Zeilen und − Wert + wie auf 29
       - {id: 58, name: ende_des_bezugs, kopf: "Ende des Bezugs", kopf_fest: true, elemente: [
-          {reihe: 64, hoehe: 48, text: "Aus", sk: "Von Hand beenden", fest: true}, {reihe: 112, hoehe: 48, text: "Gewicht", fest: true},
+          {reihe: 64, hoehe: 48, text: "Von Hand", fest: true}, {reihe: 112, hoehe: 48, text: "Gewicht", fest: true},
           {reihe: 160, hoehe: 48, text: "Zeit", fest: true}, {reihe: 208, hoehe: 48, text: "Was zuerst eintritt", ohne_linie: true, fest: true},
           {text: "ZIEL", x: 20, y: 300, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
           {reihe: 308, text: "Gewicht", fest: true},
@@ -1196,18 +1197,20 @@ t5:
 {linie: [20, 168, 299, 168], f: trenner}, {linie: [20, 220, 299, 220], f: trenner}, {linie: [20, 272, 299, 272], f: trenner}, {linie: [20, 324, 299, 324], f: trenner}, {linie: [20, 376, 299, 376], f: trenner}]}
       - {id: 31, name: rezept, kopf: "Rezept", kopf_fest: true, elemente: [
           {text: "Temperatur", x: 20, y: 136, g: 17, f: gedaempft, fett: true, fest: true},
-          {text: "Vorbrühen", x: 20, y: 172, g: 17, f: gedaempft, fett: true, fest: true},
-          {text: "Shot-Ziel", x: 20, y: 208, g: 17, f: gedaempft, fett: true, fest: true},
-          {text: "Menge", x: 20, y: 244, g: 17, f: gedaempft, fett: true, fest: true},
-          {linie: [20, 148, 299, 148], f: trenner},
-          {linie: [20, 184, 299, 184], f: trenner},
-          {linie: [20, 220, 299, 220], f: trenner},
+          {text: "Vorbrühen", x: 20, y: 169, g: 17, f: gedaempft, fett: true, fest: true},
+          {text: "Shot-Ziel", x: 20, y: 202, g: 17, f: gedaempft, fett: true, fest: true},
+          {text: "Menge", x: 20, y: 235, g: 17, f: gedaempft, fett: true, fest: true},
+          {text: "Ende", x: 20, y: 268, g: 17, f: gedaempft, fett: true, fest: true},
+          {linie: [20, 147, 299, 147], f: trenner},
+          {linie: [20, 180, 299, 180], f: trenner},
+          {linie: [20, 213, 299, 213], f: trenner},
+          {linie: [20, 246, 299, 246], f: trenner},
           {rect: [20, 312, 280, 46], r: 23, f: kaffee},
           {text: "Verwenden", x: 160, y: 342, g: 18, f: dunkel, fett: true, anker: m, fest: true},
           {rect: [20, 364, 280, 46], r: 23, f: grund, rand: knopfrand, randbreite: 2},
           {text: "Als Standard", x: 160, y: 394, g: 17, f: text, fett: true, anker: m, fest: true},
           {rect: [20, 416, 280, 46], r: 23, f: grund, rand: knopfrand, randbreite: 2},
-          {text: "Aktuelle Werte übernehmen", x: 160, y: 446, g: 16, f: text, fett: true, anker: m, fest: true}]}
+          {text: "Bearbeiten", x: 160, y: 446, g: 17, f: text, fett: true, anker: m, fest: true}]}
       - {id: 33, name: shot, kopf: "Shot", kopf_fest: true, elemente: [
           {rect: [20, 74, 280, 92], r: 18, f: grund, rand: linie, randbreite: 2},
           {symbol: stern, x: 54, y: 212, g: 36, f: gedaempft, strich: 1.8}, {symbol: stern, x: 98, y: 212, g: 36, f: gedaempft, strich: 1.8}, {symbol: stern, x: 142, y: 212, g: 36, f: gedaempft, strich: 1.8}, {symbol: stern, x: 186, y: 212, g: 36, f: gedaempft, strich: 1.8}, {symbol: stern, x: 230, y: 212, g: 36, f: gedaempft, strich: 1.8},

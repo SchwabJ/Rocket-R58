@@ -145,7 +145,16 @@ void n_waage_an(n_kern_t *k, int neustart, int rest_s)
 
 bool nwk_beim_bezug(const n_kern_t *k) { return strcmp(nk_regel_text(k, "waage.beim_bezug", "an"), "aus") != 0; }
 
-uint8_t nwk_da(const n_kern_t *k) { return !k->wk ? 0 : k->wk->netz.eingerichtet ? k->wk->netz.verbunden ? 2 : 1 : k->wk->platine_da ? 2 : 0; }
+nwk_stand_t nwk_stand(const n_kern_t *k)
+{
+    const nwk_t *x = k->wk;
+    int32_t cg;
+    if (!x || !k->rg || (!x->netz.eingerichtet && !x->platine_da)) return NWK_S_KEINE;
+    if (x->netz.eingerichtet && !x->netz.verbunden) return NWK_S_GETRENNT;
+    if (x->g.aus && x->g.da) return NWK_S_AUS;
+    if (nwg_letzter(&x->g, k->rg->jetzt_ms, &cg)) return NWK_S_AN;
+    return !x->netz.eingerichtet ? NWK_S_KEINE : x->netz.schlaeft ? NWK_S_AUS : NWK_S_STILL;
+}
 
 bool n_waage_maschine(const n_kern_t *k, nwk_maschine_t *m)
 {
@@ -161,6 +170,12 @@ bool n_waage_maschine(const n_kern_t *k, nwk_maschine_t *m)
 bool n_waage_bezug(const n_kern_t *k) { return k->wk && (k->wk->bezug || k->wk->g.phase != NWG_RUHE); }
 
 // ------------------------------------------------------------------ Einstellungen
+uint8_t nwk_ende_art(const n_kern_t *k, const nrz_rezept_t *rz)
+{
+    const int art = rz && rz->ende_art ? rz->ende_art - 1 : nwk_art(nk_regel_text(k, "shot.ende_art", "aus"));
+    return (uint8_t)(art < 0 ? NWG_ART_AUS : art);
+}
+
 int nwk_ende_s(n_kern_t *k, const nrz_rezept_t *rz)
 {
     return rz && rz->ende_s ? rz->ende_s : rz && rz->bis ? rz->bis : (int)lround(nk_regel_zahl(k, "shot.ende_s", 35));
@@ -186,8 +201,7 @@ static void wahl_lesen(n_kern_t *k, nwk_t *x)
     }
     x->dosis_g = rz && rz->dosis ? rz->dosis / 10.0 : nk_regel_zahl(k, "shot.dosis_doppelt_g", NAN);
     x->ende_rezept = rz && rz->ende_art;
-    const int art = x->ende_rezept ? rz->ende_art - 1 : nwk_art(nk_regel_text(k, "shot.ende_art", "aus"));
-    w.art = (uint8_t)(art < 0 ? NWG_ART_AUS : art);
+    w.art = nwk_ende_art(k, rz);
     if (!nwk_beim_bezug(k)) w.art = w.art == NWG_ART_GEWICHT ? NWG_ART_AUS : w.art == NWG_ART_ZUERST ? NWG_ART_ZEIT : w.art;
     w.ziel_ms = (uint32_t)nwk_ende_s(k, rz) * 1000u;
     w.grenze_ms = (uint32_t)lround(nk_regel_zahl(k, "shot.ende_notgrenze_s", 0) * 1000.0);
@@ -496,7 +510,8 @@ void nwk_json(n_kern_t *k, n_json_t *j)
     const bool da = nwg_letzter(g, ms, &cg), misst = nwg_netto(g, &netto);
     const bool dosis = !isnan(x->dosis_g) && x->dosis_g > 0;
     nj_ks(j, "quelle", x->netz.eingerichtet ? "funk" : x->platine_da ? "platine" : NULL);
-    nj_ks(j, "stand", x->netz.eingerichtet && !x->netz.verbunden ? "getrennt" : g->aus && g->da ? "aus" : da ? "an" : x->netz.eingerichtet ? x->netz.schlaeft ? "aus" : "still" : NULL);
+    static const char *const STAND[] = {NULL, "aus", "an", "getrennt", "still"};
+    nj_ks(j, "stand", STAND[nwk_stand(k)]);
     nj_kb(j, "da", da);
     nj_kb(j, "beim_bezug", nwk_beim_bezug(k));
     gramm(j, "gewicht_g", da, cg / 100.0);

@@ -178,14 +178,15 @@ class RocketEigen(unittest.TestCase):
         self.assertFalse({seitenbild.VP_KENNUNG, seitenbild.VP_KENNUNG + 1} & {e["vp"] for els in self.satz["elemente"].values() for e in els})
         tasten = [{tuple(sorted(t.items(), key=str)) for t in s["tasten"] if t["seite"] not in neu_ids | {4, 5, 6, 7, 54}} for s in (alt, self.satz)]
         # Seite 2: Ein/Aus ist schmaler (daneben liegt die Mühle), Soll und Menü rücken für „Shots“ zusammen. Seite 99 ist
-        # jetzt „Rezept“: sieben Zeilen, je − und + an den ESP (228–241), jede Fläche mindestens 48 hoch und 80 breit, keine überlappt
-        ersetzt = {t for t in tasten[0] - tasten[1] if (dict(t)["seite"], dict(t)["code"]) in ((2, 10), (2, 1), (2, 4), (99, 1), (99, -1))}
-        self.assertEqual(len(ersetzt), 7)
+        # jetzt „Rezept“: sieben Zeilen, je − und + an den ESP (228–241), jede Fläche mindestens 48 hoch und 80 breit, keine
+        # überlappt; der Pfeil führt zum Rezept (31) zurück statt ins Menü
+        ersetzt = {t for t in tasten[0] - tasten[1] if (dict(t)["seite"], dict(t)["code"]) in ((2, 10), (2, 1), (2, 4), (99, 1), (99, -1), (99, 4))}
+        self.assertEqual(len(ersetzt), 8)
         rechtecke = {t["code"]: tuple(t["rechteck"]) for t in self.satz["tasten"] if t["seite"] == 99 and t["code"] >= 200}
         self.assertEqual(rechtecke, {228 + 2 * z + p: (228 if p else 136, 96 + 48 * z, 319 if p else 227, 143 + 48 * z) for z in range(7) for p in (0, 1)})
         self.assertLessEqual(tasten[0] - ersetzt, tasten[1])
         dazu = {(dict(t)["seite"], dict(t)["code"]) for t in tasten[1] - tasten[0]}
-        self.assertEqual(dazu, {(2, 10), (2, 103), (2, 144), (2, 1), (2, 4), (2, 180)} | {(99, c) for c in (58, *range(228, 242))} | {(3, c) for c in (216, 217, 218)} | {(s, 32) for s in (10, 18, 19, 20)} | {(s, 48) for s in range(100) if s not in belegt})
+        self.assertEqual(dazu, {(2, 10), (2, 103), (2, 144), (2, 1), (2, 4), (2, 180)} | {(99, c) for c in (31, 58, *range(228, 242))} | {(3, c) for c in (216, 217, 218)} | {(s, 32) for s in (10, 18, 19, 20)} | {(s, 48) for s in range(100) if s not in belegt})
 
     # ------------------------------------------------------------ Eine Regel für alle Seiten („da fehlt noch Continuity“)
     def test_pfeil_titel_keine_leiste(self):
@@ -540,7 +541,7 @@ class RocketEigen(unittest.TestCase):
 
     # ------------------------------------------------------------ Menü mit der Zeile „Aufheizen“
     # (Name, Code) der zehn Zeilen von oben nach unten. Zehn passen nur mit 41 px (eigen › tipp_min, wie „Kleines Display“)
-    MENUE = [("Heizkessel", 1), ("Aufheizen", 104), ("Shot-Ziel", None), ("Vorbrühen", None), ("ECO", 9), ("Kalender", 26), ("Shots", 181),
+    MENUE = [("Heizkessel", 1), ("Aufheizen", 104), ("Rezepte", 178), ("Vorbrühen", None), ("ECO", 9), ("Kalender", 26), ("Shots", 181),
              ("Wassereinlauf", None), ("Anzeigen", 55), ("Wartung", 150)]
 
     def test_kaffee_balken_bis_100(self):
@@ -606,11 +607,11 @@ class RocketEigen(unittest.TestCase):
 
     def test_menue_werte_wandern_mit(self):
         ruhe = self.menue()
-        for mehr, box in (({"x1101": 0}, (240, 228, 310, 269)), ({"x1102": 1}, (240, 269, 310, 310)),
-                          ({"x39f3": 6}, (190, 146, 304, 187))):
+        for mehr, box in (({"x1101": 0}, (240, 228, 310, 269)), ({"x1102": 1}, (240, 269, 310, 310))):
             diff = ImageChops.difference(self.menue(**mehr), ruhe).getbbox()
             self.assertIsNotNone(diff, mehr)
             self.assertTrue(box[0] <= diff[0] and box[1] <= diff[1] and diff[2] <= box[2] and diff[3] <= box[3], (mehr, diff))
+        self.assertIsNone(ImageChops.difference(self.menue(x39f3=9), ruhe).getbbox())      # „Rezepte“ zeigt keine Zeit mehr
 
     def test_aufheizen_seiten(self):
         for seite, codes in ((29, [102, 103, 105, 106, 107, 108, 109, 110]), (30, [102, 108, 109])):
@@ -678,7 +679,7 @@ class RocketEigen(unittest.TestCase):
                     52: [55, *range(125, 136)], 34: [11, 55, 57, 142, 143], 51: [55, *range(136, 142)]}
     # „Uhrzeit“ (57): Quelle, dann je Zeile − und +
     SEITEN_CODES[57] = [34, *range(204, 216)]
-    # „Ende des Bezugs“ (58): von „Shot-Ziel“ und zurück dorthin
+    # „Ende des Bezugs“ (58): von „Rezept“ (99) und zurück dorthin
     SEITEN_CODES[58] = [99, *range(219, 227)]
     KOPF = {58: "Ende des Bezugs", 57: "Uhrzeit", 55: "Anzeigen", 32: "Großes Display", 52: "Kleines Display", 34: "Region", 51: "Status-LED"}
 
@@ -779,7 +780,7 @@ class RocketEigen(unittest.TestCase):
                 57: {0x3D20, 0x3D46, 0x3D47}, 58: {0x3F00, 0x3F1D}, 99: {0x3F20}}
         for seite, vps in soll.items():
             self.assertEqual({e["vp"] for e in self.satz["elemente"][seite]} - {0x1100}, vps, seite)
-        self.assertEqual(self.r["eigen"]["esp_vps"], [[0x3000, 0x317F], [0x3800, 0x3848], [0x3900, 0x3FB7]])
+        self.assertEqual(self.r["eigen"]["esp_vps"], [[0x3000, 0x317F], [0x3800, 0x3848], [0x3900, 0x3FF3]])
 
     def test_qr_zeichnet_das_display(self):
         # Typ 0x25 zuletzt auf seiner Seite: Liest ihn das Display nicht, steht alles andere trotzdem da
@@ -937,9 +938,9 @@ class RocketEigen(unittest.TestCase):
         # Seite, die das Display selbst wechselt (Vorbrühen): ohne Eintrag darf dort kein Feld des ESP stehen, mit Eintrag
         # braucht sie den Weg hin und zurück
         text = QUELLE.read_text(encoding="utf-8")
-        self.assertIn("auf den Seiten [99], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_vorab: [99]", "esp_vorab: []")))
-        self.assertIn("auf den Seiten [50], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_selbst: [50, 51, 52, 53, 55, 57, 58]", "esp_selbst: []")))
-        self.assertIn("Seite 38: das Display wechselt nicht selbst", self.pruefer(yaml=text.replace("esp_selbst: [50, 51, 52, 53, 55, 57, 58]", "esp_selbst: [50, 51, 52, 53, 55, 57, 58, 38]")))
+        self.assertIn("auf den Seiten [99], die er nicht zeigen darf", self.pruefer(yaml=text.replace("57, 58, 99]", "57, 58]")))
+        self.assertIn("auf den Seiten [50], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99]", "esp_selbst: []")))
+        self.assertIn("Seite 38: das Display wechselt nicht selbst", self.pruefer(yaml=text.replace("esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99]", "esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99, 38]")))
 
     def test_probe_seite_fuer_unmoeglichen_fehler(self):
         with tempfile.TemporaryDirectory() as tmp:

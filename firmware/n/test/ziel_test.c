@@ -291,12 +291,6 @@ static void bezug(void)
     }
     PRUEFE(api(k, "PUT", "rezepte/aktiv", "{\"id\":1}", NULL) == 200, "wieder anwenden");
     PRUEFE(gespeichert && !strstr(gespeichert, "ziel_hand"), "nach dem Anwenden noch gespeichert");
-    // „Aktuelle Werte übernehmen“ am Display nimmt den Handgriff ebenso zurück, auch nach einem Neustart
-    SETZEN(k, "{\"shot.ziel_von_s\":19}", 200);
-    PRUEFE(gespeichert && strstr(gespeichert, "\"ziel_hand\":true"), "zweiter Handgriff nicht gespeichert");
-    PRUEFE(nrz_shots_uebernehmen(k, 1), "übernehmen");
-    PRUEFE(!k->rz.ziel_hand && gespeichert && !strstr(gespeichert, "ziel_hand"), "nach dem Übernehmen noch gespeichert: %s", gespeichert);
-    PRUEFE(api(k, "PUT", "rezepte/aktiv", "{\"id\":1}", NULL) == 200, "noch einmal anwenden");
     // Zielzeit im Rezept in denselben Grenzen und derselben Reihenfolge wie die Regel
     PRUEFE(api(k, "PUT", "rezepte/1", "{\"ziel_von_s\":22}", NULL) == 400, "von = bis im Rezept");
     PRUEFE(api(k, "PUT", "rezepte/1", "{\"ziel_bis_s\":61}", NULL) == 400, "über 60 s im Rezept");

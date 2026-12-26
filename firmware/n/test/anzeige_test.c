@@ -160,6 +160,7 @@ static bool shots_auf(int b, uint8_t s)
     case NSH_B_ENDE: return s == 4 || s == 58 || s == 99;
     }
     if (b >= NSH_B_WAAGE && b < NSH_B_ENDE) return s == 2 || s == 3 || s == 36;
+    if (b >= NSH_B_WERTE && b < NSH_B_ANZAHL) return s == 4 || s == 31 || s == 58 || s == 99;
     return false;
 }
 static bool block_auf(int b, uint8_t seite)   // gehört der Block zur Seite?
@@ -170,6 +171,7 @@ static bool block_auf(int b, uint8_t seite)   // gehört der Block zur Seite?
 }
 static int block_vp(uint16_t vp)
 {
+    if (vp >= NSH_VP_WERTE) return NANZ_BL_SHOTS + NSH_B_WERTE + (vp < NSH_VP_WERTE + 32 ? 0 : (vp - NSH_VP_WERTE - 2) / 30);
     if (vp >= NSH_VP_ENDE) return NANZ_BL_SHOTS + NSH_B_ENDE;
     if (vp >= NSH_VP_WAAGE_TEXT) return NANZ_BL_SHOTS + NSH_B_WAAGE_TEXT + (vp < NSH_VP_WAAGE_TEXT + 32 ? 0 : (vp - NSH_VP_WAAGE_TEXT - 2) / 30);
     if (vp >= NSH_VP_WAAGE) return NANZ_BL_SHOTS + NSH_B_WAAGE;
@@ -569,7 +571,7 @@ static int erwartet(int seite, int code)
     if (seite == 35 && code == 157) return 36;
     if (code == 158) return seite == 35 ? 4 : seite == 36 ? 35 : 0;
     if (seite == 32 && code == 174) return 38;
-    if (seite == 4 && code == 181) return 26;                       // Menüzeile „Shots“
+    if (seite == 4 && (code == 181 || code == 178)) return 26;      // Menüzeilen „Shots“ und „Rezepte“
     if (seite == 4 && code == 26) return 10;
     if (seite == 4 && code == 44) return 24;
     if (seite == 4 && code == 104) return 30;                       // ohne Mühle: „Aufheizen“ ohne Mühlenteil
@@ -2554,34 +2556,76 @@ static void c_muehle_taste(void *ctx)
     g_stand = g_stand == 2 ? 1 : 2;
 }
 
-// Taste der Waage links neben Ein/Aus: ob sie beim Bezug mitmacht (waage.beim_bezug), nicht ob sie gerade Strom hat
+// Taste der Waage links neben Ein/Aus: Gold heißt, sie ist wirklich an („zeigt eine aktive Waage, obwohl sie aus
+// ist“). Ein Tipp schaltet sie; ob sie beim Bezug mitmacht, bleibt eine Regel, und nur wer sie einschaltet, setzt die auf „an“
+static int g_waage_n, g_waage_an;
+static void c_waage_schalten(void *ctx, bool an)
+{
+    PRUEFE(ctx == &g_waage_n, "Zeiger");
+    g_waage_n++;
+    g_waage_an = an;
+}
+static void c_waage_warte(int ms)                 // sie schickt alle 200 ms ein Gewicht
+{
+    for (int i = 0; i < ms; i += 200) {
+        static uint16_t nr;
+        n_waage_probe(K, T, &(nwg_probe_t){.start = 5, .nr = ++nr, .ms = (uint32_t)T, .cg = 1200, .ok = true});
+        c_warte(200);
+    }
+}
 static void kern_waage_taste(void)
 {
     c_start("Waage oben links", RR_G_ORIGINALPLATINE, NULL);
     g_st.waage_cg = INT32_MIN;                    // wie die Originalplatine: keine eigene Waage
+    g_waage_n = 0;
+    nanz_kern_waage(A, &g_waage_n, c_waage_schalten);
     c_warte(1000);
     PRUEFE(M.seite == 2 && M.vp[0x305A] == 0, "ohne Waage: %d", M.vp[0x305A]);
     c_druecke(144);
-    PRUEFE(M.vp[0x305A] == 0 && !strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an"), "ohne Waage bleibt die Regel");
+    PRUEFE(M.vp[0x305A] == 0 && !g_waage_n, "ohne Waage schaltet nichts");
     nwk_netz_t n = {.eingerichtet = true, .verbunden = true, .schlaeft = true};
     n_waage_netz(K, &n);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.beim_bezug\":\"aus\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
     c_warte(1000);
-    PRUEFE(M.vp[0x305A] == 2, "schläft, macht aber mit: %d", M.vp[0x305A]);
+    PRUEFE(M.vp[0x305A] == 1, "verbunden, aber aus: %d", M.vp[0x305A]);
+    c_druecke(144);                               // der Wunsch steht sofort da
+    PRUEFE(g_waage_n == 1 && g_waage_an && M.vp[0x305A] == 2 && M.seite == 2, "ein: %d × %d, %d", g_waage_n, g_waage_an, M.vp[0x305A]);
+    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an"), "wer sie einschaltet, will sie auch beim Bezug");
+    c_warte(9000);
+    PRUEFE(M.vp[0x305A] == 1, "sie ging nicht an: %d", M.vp[0x305A]);
     c_druecke(144);
-    PRUEFE(M.vp[0x305A] == 1 && !strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "aus") && M.seite == 2, "aus: %d", M.vp[0x305A]);
-    c_druecke(144);
-    PRUEFE(M.vp[0x305A] == 2 && !strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an") && M.vp[0x303D] == 0, "ein: %d", M.vp[0x305A]);
+    n.schlaeft = false;
+    n_waage_netz(K, &n);
+    c_waage_warte(9000);
+    PRUEFE(g_waage_n == 2 && M.vp[0x305A] == 2, "an: %d", M.vp[0x305A]);
     n.verbunden = false;                          // kurze Lücke im WLAN: kein „?“
     n_waage_netz(K, &n);
     c_warte(5000);
     PRUEFE(M.vp[0x305A] == 2, "kurze Lücke: %d", M.vp[0x305A]);
+    n.verbunden = true;
+    n_waage_netz(K, &n);
+    c_waage_warte(1000);
+    PRUEFE(M.vp[0x305A] == 2, "wieder da: %d", M.vp[0x305A]);
+    c_druecke(144);
+    PRUEFE(g_waage_n == 3 && !g_waage_an && M.vp[0x305A] == 1, "aus: %d × %d, %d", g_waage_n, g_waage_an, M.vp[0x305A]);
+    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "an"), "beim nächsten Bezug geht sie wieder an");
+    n.schlaeft = true;
+    n_waage_netz(K, &n);
+    c_warte(9000);
+    PRUEFE(M.vp[0x305A] == 1, "bleibt aus: %d", M.vp[0x305A]);
+    n.verbunden = false;
+    n_waage_netz(K, &n);
+    c_warte(5000);
+    PRUEFE(M.vp[0x305A] == 1, "kurze Lücke, war aus: %d", M.vp[0x305A]);
     c_warte(6000);
     PRUEFE(M.vp[0x305A] == 3, "weg: %d", M.vp[0x305A]);
-    c_druecke(144);                               // auch dann lässt sich der Bezug von Hand beenden
-    PRUEFE(M.vp[0x305A] == 1, "weg und aus: %d", M.vp[0x305A]);
+    c_druecke(144);
+    PRUEFE(g_waage_n == 3 && M.vp[0x305A] == 3, "nicht verbunden: nichts zu schalten");
+    n.verbunden = true;
+    n_waage_netz(K, &n);
     c_menue();
     c_druecke(144);
-    PRUEFE(!strcmp(nk_regel_text(K, "waage.beim_bezug", "?"), "aus"), "gilt nur auf der Hauptseite");
+    PRUEFE(g_waage_n == 3, "gilt nur auf der Hauptseite");
 }
 
 static void kern_muehle(void)
@@ -2942,6 +2986,82 @@ static void kern_rezeptwerte(void)
     PRUEFE(nk_regel_zahl(K, "shot.ziel_von_s", 0) == 26 && nk_regel_zahl(K, "shot.ziel_bis_s", 0) == 31, "Regeln %g–%g",
            nk_regel_zahl(K, "shot.ziel_von_s", 0), nk_regel_zahl(K, "shot.ziel_bis_s", 0));
     PLATINE_PRUEFE(94, 1, 500, 3500);
+}
+
+// „Bearbeiten“ auf 31: 99 und 58 stellen das gewählte Rezept, auch wenn gerade ein anderes aktiv ist. Die Maschine bleibt, wie sie ist
+static void kern_bearbeiten(void)
+{
+    g_fw = 0x0110;
+    c_start("Rezept bearbeiten, das nicht aktiv ist", RR_G_ORIGINALPLATINE, NULL);
+    c_warte(3000);
+    // Ohne Rezept steht oben „Ohne Rezept“, dahinter alle; die Seite zeigt die allgemeinen Werte
+    c_menue();
+    c_druecke(NSH_T_MENUE_REZEPTE);
+    PRUEFE(M.seite == 26 && M.vp[NSH_VP_SCHALTER] == 1 && M.vp[NSH_VP_LISTE + 4], "Menü → %d, Reiter %d", M.seite, M.vp[NSH_VP_SCHALTER]);
+    c_druecke(NSH_T_ZEILE);
+    c_warte(1500);                                // beim ersten Mal gehen erst alle Zeichen der Seite hinaus
+    PRUEFE(M.seite == 31 && M.vp[NSH_VP_KNOEPFE + 1] == 2 && M.vp[NSH_VP_REZEPT + 4], "Ohne Rezept: Seite %d, %d Kopien", M.seite, M.vp[NSH_VP_KNOEPFE + 1]);
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(900);
+    taste(WERT_PLUS(AUSBEUTE)), c_warte(300);
+    M.taste_ms = T, seite_setzen(58);
+    c_warte(900);
+    c_druecke(220);
+    PRUEFE(nk_regel_zahl(K, "shot.ausbeute_g", 0) == 30 && !strcmp(nk_regel_text(K, "shot.ende_art", ""), "gewicht"), "ohne Rezept gelten die Regeln");
+
+    PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Crema\",\"dosis_g\":18,\"ausbeute_g\":38,\"ziel_von_s\":23,\"ziel_bis_s\":28,\"kaffee_soll\":95}",
+                  g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Huila\",\"dosis_g\":16,\"ausbeute_g\":45,\"ziel_von_s\":30,\"ziel_bis_s\":35,\"kaffee_soll\":91}",
+                  g_t, sizeof g_t) < 300, "POST: %s", g_t);
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":1}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
+    M.taste_ms = T, seite_setzen(4);
+    c_warte(6000);
+    const uint32_t aktiv = zeile_99(NSH_W_KAFFEE);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"shot.warn_ab_s\":40}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    c_druecke(NSH_T_MENUE_REZEPTE);
+    nsh_zeile_t z[NSH_ZEILEN];
+    PRUEFE(nrz_shots_liste(K, false, 0, z) == 2, "mit aktivem Rezept keine Zeile „Ohne Rezept“");
+    c_druecke(NSH_T_ZEILE + (z[1].id == 2));
+    PRUEFE(M.seite == 31 && !M.vp[NSH_VP_KNOEPFE], "Huila: Seite %d", M.seite);
+    c_warte(3000);
+    PRUEFE(zeile_99(NSH_W_KAFFEE) != aktiv, "99 steht nicht schon im Voraus bereit");
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(300);
+    taste(WERT_PLUS(DOSIS)), c_warte(100), taste(WERT_MINUS(AUSBEUTE)), c_warte(100), taste(WERT_MINUS(KAFFEE)), c_warte(100);
+    for (int i = 0; i < 8; i++) taste(WERT_PLUS(BIS)), c_warte(100);
+    M.taste_ms = T;
+    c_warte(4000);
+    const nrz_rezept_t *h = nrz_rezept(K, 2);
+    PRUEFE(h->dosis == 165 && h->ausbeute == 440 && h->kaffee == 90 && h->von == 30 && h->bis == 43, "Huila %d %d %d %d–%d", h->dosis, h->ausbeute, h->kaffee, h->von, h->bis);
+    REZEPT_PRUEFE(180, 380, 23, 28, 95);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9500 && nk_regel_zahl(K, "shot.warn_ab_s", 0) == 40, "Maschine verstellt: %d, %g", (int)g_einst[RR_E_SOLL_KAFFEE],
+           nk_regel_zahl(K, "shot.warn_ab_s", 0));
+    M.taste_ms = T, seite_setzen(58);
+    c_warte(900);
+    c_druecke(222), c_druecke(224), c_druecke(225);
+    h = nrz_rezept(K, 2);
+    PRUEFE(h->ende_art == NWG_ART_ZUERST + 1 && h->ausbeute == 450 && h->bis == 42 && M.vp[NSH_VP_ENDE + 29] == 4, "Ende: %d, %d, %d, %d", h->ende_art, h->ausbeute, h->bis,
+           M.vp[NSH_VP_ENDE + 29]);
+    PRUEFE(!nrz_aktiv(K)->ende_art && nrz_aktiv(K)->ausbeute == 380 && nrz_aktiv(K)->bis == 28, "das aktive bleibt");
+    // In der App gelöscht, während es am Display offen ist: kein Tipp darf ein anderes treffen
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(900);
+    PRUEFE(c_rest("POST", "/api/v1/rezepte/2/loeschen", NULL, g_t, sizeof g_t) == 200, "löschen: %s", g_t);
+    c_warte(900);
+    PRUEFE(!werte_vp(NSH_WERTE_NAME)[2], "der Name bleibt stehen");
+    taste(WERT_PLUS(DOSIS)), c_warte(300);
+    M.taste_ms = T, seite_setzen(58);
+    c_warte(900);
+    c_druecke(220), c_druecke(224), c_druecke(226);
+    c_warte(2500);
+    REZEPT_PRUEFE(180, 380, 23, 28, 95);
+    PRUEFE(!nrz_aktiv(K)->ende_art && nk_regel_zahl(K, "shot.ausbeute_g", 0) == 30, "gelöscht: %d, %g", nrz_aktiv(K)->ende_art, nk_regel_zahl(K, "shot.ausbeute_g", 0));
+    // Zurück auf der Hauptseite ist die Wahl vergessen
+    M.taste_ms = T, seite_setzen(2);
+    c_warte(900);
+    M.taste_ms = T, seite_setzen(99);
+    c_warte(900);
+    PRUEFE(zeile_99(NSH_W_KAFFEE) == aktiv, "wieder das aktive");
 }
 
 static void kern_anzeigen(void)
@@ -3908,6 +4028,7 @@ static void teil_c(const char *pfad)
     kern_waage_taste();
     kern_durchwaermen();
     kern_anzeigen();
+    kern_bearbeiten();
     kern_rezeptwerte();
     kern_monate();
     kern_wartung();

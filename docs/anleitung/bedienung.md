@@ -46,13 +46,13 @@ Der Aufbau folgt dem Original. Die Nummern sind die Seitennummern im Display.
 
 **Zurück** geht es auf jeder Menü- und Einstellungsseite über den Pfeil oben links. Die Leiste unten gibt es nur auf der Hauptseite; „Soll“ öffnet die Seite Heizkessel (ab ESP 0.3.7, davor hatte sie eine eigene Leiste).
 
-**Menü:** Heizkessel, Aufheizen, Rezept (alle Werte des aktiven Rezepts, jeder mit − und +), Vorbrühen, ECO, Kalender, Shots, Wassereinlauf, Anzeigen, Wartung. Die Uhrzeit steht unter Anzeigen › Region. Über das ⓘ im Menü kommst du zu „Weitere Einstellungen“.
+**Menü:** Heizkessel, Aufheizen, Rezepte (die Übersicht), Vorbrühen, ECO, Kalender, Shots (der Verlauf), Wassereinlauf, Anzeigen, Wartung. Die Uhrzeit steht unter Anzeigen › Region. Über das ⓘ im Menü kommst du zu „Weitere Einstellungen“.
 
-**Shots** (ab ESP 0.3.3 mit neuem Displaysatz): vierte Taste unten auf der Hauptseite oder Menü › Shots. Oben wechselst du zwischen „Rezepte“ und „Verlauf“.
+**Shots** (ab ESP 0.3.3 mit neuem Displaysatz): vierte Taste unten auf der Hauptseite, im Menü die Zeilen „Rezepte“ und „Shots“. Oben wechselst du zwischen „Rezepte“ und „Verlauf“.
 
-- **Rezept antippen:** „Verwenden“ stellt Temperatur, Vorbrühen und Shot-Ziel in einem ein, „Als Standard“ macht es zum Standardrezept, „Aktuelle Werte übernehmen“ (zweimal tippen) schreibt die jetzigen Einstellungen ins Rezept. Ab ESP 0.3.7 steht auf der Taste selbst, was gilt: „✓ Aktiv“, „✓ Standard“. Läuft gerade ein Bezug, steht dort „Nach dem Bezug“, und es gilt danach.
+- **Rezept antippen:** „Verwenden“ stellt Temperatur, Vorbrühen und Shot-Ziel in einem ein, „Als Standard“ macht es zum Standardrezept, „Bearbeiten“ (ab ESP 0.4.5) öffnet alle Werte mit − und +, dazu unter „Ende“, ob der Bezug von Hand, nach Gewicht oder nach Zeit endet. Ab ESP 0.3.7 steht auf der Taste selbst, was gilt: „✓ Aktiv“, „✓ Standard“. Läuft gerade ein Bezug, steht dort „Nach dem Bezug“, und es gilt danach.
 - **Shot antippen:** mit Sternen bewerten oder „Als Rezept speichern“. Nach einem neuen Shot öffnet die Taste zehn Minuten lang gleich den Verlauf. Er zeigt die 10 neuesten Shots, in der App stehen alle.
-- Die Taste schaltest du unter Anzeigen › Großes Display ab. Neue Rezepte und Namen legst du in der App an, alle Werte des aktiven Rezepts änderst du auch unter Menü › Rezept (ab ESP 0.4.2).
+- Die Taste schaltest du unter Anzeigen › Großes Display ab. Neue Rezepte und Namen legst du in der App an.
 
 ![Seiten „Shots“: Rezepte, ein Rezept, Verlauf, ein Shot](../readme/2026/display_shots.png)
 
@@ -74,7 +74,7 @@ Sprachen: Deutsch, Englisch, Italienisch, Französisch, Schwedisch, umzustellen 
 
 ![Hauptseite, Bezug, Menü, Kalender, Aufheizen](../readme/2026/display_kontaktbogen_1.png)
 
-![Temperaturen, Rezept mit allen Werten, Vorbrühen, Status-LED, Standby](../readme/2026/display_kontaktbogen_3.png)
+![Temperaturen, Rezept bearbeiten, Ende des Bezugs, Vorbrühen, Standby](../readme/2026/display_kontaktbogen_3.png)
 
 ## Wartung und Rückspülen
 
@@ -138,7 +138,8 @@ Wahlweise über eine smarte Steckdose im eigenen WLAN (Shelly, auch mit shelly-h
 Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › An der Maschine › Waage › Waage suchen**, dann die gefundene antippen. Es gehen eine Half Decent Scale im WLAN und eine Waage mit der eigenen Software dieses Projekts.
 
 - **Das Rezept bestimmt:** Kaffeemenge, Zielgewicht (Ausbeute), Zeit von–bis und das Ende des Bezugs: „Gewicht“, „Zeit“ oder „Was zuerst eintritt“. Die Zeitgrenze ist das „bis“ des Shot-Ziels. Ohne aktives Rezept stellst du dieselben Werte oben im Reiter Kaffee ein, ab Werk ist das Ende „Aus“.
-- **Einmal ohne Waage:** Taste oben links am großen Display oder „Waage beim Bezug nutzen“ im Reiter Kaffee (ab ESP 0.4.1). Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
+- **Taste oben links am großen Display** (ab ESP 0.4.5): schaltet die Waage ein und aus. Gefüllt heißt an, „?“ heißt nicht erreichbar. Mit dem Hebel geht sie von selbst an.
+- **Ohne Waage beziehen:** im Rezept unter „Ende“ „Von Hand“ wählen oder in der App „Waage beim Bezug nutzen“ im Reiter Kaffee ausschalten. Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
 - **Ablauf:** Tasse auf die Waage, Hebel hoch. Die Waage geht an, die Pumpe stoppt von selbst. Danach den Hebel herunter, erst dann hört das Tropfen ganz auf.
 - **Im Bezug** änderst du am großen Display und in der App das Ziel oder schaltest „Automatik“ aus. Dann endet er nur am Hebel.
 - **Nachtropfen:** Die Maschine stoppt früher und lernt mit jedem Bezug, um wie viel. Der erste Bezug darf mehrere Gramm danebenliegen, die nächsten zwei, drei noch ein wenig. Gewogen ist er, sobald kein Strahl mehr läuft; die letzten Tropfen zählen nicht.

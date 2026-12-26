@@ -49,6 +49,20 @@ figcaption{color:var(--matt);font-size:14px;margin-top:10px}
 .punkte{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:30px 40px;margin-top:30px}
 .punkte p{margin:0;color:var(--matt);font-size:15px}
 .hell .punkte p{color:#6d5340}
+.neu{padding-block:clamp(48px,7vw,110px)}
+.neu>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(28px,5vw,80px);align-items:center}
+.neu h2{font-size:clamp(34px,4.8vw,60px);margin-bottom:20px}
+.neu h2 b{display:block;color:var(--crema);font-weight:600}
+.neu p{font-size:18px}
+.neu ul{margin:22px 0 0;padding:0;list-style:none;border-top:1px solid var(--linie)}
+.neu li{padding:14px 0;border-bottom:1px solid var(--linie);color:var(--matt)}
+.neu li b{color:var(--creme);font-weight:600}
+.paar{display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,28px)}
+.paar img{box-shadow:0 30px 60px #000a;border:1px solid #6b4a36;border-radius:clamp(14px,2vw,24px)}
+.paar .h{width:45%}.paar .d{width:49%}
+.neu.um .paar{order:-1}
+.neu.a{background:radial-gradient(80% 90% at 74% 50%,#4a240d 0,#241208 55%,var(--bg) 100%)}
+.neu.b{background:radial-gradient(80% 90% at 26% 50%,#3a1d0c 0,#1c0e07 60%,var(--tief) 100%)}
 .plan{margin-top:30px;overflow-x:auto}
 .plan svg{display:block;min-width:720px;width:100%;height:auto}
 .plan text{font-family:inherit;fill:var(--creme)}
@@ -60,8 +74,8 @@ figcaption{color:var(--matt);font-size:14px;margin-top:10px}
 .warn{background:#7c2412}
 .warn p{color:#ffe3d3}
 footer{background:var(--tief);color:var(--matt);font-size:14px}
-@media(max-width:760px){.held,.zwei{grid-template-columns:minmax(0,1fr)}.reihe{grid-auto-columns:64%}
-.vgl thead{display:none}.vgl tr{display:block;padding:14px 0;border-bottom:1px solid #dcc9ac}.vgl td{display:block;border:0;padding:2px 0;width:auto!important}.vgl td:nth-child(2)::before{content:"Original: "}.vgl td:nth-child(3)::before{content:"Jetzt: ";font-weight:600}}
+@media(max-width:760px){.held,.zwei,.neu>div{grid-template-columns:minmax(0,1fr)}.neu.um .paar{order:0}.reihe{grid-auto-columns:64%}
+.vgl thead{display:none}.vgl tr{display:block;padding:14px 0;border-bottom:1px solid #dcc9ac}.vgl td{display:block;border:0;padding:2px 0;width:auto!important}.vgl td:empty{display:none}.vgl td:nth-child(2)::before{content:"Original: "}.vgl td:nth-child(3)::before{content:"Jetzt: ";font-weight:600}}
 </style>
 </head>
 <body>
@@ -70,7 +84,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   <div class="held">
     <div>
       <h1>Deine R58 kann viel mehr</h1>
-      <p>Ab Werk weiß sie es nur nicht. Neue Software auf der Originalplatine und ein kleiner ESP32 machen daraus eine Maschine, die warm ist, wenn du aufstehst, deinen Shot bis ins Ziel mitzählt, mit Apple Home spricht und Updates über WLAN bekommt.</p>
+      <p>Ab Werk weiß sie es nur nicht. Neue Software auf der Originalplatine und ein kleiner ESP32 machen daraus eine Maschine, die warm ist, wenn du aufstehst, beim Zielgewicht von selbst stoppt, die Mühle mitschaltet, mit Apple Home spricht und Updates über WLAN bekommt.</p>
       <div class="wege">
         <a class="knopf" href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/anleitung/aufsetzen.md">Selbst bauen</a>
         <a href="demo/index.html">Selbst ausprobieren</a>
@@ -85,8 +99,63 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   </div>
 </header>
 
-<section id="kann">
-  <h2>Das kann sie danach</h2>
+<section class="neu a" id="kann"><div>
+  <div>
+    <h2>Hebel hoch. <b>Sie hört selbst auf.</b></h2>
+    <p>Eine Waage unter der Tasse, per WLAN verbunden. Bei deinem Zielgewicht stoppt die Pumpe von selbst. Tarieren musst du nichts.</p>
+    <ul>
+      <li><b>Geht mit dem Hebel an</b> und zwei Minuten nach dem Bezug wieder aus.</li>
+      <li><b>Kennt das Nachtropfen.</b> Sie stoppt früher und lernt aus jedem Bezug dazu.</li>
+      <li><b>Kein verdorbener Shot.</b> Bricht das WLAN ab, läuft der Bezug weiter, bis du den Hebel umlegst.</li>
+      <li><b>Welche Waage?</b> Eine Half Decent Scale oder eine umgebaute Timemore mit eigener Software. Ihr Bauplan bekommt ein eigenes Repo.</li>
+    </ul>
+  </div>
+  <div class="paar"><img class="h" src="readme/2026/app_waage.png" alt="App: Gewicht, Durchfluss und Kurve im laufenden Bezug"><img class="d" src="readme/2026/display_waage.png" alt="Großes Display: Zeit, Gramm und ein Glas mit Ziellinie"></div>
+</div></section>
+
+<section class="neu b um"><div>
+  <div>
+    <h2>Ein Rezept. <b>Alles steht richtig.</b></h2>
+    <p>Dosis, Ausbeute, Zeit, Temperatur, Vorbrühen und wann Schluss ist. Ein Tipp stellt die ganze Maschine darauf um.</p>
+    <ul>
+      <li><b>Bis zu 20 Stück,</b> eins davon als Standard für jeden Morgen.</li>
+      <li><b>Mit oder ohne Waage:</b> Jedes Rezept endet von Hand, nach Gewicht, nach Zeit oder was zuerst eintritt.</li>
+      <li><b>Am Display und in der App</b> änderst du jeden Wert.</li>
+      <li><b>Zum Tauschen:</b> Rezepte gibst du als Datei weiter.</li>
+    </ul>
+  </div>
+  <div class="paar"><img class="d" loading="lazy" src="readme/2026/display_bearbeiten.png" alt="Großes Display: Rezept bearbeiten, jeder Wert mit Minus und Plus"><img class="d" loading="lazy" src="readme/2026/display_ende.png" alt="Großes Display: Ende des Bezugs von Hand, nach Gewicht oder nach Zeit"></div>
+</div></section>
+
+<section class="neu a"><div>
+  <div>
+    <h2>Maschine an. <b>Mühle an.</b></h2>
+    <p>Die Maschine schaltet deine Mühle selbst. Dafür steckt ein Matter-Controller in ihr, und eine Matter-Steckdose koppelst du direkt mit ihr.</p>
+    <ul>
+      <li><b>Ohne Hub, ohne Konto, ohne Cloud.</b> In Apple Home bleibt die Steckdose trotzdem.</li>
+      <li><b>Zur richtigen Zeit:</b> gleich beim Einschalten oder erst, wenn alles durchgewärmt ist.</li>
+      <li><b>Nie vergessen:</b> Im Standby geht sie aus.</li>
+      <li><b>Geht auch mit</b> Shelly, Tasmota und Meross.</li>
+    </ul>
+  </div>
+  <div class="paar"><img class="h" loading="lazy" src="readme/2026/app_muehle.png" alt="App: Mühle an einer Matter-Steckdose, einschalten wenn durchgewärmt"><img class="d" loading="lazy" src="readme/2026/display_hauptseite.png" alt="Großes Display: Taste der Mühle oben rechts"></div>
+</div></section>
+
+<section class="neu b um"><div>
+  <div>
+    <h2>Rückspülen. <b>Ohne Mitzählen.</b></h2>
+    <p>„Start“ tippen, den Rest sagt das Display an: Hebel hoch, großer Countdown, Hebel runter, Sieb ausspülen.</p>
+    <ul>
+      <li><b>Ein Schritt nach dem anderen,</b> erst mit Reiniger, dann mit klarem Wasser.</li>
+      <li><b>Vorbrühen setzt aus,</b> solange du spülst.</li>
+      <li><b>Erinnert dich</b> ans Rückspülen, an den Wasserfilter und ans Entkalken.</li>
+    </ul>
+  </div>
+  <div class="paar"><img class="d" loading="lazy" src="readme/2026/display_spuelen.png" alt="Großes Display: Hebel hoch"><img class="d" loading="lazy" src="readme/2026/display_spuelzug.png" alt="Großes Display: großer Countdown beim Rückspülen"></div>
+</div></section>
+
+<section id="alles">
+  <h2>Und das kann sie auch</h2>
   <img class="film" src="readme/2026/film.webp" alt="Film: vom Aufheizen bis zum Shot in der App und auf den Displays">
   <div class="kann" id="zeig"></div>
 </section>
@@ -125,8 +194,8 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
       </g>
       <rect x="630" y="150" width="230" height="140" rx="18" fill="#f0a650"/>
       <g font-size="17" font-weight="600"><text x="32" y="116">Im Heimnetz</text><text x="342" y="168">ESP32 auf Z1</text><text x="652" y="50">Großes Display</text><text x="652" y="360">Kleines Display</text><text x="912" y="116">Maschine</text><text x="652" y="188" style="fill:#1d0e06">Hauptplatine</text></g>
-      <g font-size="15"><text x="32" y="152">App im Browser</text><text x="32" y="180">Apple Home (Matter)</text><text x="32" y="208">Homebridge</text><text x="32" y="236">Home Assistant (MQTT)</text><text x="32" y="264">Smarte Steckdose</text><text x="32" y="284">der Mühle</text>
-        <text x="342" y="198">WLAN, App, Regeln</text><text x="342" y="222">Verlauf, Mühle, Updates</text><text x="342" y="262">hängt an CN4</text>
+      <g font-size="15"><text x="32" y="152">App im Browser</text><text x="32" y="180">Apple Home (Matter)</text><text x="32" y="208">Homebridge</text><text x="32" y="236">Home Assistant (MQTT)</text><text x="32" y="264">Smarte Steckdose</text><text x="32" y="284">der Mühle</text><text x="32" y="312">Waage</text>
+        <text x="342" y="198">WLAN, App, Regeln</text><text x="342" y="222">Verlauf, Waage, Mühle</text><text x="342" y="242">Updates</text><text x="342" y="262">hängt an CN4</text>
         <text x="652" y="78">DWIN, an CN5</text><text x="652" y="386">Shot-Timer, an CN9</text>
         <text x="912" y="152">2 Heizungen</text><text x="912" y="180">Pumpe</text><text x="912" y="208">Ventile</text><text x="912" y="236">Fühler</text><text x="912" y="264">Füllstand</text>
         <g style="fill:#1d0e06"><text x="652" y="216" style="fill:#1d0e06">Regler und Schutz</text><text x="652" y="240" style="fill:#1d0e06">MC9S08PA32A</text><text x="652" y="264" style="fill:#1d0e06">Originalchip</text></g></g>
@@ -134,7 +203,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   </div>
   <div class="punkte">
     <div><h3>Hauptplatine</h3><p>In C neu geschrieben für den Chip, den Rocket verbaut hat. 32 KB Flash, eigener Lader mit Prüfsumme, Hardware-Watchdog.</p></div>
-    <div><h3>ESP32-S3</h3><p>ESP-IDF und Matter. Liefert die App aus, führt Verlauf und Logbuch, schaltet die Mühle und bespielt alle anderen Teile.</p></div>
+    <div><h3>ESP32-S3</h3><p>ESP-IDF und Matter. Liefert die App aus, führt Verlauf und Logbuch, rechnet mit der Waage, schaltet die Mühle und bespielt alle anderen Teile.</p></div>
     <div><h3>Großes Display</h3><p>Eigene Seiten für DWIN DGUS, auf dem Mac aus einer Beschreibung erzeugt und vor dem Aufspielen zurückgelesen.</p></div>
     <div><h3>Kleines Display</h3><p>Der runde Shot-Timer hat einen eigenen kleinen Chip. Auch der läuft mit neuer Software.</p></div>
   </div>
@@ -158,7 +227,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   <h2>Sicherheit zuerst, und zwar geprüft</h2>
   <p class="matt">Hier geht es um 230 V, zwei Heizungen und einen Druckkessel. Deshalb läuft jede Fassung erst am Rechner, bevor sie an die Maschine darf.</p>
   <div class="punkte" style="align-items:start">
-    <div><div class="zahl">60+</div><p>Testteile für den ESP, dazu 500 Prüfungen im Simulator</p></div>
+    <div><div class="zahl">70+</div><p>Testteile für den ESP, dazu 500 Prüfungen im Simulator</p></div>
     <div><div class="zahl">90.000+</div><p>Prüfungen für die Regelsoftware der Hauptplatine an einem Modell mit zwei Kesseln</p></div>
     <div><div class="zahl">92</div><p>Läufe des fertigen Programms in einem Nachbau des Chips, mit 50 absichtlich eingebauten Fehlern als Gegenprobe</p></div>
     <div><div class="zahl">2×</div><p>gebaut wird jede Freigabe, beide Ergebnisse müssen Byte für Byte gleich sein</p></div>
@@ -216,24 +285,25 @@ const V=[
 ["Bereit","Temperatur ablesen","Restzeit bis bereit und frei einstellbares Durchwärmen, danach erscheint die Bohne"],
 ["Vorbrühen","","Pumpe kurz an, Pause, dann der Bezug, Zeiten am Display und in der App (ab 1.12)"],
 ["Shot","Zeit am Display","Zeit auf beiden Displays und in der App, mit einem Shot-Ziel für alle, Verlauf und Statistik"],
-["Rezepte","","Bis zu 20: Dosis, Temperatur, Vorbrühen und Shot-Ziel in einem, Standardrezept, Auswahl am Display, Tauschen per Datei"],
+["Gewicht","","Funkwaage: Stopp nach Gewicht, Zeit oder was zuerst eintritt, lernt das Nachtropfen, Livekurve (ab 1.16)"],
+["Rezepte","","Bis zu 20: Dosis, Ausbeute, Temperatur, Vorbrühen, Shot-Ziel und Ende des Bezugs in einem, Standardrezept, am Display und in der App, Tauschen per Datei"],
 ["Sprache","Am Display","Fünf Sprachen, eine Einstellung für App und beide Displays"],
 ["Uhr","Von Hand stellen","Stellt sich über das Internet oder von Hand, am Display und in der App"],
-["Wartung","","Erinnerungen, geführtes Rückspülen und Tastensperre zum Putzen"],
+["Wartung","","Erinnerungen, Rückspülen Schritt für Schritt mit großem Countdown, Tastensperre zum Putzen"],
 ["Stromverbrauch","","Schätzung in der App, mit Kosten"],
-["Mühle","Nicht eingebunden","Smarte Steckdose geht mit der Maschine an oder erst, wenn durchgewärmt ist, ohne Cloud"],
+["Mühle","Nicht eingebunden","Smarte Steckdose geht mit der Maschine an oder erst, wenn durchgewärmt ist, und im Standby aus. Matter direkt, ohne Hub und ohne Cloud"],
 ["Fehler","Meldung am Display","Klartext mit Ursache, Prüfschritten und Messwerten, dazu Diagnose und Journal"],
 ["Updates","Nicht am Display vorgesehen","Hauptplatine, ESP und beide Displays über WLAN, ohne Aufschrauben"]
 ];
 $("vgl").innerHTML=V.map(z=>"<tr>"+z.map(c=>`<td>${c}</td>`).join("")+"</tr>").join("");
-$("zeig").innerHTML=[["morgen","Warm, wenn du aufstehst"],["shot","Jeder Shot auf die Sekunde"],["regler","Auto-PID: Regler, die selbst lernen"],["beide","Beide Kessel heizen gleichzeitig"],["vorbruehen","Vorbrühen am großen und am kleinen Display"],["kaffee","Rezepte und Logbuch"],["zuhause","Teil deines Zuhauses"],["diagnose","Diagnose im Klartext"],["pflege","Pflege, die sich meldet"],["verlauf","Sehen, was die Kessel tun"],["updates","Updates ohne Aufschrauben"]].map(([d,t])=>`<img loading="lazy" src="readme/2026/zeig_${d}.png" alt="${t}">`).join("");
+$("zeig").innerHTML=[["morgen","Warm, wenn du aufstehst"],["shot","Jeder Shot auf die Sekunde"],["regler","Auto-PID: Regler, die selbst lernen"],["beide","Beide Kessel heizen gleichzeitig"],["vorbruehen","Vorbrühen am großen und am kleinen Display"],["kaffee","Rezepte und Logbuch"],["zuhause","Teil deines Zuhauses"],["diagnose","Diagnose im Klartext"],["verlauf","Sehen, was die Kessel tun"],["updates","Updates ohne Aufschrauben"]].map(([d,t])=>`<img loading="lazy" src="readme/2026/zeig_${d}.png" alt="${t}">`).join("");
 const bild=([d,t])=>`<figure><img loading="lazy" src="readme/2026/${d}" alt="${t}"><figcaption>${t}</figcaption></figure>`;
-$("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
-$("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot im Ziel"],["display_rezepte.png","Rezepte"],["display_kalender.png","Kalender"],["display_muehle.png","Aufheizen und Mühle"],["display_anzeigen.png","Anzeigen"]].map(bild).join("");
+$("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_waage.png","Bezug mit Waage"],["app_rezepte.png","Rezepte"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
+$("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot im Ziel"],["display_waage.png","Bezug mit Waage"],["display_rezepte.png","Rezepte"],["display_rezept.png","Ein Rezept mit allen Werten"],["display_kalender.png","Kalender"],["display_muehle.png","Aufheizen und Mühle"],["display_spuelen.png","Geführtes Rückspülen"],["display_anzeigen.png","Anzeigen"]].map(bild).join("");
 const S=[
-["Läuft an der Maschine",["Eigene Regelsoftware auf der Originalplatine, Version 1.14: Vorbrühen, und die Dampfheizung läuft beim Milchschäumen durch","App mit Rezepten, Verlauf und Stromverbrauch, ESP 0.3.5","Kleines Display mit Shot-Timer und Restzeit beim Vorwärmen, Version 6","Großes Display mit Shots, Uhrzeit, Wartung, Rückspülen und Tastensperre","Updates über WLAN, auch für das große Display"]],
-["Gebaut und am Rechner geprüft",["Home Assistant über MQTT","Plugin für Homebridge","Apple Home über Matter","Mühle über smarte Steckdose"]],
-["Kommt als Nächstes",["Shelly in der Mühle","ESP32 mit äußerer Antenne für besseres WLAN"]]
+["Läuft an der Maschine",["Hauptplatine 1.16: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.4: App mit bis zu 20 Rezepten, Verlauf und Stromverbrauch, MQTT, Kennwort","Mühle an einer Matter-Steckdose, Funkwaage verbunden","Großes Display mit Shots, Rezepten, Uhrzeit, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
+["Gerade in der Erprobung",["ESP 0.4.5 mit neuem großen Display: am Rechner geprüft, wird als Nächstes aufgespielt","Stopp nach Gewicht: Der erste Kaffee lief noch über das Ziel hinaus, seitdem stoppt sie früher","Geführtes Rückspülen: aufgespielt, an der Maschine noch nicht durchgespielt"]],
+["Geplant",["Druck an der Brühgruppe messen und Druckprofile","Rezepte, die aus Bohnenmenge, Ausbeute und Zeit lernen","Zwei Waagen zugleich, eine für die Bohnen","ESP32 mit äußerer Antenne und überarbeitete Trägerplatine"]]
 ];
 $("stand").innerHTML=S.map(([t,l])=>`<div><h3>${t}</h3><ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");
 }

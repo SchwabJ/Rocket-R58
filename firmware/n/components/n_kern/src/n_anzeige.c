@@ -124,6 +124,7 @@ static uint64_t bloecke_vorab(uint8_t seite)
     if (seite == NANZ_S_SPUELEN) return SHOTS_WAAGE;
     if (seite == NANZ_S_REGION) return UHR_BLOECKE;
     if (seite == NSH_S_ZIEL) return SHOTS_BIT(NSH_B_ZIEL) | SHOTS_BIT(NSH_B_ENDE);
+    if (seite == NSH_S_REZEPT || seite == NSH_S_ENDE) return SHOTS_WERTE;      // „Bearbeiten“ und der Pfeil auf 58 öffnen 99
     if (seite == NANZ_S_BEZUG) return SHOTS_BIT(NSH_B_ZIEL);
     return 0;
 }

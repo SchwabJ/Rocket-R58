@@ -43,8 +43,8 @@ static const nsh_glyphe_t NSH_GLYPHE[224] = {
 // Tasten von „Rezept“ in ihren Zuständen: je Zustand eine Seite, je Sprache ein Streifen, untereinander
 #define NSH_KNOPF_SEITE 41
 #define NSH_KNOPF_H 52
-typedef enum { NSH_K_AKTIV, NSH_K_WARTET, NSH_K_STANDARD, NSH_K_FRAGE, NSH_K_UEBERNOMMEN } nsh_knopf_t;
-#define NSH_KNOPF_Y {310, 310, 362, 414, 414}    // Ort auf „Rezept“ je Zustand
+typedef enum { NSH_K_AKTIV, NSH_K_WARTET, NSH_K_STANDARD } nsh_knopf_t;
+#define NSH_KNOPF_Y {310, 310, 362}    // Ort auf „Rezept“ je Zustand
 
 // Bezug mit Waage: Zeichen in eigenen Größen (Icon-Nummer des ersten, Zeichen, Maße) …
 #define NSH_GROSS_AB 673

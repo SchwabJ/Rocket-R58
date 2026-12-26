@@ -35,8 +35,8 @@ ZUSATZ = {0x80: "–", 0x81: "★", 0x82: "☆"}
 CODES = [c for c in range(0x21, 0x7F)] + [0x80] + [c for c in range(0xA1, 0x100) if c not in (0xAD,)]
 STILE = {"text": {"g": 17, "f": "text", "fett": True}, "gold": {"g": 17, "f": "kaffee", "fett": True},
          "grau": {"g": 17, "f": "gedaempft", "fett": True}}
-# Grau stehen nur eigene Wörter, Datum und Uhrzeit, nie ein Name: Akzente nur klein geschrieben. Das spart 40 KB
-NUR_GRAU = [c for c in CODES if c < 0x7F or c == 0x80 or c == 0xB7 or c >= 0xDF]
+# Grau stehen nur eigene Wörter, Datum und Uhrzeit, nie ein Name: Akzente nur klein geschrieben und das À von „À la main“. Das spart 40 KB
+NUR_GRAU = [c for c in CODES if c < 0x7F or c == 0x80 or c in (0xB7, 0xC0) or c >= 0xDF]
 DATEI, NAME = 23, "23_glyphen.BIN"
 AB, JE_STIL = 0x20, 224
 STERNE = range(0x83, 0x88)          # fünf Sterne am Stück, 1–5 davon voll: ein Paket statt fünf
@@ -51,8 +51,7 @@ LEISTE_Y, LEISTE_H = 416, 64
 LEISTE_SEITE = 40
 # Tasten von „Rezept“ (31), auf denen steht, was gilt: Zustand → (Symbol, Text, Reihe, Füllung). Je Zustand eine Auffangseite wie oben, ab
 # KNOPF_SEITE. Der Streifen reicht über die ganze Breite und deckt die Taste des Seitenbilds samt Rand
-KNOEPFE = {"aktiv": ("check", "Aktiv", 0, "grund"), "wartet": ("uhr", "Nach dem Bezug", 0, "grund"), "standard": ("check", "Standard", 1, "grund"),
-           "frage": (None, "Sicher? Nochmal tippen", 2, "kaffee"), "uebernommen": ("check", "Werte übernommen", 2, "grund")}
+KNOEPFE = {"aktiv": ("check", "Aktiv", 0, "grund"), "wartet": ("uhr", "Nach dem Bezug", 0, "grund"), "standard": ("check", "Standard", 1, "grund")}
 KNOPF_SEITE, KNOPF_H, KNOPF_Y = 41, 52, (310, 362, 414)
 # Zusätzliche Zeichen für den Bezug mit Waage, hinter den drei Stilen: Name → (Zeichen, Stil)
 EXTRA = {"gross": ("0123456789,.\x80", {"g": 58, "f": "text", "fett": 0.6}), "einheit": ("sg", {"g": 28, "f": "gedaempft", "fett": True}),

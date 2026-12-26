@@ -18,16 +18,28 @@ static int pruefungen, fehler;
         }                                                                                                             \
     } while (0)
 
-static int n_rez, n_shot, speichern_st = 201, speichern_n, verwendet, standard_id, uebernommen, sterne_n, wert_was = -1, wert_richtung, wert_n;
-static bool liste_kaputt, ist_aktiv = true, ist_standard = true, geht = true;
+static int n_rez, n_shot, speichern_st = 201, speichern_n, verwendet, standard_id, sterne_n, wert_was = -1, wert_richtung, wert_n;
+static bool liste_kaputt, ist_aktiv = true, ist_standard = true, geht = true, ohne_rezept;
+static uint8_t rez_ende = 1;
 static uint16_t shot_dg = 361, shot_dosis = 180;
 static const char *name_1 = "Äthiopien";
 
+static nsh_lage_t L;
+static uint32_t rez_id;
 static int liste(void *c, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN])
 {
     (void)c;
     if (liste_kaputt) return -1;
-    const int n = verlauf ? n_shot : n_rez;
+    const int n = verlauf ? n_shot : n_rez + ohne_rezept;
+    if (ohne_rezept && !verlauf) {                  // wie nrz_shots_liste: oben „Ohne Rezept“, solange keins aktiv ist
+        for (int i = 0; i < NSH_ZEILEN && ab + i < n; i++) {
+            memset(&out[i], 0, sizeof out[i]);
+            out[i].id = ab + i ? (uint32_t)(ab + i) : NSH_OHNE_REZEPT;
+            if (ab + i) snprintf(out[i].name, sizeof out[i].name, "Huila");
+            else out[i].aktiv = true;
+        }
+        return n;
+    }
     for (int i = 0; i < NSH_ZEILEN && ab + i < n; i++) {
         nsh_zeile_t *z = &out[i];
         memset(z, 0, sizeof *z);
@@ -46,7 +58,15 @@ static bool rezept(void *c, uint32_t id, nsh_rezept_t *r)
 {
     (void)c;
     memset(r, 0, sizeof *r);
+    rez_id = id;
+    if (!id && ohne_rezept) {                       // was ohne Rezept gilt
+        r->aktiv = true, r->kaffee = 94, r->von = 25, r->bis = 30, r->ausbeute = L.stellen.w[NSH_W_AUSBEUTE];
+        return true;
+    }
+    if (!id) id = 1;                                // das aktive
+    r->id = id;
     snprintf(r->name, sizeof r->name, "%s", id == 1 ? name_1 : "Huila");
+    r->ende_art = rez_ende;
     r->kaffee = 93, r->vorbr = 2, r->vorbr_ms = 3500, r->pause_ms = 4500, r->von = 25, r->bis = 30, r->dosis = 180, r->ausbeute = 385;
     r->aktiv = id == 1 && ist_aktiv, r->standard = id == 1 && ist_standard;
     return true;
@@ -62,7 +82,6 @@ static bool shot(void *c, uint32_t nr, nsh_shot_t *s)
 }
 static bool verwenden(void *c, uint32_t id) { (void)c; if (geht) verwendet = (int)id, ist_aktiv = true; return geht; }
 static bool standard(void *c, uint32_t id) { (void)c; if (geht) standard_id = (int)id, ist_standard = true; return geht; }
-static bool uebernehmen(void *c, uint32_t id) { (void)c; if (geht) uebernommen = (int)id; return geht; }
 static bool bewerten(void *c, uint32_t nr, int n) { (void)c, (void)nr; sterne_n = n; return true; }
 static int speichern(void *c, uint32_t nr) { (void)c, (void)nr; if (speichern_st < 300) speichern_n++; return speichern_st; }
 static void wert(void *c, nsh_wert_t was, int richtung) { (void)c; wert_was = (int)was, wert_richtung = richtung, wert_n++; }
@@ -73,9 +92,8 @@ static void gramm(void *c, int r) { (void)c; gramm_n += r; }
 static void ende(void *c, int art) { (void)c; ende_art = art; }
 static void ende_ziel(void *c, bool zeit, int r) { (void)c; ende_zeit = zeit, ende_richtung = r; }
 
-static const nsh_anbindung_t A = {NULL, liste, rezept, shot, verwenden, standard, uebernehmen, bewerten, speichern, wert, von_hand, gramm, ende, ende_ziel};
+static const nsh_anbindung_t A = {NULL, liste, rezept, shot, verwenden, standard, bewerten, speichern, wert, von_hand, gramm, ende, ende_ziel};
 static nsh_t S;
-static nsh_lage_t L;
 static struct nsh_umgebung U = {&A, &L, 1000, 2};
 
 // Was auf der Seite steht, aus den Paketen zurückgelesen: alle Zeichen zwischen den Höhen oben und unten und ab links, nach x.
@@ -115,8 +133,8 @@ static const char *lies(int bereich, int oben, int unten, int links, int rechts)
 #define STERN(i) lies(0, 116 + 52 * (i), 167 + 52 * (i), 283, 319)
 #define BLATT() lies(0, 380, 479, 0, 319)
 #define NAME() lies(1, 60, 108, 0, 319)
-#define WERT(i) lies(1, 115 + 36 * (i), 148 + 36 * (i), 0, 319)
-#define STATUS() lies(1, 260, 311, 0, 319)
+#define WERT(i) lies(1, 112 + 33 * (i), 144 + 33 * (i), 0, 319)
+#define STATUS() lies(1, 278, 311, 0, 319)
 #define STELLEN(i) lies(3, 100 + 48 * (i), 143 + 48 * (i), 0, 319)      // Seite 99, Zeile i
 #define SHOT(o, u) lies(2, o, u, 0, 319)
 static uint16_t wort(nsh_block_t b, int i)
@@ -125,13 +143,13 @@ static uint16_t wort(nsh_block_t b, int i)
     nsh_werte(&S, &L, b, w);
     return w[i];
 }
-// Kopien auf den drei Tasten von „Rezept“, −1 = die Taste des Seitenbilds
-static void knoepfe(int zeile, int verwenden_, int standard_, int uebernehmen_)
+// Kopien auf „Verwenden“ und „Als Standard“, −1 = die Taste des Seitenbilds
+static void knoepfe(int zeile, int verwenden_, int standard_)
 {
-    const int z[3] = {verwenden_, standard_, uebernehmen_};
+    const int z[2] = {verwenden_, standard_};
     uint16_t soll[NSH_WORTE_KNOEPFE] = {0};
     int n = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
         if (z[i] < 0) continue;
         const uint16_t oben = (uint16_t)(52 * (L.sprache < 5 ? L.sprache : 2)), p[7] = {(uint16_t)(41 + z[i]), 0, oben, 319, (uint16_t)(oben + 51), 0, (uint16_t)(310 + 52 * i)};
         memcpy(soll + 2 + 7 * n++, p, sizeof p);
@@ -141,7 +159,7 @@ static void knoepfe(int zeile, int verwenden_, int standard_, int uebernehmen_)
         PRUEFE(wort(NSH_B_KNOEPFE, i) == soll[i], "Zeile %d, Tasten, Wort %d: %u statt %u", zeile, i, wort(NSH_B_KNOEPFE, i), soll[i]);
 }
 #define KNOEPFE(...) knoepfe(__LINE__, __VA_ARGS__)
-enum { KN_AKTIV, KN_WARTET, KN_STANDARD, KN_FRAGE, KN_UEBERNOMMEN };
+enum { KN_AKTIV, KN_WARTET, KN_STANDARD };
 static uint8_t taste(uint16_t code)
 {
     bool e;
@@ -426,8 +444,22 @@ int main(void)
     U.seite = 2;
     nsh_takt(&S, &U);
     PRUEFE(!S.verlauf, "angesehen: wieder Rezepte");
-    PRUEFE((U.seite = 4, taste(NSH_T_MENUE) == NSH_S_LISTE) && !S.verlauf, "Rezepte, wenn gesehen");
+    // Das Menü hat zwei Zeilen: „Shots“ öffnet immer den Verlauf, „Rezepte“ immer die Übersicht der Rezepte („Man
+    // springt gleich ins aktive Rezept“), auch mit einem frischen Shot. Bis die Seite steht, meldet die Hauptplatine noch das Menü
+    PRUEFE((U.seite = 4, taste(NSH_T_MENUE) == NSH_S_LISTE) && S.verlauf, "Menü „Shots“: Verlauf");
+    L.shot_nr = 4, L.shot_alter_s = 60;
+    PRUEFE(taste(NSH_T_MENUE_REZEPTE) == NSH_S_LISTE && !S.verlauf, "Menü „Rezepte“: Übersicht");
+    for (int i = 0; i < 3; i++) U.jetzt_ms += 100, nsh_takt(&S, &U);
+    PRUEFE(!S.verlauf && !strcmp(MARKE(0), "Aktiv"), "bleibt, solange das Menü noch steht");
     U.seite = NSH_S_LISTE;
+    nsh_takt(&S, &U);
+    PRUEFE(!S.verlauf, "Übersicht steht");
+    U.seite = 2;
+    nsh_takt(&S, &U);
+    PRUEFE(S.verlauf, "auf der Hauptseite wartet wieder der neue Shot");
+    PRUEFE(taste(NSH_T_MENUE_REZEPTE) == 0 && S.verlauf, "gilt nur im Menü");
+    S.gesehen = 4;
+    U.seite = NSH_S_LISTE, taste(NSH_T_REZEPTE);
     PRUEFE(!strncmp(ZEILE(0), "\xC4thiopien", 9), "Umlaut in Latin-1 „%s“", ZEILE(0));
     PRUEFE(!strcmp(MARKE(0), "Aktiv") && !STERN(0)[0], "Marke aktiv „%s“", MARKE(0));
     PRUEFE(!strcmp(ZEILE(1), "Huila") && !strcmp(STERN(1), "\x81"), "Standard: eigene Spalte „%s“", STERN(1));
@@ -446,88 +478,74 @@ int main(void)
     PRUEFE(!strcmp(WERT(1), "3,5 s + 4,5 s"), "Vorbrühen „%s“", WERT(1));
     PRUEFE(!strcmp(WERT(2), "25\x80" "30 s"), "Bezugszeit „%s“", WERT(2));
     PRUEFE(!strcmp(WERT(3), "18 / 38,5 g"), "Menge „%s“", WERT(3));
+    // Womit der Bezug endet, mit den Wörtern der Seite 58 („… nicht auswählen, ob mit oder ohne Brew by Weight“)
+    PRUEFE(!strcmp(WERT(4), "Gewicht"), "Ende „%s“", WERT(4));
+    static const char *const ENDE_DE[] = {"Von Hand", "Gewicht", "Zeit", "Gewicht / Zeit"};
+    for (int i = 3; i >= 0; i--) {
+        rez_ende = (uint8_t)i, L.stand++;
+        nsh_takt(&S, &U);
+        PRUEFE(!strcmp(WERT(4), ENDE_DE[i]), "Ende %d „%s“", i, WERT(4));
+    }
+    rez_ende = 1, L.stand++;
+    nsh_takt(&S, &U);
     // Der Zustand steht auf der Taste, die man drückt („Es wird nur doof angezeigt“): „✓ Aktiv“ und „✓ Standard“ als
     // deckende Kopien, darüber keine wechselnde Zeile. Nur was schiefging, steht als Text da
-    KNOEPFE(KN_AKTIV, KN_STANDARD, -1);
+    KNOEPFE(KN_AKTIV, KN_STANDARD);
     PRUEFE(!STATUS()[0], "keine Statuszeile „%s“", STATUS());
     ist_aktiv = ist_standard = false, L.stand++;
     nsh_takt(&S, &U);
-    KNOEPFE(-1, -1, -1);
+    KNOEPFE(-1, -1);
     ist_standard = true, L.stand++;
     nsh_takt(&S, &U);
-    KNOEPFE(-1, KN_STANDARD, -1);           // eine Kopie: kein leeres Paket davor
+    KNOEPFE(-1, KN_STANDARD);           // eine Kopie: kein leeres Paket davor
     ist_standard = false, L.stand++;
     nsh_takt(&S, &U);
     // Sofort beim Tippen, nicht erst, wenn alle Teile gestellt sind
     taste(NSH_T_VERWENDEN);
     PRUEFE(verwendet == 1, "Verwenden");
-    KNOEPFE(KN_AKTIV, -1, -1);
+    KNOEPFE(KN_AKTIV, -1);
     L.anw_id = 1;
     static const nsh_anw_t GUT[] = {NSH_A_LAEUFT, NSH_A_OK};
     for (int i = 0; i < 2; i++) {
         L.anw = GUT[i];
         nsh_takt(&S, &U);
-        KNOEPFE(KN_AKTIV, -1, -1);
+        KNOEPFE(KN_AKTIV, -1);
         PRUEFE(!STATUS()[0], "läuft oder fertig: keine Zeile „%s“", STATUS());
     }
     L.anw = NSH_A_WARTET;                   // im Bezug getippt: gilt erst danach, und so steht es auch da
     nsh_takt(&S, &U);
-    KNOEPFE(KN_WARTET, -1, -1);
+    KNOEPFE(KN_WARTET, -1);
     // Nicht gestellt: Die Taste heißt wieder „Verwenden“, bis es klappt, und darüber steht, was war
     L.anw = NSH_A_FEHLER;
     nsh_takt(&S, &U);
-    KNOEPFE(-1, -1, -1);
+    KNOEPFE(-1, -1);
     PRUEFE(!strcmp(STATUS(), "Fehlgeschlagen"), "Fehler „%s“", STATUS());
     U.jetzt_ms += 3600000;
     nsh_takt(&S, &U);
-    KNOEPFE(-1, -1, -1);
+    KNOEPFE(-1, -1);
     PRUEFE(!strcmp(STATUS(), "Fehlgeschlagen"), "Fehler steht weiter „%s“", STATUS());
     L.anw_id = 2;                           // der Fehler eines anderen Rezepts geht dieses nichts an
     nsh_takt(&S, &U);
-    KNOEPFE(KN_AKTIV, -1, -1);
+    KNOEPFE(KN_AKTIV, -1);
     PRUEFE(!STATUS()[0], "fremder Fehler „%s“", STATUS());
     L.anw_id = 1, L.anw = NSH_A_OK;
     nsh_takt(&S, &U);
     geht = false;
     ist_aktiv = false, taste(NSH_T_VERWENDEN);
-    KNOEPFE(-1, -1, -1);
+    KNOEPFE(-1, -1);
     PRUEFE(!strcmp(STATUS(), "Ging nicht"), "Verwenden abgelehnt „%s“", STATUS());
     taste(NSH_T_STANDARD);
-    KNOEPFE(-1, -1, -1);
+    KNOEPFE(-1, -1);
     PRUEFE(!strcmp(STATUS(), "Ging nicht"), "Standard abgelehnt „%s“", STATUS());
     geht = true;
     taste(NSH_T_STANDARD);
     PRUEFE(standard_id == 1 && !STATUS()[0], "Standard „%s“", STATUS());
-    KNOEPFE(-1, KN_STANDARD, -1);
+    KNOEPFE(-1, KN_STANDARD);
     taste(NSH_T_VERWENDEN);
     verwendet = 0;
     taste(NSH_T_VERWENDEN);                 // noch einmal tippen stellt noch einmal (App: „Erneut verwenden“)
     PRUEFE(verwendet == 1, "erneut verwenden");
-    KNOEPFE(KN_AKTIV, KN_STANDARD, -1);
-    // Rückfrage und „✓ Werte übernommen“ auf der dritten Taste
-    taste(NSH_T_UEBERNEHMEN);
-    PRUEFE(!uebernommen && !STATUS()[0], "Rückfrage „%s“", STATUS());
-    KNOEPFE(KN_AKTIV, KN_STANDARD, KN_FRAGE);
-    U.jetzt_ms += NSH_FRAGE_MS;
-    nsh_takt(&S, &U);
-    KNOEPFE(KN_AKTIV, KN_STANDARD, -1);
-    taste(NSH_T_UEBERNEHMEN);
-    PRUEFE(!uebernommen, "Rückfrage verfallen");
-    taste(NSH_T_UEBERNEHMEN);
-    PRUEFE(uebernommen == 1 && !STATUS()[0], "übernommen „%s“", STATUS());
-    KNOEPFE(KN_AKTIV, KN_STANDARD, KN_UEBERNOMMEN);
-    U.jetzt_ms += NSH_OK_MS - 1;
-    nsh_takt(&S, &U);
-    KNOEPFE(KN_AKTIV, KN_STANDARD, KN_UEBERNOMMEN);
-    U.jetzt_ms++;                           // die Meldung geht von selbst, die Taste ist wieder frei
-    nsh_takt(&S, &U);
-    KNOEPFE(KN_AKTIV, KN_STANDARD, -1);
-    geht = false;
-    taste(NSH_T_UEBERNEHMEN), taste(NSH_T_UEBERNEHMEN);
-    KNOEPFE(KN_AKTIV, KN_STANDARD, -1);
-    PRUEFE(!strcmp(STATUS(), "Ging nicht"), "nicht übernommen „%s“", STATUS());
-    geht = true;
-    taste(NSH_T_STANDARD);
+    KNOEPFE(KN_AKTIV, KN_STANDARD);
     // je Sprache der eigene Streifen, ohne Rezepte nichts
     for (uint8_t sp = 0; sp < 7; sp++) {
         L.sprache = sp;
@@ -536,7 +554,7 @@ int main(void)
     }
     L.sprache = 2, L.da = false;
     nsh_takt(&S, &U);
-    KNOEPFE(-1, -1, -1);
+    KNOEPFE(-1, -1);
     L.da = true;
     nsh_takt(&S, &U);
 
@@ -641,22 +659,35 @@ int main(void)
     for (int i = 0; i < 2 * NSH_W_ANZAHL; i++) taste((uint16_t)(NSH_T_WERT + i));
     PRUEFE(!wert_n, "%d Tasten wirken im Bezug", wert_n);
     U.seite = NSH_S_ZIEL;
-    L.stellen = (nsh_stellen_t){{182, 380, 23, 28, 96, 3500, 5000}, "Kaffee-Crema"}, L.sprache = 2, L.fahrenheit = false;
+    L.stellen = (nsh_stellen_t){{182, 380, 23, 28, 96, 3500, 5000}, 1, "Kaffee-Crema", false}, L.sprache = 2, L.fahrenheit = false;
     static const char *const SOLL[NSH_W_ANZAHL] = {"18,2 g", "38 g", "23 s", "28 s", ("96 \xB0" "C"), "3,5 s", "5 s"};
     nsh_takt(&S, &U);
     for (int i = 0; i < NSH_W_ANZAHL; i++) PRUEFE(!strcmp(STELLEN(i), SOLL[i]), "Zeile %d „%s“", i, STELLEN(i));
+    PRUEFE(!strcmp(STELLEN(7), "Gewicht") && rechts_zuletzt <= 276, "letzte Zeile: Ende „%s“ bis %d", STELLEN(7), rechts_zuletzt);
+    L.stellen.ende_art = 2;                 // nur das Ende geändert: Die Seite rechnet neu
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(STELLEN(7), "Zeit"), "Ende geändert „%s“", STELLEN(7));
+    // Das Rezept wurde gelöscht, während man es bearbeitet: Nichts steht da, was für ein anderes gälte
+    L.stellen = (nsh_stellen_t){.weg = true};
+    nsh_takt(&S, &U);
+    for (int i = 0; i < NSH_W_ANZAHL + 1; i++) PRUEFE(!strcmp(STELLEN(i), "\x80"), "gelöscht, Zeile %d „%s“", i, STELLEN(i));
+    PRUEFE(!lies(3, 60, 99, 0, 319)[0], "gelöscht, Name „%s“", lies(3, 60, 99, 0, 319));
+    L.stellen = (nsh_stellen_t){{182, 380, 23, 28, 96, 3500, 5000}, 1, "Kaffee-Crema", false};
+    nsh_takt(&S, &U);
     PRUEFE(!strcmp(lies(3, 60, 99, 0, 319), "Kaffee-Crema") && stil_zuletzt == 1, "Name „%s“", lies(3, 60, 99, 0, 319));
     static const char *const OHNE[5] = {"Senza ricetta", "No recipe", "Ohne Rezept", "Sans recette", "Utan recept"}, *const AUS[5] = {"Spenta", "Off", "Aus", "Arr\xEAt", "Av"};
     for (int sp = 0; sp < 10; sp++) {
         // Die breitesten Werte passen zwischen − (bis 191) und + (ab 264), in jeder Sprache und Einheit
         L.sprache = (uint8_t)(sp % 5), L.fahrenheit = sp > 4;
-        L.stellen = (nsh_stellen_t){{288, 2000, 60, 60, 100, 8000, 9500}, "MMMMMMMMMMMMMMMMMMMMMMMM"};
+        L.stellen = (nsh_stellen_t){{288, 2000, 60, 60, 100, 8000, 9500}, 3, "MMMMMMMMMMMMMMMMMMMMMMMM", false};
         nsh_takt(&S, &U);
         for (int i = 0; i < NSH_W_ANZAHL; i++) {
             const char *t = STELLEN(i);
             PRUEFE(strlen(t) >= 3 && !strstr(t, "..") && links_zuletzt >= 193 && rechts_zuletzt <= 262, "Sprache %d, Zeile %d „%s“ %d–%d", sp, i, t, links_zuletzt, rechts_zuletzt);
         }
         PRUEFE(!strncmp(lies(3, 60, 99, 0, 319), "MMMMMMM", 7), "langer Name „%s“", lies(3, 60, 99, 0, 319));
+        static const char *const BEIDES[5] = {"Peso / Tempo", "Weight / Time", "Gewicht / Zeit", "Poids / Temps", "Vikt / Tid"};
+        PRUEFE(!strcmp(STELLEN(7), BEIDES[sp % 5]), "Sprache %d, Ende „%s“", sp, STELLEN(7));
         L.stellen = (nsh_stellen_t){.w = {0, 0, 25, 30, 0, 0, 5000}};
         nsh_takt(&S, &U);
         PRUEFE(!strcmp(STELLEN(NSH_W_VORBR), AUS[sp % 5]) && !strcmp(lies(3, 60, 99, 0, 319), OHNE[sp % 5]), "ohne: „%s“", STELLEN(NSH_W_VORBR));
@@ -670,7 +701,7 @@ int main(void)
     n_rez = 60, n_shot = 60;
     for (int sp = 0; sp < 5; sp++) {
         L.sprache = (uint8_t)sp;
-        L.anw_id = 1, L.anw = NSH_A_FEHLER, L.stand++;
+        L.anw_id = 1, L.anw = NSH_A_FEHLER, L.stand++, rez_ende = 3;
         S.rezept = 1, S.verlauf = false, U.seite = NSH_S_REZEPT;
         nsh_takt(&S, &U);
         PRUEFE(STATUS()[0] && !strstr(STATUS(), "..") && pakete_zuletzt <= 10 * NSH_BL_REZEPT, "Fehler, Sprache %d „%s“", sp, STATUS());
@@ -679,6 +710,29 @@ int main(void)
         PRUEFE(strlen(STATUS()) > 4 && !strstr(STATUS(), "..") && pakete_zuletzt <= 10 * NSH_BL_REZEPT, "Ging nicht, Sprache %d „%s“", sp, STATUS());
         S.meldung = 0;
     }
+    // Kein Rezept aktiv: Oben steht „Ohne Rezept“ und öffnet, was dann gilt. Zu verwenden oder zum Standard zu machen gibt es dort nichts
+    L.sprache = 2, L.anw_id = 0, L.anw = NSH_A_KEINS, L.stand++, ohne_rezept = true, n_rez = 2, rez_ende = 1;
+    U.seite = NSH_S_LISTE, taste(NSH_T_REZEPTE);
+    PRUEFE(!strcmp(ZEILE(0), "Ohne Rezept") && !strcmp(MARKE(0), "Aktiv"), "Ohne Rezept „%s“ „%s“", ZEILE(0), MARKE(0));
+    PRUEFE(!strcmp(ZEILE(1), "Huila") && taste(NSH_T_ZEILE + 1) == NSH_S_REZEPT && S.rezept == 1, "danach die Rezepte");
+    PRUEFE(taste(NSH_T_ZEILE) == NSH_S_REZEPT && !S.rezept && !rez_id, "öffnet die allgemeinen Werte");
+    U.seite = NSH_S_REZEPT;
+    PRUEFE(!strcmp(NAME(), "Ohne Rezept") && stil_zuletzt == NSH_GRAU && !strcmp(WERT(0), "94 \xB0" "C"), "Seite „%s“ „%s“", NAME(), WERT(0));
+    static const uint16_t LEER[17] = {0x0006, 2, 41, 0, 104, 319, 155, 0, 310, NSH_WAAGE_SEITE + 1, 0, 0, 319, 51, 0, 362, 0xFF00};
+    for (int i = 0; i < 17; i++) PRUEFE(wort(NSH_B_KNOEPFE, i) == LEER[i], "✓ Aktiv, „Als Standard“ zugedeckt: Wort %d %u", i, wort(NSH_B_KNOEPFE, i));
+    verwendet = standard_id = 0;
+    taste(NSH_T_VERWENDEN), taste(NSH_T_STANDARD);
+    PRUEFE(!verwendet && !standard_id && !STATUS()[0], "Tasten ohne Rezept tun nichts");
+    L.stellen.w[NSH_W_AUSBEUTE] = 420;      // auf 99 geändert: Zurück auf 31 steht der neue Wert, ohne dass sich an den Rezepten etwas tat
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(WERT(3), "\x80 / 42 g"), "nach dem Bearbeiten „%s“", WERT(3));
+    // Neustart des ESP, während 31 steht: Er weiß nicht mehr, welches gewählt war, und zeigt das aktive. Die Tasten gelten diesem
+    ohne_rezept = false, ist_aktiv = ist_standard = false, name_1 = "Crema", L.stand++;
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(NAME(), "Crema"), "das aktive „%s“", NAME());
+    taste(NSH_T_VERWENDEN), taste(NSH_T_STANDARD);
+    PRUEFE(verwendet == 1 && standard_id == 1, "gelten dem gezeigten: %d %d", verwendet, standard_id);
+
     // Was nicht mehr da ist, steht als Null im Speicher: Icon 0 ist unsichtbar
     PRUEFE(!NSH_GLYPHE[0xAD - 0x20].b, "weiches Trennzeichen hat kein Bild");
 

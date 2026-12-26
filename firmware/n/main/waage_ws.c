@@ -468,6 +468,16 @@ static esp_err_t entfernen(httpd_req_t *req)
     return ok ? stand_senden(req) : ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
 }
 
+// Display, unter der Kern-Sperre. Ob ein Bezug läuft, hat der Kern schon geprüft
+void waage_anzeige_schalten(void *ctx, bool an)
+{
+    (void)ctx;
+    if (!s_sperre) return;
+    sperren();
+    if (s_stand.verbunden) s_wunsch = an ? NWW_W_AN : NWW_W_AUS;
+    freigeben();
+}
+
 // Tarieren und Ausschalten nähmen einem laufenden Bezug das Gewicht. Wer das will, drückt an der Waage
 static esp_err_t wunsch(httpd_req_t *req, nww_wunsch_t w)
 {

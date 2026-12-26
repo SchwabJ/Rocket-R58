@@ -777,9 +777,11 @@ bool nwk_speichern_noetig(n_kern_t *k);
 void nwk_json_speichern(n_kern_t *k, n_json_t *j);
 void nwk_laden(n_kern_t *k, const struct cJSON *dat);
 const char *nwk_art_text(int art);                   // aus, gewicht, zeit, zuerst
+uint8_t nwk_ende_art(const n_kern_t *k, const nrz_rezept_t *rz);   // Womit der Bezug endet: das Rezept geht vor, sonst shot.ende_art
 int nwk_ende_s(n_kern_t *k, const nrz_rezept_t *rz); // Zeitgrenze: Das Rezept geht vor, sonst sein „bis“, sonst shot.ende_s
 bool nwk_beim_bezug(const n_kern_t *k);               // Regel waage.beim_bezug
-uint8_t nwk_da(const n_kern_t *k);                   // 0 keine Waage, 1 eingerichtet, aber nicht zu erreichen, 2 da (auch ausgeschaltet)
+typedef enum { NWK_S_KEINE = 0, NWK_S_AUS, NWK_S_AN, NWK_S_GETRENNT, NWK_S_STILL } nwk_stand_t;   // STILL: verbunden, aber gerade ohne Werte
+nwk_stand_t nwk_stand(const n_kern_t *k);
 int nwk_art(const char *text);                       // −1 = unbekannt
 const char *nwk_stopp_text(int stopp);               // NULL = von Hand
 const char *nwk_hinweis_text(int hinweis);           // feiner, groeber, NULL
@@ -847,7 +849,6 @@ bool nrz_shots_rezept(n_kern_t *k, uint32_t id, nsh_rezept_t *aus);
 bool nrz_shots_shot(n_kern_t *k, uint32_t nr, nsh_shot_t *aus);
 bool nrz_shots_standard(n_kern_t *k, uint32_t id);
 bool nrz_shots_bewerten(n_kern_t *k, uint32_t nr, int sterne);
-bool nrz_shots_uebernehmen(n_kern_t *k, uint32_t id);
 bool nrz_wiegung(n_kern_t *k, const nrz_wiegung_t *w);   // nachtragen, sobald ausgetropft ist. false = kein Eintrag oder kein Platz
 void nrz_bezug_umgedeutet(n_kern_t *k, int32_t nr);   // Reinigung: Eintrag ohne Ergänzungen fällt weg
 void nrz_bewerten(n_kern_t *k, const char *heute);   // Bewertung der Bezüge im RAM und Gramm heute (nl_t.g_heute)

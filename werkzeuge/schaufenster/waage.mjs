@@ -1,4 +1,5 @@
-// Bezug mit Waage in der App: docs/readme/2026/app_waage.png. Startet den Simulator selbst, etwa 1 Minute.
+// Bezug mit Waage und Mühle an einer Matter-Steckdose: docs/readme/2026/app_waage.png, app_muehle.png.
+// Startet den Simulator selbst, etwa 1 Minute.
 //   node werkzeuge/schaufenster/waage.mjs
 import { spawn } from "node:child_process"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { browser } from "./chrome.mjs";
@@ -22,4 +23,10 @@ try {
   await api("POST", "sim", { aktion: "bezug", dauer_s: 60 });
   await bis(async () => (await api("GET", "regel/waage")).netto_g > 29, "29 g");
   await b.bild(path.join(ZIEL, "app_waage.png"));
+  await api("POST", "muehle", { aktion: "koppeln", code: "00000000000" });      // kein echter Code, der Simulator prüft nur die Länge
+  await bis(async () => (await api("GET", "muehle")).eingerichtet, "Mühle gekoppelt");
+  await api("PUT", "regeln", { "muehle.einschalten": "aufgeheizt", "bereitschaft.n_min": 10 });
+  await api("POST", "muehle", { aktion: "schalten", an: true });
+  await b.js("location.hash = '#/muehle'; 1"); await warte(2500);
+  await b.bild(path.join(ZIEL, "app_muehle.png"));
 } finally { await b?.zu(); sim.kill(); fs.rmSync(tmp, { recursive: true, force: true }); }

@@ -52,8 +52,8 @@ function kopie(m) {
 }
 const merkmale = m => JSON.stringify([m.zeigt, m.seite, m.zustand, m.verriegelt, m.hinweis, m.gesehen, m.einrichtung, m.einst.dampf_an,
   m.kalender, m.bezug, m.kal && [m.kal.ansicht, m.kal.feld, m.kal.entwurf[m.kal.tag].map(z => z.an)], m.herkunft, m.ziel,
-  m.zeigt === S.UHR && m.uhr_manuell, m.zeigt === S.ENDE && m.esp.ende.art, m.bezug && m.wg.hand, m.esp.sp, m.esp.gesperrt, m.esp.tipps, m.esp.frage, m.soll_alt,
-  [S.SHOTS, S.REZEPT, S.SHOT].includes(m.zeigt) && [m.sh.verlauf, m.sh.blatt, m.zeigt === S.REZEPT && [m.sh.rezept > 1, m.sh.frage_s > 0], m.sh.rezepte.length > 3]]);
+  m.zeigt === S.UHR && m.uhr_manuell, [S.ZIEL, S.ENDE].includes(m.zeigt) && [m.sh.rezept > 1, m.ende(m.gewaehltes()).art], m.bezug && m.wg.hand, m.esp.sp, m.esp.gesperrt, m.esp.tipps, m.esp.frage, m.soll_alt,
+  [S.SHOTS, S.REZEPT, S.SHOT].includes(m.zeigt) && [m.sh.verlauf, m.sh.blatt, m.zeigt === S.REZEPT && m.sh.rezept > 1, m.sh.rezepte.length > 3]]);
 
 function schritte(m, mitKnoepfen) {
   const liste = daten.seiten[m.zeigt].tasten.map((t, i) => [`Taste ${i} auf Seite ${m.zeigt}`, n => n.tippe(t)]);
@@ -174,8 +174,11 @@ const ZUSTAENDE = (() => {
     fall('verlauf' + spr, S.SHOTS, (m, h) => { s(m); h.verlauf = true; });
     fall('rezept' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 1; });
     fall('shot' + spr, S.SHOT, (m, h) => { s(m); h.shot = 7; });
-    fall('sicher' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.frage_s = 5; });
-    fall('uebernommen' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.meldung = 'uebernommen'; h.meldung_s = 5; });
+    fall('rezept_ende' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 2; h.rezepte[1].ende = spr % 4; });
+    fall('rezept_ohne' + spr, S.REZEPT, (m, h) => { s(m); h.aktiv = 0; m.esp.ende.art = (spr + 2) % 4; });
+    fall('rezepte_ohne' + spr, S.SHOTS, (m, h) => { s(m); h.aktiv = 0; });
+    fall('bearbeiten' + spr, S.ZIEL, (m, h) => { s(m); h.rezept = 2; h.rezepte[1].ende = (spr + 1) % 4; });
+    fall('ende_rezept' + spr, S.ENDE, (m, h) => { s(m); h.rezept = 3; h.rezepte[2].ende = spr % 4; });
     fall('aktiv' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; m.shotsTaste(S.REZEPT, 198); });
     fall('beides' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; m.shotsTaste(S.REZEPT, 198); m.shotsTaste(S.REZEPT, 199); });
     fall('weder' + spr, S.REZEPT, (m, h) => { s(m); h.rezept = 3; });
@@ -185,7 +188,7 @@ const ZUSTAENDE = (() => {
     fall('bezug' + spr, S.BEZUG, m => { s(m); bezug(m, 18); });
     fall('bezug_hand' + spr, S.BEZUG, m => { s(m); bezug(m, 8); m.taste(216); m.taste(218); });
     fall('bezug_ende' + spr, S.BEZUG, m => { s(m); bezug(m, 27); });
-    fall('ende' + spr, S.ENDE, m => { s(m); m.esp.ende = {art: spr % 4, g: 28 + spr, s: 30 + spr}; });
+    fall('ende' + spr, S.ENDE, (m, h) => { s(m); h.aktiv = 0; m.esp.ende = {art: spr % 4, g: 28 + spr, s: 30 + spr}; });
     fall('ohne_shots' + spr, S.SHOTS, (m, h) => { s(m); h.shots = []; h.verlauf = true; });
   }
   fall('blatt2', S.SHOTS, (m, h) => { h.verlauf = true; h.blatt = 1; });
@@ -195,7 +198,7 @@ const ZUSTAENDE = (() => {
   fall('ohne_werte', S.REZEPT, (m, h) => { Object.assign(h.rezepte[0], {vorbr: null, dosis: 0, ausbeute: 0, k: 0}); h.rezept = 1; h.standard = 2; });
   fall('nur_dosis', S.REZEPT, (m, h) => { Object.assign(h.rezepte[1], {ausbeute: 0, vorbr: [0, 0, 0]}); h.rezept = 2; });
   fall('gespeichert', S.SHOT, (m, h) => { h.shot = 7; h.meldung = ''; m.shotsTaste(S.SHOT, 196); });
-  fall('bezug_lang', S.BEZUG, m => { m.esp.ende.g = 120; m.hebel(true); for (let i = 0; i < 720; i++) m.takt(0.1); });
+  fall('bezug_lang', S.BEZUG, (m, h) => { h.rezepte[0].ausbeute = 1200; m.hebel(true); for (let i = 0; i < 720; i++) m.takt(0.1); });
   fall('bezug_waage_geht_an', S.BEZUG, m => { m.hebel(true); for (let i = 0; i < 10; i++) m.takt(0.1); });
   fall('bezug_ohne_waage', S.BEZUG, m => { m.esp.waage = false; m.hebel(true); for (let i = 0; i < 200; i++) m.takt(0.1); });
   fall('bezug_von_hand_eingestellt', S.BEZUG, m => { m.esp.ende.art = 0; m.hebel(true); for (let i = 0; i < 200; i++) m.takt(0.1); });
@@ -215,25 +218,59 @@ test('Rezept: „✓ Aktiv“ und „✓ Standard“ sofort auf der Taste, darü
   const m = new Maschine(UHR), h = m.sh, k = daten.glyphen.knopf;
   h.rezept = 3; m.zeigt = S.REZEPT;
   const seiten = () => { const v = m.werte(); return Array.from({length: v[0x3D61]}, (_, i) => v[0x3D62 + 7 * i] - k.seite); };
-  const zeile = () => { const v = m.werte(); return Array.from({length: 80}, (_, i) => v[0x3B40 + 3 + 3 * i]).some(y => y > 262 && y < 306); };
+  const zeile = () => { const v = m.werte(); return Array.from({length: 80}, (_, i) => v[0x3B40 + 3 + 3 * i]).some(y => y > 275 && y < 306); };
   assert.deepEqual(seiten(), []);
   m.shotsTaste(S.REZEPT, 198); assert.deepEqual(seiten(), [0]);
   m.shotsTaste(S.REZEPT, 199); assert.deepEqual(seiten(), [0, 2]);
-  m.shotsTaste(S.REZEPT, 195); assert.deepEqual(seiten(), [0, 2, 3]);
-  m.shotsTaste(S.REZEPT, 195); assert.deepEqual(seiten(), [0, 2, 4]);
-  assert.ok(!zeile());
   for (let i = 0; i < 51; i++) m.takt(0.1);
   assert.deepEqual(seiten(), [0, 2]);
   assert.ok(!zeile());
 });
 
+test('Menü: „Rezepte“ öffnet immer die Übersicht, „Shots“ immer den Verlauf; ein Rezept lässt sich von dort bearbeiten', () => {
+  const m = new Maschine(UHR), h = m.sh;
+  const tippe = (seite, was) => { assert.equal(m.zeigt, seite); m.tippe(daten.seiten[seite].tasten.find(was)); };
+  h.neu_s = 0; h.shots[0].nr = 99;                       // ein frischer Shot ändert daran nichts
+  m.gehe(S.MENUE);
+  tippe(S.MENUE, t => t.code === 178);
+  assert.deepEqual([m.zeigt, h.verlauf], [S.SHOTS, false]);
+  tippe(S.SHOTS, t => t.code === 183);
+  assert.deepEqual([m.zeigt, h.rezept], [S.REZEPT, 2]);
+  tippe(S.REZEPT, t => t.nach === S.ZIEL);
+  const aktiv = JSON.stringify([h.rezepte[0], m.einst, m.esp.ziel, m.esp.ende]);
+  for (const c of [229, 231, 235, 237, 239]) tippe(S.ZIEL, t => t.code === c);
+  tippe(S.ZIEL, t => t.nach === S.ENDE);
+  tippe(S.ENDE, t => t.code === 219);
+  tippe(S.ENDE, t => t.nach === S.ZIEL);
+  const r = h.rezepte[1];
+  assert.deepEqual([r.dosis, r.ausbeute, r.ziel, r.k, r.vorbr[1], r.ende], [185, 460, [28, 35], 96, 4500, 0]);
+  assert.equal(JSON.stringify([h.rezepte[0], m.einst, m.esp.ziel, m.esp.ende]), aktiv, 'das aktive Rezept bleibt, wie es ist');
+  tippe(S.ZIEL, t => t.nach === S.REZEPT);
+  assert.deepEqual([m.zeigt, h.rezept], [S.REZEPT, 2]);
+  m.gehe(S.HAUPT); assert.equal(h.rezept, 0);
+  m.gehe(S.MENUE); tippe(S.MENUE, t => t.code === 181);
+  assert.deepEqual([m.zeigt, h.verlauf], [S.SHOTS, true]);
+});
+
+test('Waage: Die Taste zeigt, ob sie an ist; der Bezug schaltet sie ein, danach geht sie aus', () => {
+  const m = new Maschine(UHR), taste = () => m.werte()[0x305A];
+  assert.equal(taste(), 1);
+  m.taste(144); assert.equal(taste(), 2);
+  m.taste(144); assert.equal(taste(), 1);
+  m.hebel(true); lauf(m, 3); assert.equal(taste(), 2);
+  m.taste(144); assert.equal(taste(), 2, 'im Bezug bleibt sie an');
+  m.hebel(false); lauf(m, 110); assert.equal(taste(), 2);
+  lauf(m, 15); assert.equal(taste(), 1);
+  m.taste(144); m.standby(); m.einschalten(); assert.equal(taste(), 1);
+});
+
 test('Seite „Rezept“: jede Zeile stellt das aktive Rezept, Vorbrühen lässt sich aus- und einschalten', () => {
   const m = new Maschine(UHR), r = m.sh.rezepte[0], vorher = m.stellen().w;
-  m.gehe(S.MENUE); m.zeigt = S.ZIEL;
+  m.gehe(S.ZIEL);
   for (let c = 229; c <= 241; c += 2) m.taste(c);
   assert.deepEqual(m.stellen().w, [185, 370, 26, 31, 94, 3500, 5500]);
   assert.deepEqual([r.dosis, r.ausbeute, r.ziel, r.k, r.vorbr], [185, 370, [26, 31], 94, [1, 3500, 5500]]);
-  assert.deepEqual([m.einst.soll_k, m.einst.vorbr_ms, m.esp.ziel, m.esp.ende.g], [94, 3500, [26, 31], 37]);
+  assert.deepEqual([m.einst.soll_k, m.einst.vorbr_ms, m.esp.ziel, m.ende(r).g], [94, 3500, [26, 31], 37]);
   for (let c = 228; c <= 240; c += 2) m.taste(c);
   assert.deepEqual(m.stellen().w, vorher);
   for (let i = 0; i < 6; i++) m.taste(238);
@@ -287,16 +324,15 @@ test('die Texte sind Wort für Wort die von n_shots.c', () => {
   ZUSTAENDE.forEach(({m}, i) => {
     const h = m.sh, u = m.uhr();
     const rz = h.rezepte.map(r => `{${[r.id, r.bestes, c(r.name), r.k, !r.vorbr ? 0 : r.vorbr[0] ? 2 : 1, r.vorbr?.[1] || 0, r.vorbr?.[2] || 0,
-      r.ziel[0], r.ziel[1], r.dosis, r.ausbeute]}}`);
+      r.ziel[0], r.ziel[1], r.dosis, r.ausbeute, m.ende(r).art]}}`);
     const sh = h.shots.map(x => { const d = new Date(x.ms);
       return `{${[x.nr, d.getDate(), d.getMonth() + 1, d.getHours(), d.getMinutes(), x.s, x.k, x.sterne, x.dg, x.dosis]}}`; });
-    const w = m.wg, da = m.esp.waage, dort = m.zeigt === S.BEZUG && w.gilt, r1 = h.rezepte.find(r => r.id === h.aktiv), en = m.esp.ende;
-    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : en.art, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : 10 * en.g,
+    const w = m.wg, da = m.esp.waage, dort = m.zeigt === S.BEZUG && w.gilt, r1 = m.aktives(), en = m.ende(m.gewaehltes()), akt = m.ende(r1);
+    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : akt.art, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : 10 * akt.g,
       dort ? w.dosis : r1 ? r1.dosis : 0, en.art, 10 * en.g, en.s];
     teile.push(`static const rz_t R${i}[] = {${rz.join() || '{0}'}};\nstatic const sh_t H${i}[] = {${sh.join() || '{0}'}};`);
-    faelle.push(`{${[m.einst.sprache, +m.fahrenheit, +m.esp.shots_taste, ...m.esp.ziel, +h.verlauf, h.blatt, h.rezept, h.shot, +(h.frage_s > 0),
-      {uebernommen: 1, voll: 2}[h.meldung] || 0, 0, +m.uhr_manuell]}, ${h.aktiv}, ${h.standard}, `
-      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${c(m.stellen().name)}}}`);
+    faelle.push(`{${[m.einst.sprache, +m.fahrenheit, +m.esp.shots_taste, ...m.esp.ziel, +h.verlauf, h.blatt, h.rezept, h.shot, {voll: 1}[h.meldung] || 0, 0, +m.uhr_manuell]}, ${h.aktiv}, ${h.standard}, `
+      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${m.stellen().art}, ${c(m.stellen().name)}, 0}}`);
   });
   const bau = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-nsh-'));
   try {
@@ -422,7 +458,7 @@ test('Ende des Bezugs: nach Gewicht, Zeit oder was zuerst eintritt; „Automatik
   };
   assert.equal(dauer(0)[1], 0);
   assert.equal(dauer(1)[1], 25);
-  assert.equal(dauer(2)[1], 35);
+  assert.equal(dauer(2)[1], 30, 'die Zeitgrenze des Rezepts ist sein „bis“');
   assert.equal(dauer(3)[1], 25);
   assert.equal(dauer(1, m => m.taste(216))[1], 0, '„Automatik“ aus');
   const [m, s] = dauer(1, m => { for (let i = 0; i < 6; i++) m.taste(217); });
@@ -582,11 +618,12 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await tippe(code(47), 4);
   await tippe(code(26), 10); await foto('handy_kalender'); await tippe(code(43), 4);
   await tippe(code(104), 29); await foto('handy_aufheizen'); await tippe(code(102), 4);
-  await tippe(nach(99), 99); await tippe(code(229), 99); await foto('handy_shotziel');
+  await tippe(code(178), 26); await foto('handy_rezepte'); await tippe(code(182), 31); await foto('handy_rezept');
+  await tippe(nach(99), 99); await tippe(code(229), 99); await foto('handy_bearbeiten');
   assert.deepEqual(await js('demo.maschine.stellen().w[0]'), 185);
   await tippe(nach(58), 58); await tippe(code(222), 58); await tippe(code(224), 58); await foto('handy_ende');
-  assert.deepEqual(await js('demo.maschine.esp.ende'), {art: 3, g: 37, s: 35});
-  await tippe(nach(99), 99); await tippe(nach(4), 4);
+  assert.deepEqual(await js('demo.maschine.ende(demo.maschine.aktives())'), {art: 3, g: 37, s: 30});
+  await tippe(nach(99), 99); await tippe(nach(31), 31); await tippe(nach(26), 26); await tippe(nach(2), 2); await tippe(nach(4), 4);
   await tippe(nach(50), 50); await tippe(code(160), 50); await foto('handy_vorbruehen'); await tippe(nach(4), 4);
   await tippe(code(150), 35); await foto('handy_wartung'); await tippe(code(157), 36); await tippe(code(158), 35); await tippe(code(158), 4);
   await tippe(nach(55), 55); await tippe(nach(34), 34);
@@ -601,8 +638,8 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await tippe(code(170)); await tippe(code(170)); await tippe(code(170), 4);
   await tippe(code(101), 37); await foto('handy_info'); await tippe(nach(53), 53); await tippe(nach(37), 37); await tippe(code(102), 4);
   await tippe(nach(2), 2);
-  await tippe(code(180), 26); await foto('handy_rezepte');
-  await tippe(code(182), 31); await foto('handy_rezept'); await tippe(nach(26), 26);
+  await tippe(code(180), 26);
+  await tippe(code(182), 31); await tippe(nach(26), 26);
   await tippe(code(177), 26); await foto('handy_verlauf');
   await tippe(code(183), 33); await tippe(code(193), 33); await tippe(code(196), 33); await foto('handy_shot_bewerten');
   await tippe(nach(26), 26); await tippe(nach(2), 2);

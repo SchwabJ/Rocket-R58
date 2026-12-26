@@ -169,8 +169,8 @@ class Rezepttasten(unittest.TestCase):
     """„Rezept“ (31): Der Zustand steht auf der Taste, die man drückt, als deckende Kopie von einer nie gezeigten Seite. „Als Standard
     setzen funktioniert nicht … Doch, es funktioniert. Es wird nur doof angezeigt“"""
     FAELLE = ((dict(aktiv=2, standard=2), ()), (dict(aktiv=1, standard=2), ("aktiv",)), (dict(aktiv=2, standard=1), ("standard",)),
-              (dict(aktiv=1, standard=1), ("aktiv", "standard")), (dict(aktiv=1, standard=1, frage=1), ("aktiv", "standard", "frage")),
-              (dict(aktiv=1, standard=2, meldung=1), ("aktiv", "uebernommen")), (dict(aktiv=1, standard=2, anw=2), ("wartet",)),
+              (dict(aktiv=1, standard=1), ("aktiv", "standard")), (dict(aktiv=0, standard=1), ("standard",)),
+              (dict(aktiv=1, standard=2, anw=2), ("wartet",)),
               (dict(aktiv=1, standard=1, anw=1), ("aktiv", "standard")), (dict(aktiv=1, standard=1, anw=4), ("standard",)))
 
     @classmethod
@@ -370,14 +370,14 @@ class NichtsZugedeckt(unittest.TestCase):
         satz = t5.t5_satz_lesen(SATZ)
         faelle, was = [], []
         for s in range(len(gl.LEISTE_SPRACHEN)):
-            for f in ({"rezept": 1, "shot": 9}, {"blatt": 1, "rezept": 2, "shot": 8, "manuell": 1, "fahrenheit": 1}, {"verlauf": 1, "rezept": 3, "shot": 7, "frage": 1},
-                      {"rezept": 5, "shot": 6, "meldung": 1, "aktiv": 5, "standard": 5}, {"rezept": 4, "shot": 7, "meldung": 2, "n_rz": 0}, {"rezept": 6, "verlauf": 1, "n_sh": 0, "meldung": 3},
+            for f in ({"rezept": 1, "shot": 9}, {"blatt": 1, "rezept": 2, "shot": 8, "manuell": 1, "fahrenheit": 1}, {"verlauf": 1, "rezept": 3, "shot": 7},
+                      {"rezept": 5, "shot": 6, "meldung": 1, "aktiv": 5, "standard": 5}, {"rezept": 4, "shot": 7, "meldung": 2, "n_rz": 0}, {"rezept": 6, "verlauf": 1, "n_sh": 0, "meldung": 2, "aktiv": 0},
                       {"rezept": 1, "anw": 4, "shot": 9}):
                 waage = {".da": 1, ".bereit": 1, ".misst": 1, ".tasten": 1, ".art": 1, ".zeit_s": 24 + s, ".netto_dg": 264, ".ziel_dg": 300 if len(f) % 2 else 1000, ".dosis_dg": 150,
                          ".ende_art": 3, ".ende_dg": 285, ".ende_s": 30, ".hand": s % 2}
-                faelle.append({"sprache": s, "taste": 1, "bezug": 1 + s % 2, "waage": "{%s}" % ", ".join(f"{k} = {v}" for k, v in waage.items()), **f})
+                faelle.append({"sprache": s, "taste": 1, "stellen": '{{185, 385, 25, 30, 93, 2500, 3500}, %d, "%s", false}' % (len(faelle) % 4, "Kaffee-Crema" if s % 2 else ""), "bezug": 1 + s % 2, "waage": "{%s}" % ", ".join(f"{k} = {v}" for k, v in waage.items()), **f})
                 was.append((gl.LEISTE_SPRACHEN[s], f))
-        gezeigt = dict.fromkeys((3, 26, 31, 33, 57, 58), 0)
+        gezeigt = dict.fromkeys((3, 26, 31, 33, 57, 58, 99), 0)
         deckend = lambda icon: Image.new("L", icon.size, 255)          # noqa: E731
         for worte, name in zip(esp_worte(faelle), was):
             hand = name[1].get("manuell", 0)
@@ -392,16 +392,13 @@ class NichtsZugedeckt(unittest.TestCase):
 
 class Tafel(unittest.TestCase):
     def test_grau_reicht_fuer_die_woerter(self):
-        """Was n_shots.c grau setzt, sind Ziffern, Datum, das Wort vor dem Namen und „Ohne Rezept“"""
+        """Was n_shots.c grau setzt, sind Ziffern, Datum, das Wort vor dem Namen, „Ohne Rezept“ und das Ende auf 99"""
         import re
         quelle = (HIER.parents[1] / "n/components/n_kern/src/n_shots.c").read_text()
-        woerter = re.search(r"\[W_GESPEICHERT\] = \{(.*?)\}", quelle).group(1)
-        self.assertLessEqual(set(re.sub(r'[", ]', "", woerter)), {gl.zeichen(c) for c in gl.NUR_GRAU})
-        ziel = re.search(r"\[W_ZIEL\] = \{(.*?)\}", quelle).group(1)
-        self.assertLessEqual(set(re.sub(r'[", ]', "", ziel)), {gl.zeichen(c) for c in gl.NUR_GRAU})
-        ohne = re.search(r"\[W_OHNE_REZEPT\] = \{(.*?)\}", quelle).group(1)
-        self.assertLessEqual(set(re.sub(r'[", ]', "", ohne)), {gl.zeichen(c) for c in gl.NUR_GRAU})
-        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 8, "neue graue Texte: NUR_GRAU prüfen")
+        for name in ("GESPEICHERT", "ZIEL", "OHNE_REZEPT", "VON_HAND", "GEWICHT", "ZEIT", "BEIDES"):
+            woerter = re.search(r"\[W_%s\] = \{(.*?)\}" % name, quelle).group(1)
+            self.assertLessEqual(set(re.sub(r'[", ]', "", woerter)), {gl.zeichen(c) for c in gl.NUR_GRAU}, name)
+        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 10, "neue graue Texte: NUR_GRAU prüfen")
 
     def test_tafel_im_esp_ist_aktuell(self):
         e = subprocess.run([sys.executable, "-B", str(HIER.parent / "glyphen.py"), "--pruefen"], capture_output=True, text=True, check=False)

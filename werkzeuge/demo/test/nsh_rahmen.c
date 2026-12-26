@@ -8,11 +8,11 @@
 typedef struct {
     uint32_t id, bestes;
     const char *name;
-    int kaffee, vorbr, vorbr_ms, pause_ms, von, bis, dosis, ausbeute;
+    int kaffee, vorbr, vorbr_ms, pause_ms, von, bis, dosis, ausbeute, ende;
 } rz_t;
 typedef struct { uint32_t nr; int tag, monat, stunde, minute, dauer, kaffee, sterne, dg, dosis; } sh_t;
 typedef struct {
-    int sprache, fahrenheit, taste, ziel_von, ziel_bis, verlauf, blatt, rezept, shot, frage, meldung, anw, manuell;
+    int sprache, fahrenheit, taste, ziel_von, ziel_bis, verlauf, blatt, rezept, shot, meldung, anw, manuell;
     uint32_t aktiv, standard;
     uint16_t feld[5];
     const rz_t *rz;
@@ -38,15 +38,18 @@ static const rz_t *finde_rz(uint32_t id)
 static int liste(void *ctx, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN])
 {
     (void)ctx;
-    const int n = verlauf ? (F->n_sh < 10 ? F->n_sh : 10) : F->n_rz;    // Verlauf: die zehn neuesten
+    const int vor = verlauf || finde_rz(F->aktiv) ? 0 : 1;              // oben „Ohne Rezept“, wie nrz_shots_liste
+    const int n = verlauf ? (F->n_sh < 10 ? F->n_sh : 10) : F->n_rz + vor;    // Verlauf: die zehn neuesten
     for (int i = 0; i < NSH_ZEILEN && ab + i < n; i++) {
         nsh_zeile_t *z = &out[i];
         if (verlauf) {
             const sh_t *x = &F->sh[ab + i];
             z->id = x->nr, z->uhr = true, z->tag = (uint8_t)x->tag, z->monat = (uint8_t)x->monat, z->stunde = (uint8_t)x->stunde;
             z->minute = (uint8_t)x->minute, z->dauer_s = (uint16_t)x->dauer, z->sterne = (uint8_t)x->sterne, z->dg = (uint16_t)x->dg;
+        } else if (ab + i < vor) {
+            z->id = NSH_OHNE_REZEPT, z->aktiv = true;
         } else {
-            const rz_t *r = &F->rz[ab + i];
+            const rz_t *r = &F->rz[ab + i - vor];
             z->id = r->id, z->aktiv = r->id == F->aktiv, z->standard = r->id == F->standard;
             snprintf(z->name, sizeof z->name, "%s", r->name);
         }
@@ -57,12 +60,20 @@ static int liste(void *ctx, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN])
 static bool rezept(void *ctx, uint32_t id, nsh_rezept_t *o)
 {
     (void)ctx;
-    const rz_t *r = finde_rz(id);
-    if (!r) return false;
+    const rz_t *r = finde_rz(id ? id : F->aktiv);
+    if (!r && id) return false;
+    if (!r) {                           // ohne Rezept: was die Maschine gerade tut, wie cb_sh_rezept
+        const uint16_t *w = F->stellen.w;
+        *o = (nsh_rezept_t){.aktiv = true, .kaffee = (uint8_t)w[NSH_W_KAFFEE], .vorbr = w[NSH_W_VORBR] ? 2 : 1, .vorbr_ms = w[NSH_W_VORBR],
+                            .pause_ms = w[NSH_W_PAUSE], .von = (uint8_t)w[NSH_W_VON], .bis = (uint8_t)w[NSH_W_BIS], .dosis = w[NSH_W_DOSIS],
+                            .ausbeute = w[NSH_W_AUSBEUTE], .ende_art = F->stellen.ende_art};
+        return true;
+    }
+    o->id = r->id, o->ende_art = (uint8_t)r->ende;
     snprintf(o->name, sizeof o->name, "%s", r->name);
     o->kaffee = (uint8_t)r->kaffee, o->vorbr = (uint8_t)r->vorbr, o->vorbr_ms = (uint16_t)r->vorbr_ms, o->pause_ms = (uint16_t)r->pause_ms;
     o->von = (uint8_t)r->von, o->bis = (uint8_t)r->bis, o->dosis = (uint16_t)r->dosis, o->ausbeute = (uint16_t)r->ausbeute;
-    o->aktiv = id == F->aktiv, o->standard = id == F->standard;
+    o->aktiv = r->id == F->aktiv, o->standard = r->id == F->standard;
     return true;
 }
 
@@ -98,8 +109,8 @@ int main(void)
         static nsh_t s;
         memset(&s, 0, sizeof s);
         s.verlauf = F->verlauf, s.blatt = (uint8_t)F->blatt, s.rezept = (uint32_t)F->rezept, s.shot = (uint32_t)F->shot;
-        s.meldung = (uint8_t)F->meldung, s.frage_ms = F->frage ? 1000 : 0;
-        const struct nsh_umgebung u = {&A, &l, 1000, F->frage ? NSH_S_REZEPT : NSH_S_LISTE};
+        s.meldung = (uint8_t)F->meldung;
+        const struct nsh_umgebung u = {&A, &l, 1000, NSH_S_LISTE};
         nsh_takt(&s, &u);
         uint16_t w[64];
         for (int b = 0; b < NSH_B_SCHALTER; b++) {

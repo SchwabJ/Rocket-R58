@@ -377,7 +377,7 @@ typedef struct {
     uint8_t tag, monat, stunde, minute;
     bool update;
     uint8_t muehle;                    // NANZ_K_MUEHLE, 0 = keine Steckdose: dann gelten auch die drei Regeln nicht
-    uint8_t waage;                     // NANZ_K_MUEHLE, 0 = keine Funkwaage
+    uint8_t waage;                     // NANZ_K_MUEHLE: 2 heißt, sie ist wirklich an. 0 = keine Waage
     uint8_t muehle_einschalten;        // NANZ_K_WAHL
     uint8_t muehle_min;                // Durchwärmen in Minuten (auch ohne Steckdose)
     bool muehle_standby;               // mit Standby aus
@@ -425,7 +425,7 @@ typedef struct {
     void (*reinigung)(void *ctx, bool an);                                  // Bezüge ab jetzt als Reinigung zählen
     void (*einheit_wechseln)(void *ctx);                                    // Taste 7 auf Seite 5 und 6: °C ↔ °F
     void (*vorbruehen)(void *ctx, nanz_vorbr_t was, int32_t wert);          // Tasten 160–164; lage zeigt den Wert sofort
-    nsh_anbindung_t shots;                                                   // Tasten 176–199, 216–226, 228–241
+    nsh_anbindung_t shots;                                                   // Tasten 176–199 (ohne 189, 195), 216–226, 228–241
     void (*uhr_quelle)(void *ctx, bool manuell);                            // Tasten 204, 205; NULL = keine stellbare Uhr
     void (*uhr_aendern)(void *ctx, int feld, int delta);                    // Tasten 206–215
     void (*waage_schalten)(void *ctx);                                      // Taste 144; NULL = keine Funkwaage
@@ -532,6 +532,8 @@ void nanz_kern_takt(nanz_kern_t *a, int64_t ms);
 void nanz_kern_update(nanz_kern_t *a, bool neuer);
 // Mühle (main/muehle.c): Stand wie NANZ_K_MUEHLE und Umschalten. Beide laufen unter der Kern-Sperre und dürfen nie warten
 void nanz_kern_muehle(nanz_kern_t *a, void *ctx, uint8_t (*stand)(void *ctx), void (*schalten)(void *ctx));
+// Funkwaage (main/waage_ws.c): ein- oder ausschalten, ebenso unter der Kern-Sperre und ohne zu warten
+void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool an));
 void nanz_kern_frei(nanz_kern_t *a);   // nur für Tests: r und k dürfen danach nicht weiterlaufen
 
 #ifdef __cplusplus

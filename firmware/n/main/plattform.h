@@ -93,6 +93,7 @@ bool muehle_matter_schalten(bool an);         // aus Apple Home und anderen, wie
 bool muehle_anlernen_laeuft(void);            // der ESP verlässt gleich das WLAN oder ist gerade fort (muehle_anlernen.c)
 
 // ------------------------------------------------------------------ Funkwaage (waage_ws.c, Verbindung n_waage_ws.c, Rechnung n_waage.c)
+void waage_anzeige_schalten(void *ctx, bool an);   // Taste am Display (nanz_kern_waage), wartet nie auf das Netz
 void waage_start(void);                       // nach matter_n_start, vor web_start (meldet dort /api/v1/waage an)
 
 // ------------------------------------------------------------------ Selbstüberwachung (wache.c, Rechnung n_wache.c)

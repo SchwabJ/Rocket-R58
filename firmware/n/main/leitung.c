@@ -614,6 +614,7 @@ void leitung_start(void)
         np_sperren();
         s_anzeige = nanz_kern_neu(g_kern, s_regel);
         nanz_kern_muehle(s_anzeige, NULL, muehle_anzeige_stand, muehle_anzeige_taste);
+        nanz_kern_waage(s_anzeige, NULL, waage_anzeige_schalten);
         s_mini = nmi_neu(g_kern, s_regel);
         s_display_roh = ndp_neu(g_kern, s_regel);
         s_sprache = sprache_starten(g_kern, s_regel, s_display_roh);

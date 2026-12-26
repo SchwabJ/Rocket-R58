@@ -33,10 +33,11 @@ extern "C" {
 #define NSH_BL_WAAGE 4
 #define NSH_VP_ENDE 0x3F00
 #define NSH_WORTE_ENDE 30               // Befehl, Anzahl, neun Zeichen, Wahl
-#define NSH_VP_WERTE 0x3F20             // Seite 99: Name und Werte des aktiven Rezepts
-#define NSH_BL_WERTE 5
-#define NSH_WERTE_AB {0, 6, 12, 15, 18, 23, 29, 33}   // erstes Zeichen je Zeile, danach der Name (16 Zeichen)
-#define NSH_WERTE_NAME 33
+#define NSH_VP_WERTE 0x3F20             // Seite 99: Name und Werte des gewählten Rezepts
+#define NSH_BL_WERTE 7
+#define NSH_WERTE_AB {0, 6, 12, 15, 18, 23, 29, 33}   // erstes Zeichen je Zeile, dann „Ende“ und der Name
+#define NSH_WERTE_ENDE 33
+#define NSH_WERTE_NAME 45
 #define NSH_FW_BEZUG_TASTEN 0x0110      // Hauptplatine 1.16: Tasten ab 216 kommen auch im Bezug beim ESP an
 #define NSH_BL_LISTE 10                 // Blöcke zu zehn Paketen; der erste trägt dazu Befehl und Anzahl
 #define NSH_BL_REZEPT 8
@@ -61,13 +62,13 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
 #define NSH_S_ENDE 58
 #define NSH_T_REZEPTE 176
 #define NSH_T_VERLAUF 177
+#define NSH_T_MENUE_REZEPTE 178         // Menüzeile „Rezepte“: immer die Übersicht der Rezepte
 #define NSH_T_LEISTE 180                // Hauptseite
-#define NSH_T_MENUE 181                 // Menüzeile
+#define NSH_T_MENUE 181                 // Menüzeile „Shots“: immer der Verlauf
 #define NSH_T_ZEILE 182                 // 182–186
 #define NSH_T_ZURUECK_BLATT 187
 #define NSH_T_WEITER_BLATT 188
 #define NSH_T_STERN 190                 // 190–194
-#define NSH_T_UEBERNEHMEN 195           // Seite 31: „Aktuelle Werte übernehmen“, zweimal
 #define NSH_T_SPEICHERN 196             // Seite 33
 #define NSH_T_TASTE_AN 197              // Seite 32: Taste „Shots“
 #define NSH_T_VERWENDEN 198
@@ -88,7 +89,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
     X(SH_WAAGE_TEXT, 0x3E40, 122, "3")                                                                                       \
     X(SH_ENDE,    0x3F00, 29, "58")                                                                                          \
     X(SH_ENDE_WAHL, 0x3F1D, 1, "58")                                                                                         \
-    X(SH_WERTE,   0x3F20, 152, "99")              /* „Rezept“: Werte und Name */                                             \
+    X(SH_WERTE,   0x3F20, 212, "99")              /* „Rezept“: Werte, Ende und Name */                                             \
     X(SH_STERNE,  0x39B0,  5, "33")                                                                                          \
     X(SH_ZIEL,    0x39F0,  2, "3")                /* Linien und Marken */                                                    \
     X(SH_ZIFFERN, 0x39F2,  4, "3, 4")             /* die Zahlen, Ziffer für Ziffer */
@@ -103,12 +104,11 @@ typedef enum { NSH_W_DOSIS = 0, NSH_W_AUSBEUTE, NSH_W_VON, NSH_W_BIS, NSH_W_KAFF
 #define NSH_T_ENDE_ZIEL 223             // 223 Gewicht −, 224 +, 225 Zeit −, 226 +
 
 #define NSH_NOCHMAL_MS 500              // nach einem Lesefehler
-#define NSH_FRAGE_MS 6000
-#define NSH_OK_MS 5000                  // „✓ Werte übernommen“
 #define NSH_NEU_S 600                   // so lange gilt ein Shot als neu: „Shots“ öffnet den Verlauf
 
 typedef enum { NSH_TEXT = 0, NSH_GOLD, NSH_GRAU } nsh_stil_t;    // Reihenfolge wie STILE in firmware/dwin/glyphen.py
 
+#define NSH_OHNE_REZEPT UINT32_MAX      // Zeile „Ohne Rezept“: steht oben, solange keins aktiv ist
 typedef struct {                        // eine Zeile der Liste
     uint32_t id;                        // Rezept-ID bzw. Bezug-Nummer
     char name[NSH_NAME_MAX];            // nur Rezepte
@@ -121,12 +121,14 @@ typedef struct {                        // eine Zeile der Liste
 } nsh_zeile_t;
 
 typedef struct {
+    uint32_t id;                        // 0 = ohne Rezept: was allgemein eingestellt ist
     char name[NSH_NAME_MAX];
     uint8_t kaffee;                     // °C, 0 = nicht gesetzt
     uint8_t vorbr;                      // 0 nicht gesetzt, 1 aus, 2 an
     uint16_t vorbr_ms, pause_ms;
     uint8_t von, bis;                   // 0 = nicht gesetzt
     uint16_t dosis, ausbeute;           // 0,1 g
+    uint8_t ende_art;                   // womit der Bezug endet, wie nsh_waage_t.art
     bool aktiv, standard;
 } nsh_rezept_t;
 
@@ -156,9 +158,11 @@ typedef struct {                        // Waage und Ende des Bezugs
     uint16_t ende_dg, ende_s;           // 0 = kein Zielgewicht
 } nsh_waage_t;
 
-typedef struct {                        // Seite 99: was gerade gilt, aus dem aktiven Rezept, sonst allgemein
+typedef struct {                        // Seite 99: das gewählte Rezept, ohne Wahl das aktive, sonst allgemein
     uint16_t w[NSH_W_ANZAHL];           // 0,1 g, 0,1 g, s, s, °C, ms, ms; 0 = nicht gesetzt, bei Vorbrühen aus
+    uint8_t ende_art;                   // wie nsh_waage_t.art
     char name[NSH_NAME_MAX];            // "" = kein Rezept aktiv
+    bool weg;                           // das gewählte Rezept gibt es nicht mehr
 } nsh_stellen_t;
 
 typedef struct {                        // Teil der Lage, billig zu lesen (kein Flash)
@@ -180,11 +184,10 @@ typedef struct {                        // Teil der Lage, billig zu lesen (kein 
 typedef struct {                        // NULL = dieser Teil fehlt
     void *ctx;
     int (*liste)(void *ctx, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN]);   // Rückgabe: Anzahl insgesamt
-    bool (*rezept)(void *ctx, uint32_t id, nsh_rezept_t *r);
+    bool (*rezept)(void *ctx, uint32_t id, nsh_rezept_t *r);   // id 0 = das aktive, sonst was ohne Rezept gilt
     bool (*shot)(void *ctx, uint32_t nr, nsh_shot_t *s);
     bool (*verwenden)(void *ctx, uint32_t id);
     bool (*standard)(void *ctx, uint32_t id);
-    bool (*uebernehmen)(void *ctx, uint32_t id);
     bool (*bewerten)(void *ctx, uint32_t nr, int sterne);
     int (*speichern)(void *ctx, uint32_t nr);            // 201 neu, 200 schon da, 409 voll, sonst Fehler
     void (*wert)(void *ctx, nsh_wert_t was, int richtung);   // − / + auf „Rezept“ (99)
@@ -197,12 +200,12 @@ typedef struct {                        // NULL = dieser Teil fehlt
 typedef struct {                        // Zustand, liegt in nanz_t
     bool verlauf;
     uint8_t blatt;                      // Seite der Liste, ab 0
-    uint32_t rezept, shot;              // gewählter Eintrag
+    bool gewaehlt;                      // im Menü „Shots“ oder „Rezepte“ getippt: gilt, bis das Menü verlassen ist
+    uint32_t rezept, shot;              // gewählter Eintrag; rezept gilt auf 31, 99 und 58, 0 = das aktive bzw. allgemein
+    uint32_t gezeigt;                   // Rezept, das auf 31 wirklich steht, 0 = ohne Rezept
     uint32_t zeile[NSH_ZEILEN];         // IDs der gezeigten Zeilen, 0 = leer
     uint32_t gesehen;                   // neuester Shot, den der Verlauf schon gezeigt hat
-    int64_t frage_ms;                   // „Sicher?“ seit, 0 = keine Frage
     uint8_t meldung;                    // nach einer Taste, siehe n_shots.c
-    int64_t meldung_ms;                 // seit
     // fertig gerechnete Worte (Flash wird nur beim Neuaufbau gelesen)
     int64_t fehler_ms;                  // Liste nicht gelesen seit, 0 = gut
     bool gueltig;
@@ -219,6 +222,7 @@ typedef struct {                        // Zustand, liegt in nanz_t
     nsh_waage_t waage;                  // womit gerechnet wurde
     uint16_t w_kopie[NSH_WORTE_WAAGE], w_text[NSH_G_WORTE(NSH_BL_WAAGE)], ende[NSH_WORTE_ENDE];
     bool st_gueltig, st_fahrenheit;     // Seite 99
+    bool st_neu;                        // seitdem hat 31 noch nicht neu gerechnet
     uint8_t st_sprache;
     nsh_stellen_t stellen;
     uint16_t werte[NSH_G_WORTE(NSH_BL_WERTE)];
