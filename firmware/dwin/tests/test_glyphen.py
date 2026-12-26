@@ -409,10 +409,10 @@ class Tafel(unittest.TestCase):
         """Was n_shots.c grau setzt, sind Ziffern, Datum, das Wort vor dem Namen, „Ohne Rezept“ und das Ende auf 99"""
         import re
         quelle = (HIER.parents[1] / "n/components/n_kern/src/n_shots.c").read_text()
-        for name in ("GESPEICHERT", "ZIEL", "OHNE_REZEPT", "VON_HAND", "GEWICHT", "ZEIT", "BEIDES"):
+        for name in ("GESPEICHERT", "ZIEL", "OHNE_REZEPT", "VON_HAND", "GEWICHT", "ZEIT", "BEIDES", "VOLL"):
             woerter = re.search(r"\[W_%s\] = \{(.*?)\}" % name, quelle).group(1)
             self.assertLessEqual(set(re.sub(r'[", ]', "", woerter)), {gl.zeichen(c) for c in gl.NUR_GRAU}, name)
-        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 10, "neue graue Texte: NUR_GRAU prüfen")
+        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 11, "neue graue Texte: NUR_GRAU prüfen")
 
     def test_tafel_im_esp_ist_aktuell(self):
         e = subprocess.run([sys.executable, "-B", str(HIER.parent / "glyphen.py"), "--pruefen"], capture_output=True, text=True, check=False)

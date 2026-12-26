@@ -347,6 +347,128 @@ static void schalten(void)
     PRUEFE(standby_ms >= 340000 && standby_ms <= 340500 && !laeuft);
 }
 
+// Ein Bezug mit eingeschalteter Waage: Der Hebel tariert. Die Nano drückt nur die Taste, null wird sie erst später, vielleicht mit Kaffee in der Tasse.
+// Gerechnet wird mit dem echten Kern
+typedef struct {
+    int32_t vorlast;                  // Anzeige beim Hebel
+    int wirkt_ms;                     // Taste gedrückt bis Null, −1 = nie
+    int luecke_ab, luecke_ms;         // nach dem Hebel kommt nichts an
+    bool ohne, aus, ablehnen;         // Rezept ohne Waage, Waage beim Hebel aus, Waage sagt ab
+    int stumm_ms;                     // vor dem Hebel so lange kein Wert
+} tara_t;
+typedef struct {
+    char befehle[40];
+    int64_t tare_ms;
+    int32_t netto, tasse;
+    bool da;
+} tara_erg_t;
+
+static tara_erg_t am_hebel(const tara_t *c)
+{
+    static nwg_t g;
+    tara_erg_t r = {.tare_ms = -1};
+    nwk_maschine_t m = {.bekannt = true, .aus_nach_min = 2, .ohne = c->ohne};
+    nwp_befehl_t b;
+    uint32_t nr = 0, zuletzt = 0;
+    int64_t null_um = -1;
+    int32_t null = -c->vorlast;
+    bool laeuft = !c->aus;
+    const int64_t hebel = 10000;
+    neu(true);
+    nwg_init(&g, NULL);
+    for (int64_t t = 1000; t < hebel + 20000; t += 10) {
+        const int64_t s = t - hebel;
+        const int32_t kaffee = s > 5000 ? (int32_t)((s - 5000) * 18 / 100) : 0;   // 1,8 g/s ab 5 s
+        if (null_um >= 0 && t >= null_um) null = kaffee, null_um = -1;
+        const bool weg = (c->luecke_ms && s >= c->luecke_ab && s < c->luecke_ab + c->luecke_ms) || (s < 0 && s >= -c->stumm_ms);
+        if (t % (laeuft ? 110 : 1000) == 0) {
+            nr++;
+            if (!weg) gewicht(t, NANO, 5, nr, laeuft ? kaffee - null : 0, laeuft ? 0 : NWP_G_AUS);
+        }
+        nww_meldung_t q;
+        while (nww_meldung(&w, &q)) {
+            if (q.art == NWW_GEWICHT) nwg_probe(&g, q.ms, &q.probe);
+            else if (q.art == NWW_TARA) q.sprung ? nwg_tara_sprung(&g, q.ms) : nwg_tara(&g, q.ms);
+        }
+        m.hebel = m.bezug = m.misst = s >= 0;
+        if (t % 50 == 0) {
+            nww_maschine(&w, t, &m);
+            nww_takt(&w, t);
+            nwg_takt(&g, t, &(nwg_lage_t){.bezug = s >= 0, .hebel = s >= 0, .pumpe = s >= 0, .automatik = true, .shot_ms = s > 0 ? (uint32_t)s : 0,
+                                         .wahl = {.art = NWG_ART_GEWICHT, .ziel_cg = 9000}});
+        }
+        nwn_takt(&n, &w, t);
+        while (befehl(&b)) {
+            if (b.nr != zuletzt) {
+                strcat(r.befehle, b.cmd == NWP_AN ? "an " : b.cmd == NWP_TARE ? "tare " : "aus ");
+                if (b.cmd == NWP_TARE) {
+                    r.tare_ms = s;
+                    if (c->wirkt_ms >= 0) null_um = t + c->wirkt_ms;
+                }
+                if (b.cmd == NWP_AN && !laeuft) laeuft = true, null = kaffee;
+            }
+            zuletzt = b.nr;
+            antwort(t + 5, NANO, &b, !(c->ablehnen && b.cmd == NWP_TARE), c->ablehnen ? NWP_G_BESCHAEFTIGT : 0);
+        }
+        r.tasse = kaffee;
+    }
+    r.da = nwg_netto(&g, &r.netto);
+    return r;
+}
+
+static void tara_am_hebel(void)
+{
+    // An und nicht auf null: gleich nach „an“. Das Gewicht in der Tasse stimmt, wann immer sie null wird
+    static const int WIRKT[] = {0, 300, 1400, 3000, 4100, 5200, 6500, 8000, 9500};
+    static const int32_t VOR[] = {25000, 900, 60, -300, -14000};
+    for (size_t v = 0; v < sizeof VOR / sizeof *VOR; v++)
+        for (size_t i = 0; i < sizeof WIRKT / sizeof *WIRKT; i++) {
+            const tara_erg_t r = am_hebel(&(tara_t){.vorlast = VOR[v], .wirkt_ms = WIRKT[i]});
+            PRUEFE(!strcmp(r.befehle, "an tare ") && r.tare_ms <= 300);
+            PRUEFE(r.da && abs(r.netto - r.tasse) < 100);
+            if (!r.da || abs(r.netto - r.tasse) >= 100) printf("   Vorlast %d, nach %d ms: %d statt %d\n", (int)VOR[v], WIRKT[i], (int)r.netto, (int)r.tasse);
+        }
+    // Genau dabei gehen Werte verloren
+    for (int l = 200; l <= 1200; l += 200) {
+        const tara_erg_t r = am_hebel(&(tara_t){.vorlast = 25000, .wirkt_ms = 8000, .luecke_ab = 7900, .luecke_ms = l});
+        PRUEFE(r.da && abs(r.netto - r.tasse) < 100);
+    }
+    // Nie null geworden oder abgesagt: Es zählt der Wert beim Hebel wie bisher
+    tara_erg_t r = am_hebel(&(tara_t){.vorlast = 25000, .wirkt_ms = -1});
+    PRUEFE(!strcmp(r.befehle, "an tare ") && r.da && abs(r.netto - r.tasse) < 50);
+    r = am_hebel(&(tara_t){.vorlast = 25000, .wirkt_ms = -1, .ablehnen = true});
+    PRUEFE(!strcmp(r.befehle, "an tare ") && r.da && abs(r.netto - r.tasse) < 50);
+    // Zeigt sie schon null, war sie aus oder endet das Rezept ohne Waage: kein Tara
+    r = am_hebel(&(tara_t){.vorlast = 30, .wirkt_ms = 1400});
+    PRUEFE(!strcmp(r.befehle, "an ") && r.da && abs(r.netto - r.tasse) < 50);
+    r = am_hebel(&(tara_t){.vorlast = 25000, .wirkt_ms = 1400, .aus = true});
+    PRUEFE(!strcmp(r.befehle, "an ") && r.da && abs(r.netto - r.tasse) < 50);
+    r = am_hebel(&(tara_t){.vorlast = 25000, .wirkt_ms = 1400, .ohne = true});
+    PRUEFE(!strcmp(r.befehle, ""));
+    // Beim Hebel nichts zu hören: Was sie zeigt, ist unbekannt
+    r = am_hebel(&(tara_t){.vorlast = 25000, .wirkt_ms = 1400, .stumm_ms = 2000});
+    PRUEFE(!strcmp(r.befehle, "an ") && r.da && abs(r.netto - r.tasse) < 50);
+}
+
+// Bleibt „an“ ohne Antwort, kommt das Tara nicht mehr: Es würde zu spät drücken
+static void tara_nicht_spaet(void)
+{
+    nwk_maschine_t m = {.bekannt = true, .aus_nach_min = 2};
+    nwp_befehl_t b;
+    int tare = 0;
+    neu(true);
+    for (int64_t t = 1000; t < 9000; t += 50) {
+        m.hebel = m.bezug = m.misst = t >= 3000;
+        gewicht(t, NANO, 5, (uint32_t)(t / 50), 5000, 0);
+        nww_maschine(&w, t, &m);
+        nww_takt(&w, t);
+        nwn_takt(&n, &w, t);
+        while (befehl(&b)) tare += b.cmd == NWP_TARE;
+        meldungen(NWW_GEWICHT);
+    }
+    PRUEFE(!tare && !w.funk_cmd);
+}
+
 int main(void)
 {
     kopplung();
@@ -355,6 +477,8 @@ int main(void)
     falsche_nummer();
     befehle();
     schalten();
+    tara_am_hebel();
+    tara_nicht_spaet();
     standby();
     wechsel();
     adressen();

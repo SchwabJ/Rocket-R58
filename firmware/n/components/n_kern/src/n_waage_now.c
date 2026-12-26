@@ -125,6 +125,7 @@ void nwn_rein(nwn_t *n, nww_t *w, int64_t ms, const uint8_t mac[6], const uint8_
 void nwn_takt(nwn_t *n, nww_t *w, int64_t ms)
 {
     if (!w->offen) n->cmd = 0;
+    if (w->funk_bis && ms > w->funk_bis) w->funk_cmd = 0, w->funk_bis = 0;
     if (!n->cmd) {
         if (!w->funk_cmd || !n->da) return;
         n->cmd = w->funk_cmd;

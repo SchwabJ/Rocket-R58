@@ -59,7 +59,6 @@ extern "C" {
 #define NANZ_S_WARTUNG 35              // „Wartung“: Rückspülen, Wasserfilter, Entkalken
 #define NANZ_S_SPUELEN 36              // geführtes Rückspülen
 #define NANZ_S_BEZUG 3                 // gehört dem Kern, beim geführten Rückspülen zeigt der ESP dort den Countdown
-#define NANZ_S_VORBRUEHEN 50           // wechselt das Display selbst (Menüzeile und Pfeil), der ESP verlangt sie nie
 #define NANZ_S_UHR 57                  // „Uhrzeit“ (Zeile auf 34): Internet oder manuell, Stellen von Hand; wechselt das Display selbst
 #define NANZ_S_LED 51                  // „Status-LED“: wechselt ebenso selbst (Zeile auf 31 und Pfeil), der ESP verlangt sie nie
 #define NANZ_S_SPRACHE 11              // gehört dem Kern: Von dort führt der Pfeil zurück ins Menü, der ESP holt danach Seite 34 wieder
@@ -130,13 +129,6 @@ extern "C" {
 #define NANZ_T_SPUELEN 157             // Seite 35: geführtes Rückspülen
 #define NANZ_T_SP_START 227            // Seite 36: „Start“, nach fünf Durchgängen „Weiter“
 #define NANZ_T_W_ZURUECK 158           // Seite 35: ins Menü, Seite 36: auf 35
-// Vorbrühen, Seite 50: Schalter, dann − und + für „Pumpe an“ und „Pause“
-#define NANZ_T_VORBR_AN 160
-#define NANZ_T_VORBR_MS_MINUS 161
-#define NANZ_T_VORBR_MS_PLUS 162
-#define NANZ_T_VORBR_PAUSE_MINUS 163
-#define NANZ_T_VORBR_PAUSE_PLUS 164
-#define NANZ_VORBR_SCHRITT_MS 500
 #define NANZ_WARTUNGEN 3
 #define NANZ_FRAGE_MS 6000             // so lange steht „Sicher?“
 #define NANZ_MUEHLE_SCHRITT 5
@@ -168,7 +160,6 @@ typedef enum {
     NANZ_K_HALBE,         // 100 + halbe Stunde des Tages (0–47 = „00:00“–„23:30“), krumme Zeiten abgerundet
     NANZ_K_DREI,          // 1 aus, 2 leuchtet, 3 blinkt
     NANZ_K_ASCII,         // Text für die QR-Variable (Typ 0x25): zwei Zeichen je Wort, das erste oben, Ende beim ersten 0-Byte
-    NANZ_K_HALBSEK,       // halbe Sekunden 1–20 = „0,5 s“–„10,0 s“, 0 = „–“ (die Hauptplatine kann es nicht oder noch nicht gelesen)
 } nanz_kodierung_t;
 
 typedef enum {            // Bildersatz
@@ -182,7 +173,6 @@ typedef enum {            // Bildersatz
     NANZ_B_ANZEIGEN,      // Prozent, Sekunden, Uhrzeit, Auswahl der Seiten 31–34
     NANZ_B_QR,            // QR-Code, den das Display selbst zeichnet
     NANZ_B_WARTUNG,       // Seiten 3, 35, 36: nur vorhandene Bilder (Ziffern, Marke, Auswahl, Stoppuhr, Bohne, Abdeckung)
-    NANZ_B_HALBSEK,       // ganze Zahlen mit „s“ der Seite 50
 } nanz_bild_t;
 
 // Kalender in einem Block, 13 Worte. 0x1107–0x110F und 0x111D–0x1123 schreibt der ESP nie: Die Bedeutung von 0x1107 ist offen, die
@@ -220,9 +210,6 @@ typedef enum {            // Bildersatz
 #define NANZ_SP_BILD_WORTE 24          // Befehl, Anzahl, drei Pakete zu sieben Worten, Ende
 #define NANZ_VP_SP_ZAHL 0x3150         // darüber die Sekunden der Pause in großen Ziffern
 #define NANZ_SP_ZAHL_WORTE 12          // Befehl, Anzahl, drei Zeichen, Ende
-// Vorbrühen (Seite 50). Schon mit dem Menü geschrieben: Das Display wechselt selbst, die Zahlen müssen dann stehen
-#define NANZ_VP_VORBRUEHEN 0x312A
-#define NANZ_VORBRUEHEN_WORTE 3
 // Seite 57: Ziffern als Basisgrafik (n_shots.h, zwölf Pakete), dahinter die Quelle (1 Internet, 2 manuell) und ob − und + zu sehen sind
 #define NANZ_VP_UHR 0x3D20
 #define NANZ_UHR_WORTE 32
@@ -249,10 +236,7 @@ typedef enum {            // Bildersatz
     X(SP_UHR,       0x3120,  1, NANZ_K_HINWEIS,  NANZ_B_WARTUNG,   "3")           /* 2 = Stoppuhr */                               \
     X(SP_ZEIT,      0x3121,  2, NANZ_K_LINKS,    NANZ_B_WARTUNG,   "3")           /* Zehner, Einer */                              \
     X(SP_REINIGER,  0x3126,  1, NANZ_K_LINKS,    NANZ_B_WARTUNG,   "36")          /* 0–5 Durchgänge */                             \
-    X(SP_KLAR,      0x3128,  1, NANZ_K_LINKS,    NANZ_B_WARTUNG,   "36")                                                           \
-    X(VORBR_AN,     0x312A,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "50")                                                           \
-    X(VORBR_MS,     0x312B,  1, NANZ_K_HALBSEK,  NANZ_B_HALBSEK,   "50")          /* Pumpe an */                                   \
-    X(VORBR_PAUSE,  0x312C,  1, NANZ_K_HALBSEK,  NANZ_B_HALBSEK,   "50")
+    X(SP_KLAR,      0x3128,  1, NANZ_K_LINKS,    NANZ_B_WARTUNG,   "36")                                                           
 
 //  X(Name, VP, Worte, Kodierung, Bildersatz, Seiten)
 #define NANZ_FELDER(X)                                                                                                             \
@@ -358,9 +342,6 @@ typedef struct {
     nanz_zeit_t z[7][2];               // Montag–Sonntag, Uhrzeit 1 und 2
 } nanz_woche_t;
 
-// Vorbrühen: Einstellungen der Hauptplatine (RR_E_VORBRUEHEN_*)
-typedef enum { NANZ_V_AN = 0, NANZ_V_MS, NANZ_V_PAUSE, NANZ_V_ANZAHL } nanz_vorbr_t;
-
 // ------------------------------------------------------------------ Was die Seiten zeigen
 typedef struct {
     bool verbunden;                    // die eigene Software der Originalplatine spricht
@@ -397,10 +378,6 @@ typedef struct {
         int32_t intervall;             // Bezüge bzw. Tage, 0 = aus
         bool faellig;
     } wartung[NANZ_WARTUNGEN];
-    struct {                           // Seite 50
-        bool kann;                     // gelesen und von der Hauptplatine unterstützt, sonst gilt nichts davon
-        int32_t wert[NANZ_V_ANZAHL], min[NANZ_V_ANZAHL], max[NANZ_V_ANZAHL];
-    } vorbr;
     struct {                           // Seite 57, n_uhr.h
         bool manuell, gueltig;
         uint16_t feld[5];              // Stunde, Minute, Tag, Monat, Jahr
@@ -425,7 +402,6 @@ typedef struct {
     void (*wartung_erledigt)(void *ctx, int zeile);                         // Tasten 154–156, 0–2
     void (*reinigung)(void *ctx, bool an);                                  // Bezüge ab jetzt als Reinigung zählen
     void (*einheit_wechseln)(void *ctx);                                    // Taste 7 auf Seite 5 und 6: °C ↔ °F
-    void (*vorbruehen)(void *ctx, nanz_vorbr_t was, int32_t wert);          // Tasten 160–164; lage zeigt den Wert sofort
     nsh_anbindung_t shots;                                                   // Tasten 176–199 (ohne 189, 195), 216–226, 228–241
     void (*uhr_quelle)(void *ctx, bool manuell);                            // Tasten 204, 205; NULL = keine stellbare Uhr
     void (*uhr_aendern)(void *ctx, int feld, int delta);                    // Tasten 206–215
@@ -434,7 +410,7 @@ typedef struct {
 } nanz_anbindung_t;
 
 typedef enum { NANZ_BL_KAL = 0, NANZ_BL_WLAN, NANZ_BL_ZUSTAND, NANZ_BL_MUEHLE, NANZ_BL_ANZEIGEN, NANZ_BL_QRWLAN, NANZ_BL_SCHLUESSEL,
-               NANZ_BL_INFO, NANZ_BL_WARTUNG, NANZ_BL_SPUELEN, NANZ_BL_SP_BILD, NANZ_BL_SP_ZAHL, NANZ_BL_VORBRUEHEN, NANZ_BL_UHR, NANZ_BL_UHR2, NANZ_BL_WAAGE,
+               NANZ_BL_INFO, NANZ_BL_WARTUNG, NANZ_BL_SPUELEN, NANZ_BL_SP_BILD, NANZ_BL_SP_ZAHL, NANZ_BL_UHR, NANZ_BL_UHR2, NANZ_BL_WAAGE,
                NANZ_BL_SHOTS,                    // erster der NSH_B_ANZAHL Blöcke von „Shots“ (n_shots.h)
                NANZ_BL_ENDE_SHOTS = NANZ_BL_SHOTS + NSH_B_ANZAHL - 1,
                NANZ_BL_ANZAHL, NANZ_BL_KEINER = 255 } nanz_block_t;

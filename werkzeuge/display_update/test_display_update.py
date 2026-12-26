@@ -3,6 +3,7 @@ import contextlib
 import http.server
 import io
 import random
+import re
 import struct
 import sys
 import tempfile
@@ -14,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import display_update as u
+import jpeg_symbole as js
 import glyphen
 import dwin_umpacken as du
 
@@ -184,6 +186,40 @@ NEU = {**ALT, "13TouchFile.bin": b"\x13" * 950, "14ShowFile.bin": show([(0x1000,
        "24_x.ICO": du.ico_bauen(NEUE + ZIFFERN), "04_m.bmp": bmp((40, 30, 20))}
 
 
+class Symbole(unittest.TestCase):
+    """Der JPEG-Entpacker des Displays verliest seltene Symbole, danach ist der Rest des Bildes verschoben und bunt (24. und)"""
+    SATZ = u.WURZEL / "firmware/dwin/rocket/B_T5_eigen/DWIN_SET"
+
+    def bmp(self, nr: int) -> bytes:
+        return next(self.SATZ.glob(f"{nr:02d}_*.bmp")).read_bytes()
+
+    def test_countdown_war_am_glas_kaputt(self):
+        """Seite 98 brach im Block (5, 1) ab: genau dort steht das erste „12 Nullen, dann 5 Bit“ """
+        s = js.symbole(u.jpeg_roh(self.bmp(98)))
+        self.assertEqual(next(x[2] for x in s if x[:2] == (0, 0xC5)), (5, 1))
+        self.assertNotIn((0, 0xC5), js.BELEGT)
+        self.assertNotIn((1, 0xC3), js.BELEGT)                       # Seite 50, Zeile 88
+
+    def test_jedes_seitenbild_nur_mit_belegten_symbolen(self):
+        from PIL import Image, ImageChops   # noqa: PLC0415
+        geaendert = 0
+        for f in sorted(self.SATZ.glob("*.bmp")):
+            j, e = u.jpeg_roh(f.read_bytes()), u.jpeg(f.read_bytes())
+            self.assertLessEqual({x[:2] for x in js.symbole(e)}, js.BELEGT, f.name)
+            if {x[:2] for x in js.symbole(j)} <= js.BELEGT:
+                self.assertEqual(e, j, f.name)                       # sonst Byte für Byte wie bisher
+                continue
+            geaendert += 1
+            a, b = (Image.open(io.BytesIO(x)).convert("RGB") for x in (j, e))
+            self.assertLessEqual(max(m for _, m in ImageChops.difference(a, b).getextrema()), 16, f.name)
+        self.assertGreater(geaendert, 5)
+
+    def test_der_esp_kennt_dieselben_symbole(self):
+        quelle = (u.WURZEL / "firmware/n/components/n_kern/src/n_seitenbild.c").read_text()
+        zahlen = [int(x, 16) for x in re.findall(r"0x[0-9A-F]+", re.search(r"BELEGT\[2\]\[16\] = \{(.*?)\};", quelle, re.S).group(1))]
+        self.assertEqual(zahlen, [sum(1 << s for s in range(16) if (a, r << 4 | s) in js.BELEGT) for a in (0, 1) for r in range(16)])
+
+
 class Update(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -287,6 +323,7 @@ class Update(unittest.TestCase):
         t5 = T5(ALT)
         self.dienst(t5).display().seite_schreiben(4, soll)
         self.assertEqual(t5.seiten[4], soll)
+        self.assertLessEqual({x[:2] for x in js.symbole(t5.seiten[4])}, js.BELEGT)
 
     def test_gestoerte_leitung(self):
         for saat in range(4):

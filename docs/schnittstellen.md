@@ -285,7 +285,7 @@ Während eines Bezugs wartet das Anwenden. Ein von Hand geändertes Shot-Ziel ge
 
 - `quelle`: `funk`, `platine` (Waage der Ersatzplatine) oder `null`. `stand`: `getrennt`, `aus`, `an`, `still` (verbunden, aber keine Werte) oder `null`. `aus` ist zwischen den Bezügen normal: Der Hebel schaltet sie ein, die ersten 1 bis 3 s des Bezugs ist `netto_g` deshalb `null`. Kommt in 6 s kein Wert, steht `gewicht_zaehlt_nicht` auf `waage_weg`.
 - `netto_g` ist, was seit dem Hebel dazukam, auch noch beim Nachtropfen. `ziel_quelle`: `rezept`, `regel`, `bezug` (über `POST` gesetzt).
-- `gewicht_zaehlt_nicht`: `waage_weg`, `waage_neu`, `waage_aus`, `tariert`, `tasse_weg`, `stoss`, `lief_schon`, `abgelehnt`. Dieser Bezug endet dann nur noch nach Zeit oder von Hand.
+- `gewicht_zaehlt_nicht`: `waage_weg`, `waage_neu`, `waage_aus`, `tariert`, `tasse_weg`, `stoss`, `lief_schon`, `abgelehnt`. Dieser Bezug endet dann nur noch nach Zeit oder von Hand. Tariert eine Direktfunk-Waage im Bezug und erkennt die Maschine den Sprung auf null, rechnet sie weiter und meldet nicht `tariert`, außer nach einer Lücke, bei Unruhe oder ohne Tasse.
 - `vorlauf_g`: so viel tropft nach dem Stopp erfahrungsgemäß nach. `gelernt_aus`: Zahl der Bezüge, aus denen das stammt.
 - `POST`: `{"aktion": "von_hand", "an": true}` (nächster oder laufender Bezug endet nicht von selbst), `{"aktion": "ziel", "ziel_g": 38}` (5–500, `null` = zurück zu Rezept oder Regel), `{"aktion": "lernen_loeschen"}`.
 

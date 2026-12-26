@@ -38,6 +38,7 @@ typedef struct {
     int aus_bei, aus_ms;                         // meldet „aus“, stellt sich beim Einschalten auf 0, start bleibt gleich
     int neustart_bei, neustart_ms;               // so lange kommt nichts, dann neuer start und auf 0
     int tara_bei, tara_ms;                       // so lange kommt nichts, danach auf 0
+    bool tara_sprung;                            // Direktfunk: erkannt am ersten Wert danach
     int uhr_bei, uhr_ms;                         // Laufzeit der Waage springt um so viel
     int an_bei;                                  // bis dahin aus
     int hebel_nach, pause_ab, pause_ms;
@@ -72,6 +73,7 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
     static uint32_t nr = 5, start = 77;
     lauf_t r = {.stopp_s = -1};
     double kaffee = 0, nach_soll = 0, nach_ist = 0, null0 = c->start - 300;
+    uint32_t tara_nr = 0;
     double anzeige = c->start + (c->tasse_bei >= 0 ? -150 : 0);
     struct { int64_t da; nwg_probe_t p; } post[64];
     int post_n = 0;
@@ -113,7 +115,10 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
         if ((c->aus_bei >= 0 && b == c->aus_bei + c->aus_ms) || (c->an_bei >= 0 && b == c->an_bei) ||
             (c->tara_bei >= 0 && b == c->tara_bei + c->tara_ms))
             null0 = last;
-        if (c->tara_bei >= 0 && b == c->tara_bei + c->tara_ms) nwg_tara(w, t);
+        if (c->tara_bei >= 0 && b == c->tara_bei + c->tara_ms) {
+            if (c->tara_sprung) null0 = anzeige, tara_nr = nr + 1;
+            else nwg_tara(w, t);
+        }
         if (c->neustart_bei >= 0 && b == c->neustart_bei + c->neustart_ms) {
             null0 = last;
             start++;
@@ -143,6 +148,10 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
             if (post[i].da > t) {
                 i++;
                 continue;
+            }
+            if (tara_nr && (int32_t)(post[i].p.nr - tara_nr) >= 0) {
+                nwg_tara_sprung(w, t);
+                tara_nr = 0;
             }
             nwg_probe(w, t, &post[i].p);
             if (zufall() < 0.1) nwg_probe(w, t, &post[i].p);       // doppelt
@@ -182,6 +191,7 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
 static void reihe(const char *name, fall_t c, double f0, double f1, int n)
 {
     int gut = 0, erst = 0, ges = 0;
+    g_saat = 1;                                   // immer dieselben Bezüge, egal welche Prüfungen davor laufen
     double schlimmster = 0, summe = 0;
     for (int d = 0; d < 50; d++) {
         nwg_t w;
@@ -345,6 +355,20 @@ static void nullwert(void)
     // Vor dem ersten Tropfen und höchstens 6 s nach dem Hebel gilt der neue Nullwert
     FALL(C.tara_bei = 2000, C.tara_ms = 0);
     PRUEFE(NAH(4), "Tara gleich nach dem Hebel: %d %.1f", R.stopps, R.end_g);
+    // Direktfunk: Der Hebel tariert, die Waage braucht dafür bis zu 4 s. Läuft dann schon Kaffee, wird weitergerechnet
+    static const int TARA[] = {300, 1400, 3000, 4100, 5900, 6100, 6400, 7500, 9000, 12000, 18000};
+    for (int v = 0; v < 2; v++)                   // die Nano schickt alle 107 ms
+        for (size_t i = 0; i < sizeof TARA / sizeof *TARA; i++)
+            for (int n = 0; n < 20; n++) {
+                FALL(C.tara_bei = TARA[i], C.tara_ms = 0, C.tara_sprung = true, C.takt_ms = v ? 107 : 250);
+                PRUEFE(NAH(3) && R.e.stopp == NWG_S_GEWICHT && R.e.gewogen && !(R.ereignisse & NWG_E_AUTO_AUS), "Tara am Hebel wirkt nach %d ms: %d Stopps, %.1f g, Grund %d", TARA[i], R.stopps, R.end_g, R.grund);
+                PRUEFE(fabs(R.e.end_cg / 100.0 - R.end_g) < 1.0, "Tara nach %d ms: %.2f statt %.2f g", TARA[i], R.e.end_cg / 100.0, R.end_g);
+            }
+    FALL(C.tara_bei = 12000, C.tara_ms = 1000, C.tara_sprung = true);
+    PRUEFE(NAH(4) && R.e.gewogen, "Tara in einer kurzen Lücke: %d %.1f, Grund %d", R.stopps, R.end_g, R.grund);
+    // Was in einer langen Lücke lief, weiß niemand
+    FALL(C.tara_bei = 12000, C.tara_ms = 3500, C.tara_sprung = true, C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.stopps == 1 && R.e.stopp == NWG_S_ZEIT && !R.e.gewogen, "Tara in einer langen Lücke, dann nach Zeit: %d %.1f s", R.e.stopp, R.stopp_s);
     FALL(C.aus_bei = 500, C.aus_ms = 3000);
     PRUEFE(NAH(4), "geht mit dem Hebel aus und gleich wieder an: %d %.1f", R.stopps, R.end_g);
     FALL(C.neustart_bei = 500, C.neustart_ms = 3000);
@@ -397,6 +421,7 @@ static void unsinn(void)
         p.cg = zufall() < 0.02 ? (int32_t)((zufall() - 0.5) * 4.2e9) : (int32_t)(t / 6 % 6000);
         nwg_probe(&W, t, &p);
         if (zufall() < 0.0005) nwg_tara(&W, t);
+        if (zufall() < 0.0005) nwg_tara_sprung(&W, t);
         const bool bezug = t / 40000 % 2;
         nwg_lage_t l = {.bezug = bezug, .hebel = bezug, .pumpe = zufall() > 0.05, .automatik = true, .shot_ms = (uint32_t)(t % 40000), .rezept = (uint32_t)(t / 80000 % 40),
                         .wahl = {.art = (uint8_t)(t / 80000 % 4), .ziel_cg = 3800, .ziel_ms = 25000}};

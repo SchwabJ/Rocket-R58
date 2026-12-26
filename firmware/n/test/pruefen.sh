@@ -224,7 +224,7 @@ teil() {
             uebersetzer standard "$HIER/waage_ws_test.c" "$HIER/../main/waage_tcp.c" "$TMP/obj/standard/n_waage_ws.o" "$TMP/obj/standard/n_waage.o" -lm -o "$TMP/waage_ws_test"
             "$TMP/waage_ws_test" "$WURZEL/werkzeuge/simulator/waage.py" ;;
         # 40. Funkwaage im Direktfunk: Kopplung, Lücken, Neustart, Befehle, Unsinn (n_waage_now.c)
-        waage_now) teil_test waage_now_test n_waage_now n_waage_ws n_funk; "$TMP/waage_now_test" ;;
+        waage_now) teil_test waage_now_test n_waage_now n_waage_ws n_waage n_funk; "$TMP/waage_now_test" ;;
         # 25. Mühle an der smarten Steckdose: Automat (Regeln muehle.*), Adressprüfung, Meross, Shelly und Tasmota gegen eine
         #     nachgebaute Steckdose mit den Beispielantworten der Hersteller (n_muehle.c, n_muehle_dose.c)
         muehle) teil_test muehle_test n_muehle n_muehle_dose n_muehle_krypt ../fremd/cJSON; "$TMP/muehle_test" ;;

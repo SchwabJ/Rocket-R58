@@ -2,6 +2,7 @@
 // Am Display getippt, am Hebel gezogen. Ohne diese Seiten im Satz (älterer Stand in B_T5_eigen) läuft der Teil nicht.
 #pragma once
 #include "n_glyphen.h"
+#include "n_shots.h"
 
 static int spuel_bild(void)                      // nsh_spuel_t der Anweisung auf Seite 36, −1 = keine, −2 = nur die Taste
 {
@@ -115,15 +116,24 @@ static void teil_wartung(void)
     PRUEFE(DA.seite == 2 && !K->l.reinigung_an && K->l.gesamt == gesamt + 2, "Seite %d, %d Bezüge", DA.seite, (int)K->l.gesamt);
 }
 
-// Seite 50 „Vorbrühen“: Das Display wechselt selbst hin und zurück, der echte Kern muss die Seite übernehmen und die Tasten
-// an den ESP weiterreichen. Ohne ESP führt er von dort auf Seite 39.
-static int g_vorbr_taste;                       // letzte Taste, die der ESP von Seite 50 bekam
+// Vorbrühen steht im Rezept (Seite 99 ohne eigene Menüzeile). Ohne aktives Rezept gilt es direkt an der Maschine: Shots ›
+// „Ohne Rezept“ › Bearbeiten. Auf 99 wechselt das Display selbst, der echte Kern muss die Seite übernehmen und die Tasten weiterreichen
+static int g_vorbr_taste;                       // letzte Taste, die der ESP von Seite 99 bekam
 static void vorbr_horcher(void *ctx, uint8_t typ, const uint8_t *nutz, size_t n, int64_t ms)
 {
     (void)ctx;
     (void)ms;
     rr_anzeige_t m;
-    if (typ == RR_ANZEIGE && rr_unpack_anzeige(nutz, n, &m) && m.art == RR_ANZ_TASTE && m.seite == 50) g_vorbr_taste = m.taste;
+    if (typ == RR_ANZEIGE && rr_unpack_anzeige(nutz, n, &m) && m.art == RR_ANZ_TASTE && m.seite == 99) g_vorbr_taste = m.taste;
+}
+
+static bool auf_rezept(void)
+{
+    if (!wischen(4) || !tippen(NSH_T_MENUE_REZEPTE)) return false;
+    laufen(3000);
+    if (DA.seite != 26 || !tippen(NSH_T_ZEILE)) return false;
+    laufen(3000);
+    return DA.seite == 31 && wischen(99);
 }
 
 static void teil_vorbruehen(void)
@@ -133,30 +143,30 @@ static void teil_vorbruehen(void)
     PRUEFE(n_regel_zusatz(&R, vorbr_horcher, NULL), "kein Platz für den Horcher");
     PRUEFE(BIS(n_regel_bereit(&R) && warm(), 2400), "nicht warm");
     laufen(5000);
-    PRUEFE(wischen(4) && wischen(50), "Menü, Vorbrühen");
+    PRUEFE(auf_rezept(), "Menü, Shots, Ohne Rezept, Bearbeiten: Seite %d", DA.seite);
     laufen(5000);
-    PRUEFE(DA.seite == 50, "die Seite bleibt nicht: %d", DA.seite);
-    const nrg_einst_t *e = n_regel_einst(&R, RR_E_VORBRUEHEN_MS);
+    PRUEFE(DA.seite == 99, "die Seite bleibt nicht: %d", DA.seite);
+    const nrg_einst_t *e = n_regel_einst(&R, RR_E_VORBRUEHEN_MS), *an = n_regel_einst(&R, RR_E_VORBRUEHEN_AN);
     const bool kann = e && e->max > e->min;
-    const uint16_t vorher = da_vp(0x312B);
-    PRUEFE(vorher == (kann ? (e->wert + 250) / 500 : 0), "zeigt %u", vorher);
+    PRUEFE(!an || !an->wert, "Vorbrühen ist schon an");
     g_vorbr_taste = 0;
-    PRUEFE(tippen(162), "Plus");
+    PRUEFE(tippen(NSH_T_WERT + 2 * NSH_W_VORBR + 1), "Plus");
+    laufen(4000);
+    PRUEFE(g_vorbr_taste == NSH_T_WERT + 2 * NSH_W_VORBR + 1, "beim ESP kam %d an", g_vorbr_taste);
+    PRUEFE(DA.seite == 99, "Seite %d", DA.seite);
+    PRUEFE(kann ? an->wert == 1 && e->wert == e->min : !an || !an->wert, "an %d, %d ms", an ? (int)an->wert : -1, e ? (int)e->wert : -1);
+    printf("  Vorbrühen: Hauptplatine %s\n", kann ? "kann es, Wert geschrieben" : "kann es nicht");
+    PRUEFE(wischen(31), "Pfeil zurück");
     laufen(2000);
-    PRUEFE(g_vorbr_taste == 162, "beim ESP kam %d an", g_vorbr_taste);
-    PRUEFE(DA.seite == 50 && da_vp(0x312B) == (kann ? vorher + 1 : 0), "Seite %d, zeigt %u", DA.seite, da_vp(0x312B));
-    printf("  Vorbrühen: Hauptplatine %s\n", kann ? "kann es, Wert geschrieben" : "kann es nicht, „–“");
-    PRUEFE(wischen(4), "Pfeil zurück");
-    laufen(2000);
-    PRUEFE(DA.seite == 4, "zurück: %d", DA.seite);
-    PRUEFE(wischen(50), "noch einmal");
+    PRUEFE(DA.seite == 31, "zurück: %d", DA.seite);
+    PRUEFE(wischen(99), "noch einmal");
     laufen(70000);                              // ohne Taste führt das Mainboard wieder zur Hauptseite
     PRUEFE(DA.seite == 2, "nach der Ruhe: %d", DA.seite);
-    PRUEFE(wischen(4) && wischen(50), "Menü, Vorbrühen");
+    PRUEFE(auf_rezept(), "noch einmal von vorn: Seite %d", DA.seite);
     laufen(2000);
     esp_aus();
     laufen(20000);
-    tippen(162);
+    tippen(NSH_T_WERT + 2 * NSH_W_VORBR + 1);
     laufen(2000);
     PRUEFE(DA.seite == 39, "ohne ESP getippt: Seite %d", DA.seite);
 }

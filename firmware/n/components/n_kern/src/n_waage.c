@@ -152,6 +152,7 @@ static void null_verlieren(nwg_t *w, int64_t jetzt, nwg_aus_t g)
 {
     w->n = 0;
     w->roh_t = 0;
+    w->umsetzen = false;
     if (w->phase == NWG_NACH) {      // es gilt, was vorher in der Tasse war
         w->gesprungen = true;
         return;
@@ -162,9 +163,29 @@ static void null_verlieren(nwg_t *w, int64_t jetzt, nwg_aus_t g)
 
 void nwg_tara(nwg_t *w, int64_t jetzt) { null_verlieren(w, jetzt, NWG_AUS_TARA); }
 
+// Läuft schon Kaffee in die Tasse, zählt er weiter: Der nächste Wert wird auf den alten Nullwert umgerechnet. Nach einer Lücke, bei Unruhe
+// oder ohne Tasse ist nicht bekannt, was der Sprung war
+void nwg_tara_sprung(nwg_t *w, int64_t jetzt)
+{
+    if (w->phase == NWG_BEZUG && w->null_da && !w->null_weg && !w->unruhig && !w->weg_n && w->roh_t && juenger(w, jetzt, RECHNE_MS)) w->umsetzen = true;
+    else nwg_tara(w, jetzt);
+}
+
+static void umsetzen(nwg_t *w, int64_t t, int32_t cg)
+{
+    const int32_t um = cg - w->roh_cg - (int32_t)lroundf(w->fluss * (float)(t - w->roh_t) / 10.0f);   // was seit dem letzten Wert dazukam, bleibt
+    w->umsetzen = false;
+    w->null_cg += um;
+    w->roh_cg += um;
+    w->null_kand += um;
+    for (int i = 0; i < w->n; i++) w->cg[i] += um;
+    if (w->tropft) w->gestoert = true;   // geschätzt: daraus nicht lernen
+}
+
 // ------------------------------------------------------------------ Werte
 static void im_bezug(nwg_t *w, int64_t t, int32_t cg)
 {
+    if (w->umsetzen) umsetzen(w, t, cg);
     const int64_t dt = w->roh_t ? t - w->roh_t : 0;
     const float d = (float)cg - (float)w->roh_cg, cgs = dt > 0 ? d * 1000.0f / (float)(dt < 200 ? 200 : dt) : 0;
     const bool schnell = fabsf(cgs) > STOSS_CGS;
@@ -401,7 +422,7 @@ static void beginn(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
     null_vor_bezug(w, jetzt);
     w->phase = NWG_BEZUG;
     w->tropft = w->hebel_unten = w->gestoert = w->lernbar = w->gesprungen = w->null_weg = false;
-    w->zeit_aus = false;
+    w->zeit_aus = w->umsetzen = false;
     w->grund = NWG_AUS_KEINER;
     w->gemeldet = 0;
     w->offen = true;

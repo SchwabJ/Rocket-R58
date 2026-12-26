@@ -118,6 +118,7 @@ class Oberflaeche(unittest.TestCase):
 
     def test_vorbruehen_im_blatt(self):
         self.assertEqual(["Unverändert", "Aus", "An"], self.a["wahl"])
+        self.assertEqual("Aus", self.a["vorbelegt"], "ein neues Rezept beginnt mit dem Stand der Maschine, nicht mit „Unverändert“")
         self.assertEqual(2, self.a["stepper"])
         r = self.a["gesichert"]
         self.assertEqual((True, 2500, 3000), (r["vorbruehen_an"], r["vorbruehen_ms"], r["vorbruehen_pause_ms"]))

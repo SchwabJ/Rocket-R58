@@ -42,6 +42,7 @@ typedef struct {
     int64_t ms;                       // Empfang
     nwg_probe_t probe;                // NWW_GEWICHT
     int neustart, rest_s;             // NWW_AN
+    bool sprung;                      // NWW_TARA: am Gewicht erkannt, die nächste Meldung ist der erste Wert danach
 } nww_meldung_t;
 typedef enum { NWW_W_KEINER, NWW_W_TARA, NWW_W_AN, NWW_W_AUS } nww_wunsch_t;
 
@@ -54,6 +55,8 @@ typedef struct {
     nwk_maschine_t m;                 // letzte bekannte Lage
     bool m_da, m_weg;                 // m_weg: Hauptplatine gerade nicht zu hören, m ist von vorher
     bool an_offen, aus_offen;
+    bool tara_offen;                  // Direktfunk: Der Hebel tariert, wenn sie schon an ist und nicht null zeigt
+    int64_t tara_ab;
     bool hebel_mit;                   // sie ist beim Bezug an, vom Hebel oder von Hand: Danach geht sie wieder aus
     bool hebel_offen;                 // der Hebel war oben, noch keine Frist danach
     bool frist;                       // nach dem Bezug: ab frist_ab zählt aus_nach_min, dann einmal „aus“
@@ -85,6 +88,11 @@ typedef struct {
     uint16_t aus_n;
     // Direktfunk: Befehl für n_waage_now.c (NWP_TARE, NWP_AN, NWP_AUS), 0 = keiner
     uint8_t funk_cmd;
+    bool tara_null;                   // … sie zeigte beim Drücken schon null: Dann gibt es keinen Sprung
+    int64_t funk_bis;                 // danach nicht mehr abholen, 0 = immer
+    bool wert_ok;                     // letzter Wert: ein Gewicht
+    int32_t wert_cg;
+    int64_t wert_ms;                  // … und wann das letzte Gewicht kam
     int64_t tara_bis;                 // „angenommen“ heißt nur Taste gedrückt: bis dahin auf die Null warten, 0 = nicht
 } nww_t;
 

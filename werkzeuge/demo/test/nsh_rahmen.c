@@ -22,6 +22,7 @@ typedef struct {
     int bezug;                          // Seite 3: 0 noch nicht, 1 läuft, 2 vorbei
     nsh_waage_t waage;
     nsh_stellen_t stellen;
+    int frage;                          // auf „Löschen“ steht „Wirklich?“
     int gesenkt;                        // am Ende: Der Test der Demo füllt der Reihe nach
 } fall_t;
 
@@ -104,14 +105,15 @@ int main(void)
     static const nsh_anbindung_t A = {.liste = liste, .rezept = rezept, .shot = shot};
     for (int i = 0; i < (int)(sizeof FAELLE / sizeof *FAELLE); i++) {
         F = &FAELLE[i];
-        nsh_lage_t l = {.da = true, .echt = true, .sprache = (uint8_t)F->sprache, .fahrenheit = F->fahrenheit, .taste = F->taste, .gesenkt = F->gesenkt,
+        nsh_lage_t l = {.da = true, .echt = true, .voll = F->n_rz >= 20, .sprache = (uint8_t)F->sprache, .fahrenheit = F->fahrenheit, .taste = F->taste, .gesenkt = F->gesenkt,
                         .ziel_von = (uint8_t)F->ziel_von, .ziel_bis = (uint8_t)F->ziel_bis, .anw_id = (uint32_t)F->rezept,
                         .anw = (uint8_t)F->anw, .stellen = F->stellen};
         static nsh_t s;
         memset(&s, 0, sizeof s);
         s.verlauf = F->verlauf, s.blatt = (uint8_t)F->blatt, s.rezept = (uint32_t)F->rezept, s.shot = (uint32_t)F->shot;
         s.meldung = (uint8_t)F->meldung;
-        const struct nsh_umgebung u = {&A, &l, 1000, NSH_S_LISTE};
+        s.frage_ms = F->frage ? 900 : 0;
+        const struct nsh_umgebung u = {&A, &l, 1000, F->frage ? NSH_S_REZEPT : NSH_S_LISTE};
         nsh_takt(&s, &u);
         uint16_t w[64];
         for (int b = 0; b < NSH_B_SCHALTER; b++) {
@@ -128,6 +130,8 @@ int main(void)
         nsh_werte(&s, &l, NSH_B_LEISTE, w), aus(i, NSH_VP_LEISTE, w, NSH_WORTE_LEISTE);
         memset(w, 0, sizeof w);
         nsh_werte(&s, &l, NSH_B_KNOEPFE, w), aus(i, NSH_VP_KNOEPFE, w, NSH_WORTE_KNOEPFE);
+        memset(w, 0, sizeof w);
+        nsh_werte(&s, &l, NSH_B_NEU, w), aus(i, NSH_VP_NEU, w, NSH_WORTE_NEU);
         // Der Bezug mit Waage in einem eigenen Lauf: erst läuft er, dann ist er vorbei
         static nsh_t z;
         memset(&z, 0, sizeof z);

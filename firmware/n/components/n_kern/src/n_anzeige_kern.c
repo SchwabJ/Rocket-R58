@@ -221,6 +221,8 @@ bool nanz_plaene_aus_woche(np_plan_t *plan, uint8_t *n, const nanz_woche_t *w)
 
 #define WAAGE_WEG_MS 8000   // eine kurze Lücke im WLAN ändert die Taste nicht
 #define WAAGE_WUNSCH_MS 6000   // so lange zeigt die Taste das Getippte: Die Waage braucht nach dem Einschalten 1 bis 3 s bis zum ersten Wert
+#define VORBR_N 3                       // Vorbrühen an, Pumpe an, Pause (RR_E_VORBRUEHEN_*)
+#define VORBR_SCHRITT_MS 500
 struct nanz_kern {
     nanz_t n;
     n_kern_t *k;
@@ -247,7 +249,7 @@ struct nanz_kern {
         int32_t ziel, gesendet;
         uint32_t job;                  // 0 = keiner unterwegs
         uint8_t falsch;                // Antworten in Folge mit einem anderen Wert als dem gesendeten
-    } vorbr[NANZ_V_ANZAHL];
+    } vorbr[VORBR_N];
     // Seite „Rezept“: Tipps stehen sofort in der Lage, geschrieben wird gesammelt, wenn eine Weile keiner mehr kommt
     struct {
         uint8_t geaendert;             // je nsh_wert_t ein Bit, darüber „zu lang ab“
@@ -256,6 +258,7 @@ struct nanz_kern {
         double warn;                   // shot.warn_ab_s, rückt mit „bis“ nach
         nsh_stellen_t x;
     } st;
+    struct { uint32_t id, stand, crc; } neu;   // zuletzt mit „Neues Rezept“ angelegt, noch unberührt, solange stand gilt
     struct { bool da; uint32_t id, stand; nsh_rezept_t r; } rz;   // Name und Vorbrühen liegen im Flash
 };
 
@@ -393,22 +396,7 @@ static void wartung_lage(const n_kern_t *k, nanz_lage_t *l)
     }
 }
 
-static const uint16_t VORBR[NANZ_V_ANZAHL] = {RR_E_VORBRUEHEN_AN, RR_E_VORBRUEHEN_MS, RR_E_VORBRUEHEN_PAUSE};
-
-// Hauptplatinen vor 1.12 melden min == max == 0: Dann kann sie es nicht
-static void vorbr_lage(const nanz_kern_t *a, nanz_lage_t *l)
-{
-    bool kann = l->verbunden;
-    for (int i = 0; i < NANZ_V_ANZAHL && kann; i++) {
-        const nrg_einst_t *e = n_regel_einst(a->r, VORBR[i]);
-        kann = e && e->max > e->min;
-        if (!kann) break;
-        l->vorbr.wert[i] = a->vorbr[i].offen ? a->vorbr[i].ziel : e->wert;
-        l->vorbr.min[i] = e->min;
-        l->vorbr.max[i] = e->max;
-    }
-    l->vorbr.kann = kann;
-}
+static const uint16_t VORBR[VORBR_N] = {RR_E_VORBRUEHEN_AN, RR_E_VORBRUEHEN_MS, RR_E_VORBRUEHEN_PAUSE};
 
 // Taste der Waage: an und aus gelten sofort. Kommt gerade kein Gewicht oder ist sie weg, bleibt eine Weile, was zuletzt galt
 static uint8_t waage_taste(nanz_kern_t *a)
@@ -485,7 +473,6 @@ static void cb_lage(void *ctx, nanz_lage_t *l)
     l->uhr.gueltig = uhr.gueltig;
     const uint16_t feld[5] = {uhr.stunde, uhr.minute, uhr.tag, uhr.monat, uhr.jahr};    // Reihenfolge wie n_uhr_feld_t
     memcpy(l->uhr.feld, feld, sizeof feld);
-    vorbr_lage(a, l);
     if (a->fehler) {
         l->fehler = a->fehler;
         if (a->k->ms >= NSP_UHR_AB_MS) {        // Uhr gestellt, woher auch immer
@@ -578,11 +565,9 @@ static void cb_waage(void *ctx)
     a->waage_wunsch_ms = a->jetzt_ms;
 }
 
-// Tasten 160–164
-static void cb_vorbruehen(void *ctx, nanz_vorbr_t was, int32_t wert)
+typedef enum { V_AN = 0, V_MS, V_PAUSE } vorbr_t;
+static void vorbr_setzen(nanz_kern_t *a, vorbr_t was, int32_t wert)
 {
-    nanz_kern_t *a = ctx;
-    if ((unsigned)was >= NANZ_V_ANZAHL) return;
     a->vorbr[was].ziel = wert;
     a->vorbr[was].offen = true;
     a->vorbr[was].falsch = 0;
@@ -592,7 +577,7 @@ static void cb_vorbruehen(void *ctx, nanz_vorbr_t was, int32_t wert)
 // Abgelehnt oder ohne Antwort: Die Seite zeigt wieder den Stand der Hauptplatine
 static void vorbr_takt(nanz_kern_t *a)
 {
-    for (int i = 0; i < NANZ_V_ANZAHL; i++) {
+    for (int i = 0; i < VORBR_N; i++) {
         if (!a->vorbr[i].offen) continue;
         if (a->vorbr[i].job) {
             const nrg_job_t *j = n_regel_job(a->r, a->vorbr[i].job);
@@ -798,9 +783,9 @@ static void stellen_schreiben(nanz_kern_t *a)
             const n_wert_t wert = nw_zahl(w[NSH_W_KAFFEE]);
             (void)nk_absicht(a->k, "soll_kaffee", &wert, "lokal", grund, sizeof grund, &code, &e);   // Ablehnung steht im Journal
         }
-        if (b & ST_BIT(NSH_W_VORBR)) cb_vorbruehen(a, NANZ_V_AN, w[NSH_W_VORBR] > 0);
-        if (b & ST_BIT(NSH_W_VORBR) && w[NSH_W_VORBR]) cb_vorbruehen(a, NANZ_V_MS, w[NSH_W_VORBR]);
-        if (b & ST_BIT(NSH_W_PAUSE)) cb_vorbruehen(a, NANZ_V_PAUSE, w[NSH_W_PAUSE]);
+        if (b & ST_BIT(NSH_W_VORBR)) vorbr_setzen(a, V_AN, w[NSH_W_VORBR] > 0);
+        if (b & ST_BIT(NSH_W_VORBR) && w[NSH_W_VORBR]) vorbr_setzen(a, V_MS, w[NSH_W_VORBR]);
+        if (b & ST_BIT(NSH_W_PAUSE)) vorbr_setzen(a, V_PAUSE, w[NSH_W_PAUSE]);
     }
     if (b & ST_WARN && (!a->st.id || a->st.id == a->k->rz.aktiv)) DAZU(",\"%s\":%d", NL_ZIEL_ID[2], (int)a->st.warn);
 #undef DAZU
@@ -888,10 +873,11 @@ static void cb_sh_wert(void *ctx, nsh_wert_t was, int richtung)
     case NSH_W_PAUSE: {
         const bool pause = was == NSH_W_PAUSE;
         const rr_einst_info_t *i = rr_einst_info(pause ? RR_E_VORBRUEHEN_PAUSE : RR_E_VORBRUEHEN_MS);
+        if (!id && !nrz_vorbr_jetzt(k).da) return;        // noch nicht gelesen oder vor 1.12: nichts überschreiben, was niemand kennt
         if (pause && !a->st.x.w[NSH_W_VORBR]) return;
         // Unter der kleinsten Zeit ist das Vorbrühen aus, von dort geht es mit ihr wieder an
         if (!pause && richtung < 0 && ist <= i->min) neu = 0;
-        else neu = !ist ? (richtung > 0 ? (int)i->min : 0) : schritt(ist, NANZ_VORBR_SCHRITT_MS, richtung, (int)i->min, (int)i->max);
+        else neu = !ist ? (richtung > 0 ? (int)i->min : 0) : schritt(ist, VORBR_SCHRITT_MS, richtung, (int)i->min, (int)i->max);
         break;
     }
     default: return;
@@ -917,6 +903,62 @@ static bool cb_sh_rezept(void *ctx, uint32_t id, nsh_rezept_t *r)
     return !x.weg;
 }
 
+// Taste 179: ein Rezept mit allem, was gerade gilt, ausdrücklich gesetzt, damit es später nicht mit dem Allgemeinen wandert. Aktiv wird
+// es erst mit „Verwenden“
+static int cb_sh_neu(void *ctx, const char *wort, uint32_t *id)
+{
+    nanz_kern_t *a = ctx;
+    n_kern_t *k = a->k;
+    stellen_schreiben(a);
+    nsh_stellen_t x;
+    stellen_holen(a, &x);
+    const nrz_rezept_t *akt = nrz_aktiv(k);
+    const uint16_t *w = x.w;
+    const rp_absicht_def_t *soll = &rp_absichten[RP_A_SOLL_KAFFEE];
+    char t[320];
+    int n = snprintf(t, sizeof t, "{\"ziel_von_s\":%u,\"ziel_bis_s\":%u,\"ende_art\":\"%s\"", w[NSH_W_VON], w[NSH_W_BIS], nwk_art_text(x.ende_art));
+#define DAZU(...) (n += snprintf(t + n, sizeof t - (size_t)n, __VA_ARGS__))
+    if (w[NSH_W_DOSIS]) DAZU(",\"dosis_g\":%u.%u", w[NSH_W_DOSIS] / 10u, w[NSH_W_DOSIS] % 10u);
+    if (w[NSH_W_AUSBEUTE]) DAZU(",\"ausbeute_g\":%u.%u", w[NSH_W_AUSBEUTE] / 10u, w[NSH_W_AUSBEUTE] % 10u);
+    if (w[NSH_W_KAFFEE] >= soll->min && w[NSH_W_KAFFEE] <= soll->max) DAZU(",\"kaffee_soll\":%u", w[NSH_W_KAFFEE]);
+    if (w[NSH_W_VORBR]) DAZU(",\"vorbruehen_an\":true,\"vorbruehen_ms\":%u,\"vorbruehen_pause_ms\":%u", w[NSH_W_VORBR], w[NSH_W_PAUSE]);
+    else if ((akt && a->rz.r.vorbr) || nrz_vorbr_jetzt(k).da) DAZU(",\"vorbruehen_an\":false");
+    // Ohne eigene Zeitgrenze endet es bei „bis“
+    const int ende_s = nwk_ende_s(k, akt);
+    if ((x.ende_art == NWG_ART_ZEIT || x.ende_art == NWG_ART_ZUERST) && ende_s != w[NSH_W_BIS]) DAZU(",\"ende_s\":%d", ende_s);
+    // Doppelt getippt oder gleich noch einmal: dasselbe
+    const uint32_t crc = nsp_crc32(0, t, (size_t)n);
+    if (a->neu.id && a->neu.crc == crc && a->neu.stand == nrz_shots_stand(k) && nrz_rezept(k, a->neu.id)) {
+        *id = a->neu.id;
+        return 200;
+    }
+    const int nr = nrz_freie_nummer(k, wort);
+    if (!nr) return 503;
+    DAZU(",\"kurzname\":\"%s %d\"}", wort, nr);
+#undef DAZU
+    *id = k->rz.naechste_id;
+    n_json_t j;
+    nj_init(&j, 4096);
+    const int st = n_kern_api(k, "POST", "/api/v1/rezepte", NULL, t, strlen(t), "display", &j);
+    nj_frei(&j);
+    if (st == 201) a->neu.id = *id, a->neu.crc = crc, a->neu.stand = nrz_shots_stand(k);
+    return st;
+}
+
+// Taste 160, nach der Rückfrage. Temperatur und Vorbrühen bleiben, wie die Hauptplatine sie hat, das Ende kommt wieder aus „Ohne Rezept“
+static bool cb_sh_loeschen(void *ctx, uint32_t id)
+{
+    nanz_kern_t *a = ctx;
+    if (a->st.geaendert && a->st.id == id) a->st.geaendert = false;     // ein Tipp auf 99, der noch nicht geschrieben ist, gehört dazu
+    char pfad[48];
+    snprintf(pfad, sizeof pfad, "/api/v1/rezepte/%u/loeschen", (unsigned)id);
+    n_json_t j;
+    nj_init(&j, 256);
+    const int st = n_kern_api(a->k, "POST", pfad, NULL, "", 0, "display", &j);
+    nj_frei(&j);
+    return st == 200 || st == 404;                                      // schon weg ist auch weg
+}
+
 static void cb_uhr_quelle(void *ctx, bool manuell) { n_uhr_quelle(((nanz_kern_t *)ctx)->k, manuell); }
 static void cb_uhr_aendern(void *ctx, int feld, int delta)
 {
@@ -930,6 +972,7 @@ static void shots_lage(const n_kern_t *k, nsh_lage_t *l)
     l->echt = true;
     l->da = z->geladen && !z->aus;
     if (l->da) l->stand = nrz_shots_stand(k);
+    l->voll = z->n_r >= NRZ_REZEPTE_MAX;
     l->shot_nr = z->neu_nr;
     l->shot_alter_s = z->neu_nr ? (int32_t)((k->ms - z->neu_ms) / 1000) : -1;
     l->anw_id = z->anw.id;
@@ -1041,9 +1084,8 @@ nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
 {
     static const nanz_anbindung_t anb = {NULL, cb_senden, cb_lage, cb_woche_lesen, cb_woche_schreiben, cb_kalender, cb_muehle, cb_muehle_regel,
                                         cb_regel, cb_wlan_oeffnen, cb_kopplung_starten, cb_wartung_erledigt, cb_reinigung, cb_einheit,
-                                        cb_vorbruehen,
                                         {NULL, cb_sh_liste, cb_sh_rezept, cb_sh_shot, cb_sh_verwenden, cb_sh_standard,
-                                         cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel},
+                                         cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel, cb_sh_neu, cb_sh_loeschen},
                                         cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt};
     nanz_kern_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;

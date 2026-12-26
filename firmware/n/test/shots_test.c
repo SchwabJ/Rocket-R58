@@ -1,6 +1,7 @@
 // „Shots“ (n_shots.c) am Mac: Listen, Blättern, leere Zeilen, Texte beider Schriften, Kürzen, Rückfrage, Speichern, Ziel-Tasten.
 //   shots_test     → letzte Zeile "shots_test: N Prüfungen, 0 Fehler"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "n_shots.h"
@@ -92,8 +93,24 @@ static void gramm(void *c, int r) { (void)c; gramm_n += r; }
 static void ende(void *c, int art) { (void)c; ende_art = art; }
 static void ende_ziel(void *c, bool zeit, int r) { (void)c; ende_zeit = zeit, ende_richtung = r; }
 
-static const nsh_anbindung_t A = {NULL, liste, rezept, shot, verwenden, standard, bewerten, speichern, wert, von_hand, gramm, ende, ende_ziel};
 static nsh_t S;
+static int neu_st = 201, neu_n;
+static uint32_t neu_wahl;
+static char neu_wort[24];
+static int neu(void *c, const char *wort, uint32_t *id)
+{
+    (void)c;
+    neu_n++, neu_wahl = S.rezept;
+    snprintf(neu_wort, sizeof neu_wort, "%s", wort);
+    if (neu_st < 300) *id = 7;
+    return neu_st;
+}
+
+static int loeschen_n;
+static uint32_t loeschen_id;
+static bool loeschen(void *c, uint32_t id) { (void)c; loeschen_n++, loeschen_id = id; return geht; }
+
+static const nsh_anbindung_t A = {NULL, liste, rezept, shot, verwenden, standard, bewerten, speichern, wert, von_hand, gramm, ende, ende_ziel, neu, loeschen};
 static struct nsh_umgebung U = {&A, &L, 1000, 2};
 
 // Was auf der Seite steht, aus den Paketen zurückgelesen: alle Zeichen zwischen den Höhen oben und unten und ab links, nach x.
@@ -131,10 +148,12 @@ static const char *lies(int bereich, int oben, int unten, int links, int rechts)
 #define ZEILE(i) lies(0, 116 + 52 * (i), 167 + 52 * (i), 0, 222)
 #define MARKE(i) lies(0, 116 + 52 * (i), 167 + 52 * (i), 223, 282)
 #define STERN(i) lies(0, 116 + 52 * (i), 167 + 52 * (i), 283, 319)
-#define BLATT() lies(0, 380, 479, 0, 319)
+#define BLATT() lies(0, 380, 433, 0, 319)
+#define STATT_NEU() lies(0, 434, 479, 0, 319)     // was statt „Neues Rezept“ dasteht
 #define NAME() lies(1, 60, 108, 0, 319)
 #define WERT(i) lies(1, 112 + 33 * (i), 144 + 33 * (i), 0, 319)
 #define STATUS() lies(1, 278, 311, 0, 319)
+#define LOESCHEN() lies(1, 416, 479, 160, 319)    // was der ESP auf „Löschen“ schreibt
 #define STELLEN(i) lies(3, 100 + 48 * (i), 143 + 48 * (i), 0, 319)      // Seite 99, Zeile i
 #define SHOT(o, u) lies(2, o, u, 0, 319)
 static uint16_t wort(nsh_block_t b, int i)
@@ -290,6 +309,70 @@ static void test_waage_kommt_spaet(nsh_waage_t *w)
     U.seite = 2, w->bezug = false;
     nsh_takt(&S, &U);
     U.seite = 3;
+}
+
+// „Neues Rezept“ unter der Liste („Da fehlt der Neu-Button“). Die Taste steht im Seitenbild, wo es sie nicht gibt,
+// liegt leere Fläche darüber
+static void neu_taste(const char *was, bool da)
+{
+    static const uint16_t LEER[NSH_WORTE_NEU] = {0x0006, 1, NSH_WAAGE_SEITE + 1, 0, 0, 319, 45, 0, 434, 0xFF00};
+    for (int i = 0; i < NSH_WORTE_NEU; i++) PRUEFE(wort(NSH_B_NEU, i) == (da ? 0 : LEER[i]), "%s: Wort %d ist %u", was, i, wort(NSH_B_NEU, i));
+}
+static void test_neu(void)
+{
+    const nsh_lage_t l_vorher = L;
+    const nsh_t s_vorher = S;
+    const int rez_vorher = n_rez, shot_vorher = n_shot;
+    const uint8_t seite = U.seite;
+    L.da = true, L.sprache = 2, L.voll = false, L.stand++, n_rez = 7, n_shot = 7, U.seite = NSH_S_LISTE;
+    taste(NSH_T_REZEPTE);
+    neu_taste("Rezepte", true);
+    PRUEFE(!STATT_NEU()[0], "Rezepte „%s“", STATT_NEU());
+    S.rezept = 2;                           // zuletzt angesehen: Das neue beginnt trotzdem mit dem, was gerade gilt
+    PRUEFE(taste(NSH_T_NEU) == NSH_S_REZEPT && neu_n == 1 && !neu_wahl, "Neu: %d-mal, Wahl %u", neu_n, neu_wahl);
+    PRUEFE(S.rezept == 7 && S.gezeigt == 7 && !strcmp(neu_wort, "Rezept"), "öffnet %u, zeigt %u, „%s“", S.rezept, S.gezeigt, neu_wort);
+    U.seite = NSH_S_REZEPT;
+    PRUEFE(!taste(NSH_T_NEU) && neu_n == 1, "gilt nur auf der Liste");
+    U.seite = NSH_S_LISTE, taste(NSH_T_VERLAUF);
+    neu_taste("Verlauf", false);
+    PRUEFE(!taste(NSH_T_NEU) && neu_n == 1 && !STATT_NEU()[0], "im Verlauf gibt es sie nicht");
+    // Alle Plätze belegt: Es steht da, warum die Taste fehlt
+    L.voll = true;
+    taste(NSH_T_REZEPTE);
+    neu_taste("voll", false);
+    PRUEFE(!strcmp(STATT_NEU(), "Speicher voll") && stil_zuletzt == NSH_GRAU, "voll „%s“", STATT_NEU());
+    PRUEFE(!taste(NSH_T_NEU) && neu_n == 1, "voll: Tipp tut nichts");
+    L.voll = false;
+    nsh_takt(&S, &U);
+    neu_taste("wieder Platz", true);
+    // Es ging schief: Die Liste bleibt, es steht da, und der nächste Tipp versucht es noch einmal
+    static const struct { int st; const char *text; } NEIN[] = {{409, "Speicher voll"}, {500, "Ging nicht"}};
+    for (int i = 0; i < 2; i++) {
+        neu_st = NEIN[i].st, neu_n = 0;
+        PRUEFE(!taste(NSH_T_NEU) && !strcmp(STATT_NEU(), NEIN[i].text) && stil_zuletzt == NSH_GOLD, "%d „%s“", neu_st, STATT_NEU());
+        neu_taste("ging nicht", false);
+        PRUEFE(!taste(NSH_T_NEU) && neu_n == 2, "noch einmal: %d", neu_n);
+        taste(NSH_T_REZEPTE);
+        neu_taste("nächste Taste", true);
+    }
+    neu_st = 201;
+    // Ein Fehler von „Rezept“ oder „Shot“ gehört nicht auf die Liste
+    geht = false, U.seite = NSH_S_REZEPT, taste(NSH_T_VERWENDEN), geht = true;
+    U.seite = NSH_S_LISTE, nsh_takt(&S, &U);
+    neu_taste("Fehler von Seite 31", true);
+    // Volle Seiten mit langen Namen: Die Meldung bleibt ganz, mittig zwischen den Rändern
+    static const char *const VOLL[5] = {"Memoria piena", "Memory full", "Speicher voll", "M\xE9moire pleine", "Minnet \xE4r fullt"},
+                      *const WORT[5] = {"Ricetta", "Recipe", "Rezept", "Recette", "Recept"};
+    const char *const name = name_1;
+    name_1 = "MMMMMMMMMMMMMMMM";
+    for (int sp = 0; sp < 5; sp++) {
+        L.sprache = (uint8_t)sp, L.voll = true, taste(NSH_T_REZEPTE);
+        PRUEFE(!strcmp(STATT_NEU(), VOLL[sp]) && abs(links_zuletzt + rechts_zuletzt - 320) <= 3, "Sprache %d „%s“ %d–%d", sp, STATT_NEU(), links_zuletzt, rechts_zuletzt);
+        L.voll = false, taste(NSH_T_REZEPTE), taste(NSH_T_NEU);
+        PRUEFE(!strcmp(neu_wort, WORT[sp]), "Sprache %d: „%s“", sp, neu_wort);
+    }
+    name_1 = name;
+    L = l_vorher, S = s_vorher, n_rez = rez_vorher, n_shot = shot_vorher, U.seite = seite;
 }
 
 static void test_waage(void)
@@ -555,6 +638,32 @@ int main(void)
     taste(NSH_T_VERWENDEN);                 // noch einmal tippen stellt noch einmal (App: „Erneut verwenden“)
     PRUEFE(verwendet == 1, "erneut verwenden");
     KNOEPFE(KN_AKTIV, KN_STANDARD);
+    // Löschen fragt auf der Taste selbst nach: Der erste Tipp macht „Wirklich?“ daraus, der zweite löscht und führt zurück zur Liste
+    const uint8_t seite_vorher = U.seite;
+    U.seite = NSH_S_REZEPT, nsh_takt(&S, &U);
+    PRUEFE(!LOESCHEN()[0] && !taste(NSH_T_LOESCHEN) && !loeschen_n, "der erste Tipp löscht nichts");
+    PRUEFE(!strcmp(LOESCHEN(), "Wirklich?") && stil_zuletzt == NSH_GOLD, "„%s“", LOESCHEN());
+    PRUEFE(abs(links_zuletzt + rechts_zuletzt - 2 * 232) <= 3, "nicht mittig: %d–%d", links_zuletzt, rechts_zuletzt);
+    static const uint16_t FRAGE[8] = {NSH_WAAGE_SEITE + 1, 0, 0, 107, 27, 178, 425, 0xFF00};
+    PRUEFE(wort(NSH_B_KNOEPFE, 1) == 3, "%u Kopien", wort(NSH_B_KNOEPFE, 1));
+    for (int i = 0; i < 8; i++) PRUEFE(wort(NSH_B_KNOEPFE, 16 + i) == FRAGE[i], "„Löschen“ zugedeckt: Wort %d %u", i, wort(NSH_B_KNOEPFE, 16 + i));
+    for (int i = 0; i < 8; i++) {
+        U.jetzt_ms += 300;
+        PRUEFE(!taste(NSH_T_LOESCHEN) && !loeschen_n && LOESCHEN()[0], "schnelles Tippen löscht nicht, Tipp %d", i + 2);
+    }
+    U.jetzt_ms += 4900, nsh_takt(&S, &U);
+    PRUEFE(LOESCHEN()[0], "steht 5 s");
+    U.jetzt_ms += 200, nsh_takt(&S, &U);
+    PRUEFE(!LOESCHEN()[0] && wort(NSH_B_KNOEPFE, 1) == 2, "danach wieder „Löschen“");
+    taste(NSH_T_LOESCHEN), taste(NSH_T_STANDARD);
+    PRUEFE(!LOESCHEN()[0], "eine andere Taste nimmt die Frage zurück");
+    taste(NSH_T_LOESCHEN), U.seite = NSH_S_ZIEL, nsh_takt(&S, &U), U.seite = NSH_S_REZEPT, nsh_takt(&S, &U);
+    PRUEFE(!LOESCHEN()[0], "eine andere Seite auch");
+    geht = false, taste(NSH_T_LOESCHEN), U.jetzt_ms += 900;
+    PRUEFE(!taste(NSH_T_LOESCHEN) && loeschen_n == 1 && !strcmp(STATUS(), "Ging nicht") && !LOESCHEN()[0], "nicht gelöscht: „%s“ „%s“", STATUS(), LOESCHEN());
+    geht = true, taste(NSH_T_LOESCHEN), U.jetzt_ms += 900;
+    PRUEFE(taste(NSH_T_LOESCHEN) == NSH_S_LISTE && loeschen_n == 2 && loeschen_id == 1 && !S.rezept, "gelöscht: %d-mal, Rezept %u", loeschen_n, loeschen_id);
+    U.seite = seite_vorher, nsh_takt(&S, &U);
     // je Sprache der eigene Streifen, ohne Rezepte nichts
     for (uint8_t sp = 0; sp < 7; sp++) {
         L.sprache = sp;
@@ -718,6 +827,9 @@ int main(void)
         nsh_takt(&S, &U);
         PRUEFE(strlen(STATUS()) > 4 && !strstr(STATUS(), "..") && pakete_zuletzt <= 10 * NSH_BL_REZEPT, "Ging nicht, Sprache %d „%s“", sp, STATUS());
         S.meldung = 0;
+        L.anw = NSH_A_KEINS, L.fahrenheit = sp == 1, L.stand++, taste(NSH_T_LOESCHEN);
+        PRUEFE(strlen(LOESCHEN()) >= 4 && !strstr(LOESCHEN(), "..") && links_zuletzt >= 178 && rechts_zuletzt <= 286 && pakete_zuletzt <= 10 * NSH_BL_REZEPT, "Löschen, Sprache %d „%s“", sp, LOESCHEN());
+        L.fahrenheit = false, S.frage_ms = 0;
     }
     // Kein Rezept aktiv: Oben steht „Ohne Rezept“ und öffnet, was dann gilt. Zu verwenden oder zum Standard zu machen gibt es dort nichts
     L.sprache = 2, L.anw_id = 0, L.anw = NSH_A_KEINS, L.stand++, ohne_rezept = true, n_rez = 2, rez_ende = 1;
@@ -727,8 +839,10 @@ int main(void)
     PRUEFE(taste(NSH_T_ZEILE) == NSH_S_REZEPT && !S.rezept && !rez_id, "öffnet die allgemeinen Werte");
     U.seite = NSH_S_REZEPT;
     PRUEFE(!strcmp(NAME(), "Ohne Rezept") && stil_zuletzt == NSH_GRAU && !strcmp(WERT(0), "94 \xB0" "C"), "Seite „%s“ „%s“", NAME(), WERT(0));
-    static const uint16_t LEER[17] = {0x0006, 2, 41, 0, 104, 319, 155, 0, 310, NSH_WAAGE_SEITE + 1, 0, 0, 319, 51, 0, 362, 0xFF00};
-    for (int i = 0; i < 17; i++) PRUEFE(wort(NSH_B_KNOEPFE, i) == LEER[i], "✓ Aktiv, „Als Standard“ zugedeckt: Wort %d %u", i, wort(NSH_B_KNOEPFE, i));
+    static const uint16_t LEER[24] = {0x0006, 3, 41, 0, 104, 319, 155, 0, 310, NSH_WAAGE_SEITE + 1, 0, 0, 319, 51, 0, 362, NSH_WAAGE_SEITE + 1, 0, 0, 159, 47, 160, 416, 0xFF00};
+    for (int i = 0; i < 24; i++) PRUEFE(wort(NSH_B_KNOEPFE, i) == LEER[i], "✓ Aktiv, „Als Standard“ und „Löschen“ zugedeckt: Wort %d %u", i, wort(NSH_B_KNOEPFE, i));
+    loeschen_n = 0, taste(NSH_T_LOESCHEN), U.jetzt_ms += 1000, taste(NSH_T_LOESCHEN);
+    PRUEFE(!loeschen_n && !LOESCHEN()[0], "ohne Rezept gibt es nichts zu löschen");
     verwendet = standard_id = 0;
     taste(NSH_T_VERWENDEN), taste(NSH_T_STANDARD);
     PRUEFE(!verwendet && !standard_id && !STATUS()[0], "Tasten ohne Rezept tun nichts");
@@ -741,6 +855,8 @@ int main(void)
     PRUEFE(!strcmp(NAME(), "Crema"), "das aktive „%s“", NAME());
     taste(NSH_T_VERWENDEN), taste(NSH_T_STANDARD);
     PRUEFE(verwendet == 1 && standard_id == 1, "gelten dem gezeigten: %d %d", verwendet, standard_id);
+
+    test_neu();
 
     // Was nicht mehr da ist, steht als Null im Speicher: Icon 0 ist unsichtbar
     PRUEFE(!NSH_GLYPHE[0xAD - 0x20].b, "weiches Trennzeichen hat kein Bild");

@@ -108,7 +108,7 @@ class RocketEigen(unittest.TestCase):
     def test_eins_zu_eins_wie_b_t5(self):
         alt = rb.t5_satz_lesen(VORLAGE)
         neu_ids = {s["id"] for s in self.r["t5"]["galerie"]["seiten"]} - {s["id"] for s in dwin_bau.laden(rb.QUELLE)["t5"]["galerie"]["seiten"]}
-        self.assertEqual(neu_ids, {25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 50, 51, 52, 53, 54, 55, 56, 57, 58, 88, 60, 81, *(60 + n for n in self.kern["fehler"] if n != 12)})
+        self.assertEqual(neu_ids, {25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 51, 52, 53, 54, 55, 56, 57, 58, 88, 60, 81, *(60 + n for n in self.kern["fehler"] if n != 12)})
         # wie im Prüfer: was weder B_T5 noch der Zusatz belegt, ist Auffangseite
         belegt = {s["id"] for s in [*self.r["seiten"], *self.r["t5"]["galerie"]["seiten"]]}
         verglichen = 0
@@ -540,8 +540,8 @@ class RocketEigen(unittest.TestCase):
                 self.assertIsNone(self.inhalt(ohne, ImageChops.difference(bild, ohne).getbbox(), 16), mehr)
 
     # ------------------------------------------------------------ Menü mit der Zeile „Aufheizen“
-    # (Name, Code) der zehn Zeilen von oben nach unten. Zehn passen nur mit 41 px (eigen › tipp_min, wie „Kleines Display“)
-    MENUE = [("Heizkessel", 1), ("Aufheizen", 104), ("Shots", 178), ("Vorbrühen", 50), ("ECO", 9), ("Kalender", 26),
+    # (Name, Code) der neun Zeilen von oben nach unten. Vorbrühen steht nur im Rezept
+    MENUE = [("Heizkessel", 1), ("Aufheizen", 104), ("Shots", 178), ("ECO", 9), ("Kalender", 26),
              ("Wassereinlauf", None), ("Geräte", 55), ("Region", 34), ("Wartung", 150)]
 
     def test_kaffee_balken_bis_100(self):
@@ -560,15 +560,16 @@ class RocketEigen(unittest.TestCase):
     def test_menue_zeilen(self):
         tasten = [t for t in self.satz["tasten"] if t["seite"] == 4]
         zeilen = sorted((t for t in tasten if t["rechteck"][0] == 0 and t["rechteck"][1] >= 64), key=lambda t: t["rechteck"][1])
-        self.assertEqual([tuple(t["rechteck"][1::2]) for t in zeilen], [(y, y + 40) for y in range(64, 474, 41)])   # lückenlos
+        self.assertEqual([tuple(t["rechteck"][1::2]) for t in zeilen], [(y, y + 44) for y in range(64, 469, 45)])   # lückenlos
         for t, (name, code) in zip(zeilen, self.MENUE):
             if code is not None:
                 self.assertEqual(t["code"], code, name)
-        self.assertEqual(tuple(zeilen[1]["rechteck"]), (0, 105, 319, 145))
-        self.assertEqual(zeilen[3]["folgeseite"], 50)          # das Display wechselt selbst, der ESP erfährt die Seite
+        self.assertEqual(tuple(zeilen[1]["rechteck"]), (0, 109, 319, 153))
+        self.assertFalse([t for t in self.satz["tasten"] if 161 <= (t["code"] or 0) <= 164 or t["folgeseite"] == 50])
+        self.assertEqual({t["seite"] for t in self.satz["tasten"] if t["code"] == 160}, {31})                  # „Löschen“
         for i, a in enumerate(tasten):
             x0, y0, x1, y1 = a["rechteck"]
-            self.assertGreaterEqual(min(x1 - x0, y1 - y0) + 1, 41 if y0 >= 64 else 44, a)
+            self.assertGreaterEqual(min(x1 - x0, y1 - y0) + 1, 44, a)
             for b in tasten[i + 1:]:
                 u0, v0, u1, v1 = b["rechteck"]
                 self.assertFalse(x0 <= u1 and u0 <= x1 and y0 <= v1 and v0 <= y1, (a["rechteck"], b["rechteck"]))
@@ -582,13 +583,13 @@ class RocketEigen(unittest.TestCase):
         return rb.rendern(self.satz, 4, werte)
 
     def test_menue_aufheizen_zeile(self):
-        zeile, muehle, wert = (0, 105, 320, 144), (188, 105, 218, 144), (218, 105, 280, 144)
+        zeile, muehle, wert = (0, 109, 320, 152), (188, 109, 218, 152), (218, 109, 280, 152)
         kopf = lambda im: im.crop((60, 0, 180, 63))                                       # noqa: E731
         ohne = self.menue()
         self.assertIsNone(self.inhalt(ohne, muehle, 16))                                   # ohne ESP nur Text und Pfeil
         self.assertIsNone(self.inhalt(ohne, wert, 16))
-        self.assertIsNotNone(self.inhalt(ohne, (20, 105, 44, 144), 16))                    # Flamme
-        self.assertIsNotNone(self.inhalt(ohne, (280, 105, 302, 144), 16))                  # Pfeil rechts
+        self.assertIsNotNone(self.inhalt(ohne, (20, 109, 44, 152), 16))                    # Flamme
+        self.assertIsNotNone(self.inhalt(ohne, (280, 109, 302, 152), 16))                  # Pfeil rechts
         self.assertEqual(kopf(self.menue(x3041=2, x303D=2, x303F=110)).tobytes(), kopf(ohne).tobytes())   # Kopf ohne Zeichen
         self.assertEqual(len({self.menue(x303F=v).crop(wert).tobytes() for v in (0, *range(100, 161))}), 62)
         stand = {v: self.menue(x303D=v, x303F=160) for v in range(4)}
@@ -600,14 +601,14 @@ class RocketEigen(unittest.TestCase):
             self.assertLess(muehle[0] + box[2], wert[0] + self.inhalt(stand[v], wert, 16)[0] - 3)    # Luft zur Zahl
         # je Sprache: die Schrift der Zeile endet vor dem Mühlen-Zeichen
         for sprache in range(5):
-            box = self.inhalt(self.menue(sprache), (54, 105, 280, 144), 16)
+            box = self.inhalt(self.menue(sprache), (54, 109, 280, 152), 16)
             zeichen = muehle[0] + self.inhalt(stand[1], muehle, 16)[0]                      # linke Kante der Mühle selbst
             self.assertLessEqual(54 + box[2], zeichen - 6, sprache)
         self.assertEqual(len({stand[1].crop(zeile).tobytes(), stand[2].crop(zeile).tobytes(), ohne.crop(zeile).tobytes()}), 3)
 
     def test_menue_werte_wandern_mit(self):
         ruhe = self.menue()
-        for mehr, box in (({"x1101": 0}, (240, 228, 310, 269)), ({"x1102": 1}, (240, 269, 310, 310))):
+        for mehr, box in (({"x1101": 0}, (240, 199, 310, 244)), ({"x1102": 1}, (240, 244, 310, 289))):
             diff = ImageChops.difference(self.menue(**mehr), ruhe).getbbox()
             self.assertIsNotNone(diff, mehr)
             self.assertTrue(box[0] <= diff[0] and box[1] <= diff[1] and diff[2] <= box[2] and diff[3] <= box[3], (mehr, diff))
@@ -646,43 +647,53 @@ class RocketEigen(unittest.TestCase):
                 x0, y0, x1, y1 = ImageChops.difference(bild(**{vp: v}), leer).getbbox()
                 self.assertTrue(box[0] <= x0 and box[1] <= y0 and x1 <= box[2] and y1 <= box[3], (vp, v))
 
-    # ------------------------------------------------------------ „Vorbrühen“ (Seite 50)
-    def vorbruehen(self, **werte) -> Image.Image:
-        return rb.rendern(self.satz, 50, {0x1100: 2, **{int(k[1:], 16): v for k, v in werte.items()}})
+    # ------------------------------------------------------------ „Neues Rezept“ unter der Liste von „Shots“ (26)
+    def test_neues_rezept(self):
+        """Die Taste steht im Seitenbild, in jeder Sprache ganz im Rahmen; der ESP deckt sie mit einer Kopie leerer Fläche ganz zu"""
+        t = [t for t in self.satz["tasten"] if t["seite"] == 26 and t["code"] == 179]
+        self.assertEqual([tuple(x["rechteck"]) for x in t], [(0, 434, 319, 479)])
+        self.assertTrue(self.kern["taste_esp"](179) and 179 not in self.kern["tasten"])
+        for a in (x["rechteck"] for x in self.satz["tasten"] if x["seite"] == 26 and x["code"] != 179):
+            self.assertLess(a[3], 434, a)
+        reihe = [e["vp"] for e in self.satz["elemente"][26]]
+        self.assertLess(reihe.index(0x3D80), reihe.index(0x3A00))                # die Meldung liegt über der leeren Fläche
+        texte = set()
+        for sprache in range(5):
+            bild = Image.open(io.BytesIO(self.b["sprachseiten"][26][1][sprache])).convert("RGB")
+            box = self.inhalt(bild, (44, 442, 276, 470), 60)
+            self.assertIsNotNone(box, sprache)
+            self.assertTrue(box[0] >= 8 and box[2] <= 224 and abs((box[0] + box[2]) / 2 - 116) <= 2, (sprache, box))
+            texte.add(bild.crop((44, 442, 276, 470)).tobytes())
+        self.assertEqual(len(texte), 5)
+        zu = rb.rendern(self.satz, 26, {0x1100: 2, **{0x3D80 + i: w for i, w in enumerate((0x0006, 1, 47, 0, 0, 319, 45, 0, 434, 0xFF00))}})
+        self.assertIsNone(self.inhalt(zu, (0, 434, 320, 480), 16))
+        self.assertEqual(zu.crop((0, 0, 320, 434)).tobytes(), rb.rendern(self.satz, 26, {0x1100: 2}).crop((0, 0, 320, 434)).tobytes())
 
-    def test_vorbruehen_tasten(self):
-        tasten = {(t["code"] if t["folgeseite"] in (None, 50) else -t["folgeseite"], tuple(t["rechteck"]))
-                  for t in self.satz["tasten"] if t["seite"] == 50}
-        self.assertEqual({r for _, r in tasten}, {(0, 0, 99, 63), (0, 64, 319, 115), (136, 116, 227, 167), (228, 116, 319, 167),
-                                                  (136, 168, 227, 219), (228, 168, 319, 219)})
-        codes = {r[:2]: t["code"] for t in self.satz["tasten"] if t["seite"] == 50 for r in [t["rechteck"]]}
-        self.assertEqual([codes[k] for k in ((0, 64), (136, 116), (228, 116), (136, 168), (228, 168))], [160, 161, 162, 163, 164])
-        self.assertTrue(all(self.kern["taste_esp"](c) and c not in self.kern["tasten"] for c in range(160, 165)))
-        self.assertEqual([t["folgeseite"] for t in self.satz["tasten"] if t["seite"] == 50 and t["rechteck"][1] == 0], [4])
-
-    def test_vorbruehen_werte(self):
-        self.assertTrue(all(self.kern["vp_esp"](v, 1) for v in (0x312A, 0x312B, 0x312C)))
-        for vp, y in (("x312B", 130), ("x312C", 182)):
-            box = (194, y, 262, y + 24)
-            bilder = [self.vorbruehen(**{vp: v}).crop(box) for v in range(21)]     # 0 „–“, 1–20 halbe Sekunden
-            self.assertEqual(len({b.tobytes() for b in bilder}), 21, vp)
-            self.assertIsNotNone(self.inhalt(self.vorbruehen(**{vp: 0}), box, 16))  # „–“, auch bevor der ESP schreibt
-            for v in (0, 1, 4, 16, 20):                                            # nichts unter den Knöpfen
-                diff = ImageChops.difference(self.vorbruehen(**{vp: v}), self.vorbruehen(**{vp: 6})).getbbox()
-                if diff:
-                    self.assertTrue(diff[0] >= 194 and diff[2] <= 262 and diff[1] >= y and diff[3] <= y + 24, (v, diff))
-        schalter = (248, 75, 300, 105)
-        self.assertNotEqual(self.vorbruehen(x312A=0).crop(schalter).tobytes(), self.vorbruehen(x312A=1).crop(schalter).tobytes())
-
-    def test_vorbruehen_seite_wie_aufheizen(self):
-        seiten = {s["id"]: s for s in self.r["t5"]["galerie"]["seiten"]}
-        self.assertEqual(seiten[50]["kopf"], "Vorbrühen")
-        self.assertEqual({t["text"] for t in self.b["texte"] if t["seite"] == 50}, set())   # nur festes Deutsch, kein neues Text-Icon
-        self.assertEqual({e["vp"] for e in self.satz["elemente"][50]}, {0x312A, 0x312B, 0x312C})
-        knopf = (156, 72, 192, 108)                                                      # − wie bei „Durchwärmen“
-        for y in (124, 176):
-            a = self.satz["seitenbilder"][50].crop((knopf[0], y, knopf[2], y + 36))
-            self.assertEqual(a.tobytes(), self.satz["seitenbilder"][30].crop(knopf).tobytes(), y)
+    # ------------------------------------------------------------ „Löschen“ neben „Bearbeiten“ auf „Rezept“ (31)
+    def test_rezept_loeschen(self):
+        """Beide Wörter in jeder Sprache ganz in ihrer Taste. Zum Nachfragen deckt der ESP nur die Schrift zu, ohne Rezept die ganze Taste"""
+        t = {t.get("code") or t.get("folgeseite"): tuple(t["rechteck"]) for t in self.satz["tasten"] if t["seite"] == 31}
+        self.assertEqual((t[160], t[99]), ((160, 416, 319, 463), (0, 416, 159, 463)))
+        self.assertTrue(self.kern["taste_esp"](160) and 160 not in self.kern["tasten"])
+        reihe = [e["vp"] for e in self.satz["elemente"][31]]
+        self.assertLess(reihe.index(0x3D60), reihe.index(0x3B40))                # „Wirklich?“ liegt über der leeren Fläche
+        loeschen = set()
+        for sprache in range(5):
+            bild = Image.open(io.BytesIO(self.b["sprachseiten"][31][1][sprache])).convert("RGB")
+            for x0 in (20, 164):
+                box = self.inhalt(bild, (x0 + 8, 424, x0 + 128, 454), 60)
+                self.assertIsNotNone(box, (sprache, x0))
+                self.assertTrue(box[0] >= 5 and box[2] <= 115 and abs((box[0] + box[2]) / 2 - 60) <= 2, (sprache, x0, box))
+            loeschen.add(bild.crop((178, 425, 286, 453)).tobytes())
+        self.assertEqual(len(loeschen), 5)
+        ohne = rb.rendern(self.satz, 31, {0x1100: 2})
+        frage = rb.rendern(self.satz, 31, {0x1100: 2, **{0x3D60 + i: w for i, w in enumerate((0x0006, 1, 47, 0, 0, 107, 27, 178, 425, 0xFF00))}})
+        self.assertIsNone(self.inhalt(frage, (176, 422, 288, 456), 16))
+        x0, y0, x1, y1 = ImageChops.difference(ohne, frage).getbbox()
+        self.assertTrue(x0 >= 178 and y0 >= 425 and x1 <= 286 and y1 <= 453, (x0, y0, x1, y1))
+        weg = rb.rendern(self.satz, 31, {0x1100: 2, **{0x3D60 + i: w for i, w in enumerate((0x0006, 1, 47, 0, 0, 159, 47, 160, 416, 0xFF00))}})
+        self.assertIsNone(self.inhalt(weg, (160, 416, 320, 480), 16))
+        self.assertEqual(weg.crop((0, 0, 160, 480)).tobytes(), ohne.crop((0, 0, 160, 480)).tobytes())
 
     # ------------------------------------------------------------ „Geräte“ und „Region“: Menü ohne Helligkeit, Seiten 31–34
     # 11 und 51 bzw. 31 sind Folgeseiten: Dort wechselt das Display selbst
@@ -948,12 +959,12 @@ class RocketEigen(unittest.TestCase):
                                ("(s >= 24 && s <= 38)", "(s >= 30 && s <= 38)", "auf den Seiten [25], die er nicht zeigen darf"),
                                ("#define RR_SEITE_OHNE_ESP 39", "#define RR_SEITE_OHNE_ESP 40", "Seite 40 zeigt der Kern")):
             self.assertIn(wort, self.pruefer(proto=(alt, neu)), alt)
-        # Seite, die das Display selbst wechselt (Vorbrühen): ohne Eintrag darf dort kein Feld des ESP stehen, mit Eintrag
+        # Seite, die das Display selbst wechselt (Status-LED): ohne Eintrag darf dort kein Feld des ESP stehen, mit Eintrag
         # braucht sie den Weg hin und zurück
         text = QUELLE.read_text(encoding="utf-8")
         self.assertIn("auf den Seiten [99], die er nicht zeigen darf", self.pruefer(yaml=text.replace("57, 58, 99]", "57, 58]")))
-        self.assertIn("auf den Seiten [50], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99]", "esp_selbst: []")))
-        self.assertIn("Seite 38: das Display wechselt nicht selbst", self.pruefer(yaml=text.replace("esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99]", "esp_selbst: [50, 51, 52, 53, 55, 57, 58, 99, 38]")))
+        self.assertIn("auf den Seiten [51], die er nicht zeigen darf", self.pruefer(yaml=text.replace("esp_selbst: [51, 52, 53, 55, 57, 58, 99]", "esp_selbst: []")))
+        self.assertIn("Seite 38: das Display wechselt nicht selbst", self.pruefer(yaml=text.replace("esp_selbst: [51, 52, 53, 55, 57, 58, 99]", "esp_selbst: [51, 52, 53, 55, 57, 58, 99, 38]")))
 
     def test_probe_seite_fuer_unmoeglichen_fehler(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1028,7 +1039,7 @@ class RocketEigen(unittest.TestCase):
     def test_feste_seiten_in_jeder_sprache(self):
         self.assertEqual(rb._sprachen(self.r["t5"]["sprache"]), self.SPRACHEN)
         seiten = self.b["sprachseiten"]
-        self.assertGreaterEqual(set(seiten), {4, 27, 32, 35, 36, 37, 38, 50})
+        self.assertGreaterEqual(set(seiten), {4, 26, 27, 32, 35, 36, 37, 38})
         for sid, (grund, bilder) in seiten.items():
             bild = [Image.open(io.BytesIO(b)).convert("RGB") for b in bilder]
             self.assertEqual(bild[2].tobytes(), self.satz["seitenbilder"][sid].tobytes(), f"Seite {sid}: Deutsch wie im Satz")

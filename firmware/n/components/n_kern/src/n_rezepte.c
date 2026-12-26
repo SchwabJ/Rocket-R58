@@ -2414,6 +2414,25 @@ bool nrz_shots_rezept(n_kern_t *k, uint32_t id, nsh_rezept_t *aus)
     return ok;
 }
 
+int nrz_freie_nummer(n_kern_t *k, const char *wort)
+{
+    if (!bereit(k)) return 0;
+    rz_voll_t *r = (rz_voll_t *)malloc(sizeof(rz_voll_t));
+    if (!r) return 0;
+    const size_t n = strlen(wort);
+    uint64_t belegt = 0;                                // Bit N; bei höchstens 32 Rezepten ist immer eins bis 33 frei
+    for (int i = 0; i < k->rz.n_r; i++) {
+        uint32_t v;
+        if (!rezept_lesen(k, &k->rz.r[i], r)) continue;
+        const char *t = r->t[RT_KURZ];
+        if (!strncmp(t, wort, n) && t[n] == ' ' && zahl_pfad(t + n + 1, &v) && v < 64) belegt |= 1ull << v;
+    }
+    free(r);
+    int nr = 1;
+    while (belegt >> nr & 1u) nr++;
+    return nr;
+}
+
 bool nrz_shots_shot(n_kern_t *k, uint32_t nr, nsh_shot_t *aus)
 {
     if (!bereit(k)) return false;

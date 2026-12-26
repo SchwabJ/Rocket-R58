@@ -30,7 +30,7 @@ typedef struct {                     // was der Treiber zum Ein- und Ausschalten
 
 void n_waage_netz(n_kern_t *k, const nwk_netz_t *n);
 void n_waage_probe(n_kern_t *k, int64_t mono_ms, const nwg_probe_t *p);
-void n_waage_tara(n_kern_t *k, int64_t mono_ms);                     // die Waage meldet: tariert
+void n_waage_tara(n_kern_t *k, int64_t mono_ms, bool sprung);        // die Waage meldet: tariert. sprung: der nächste Wert ist der erste danach
 void n_waage_an(n_kern_t *k, int neustart, int rest_s);              // Antwort auf „an“, nur fürs Logbuch. −1 = nicht genannt
 bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m);         // false = Zustand der Maschine unbekannt
 bool n_waage_bezug(const n_kern_t *k);                               // Bezug läuft oder tropft noch nach: jetzt nicht tarieren

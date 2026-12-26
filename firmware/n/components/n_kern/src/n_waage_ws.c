@@ -13,6 +13,8 @@
 #define STILL_BEZUG_MS 4000           // im Bezug: Die Waage schickt alle 250 ms, die größte gemessene Lücke war 525 ms
 #define TARA_MS 10000                 // so lange darf das Tarieren im Direktfunk dauern: an der Nano 1,4 bis 4,1 s gemessen
 #define TARA_NULL_CG 50
+#define TARA_HEBEL_MS 1000            // so lange nach dem Hebel darf er noch tarieren: Danach käme die Null erst mit dem Kaffee
+#define TARA_WERT_MS 1000             // so alt darf dabei der letzte Wert sein
 #define STUMM_MS 30000                // verbunden, aber kein einziges Gewicht: das ist keine Waage
 #define RAHMEN_MAX 65536u
 #define CG_MAX 1e8
@@ -197,6 +199,7 @@ static bool befehl(nww_t *w, const char *t)
 {
     if (w->form != NWW_FORM_FUNK) return rahmen(w, 1, t, strlen(t));
     if (w->funk_cmd) return false;    // der vorige ist noch nicht abgeholt
+    w->funk_bis = 0;
     w->funk_cmd = !strcmp(t, "tare") ? NWP_TARE : !strcmp(t, "an") ? NWP_AN : NWP_AUS;
     return true;
 }
@@ -221,7 +224,7 @@ void nww_neue_waage(nww_t *w, nww_form_t form)
     w->start++;                       // auch wenn die neue zufällig höher zählt
     w->da = w->info_da = false;
     w->schlaeft = form == NWW_FORM_HDS;   // solange kein Gewicht kommt
-    w->an_offen = w->aus_offen = w->frist = false;   // galt der alten
+    w->an_offen = w->aus_offen = w->frist = w->tara_offen = w->wert_ok = false;   // galt der alten
     w->wunsch = NWW_W_KEINER;
     w->modell[0] = w->fassung[0] = 0;
     w->rssi = 0;
@@ -253,7 +256,8 @@ void nww_getrennt(nww_t *w)
     w->rk_n = w->steuer_n = 0;
     w->rest = 0;
     w->funk_cmd = 0;
-    w->tara_bis = 0;
+    w->funk_bis = w->tara_bis = 0;
+    w->tara_offen = w->wert_ok = false;
     w->wunsch = NWW_W_KEINER;         // ein Tippen von vorhin gilt nach dem Wiederverbinden nicht mehr
 }
 
@@ -329,6 +333,15 @@ static void nachricht(nww_t *w, int64_t ms)
     }
 }
 
+// Tariert ist, wenn das Gewicht auf null springt. Seit dem letzten Wert darf schon wieder Kaffee dazugekommen sein, bis zu 4 g/s. Kommt sie
+// langsam durch die Null (Tasse leichter als beim letzten Tarieren), ist es nur Kaffee
+static bool genullt(const nww_t *w, int64_t ms, int32_t cg)
+{
+    if (w->tara_null) return abs(cg) <= TARA_NULL_CG;
+    const int64_t seit = ms - w->wert_ms, spiel = TARA_NULL_CG + (seit > TARA_MS ? TARA_MS : seit) * 4 / 10;
+    return abs(cg) <= spiel && (w->wert_cg > 0 ? w->wert_cg - cg > TARA_NULL_CG : cg - w->wert_cg > spiel);   // weniger wird Kaffee nie
+}
+
 void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p)
 {
     if (!w->offen) {
@@ -346,9 +359,14 @@ void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p)
     w->gehoert = w->gewicht_ms = ms;
     w->werte++;
     if (w->tara_bis && ms > w->tara_bis) w->tara_bis = 0;
-    if (w->tara_bis && p->ok && abs(p->cg) <= TARA_NULL_CG) {
+    if (w->tara_bis && p->ok && genullt(w, ms, p->cg)) {
         w->tara_bis = 0;
-        melden(w, &(nww_meldung_t){.art = NWW_TARA, .ms = ms});
+        melden(w, &(nww_meldung_t){.art = NWW_TARA, .ms = ms, .sprung = true});
+    }
+    w->wert_ok = p->ok;
+    if (p->ok) {
+        w->wert_cg = p->cg;
+        w->wert_ms = ms;
     }
     nww_meldung_t m = {.art = NWW_GEWICHT, .ms = ms, .probe = *p};
     m.probe.start = w->start;
@@ -358,7 +376,10 @@ void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p)
 void nww_funk_antwort(nww_t *w, int64_t ms, uint8_t cmd, bool angenommen)
 {
     if (!w->offen || !angenommen) return;   // eine Waage ohne „an“ und „aus“ sagt ab: Das ist kein Fehler
-    if (cmd == NWP_TARE) w->tara_bis = ms + TARA_MS;
+    if (cmd == NWP_TARE) {
+        w->tara_bis = ms + TARA_MS;
+        w->tara_null = !w->wert_ms || abs(w->wert_cg) <= TARA_NULL_CG;
+    }
     else if (cmd == NWP_AN) melden(w, &(nww_meldung_t){.art = NWW_AN, .ms = ms, .neustart = -1, .rest_s = -1});
 }
 
@@ -468,7 +489,7 @@ void nww_maschine(nww_t *w, int64_t ms, const nwk_maschine_t *m)
     if (w->m_weg) return;
     const bool erste = !w->m_da, oben = m->hebel && !m->standby, war_oben = w->m.hebel && !w->m.standby;
     if (m->standby) {
-        w->an_offen = w->hebel_offen = false;
+        w->an_offen = w->hebel_offen = w->tara_offen = false;
         if (!erste && !w->m.standby) {
             w->aus_offen = true;
             w->frist = false;
@@ -479,6 +500,9 @@ void nww_maschine(nww_t *w, int64_t ms, const nwk_maschine_t *m)
             // Der Hebel zählt nur im Augenblick: ohne Verbindung wird nichts nachgeholt
             w->hebel_mit = !m->ohne || w->frist;   // läuft die Frist noch, ist sie an
             w->an_offen = w->offen && !m->ohne;
+            // Beim Einschalten nullt sie sich selbst
+            w->tara_offen = w->an_offen && w->form == NWW_FORM_FUNK && w->wert_ok && ms - w->wert_ms <= TARA_WERT_MS && abs(w->wert_cg) > TARA_NULL_CG;
+            w->tara_ab = ms;
             w->hebel_offen = true;
             w->frist = false;
         }
@@ -526,6 +550,11 @@ bool nww_takt(nww_t *w, int64_t ms)
     if (!hds && !funk && !w->info_gefragt) w->info_gefragt = befehl(w, "info");
     if (w->an_offen && einschalten(w)) w->an_offen = false;
     if (w->aus_offen && ausschalten(w)) w->aus_offen = false;
+    if (w->tara_offen && ms - w->tara_ab > TARA_HEBEL_MS) w->tara_offen = false;
+    if (w->tara_offen && !w->an_offen && befehl(w, "tare")) {
+        w->tara_offen = false;
+        w->funk_bis = w->tara_ab + TARA_HEBEL_MS;
+    }
     if (w->wunsch != NWW_W_KEINER && (w->wunsch == NWW_W_TARA ? befehl(w, "tare") : w->wunsch == NWW_W_AN ? einschalten(w) : ausschalten(w))) {
         if (w->wunsch == NWW_W_AUS) w->frist = false;   // schon geschehen
         else w->frist_ab = ms;        // sie wird gerade gebraucht: Die Frist beginnt neu

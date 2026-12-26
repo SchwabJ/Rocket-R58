@@ -18,7 +18,7 @@ Diese Seite beschreibt die Maschine mit eigener Software auf Hauptplatine und ES
 - **„Weiter füllen?“:** kommt, wenn der Kessel in der Höchstfüllzeit nicht voll wird, auch wenn viel Wasser entnommen wurde. Ab Hauptplatine 1.12 gilt die eingestellte Höchstfüllzeit auch beim Nachfüllen, und „Ja“ und „Nein“ am Display wirken immer. Erst den Hahn schließen, dann Ja. Nur mit Ja antworten, wenn der Kessel sicher nicht voll ist. Bei falsch messender Sonde läuft er sonst über.
 - **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, sonst [von Hand](#großes-display) (ab ESP 0.3.5).
 - **Fehler:** Name und Hinweis auf dem Display. „OK“ quittiert, sobald die Ursache weg ist. Bei „schaltet nicht ab“ sofort den Netzstecker ziehen.
-- Ein Entkalkprogramm gibt es auf der Originalplatine nicht. Vorbrühen gibt es ab Hauptplatine 1.12: in der App im Tab „Kaffee“ › „Vorbrühen“ oder am großen Display unter Menü › Vorbrühen einschalten und dort „Pumpe an“ und „Pause“ wählen. Die Maschine spült auch nicht von selbst. Das [Rückspülen](#wartung-und-rückspülen) führt dich das Display an.
+- Ein Entkalkprogramm gibt es auf der Originalplatine nicht. Vorbrühen gibt es ab Hauptplatine 1.12: Du stellst es im Rezept ein, am großen Display unter Menü › Shots oder in der App. Ohne aktives Rezept geht es am Display über „Ohne Rezept“ › „Bearbeiten“ oder in der App im Tab „Kaffee“ › „Vorbrühen“. Die Maschine spült auch nicht von selbst. Das [Rückspülen](#wartung-und-rückspülen) führt dich das Display an.
 
 ## Großes Display
 
@@ -36,7 +36,6 @@ Der Aufbau folgt dem Original. Die Nummern sind die Seitennummern im Display.
 | 37 | „Weitere Einstellungen“ mit QR-Code zur App (ebenso) | ja |
 | 38 | Tastensperre zum Putzen (ebenso) | ja |
 | 39 | „Nur mit WLAN-Modul“ | |
-| 50 | Vorbrühen (ab Hauptplatine 1.12) | ja |
 | 53 | Zustand: Versionen, letzter Fehler | ja |
 | 54 | Kessel füllt nicht, „Weiter füllen?“ | nein |
 | 57 | Uhrzeit: Internet oder Manuell (ab ESP 0.3.5 mit neuem Displaysatz) | ja |
@@ -46,17 +45,19 @@ Der Aufbau folgt dem Original. Die Nummern sind die Seitennummern im Display.
 
 **Zurück** geht es auf jeder Menü- und Einstellungsseite über den Pfeil oben links. Die Leiste unten gibt es nur auf der Hauptseite; „Soll“ öffnet die Seite Heizkessel (ab ESP 0.3.7, davor hatte sie eine eigene Leiste).
 
-**Menü** (ab ESP 0.4.7 mit neuem Displaysatz): Heizkessel, Aufheizen, Shots, Vorbrühen, ECO, Kalender, Wassereinlauf, Geräte, Region, Wartung. Sprache, Einheiten und Uhrzeit stehen unter Region. Über das ⓘ im Menü kommst du zu „Weitere Einstellungen“.
+**Menü** (ab ESP 0.4.9 mit neuem Displaysatz): Heizkessel, Aufheizen, Shots, ECO, Kalender, Wassereinlauf, Geräte, Region, Wartung. Sprache, Einheiten und Uhrzeit stehen unter Region. Über das ⓘ im Menü kommst du zu „Weitere Einstellungen“.
 
 **Shots** (ab ESP 0.3.3 mit neuem Displaysatz): vierte Taste unten auf der Hauptseite, im Menü die Zeile „Shots“. Oben wechselst du zwischen „Rezepte“ und „Verlauf“.
 
 - **Rezept antippen:** „Verwenden“ stellt Temperatur, Vorbrühen und Shot-Ziel in einem ein, „Als Standard“ macht es zum Standardrezept, „Bearbeiten“ (ab ESP 0.4.5) öffnet alle Werte mit − und +, dazu unter „Ende“, ob der Bezug von Hand, nach Gewicht oder nach Zeit endet. Ab ESP 0.3.7 steht auf der Taste selbst, was gilt: „✓ Aktiv“, „✓ Standard“. Läuft gerade ein Bezug, steht dort „Nach dem Bezug“, und es gilt danach.
 - **Shot antippen:** mit Sternen bewerten oder „Als Rezept speichern“. Nach einem neuen Shot öffnet die Taste zehn Minuten lang gleich den Verlauf. Er zeigt die 10 neuesten Shots, in der App stehen alle.
-- Die Taste schaltest du unter Geräte › Großes Display ab. Neue Rezepte und Namen legst du in der App an.
+- **Neues Rezept** (ab ESP 0.4.9 mit neuem Displaysatz): Taste unten im Reiter Rezepte. Sie legt ein Rezept mit den gerade geltenden Werten an („Rezept 1“, „Rezept 2“ …) und öffnet es, dann „Bearbeiten“. Aktiv wird es erst mit „Verwenden“. Bei 20 Rezepten steht dort „Speicher voll“.
+- **Rezept löschen** (ab ESP 0.4.10 mit neuem Displaysatz): Rezept antippen, dann „Löschen“ neben „Bearbeiten“. Auf der Taste steht 5 s lang „Wirklich?“, erst ein zweiter Tipp löscht, schnelles Doppeltippen nicht. Die Bezüge bleiben im Verlauf. War das Rezept aktiv, bleiben Temperatur und Vorbrühen, wie sie sind. Shot-Ziel, Menge und Ende des Bezugs kommen dann aus „Ohne Rezept“, bis du ein anderes Rezept verwendest.
+- Die Taste „Shots“ schaltest du unter Geräte › Großes Display ab. Namen änderst du in der App.
 
 ![Seiten „Shots“: Rezepte, ein Rezept, Verlauf, ein Shot](../readme/2026/display_shots.png)
 
-**Vorbrühen** (ab Hauptplatine 1.12): einschalten und mit − und + einstellen, wie lange die Pumpe anläuft (0,5 bis 8 s) und wie lange die Pause danach dauert (0,5 bis 10 s). Bei älterer Hauptplatine steht „–“ statt der Zahlen.
+**Vorbrühen** (ab Hauptplatine 1.12): Du stellst es im Rezept ein, unter Shots › Rezept antippen › „Bearbeiten“. Mit − und + wählst du, wie lange die Pumpe anläuft (0,5 bis 8 s) und wie lange die Pause danach dauert (0,5 bis 10 s). Unter 0,5 s Pumpe ist es aus. Ist kein Rezept aktiv, tippst du „Ohne Rezept“ › „Bearbeiten“, das gilt direkt an der Maschine. Bei älterer Hauptplatine steht dort „Aus“ und „–“, und es lässt sich nichts verstellen.
 
 Mit einer Hauptplatine ab 1.12 beginnt die Shot-Zeit erst nach der Pause: Bis dahin bleiben die Sekunden des großen Displays auf 0, darunter zählt eine Stoppuhr die Restzeit, die App zeigt „Vorbrühen“ und das kleine Display ab Version 4 auch. Mit einer älteren Hauptplatine zählt die Zeit ab dem Hebel.
 

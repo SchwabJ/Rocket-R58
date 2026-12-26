@@ -234,6 +234,40 @@ static int stellen(int v)                                            // so viele
     return n;
 }
 
+// Das Display verliest seltene Symbole (Nullen davor, Bit des Werts), danach ist der Rest des Bildes verschoben und bunt. Benutzt werden nur
+// die, die am Glas belegt sind: je Zahl der Nullen ein Bit je Länge, [0] Helligkeit, [1] Farbe. Aus werkzeuge/display_update/jpeg_symbole.py
+static const uint16_t BELEGT[2][16] = {
+    {0x7FF, 0x7FE, 0x1FE, 0x7FE, 0x0FE, 0x3FE, 0x0BE, 0x0FE, 0x03E, 0x0FE, 0x0FE, 0x03E, 0x006, 0x01E, 0x014, 0x000},
+    {0x0FF, 0x0FE, 0x03E, 0x07E, 0x01E, 0x03E, 0x01E, 0x006, 0x006, 0x01E, 0x00E, 0x00E, 0x006, 0x00E, 0x01E, 0x003}};
+static bool belegt(int t, int leer, int n) { return BELEGT[t][leer] >> n & 1; }
+
+// Teilt die Reihe vor jedem anderen Symbol mit einer 1, so weit hinten wie möglich. Muss Byte für Byte jpeg_symbole.entschaerfen() entsprechen
+static void umgehen(int32_t *z, int t)
+{
+    for (int i = 1, leer = 0; i < 64; i++) {
+        if (!z[i]) {
+            leer++;
+            continue;
+        }
+        int ort = i, r = leer, n = stellen(z[i]);
+        if (leer > 15 && !belegt(t, 15, 0)) {                         // F0: sechzehn Nullen ohne Wert
+            ort = i - leer + 15;
+            r = 15;
+            n = 0;
+        } else {
+            r = leer & 15;
+        }
+        leer = 0;
+        if (belegt(t, r, n)) continue;
+        for (int v = 1; v <= r; v++)
+            if (belegt(t, r - v, 1) && (!n || belegt(t, v - 1, n))) {
+                z[ort - v] = 1;
+                i = 0;                                               // noch einmal von vorn
+                break;
+            }
+    }
+}
+
 static void block(jp_t *j, int32_t *d, int teil)
 {
     const int t = teil > 0;
@@ -243,6 +277,7 @@ static void block(jp_t *j, int32_t *d, int teil)
         const int32_t q = j->quant[t][i] * 8, v = d[ZICKZACK[i]];
         z[i] = v < 0 ? -((-v + (q >> 1)) / q) : (v + (q >> 1)) / q;
     }
+    umgehen(z, t);
     const int unter = z[0] - j->dc[teil];
     j->dc[teil] = z[0];
     int n = stellen(unter);

@@ -227,7 +227,8 @@ function vorlageBezug(e, eingaben, akt) {
 /** Blatt „Rezept“: r = vorhandenes Rezept oder null (neu, dann mit vorlage). fertig(id): nach Sichern oder Löschen. */
 function rezeptBlatt(r, vorlage, fertig) {
   const neu = !r, w = r || vorlage || null;
-  const vorbr = vorbruehenKann() ? vorbrTeil(w) : null;   // ohne Vorbrühen: keine Felder, nichts davon wird geschickt
+  // Ohne Vorbrühen: keine Felder, nichts davon wird geschickt. Ein neues Rezept beginnt mit dem Stand der Maschine
+  const vorbr = vorbruehenKann() ? vorbrTeil(neu && w?.vorbruehen_an == null ? vorbrJetzt() : w) : null;
   const schluss = regelDa() && S.rdef["shot.ende_art"] ? endeTeil(w) : null;
   const zub = GRUPPEN.findIndex(g => g[2] === "verhaeltnis") + 1;
   const inhalt = () => `<div class="blatt-kopf"><button data-b="zu">${tr("Abbrechen")}</button><span>${neu ? tr("Neues Rezept") : esc(r.kurzname)}</span><button data-b="sichern" style="font-weight:600">${tr("Sichern")}</button></div>

@@ -24,6 +24,8 @@ extern "C" {
 #define NSH_VP_LEISTE 0x3D00            // Leiste mit „Shots“, kopiert von Seite NSH_LEISTE_SEITE; alles Null = eingebaute Leiste
 #define NSH_WORTE_LEISTE 10
 #define NSH_VP_KNOEPFE 0x3D60           // Seite 31: Tasten mit ihrem Zustand, kopiert von NSH_KNOPF_SEITE; alles Null = Tasten des Seitenbilds
+#define NSH_VP_NEU 0x3D80               // Seite 26: deckt „Neues Rezept“ zu, wo es das nicht gibt; alles Null = Taste des Seitenbilds
+#define NSH_WORTE_NEU 10
 #define NSH_WORTE_KNOEPFE 24            // Befehl, Anzahl, drei Pakete zu sieben Worten, Ende
 // Bezug mit Waage auf Seite 3: Kopien (leeres Glas, Füllung, „Automatik“, − und +), darüber Zeit, Gewicht und Ziel. Alles Null = der
 // Bezug wie ohne Waage. Seite 58 „Ende des Bezugs“: die beiden Ziele, dahinter die Wahl (1 aus, 2 Gewicht, 3 Zeit, 4 was zuerst eintritt)
@@ -49,7 +51,7 @@ extern "C" {
 #define NSH_WORTE_ZIEL 6
 
 typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B_SHOT = NSH_B_REZEPT + NSH_BL_REZEPT,
-               NSH_B_SCHALTER = NSH_B_SHOT + NSH_BL_SHOT, NSH_B_STERNE, NSH_B_ZIEL, NSH_B_LEISTE, NSH_B_KNOEPFE,
+               NSH_B_SCHALTER = NSH_B_SHOT + NSH_BL_SHOT, NSH_B_STERNE, NSH_B_ZIEL, NSH_B_LEISTE, NSH_B_KNOEPFE, NSH_B_NEU,
                NSH_B_WAAGE, NSH_B_WAAGE_TEXT, NSH_B_ENDE = NSH_B_WAAGE_TEXT + NSH_BL_WAAGE,
                NSH_B_WERTE, NSH_B_ANZAHL = NSH_B_WERTE + NSH_BL_WERTE } nsh_block_t;
 
@@ -60,9 +62,11 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
 #define NSH_S_BEZUG 3
 #define NSH_S_ZIEL 99
 #define NSH_S_ENDE 58
+#define NSH_T_LOESCHEN 160              // Seite 31: fragt nach, der zweite Tipp löscht
 #define NSH_T_REZEPTE 176
 #define NSH_T_VERLAUF 177
 #define NSH_T_MENUE_REZEPTE 178         // Menüzeile „Rezepte“: immer die Übersicht der Rezepte
+#define NSH_T_NEU 179                   // Seite 26: „Neues Rezept“
 #define NSH_T_LEISTE 180                // Hauptseite
 #define NSH_T_MENUE 181                 // Menüzeile „Shots“: immer der Verlauf
 #define NSH_T_ZEILE 182                 // 182–186
@@ -80,6 +84,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
     X(SH_UHR_WAHL, 0x3D46, 2, "57")                                                                                          \
     X(SH_LISTE,   0x3A00, 302, "26")                                                                                         \
     X(SH_SCHALTER, 0x3954, 2, "26")                                                                                          \
+    X(SH_NEU,     0x3D80, 10, "26")                                                                                          \
     X(SH_KNOEPFE, 0x3D60, 24, "31")                                                                                          \
     X(SH_REZEPT,  0x3B40, 242, "31")                                                                                         \
     X(SH_SHOT,    0x3C40, 182, "33")                                                                                         \
@@ -177,6 +182,7 @@ typedef struct {                        // Teil der Lage, billig zu lesen (kein 
     uint8_t sprache;                    // 0 it, 1 en, 2 de, 3 fr, 4 sv
     bool fahrenheit;
     bool taste;                         // Taste „Shots“ an
+    bool voll;                          // alle Plätze für Rezepte sind belegt
     bool gesenkt;                       // Kessel abgesenkt: links unten steht „Aufwärmen“
     nsh_waage_t waage;
     nsh_stellen_t stellen;
@@ -196,6 +202,8 @@ typedef struct {                        // NULL = dieser Teil fehlt
     void (*gramm)(void *ctx, int richtung);              // Zielgewicht dieses Bezugs
     void (*ende_art)(void *ctx, int art);                // Seite 58: 0–3 wie nsh_waage_t.art
     void (*ende_ziel)(void *ctx, bool zeit, int richtung);
+    int (*neu)(void *ctx, const char *wort, uint32_t *id);   // „wort N“ anlegen mit dem, was gerade gilt. 201 neu, 200 das unberührte vorige, 409 voll
+    bool (*loeschen)(void *ctx, uint32_t id);
 } nsh_anbindung_t;
 
 typedef struct {                        // Zustand, liegt in nanz_t
@@ -207,6 +215,7 @@ typedef struct {                        // Zustand, liegt in nanz_t
     uint32_t zeile[NSH_ZEILEN];         // IDs der gezeigten Zeilen, 0 = leer
     uint32_t gesehen;                   // neuester Shot, den der Verlauf schon gezeigt hat
     uint8_t meldung;                    // nach einer Taste, siehe n_shots.c
+    int64_t frage_ms;                   // auf „Löschen“ steht „Wirklich?“ seit, 0 = nein
     // fertig gerechnete Worte (Flash wird nur beim Neuaufbau gelesen)
     int64_t fehler_ms;                  // Liste nicht gelesen seit, 0 = gut
     bool gueltig;
@@ -214,7 +223,7 @@ typedef struct {                        // Zustand, liegt in nanz_t
     uint16_t liste[NSH_G_WORTE(NSH_BL_LISTE)];
     uint16_t rezept_g[NSH_G_WORTE(NSH_BL_REZEPT)];
     uint16_t shot_g[NSH_G_WORTE(NSH_BL_SHOT)];
-    uint16_t schalter[2], sterne[5], knoepfe[NSH_WORTE_KNOEPFE];
+    uint16_t schalter[2], sterne[5], knoepfe[NSH_WORTE_KNOEPFE], neu[NSH_WORTE_NEU];
     // Bezug mit Waage: ändert sich im Bezug laufend, braucht aber kein Flash
     bool lief;                          // seit Seite 3 steht, läuft oder lief ein Bezug
     bool mit;                           // Fassung mit Waage, steht ab dem Hebel fest

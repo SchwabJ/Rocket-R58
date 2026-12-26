@@ -61,6 +61,7 @@ try {
   // Neues Rezept mit Vorbrühen
   await klick("[data-neu]");
   aus.wahl = await js(`[...document.querySelectorAll("[data-vorbr-wahl]")].map(b => b.innerText)`);
+  aus.vorbelegt = await js(`document.querySelector("[data-vorbr-wahl].an").innerText`);
   await tippe("#f-kurzname", "Huila"); await tippe("#f-kaffee_soll", "94");
   await tippe("#f-ziel_von_s", "23"); await tippe("#f-ziel_bis_s", "28");
   await klick('[data-vorbr-wahl="an"]');

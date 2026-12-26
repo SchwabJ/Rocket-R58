@@ -96,7 +96,7 @@ static void stern(blatt_t *b, int rechts, int y, uint8_t code)
 // ------------------------------------------------------------------ Wörter in fünf Sprachen (Reihenfolge wie n_sprache: it en de fr sv)
 typedef enum {
     W_KEINE_REZEPTE, W_KEINE_SHOTS, W_AKTIV, W_FEHLER, W_GESPEICHERT, W_VOLL, W_GING_NICHT, W_AUS, W_BEWERTUNG, W_ZIEL, W_OHNE_REZEPT,
-    W_VON_HAND, W_GEWICHT, W_ZEIT, W_BEIDES, W_ANZAHL
+    W_VON_HAND, W_GEWICHT, W_ZEIT, W_BEIDES, W_REZEPT, W_WIRKLICH, W_ANZAHL
 } wort_t;
 static const char *const WORT[W_ANZAHL][5] = {
     [W_KEINE_REZEPTE] = {"Nessuna ricetta", "No recipes yet", "Noch keine Rezepte", "Aucune recette", "Inga recept än"},
@@ -115,13 +115,15 @@ static const char *const WORT[W_ANZAHL][5] = {
     [W_GEWICHT] = {"Peso", "Weight", "Gewicht", "Poids", "Vikt"},
     [W_ZEIT] = {"Tempo", "Time", "Zeit", "Temps", "Tid"},
     [W_BEIDES] = {"Peso / Tempo", "Weight / Time", "Gewicht / Zeit", "Poids / Temps", "Vikt / Tid"},
+    [W_REZEPT] = {"Ricetta", "Recipe", "Rezept", "Recette", "Recept"},      // Name eines neuen: „Rezept 1“
+    [W_WIRKLICH] = {"Sicuro?", "Sure?", "Wirklich?", "Vraiment ?", "Säkert?"},     // auf der Taste „Löschen“
 };
 static const char *wort(const nsh_lage_t *l, wort_t w) { return WORT[w][l->sprache < 5 ? l->sprache : 2]; }
 
 static const char *ende_wort(const nsh_lage_t *l, uint8_t art) { return wort(l, (wort_t)(W_VON_HAND + (art < 4 ? art : 0))); }
 
 // meldung
-enum { M_KEINE = 0, M_VOLL, M_GING_NICHT };
+enum { M_KEINE = 0, M_VOLL, M_GING_NICHT, M_NEU_VOLL, M_NEU_NICHT };   // M_NEU_*: auf der Liste, die anderen auf 31 und 33
 
 // ------------------------------------------------------------------ Formate
 static void zahl_komma(char *aus, size_t max, const nsh_lage_t *l, unsigned zehntel)
@@ -160,6 +162,10 @@ static void zeitpunkt(char *aus, size_t max, bool uhr, uint8_t tag, uint8_t mona
 // ------------------------------------------------------------------ Inhalte
 #define RAND_L 20                       // Texte zwischen 20 und 300
 #define RAND_R 300
+#define NEU_AB 434                      // „Neues Rezept“ im Seitenbild: ab hier bis zum unteren Rand
+#define NEU_Y 461
+#define FRAGE_MS 5000                   // so lange steht auf „Löschen“ „Wirklich?“
+#define DOPPELT_MS 800                  // die Frage steht nach rund 250 ms: Nur wer sie gesehen hat, löscht. Zählt ab dem letzten Tipp
 #define ZEILE_Y(i) (148 + 52 * (i))     // Schriftlinie der Listenzeile
 #define MARKE_R 278                     // „Aktiv“ endet hier, dahinter „★“ für Standard
 #define DAUER_X 126                     // Verlauf: Sekunden und Gramm beginnen in jeder Zeile gleich
@@ -179,6 +185,16 @@ static int breite8(const char *text)
     return b;
 }
 
+// „Neues Rezept“ steht im Seitenbild. Wo es das nicht gibt, liegt leere Fläche darüber und, wenn nötig, der Grund
+static void bau_neu(nsh_t *s, const nsh_lage_t *l, blatt_t *b)
+{
+    memset(s->neu, 0, sizeof s->neu);
+    const bool nein = s->meldung == M_NEU_VOLL || s->meldung == M_NEU_NICHT;
+    if (l->da && !s->verlauf && !l->voll && !nein) return;
+    nsh_kopie(s->neu, NSH_WAAGE_SEITE + 1, 0, 0, 319, 479 - NEU_AB, NEU_AB);
+    if (l->da && !s->verlauf) setzen(b, nein ? NSH_GOLD : NSH_GRAU, MITTE, 160, NEU_Y, RAND_R - RAND_L, wort(l, s->meldung == M_NEU_NICHT ? W_GING_NICHT : W_VOLL));
+}
+
 static int bau_liste(nsh_t *s, const struct nsh_umgebung *u)
 {
     const nsh_lage_t *l = u->l;
@@ -187,6 +203,7 @@ static int bau_liste(nsh_t *s, const struct nsh_umgebung *u)
     blatt_t b = blatt(s->liste, NSH_BL_LISTE);
     memset(s->schalter, 0, sizeof s->schalter);
     memset(s->zeile, 0, sizeof s->zeile);
+    bau_neu(s, l, &b);                       // zuerst: Die Meldung bleibt ganz, auch wenn die Zeilen alle Pakete brauchen
     int n = u->a->liste && l->da ? u->a->liste(u->a->ctx, s->verlauf, s->blatt * NSH_ZEILEN, z) : 0;
     if (n < 0) return n;
     const int blaetter = n > 0 ? (n + NSH_ZEILEN - 1) / NSH_ZEILEN : 1;
@@ -281,6 +298,11 @@ static void bau_rezept(nsh_t *s, const struct nsh_umgebung *u)
     if (r.aktiv && anw != NSH_A_FEHLER) knopf(s, anw == NSH_A_WARTET ? NSH_K_WARTET : NSH_K_AKTIV, l->sprache);
     if (r.standard) knopf(s, NSH_K_STANDARD, l->sprache);
     if (!r.id) nsh_kopie(s->knoepfe, NSH_WAAGE_SEITE + 1, 0, 0, 319, NSH_KNOPF_H - 1, 362);   // „Als Standard“ gibt es hier nicht: leere Fläche
+    if (!r.id) nsh_kopie_nach(s->knoepfe, NSH_WAAGE_SEITE + 1, 0, 0, 159, 47, 160, 416);     // „Löschen“ ebenso
+    else if (s->frage_ms) {
+        nsh_kopie_nach(s->knoepfe, NSH_WAAGE_SEITE + 1, 0, 0, 107, 27, 178, 425);            // nur die Schrift, der Rand bleibt stehen
+        setzen(&bl, NSH_GOLD, MITTE, 232, 446, 108, wort(l, W_WIRKLICH));
+    }
     // Als Text steht nur da, was schiefging
     if (s->meldung == M_GING_NICHT || anw == NSH_A_FEHLER)
         setzen(&bl, NSH_GOLD, LINKS, RAND_L, FEHLER_Y, RAND_R - RAND_L, wort(l, s->meldung == M_GING_NICHT ? W_GING_NICHT : W_FEHLER));
@@ -501,7 +523,7 @@ static void waage_takt(nsh_t *s, const struct nsh_umgebung *u)
 static bool gleich(const nsh_lage_t *a, const nsh_lage_t *b)
 {
     return a->da == b->da && a->stand == b->stand && a->shot_nr == b->shot_nr && a->anw == b->anw && a->anw_id == b->anw_id &&
-           a->sprache == b->sprache && a->fahrenheit == b->fahrenheit;
+           a->sprache == b->sprache && a->fahrenheit == b->fahrenheit && a->voll == b->voll;
 }
 
 static bool neuer_shot(const nsh_t *s, const nsh_lage_t *l)
@@ -517,6 +539,7 @@ void nsh_takt(nsh_t *s, const struct nsh_umgebung *u)
         s->st_neu = false;
         s->gueltig = false;
     }
+    if (s->frage_ms && (u->seite != NSH_S_REZEPT || u->jetzt_ms - s->frage_ms > FRAGE_MS)) s->frage_ms = 0, s->gueltig = false;
     if (u->seite != 4) s->gewaehlt = false;
     // Nicht auf den Seiten von „Shots“: Die Liste zeigt schon, womit „Shots“ aufgehen wird
     if (u->seite != NSH_S_LISTE && u->seite != NSH_S_REZEPT && u->seite != NSH_S_SHOT && u->seite != NSH_S_ZIEL && u->seite != NSH_S_ENDE && !s->gewaehlt) {
@@ -539,6 +562,7 @@ void nsh_takt(nsh_t *s, const struct nsh_umgebung *u)
         memset(s->sterne, 0, sizeof s->sterne);
         memset(s->knoepfe, 0, sizeof s->knoepfe);
         memset(s->zeile, 0, sizeof s->zeile);
+        bau_neu(s, u->l, NULL);
         return;
     }
     s->fehler_ms = 0;
@@ -586,6 +610,7 @@ void nsh_werte(const nsh_t *s, const nsh_lage_t *l, nsh_block_t b, uint16_t *w)
     case NSH_B_ENDE: memcpy(w, s->ende, sizeof s->ende); return;
     case NSH_B_SCHALTER: memcpy(w, s->schalter, sizeof s->schalter); return;
     case NSH_B_KNOEPFE: memcpy(w, s->knoepfe, sizeof s->knoepfe); return;
+    case NSH_B_NEU: memcpy(w, s->neu, sizeof s->neu); return;
     case NSH_B_STERNE: memcpy(w, s->sterne, sizeof s->sterne); return;
     case NSH_B_ZIEL:
         // 0 steht für 25 bzw. 30: unbekannt und „ohne ESP“ sehen gleich aus
@@ -618,7 +643,7 @@ uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *e
 {
     const nsh_anbindung_t *a = u->a;
     const nsh_lage_t *l = u->l;
-    *erledigt = (code >= NSH_T_REZEPTE && code <= NSH_T_STANDARD && code != NSH_T_TASTE_AN && code != 189 && code != 195) ||
+    *erledigt = code == NSH_T_LOESCHEN || (code >= NSH_T_REZEPTE && code <= NSH_T_STANDARD && code != NSH_T_TASTE_AN && code != 189 && code != 195) ||
                 (code >= NSH_T_WERT && code < NSH_T_WERT + 2 * NSH_W_ANZAHL) || (code >= NSH_T_AUTOMATIK && code < NSH_T_ENDE_ZIEL + 4);
     if (!*erledigt) return 0;
     if (code >= NSH_T_WERT) {           // aus dem Menü geöffnet, meldet die Hauptplatine für 99 weiter 4
@@ -645,6 +670,8 @@ uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *e
     uint8_t seite = 0;
     bool neu = true;
     s->meldung = M_KEINE;
+    const int64_t frage = s->frage_ms;
+    s->frage_ms = 0;
     if (code == NSH_T_LEISTE || code == NSH_T_MENUE || code == NSH_T_MENUE_REZEPTE) {
         if (code == NSH_T_LEISTE ? u->seite != 2 || l->gesenkt || !(l->da && l->taste) : u->seite != 4) return 0;
         s->verlauf = code == NSH_T_LEISTE ? neuer_shot(s, l) : code == NSH_T_MENUE;
@@ -663,10 +690,22 @@ uint8_t nsh_taste(nsh_t *s, const struct nsh_umgebung *u, uint16_t code, bool *e
         if (!id) return 0;              // leere Zeile: nichts öffnen
         if (s->verlauf) s->shot = id, seite = NSH_S_SHOT;
         else s->rezept = id == NSH_OHNE_REZEPT ? 0 : id, seite = NSH_S_REZEPT;
+    } else if (code == NSH_T_NEU) {
+        if (u->seite != NSH_S_LISTE || s->verlauf || !l->da || l->voll || !a->neu) return 0;
+        s->rezept = 0;                  // es beginnt mit dem, was gerade gilt, nicht mit dem zuletzt angesehenen
+        uint32_t id = 0;
+        const int st = a->neu(a->ctx, wort(l, W_REZEPT), &id);
+        if (st == 200 || st == 201) s->rezept = id, seite = NSH_S_REZEPT;
+        else s->meldung = st == 409 ? M_NEU_VOLL : M_NEU_NICHT;
     } else if (code == NSH_T_VERWENDEN) {
         if (s->gezeigt && a->verwenden && !a->verwenden(a->ctx, s->gezeigt)) s->meldung = M_GING_NICHT;
     } else if (code == NSH_T_STANDARD) {
         if (s->gezeigt && a->standard && !a->standard(a->ctx, s->gezeigt)) s->meldung = M_GING_NICHT;
+    } else if (code == NSH_T_LOESCHEN) {
+        if (u->seite != NSH_S_REZEPT || !s->gezeigt || !a->loeschen) return 0;
+        if (!frage || u->jetzt_ms - frage < DOPPELT_MS) s->frage_ms = u->jetzt_ms;
+        else if (a->loeschen(a->ctx, s->gezeigt)) s->rezept = 0, s->blatt = 0, seite = NSH_S_LISTE;
+        else s->meldung = M_GING_NICHT;
     } else if (code == NSH_T_SPEICHERN) {
         if (!s->shot || !a->speichern) return 0;
         const int st = a->speichern(a->ctx, s->shot);

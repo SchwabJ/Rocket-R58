@@ -117,6 +117,7 @@ typedef struct {
     bool tropft, unruhig, pumpe_vor, gesprungen, hebel_unten;
     bool gestoert, lernbar;          // gestoert: Lücke oder Stoß in diesem Bezug, daraus wird nicht gelernt
     bool offen;                      // Ergebnis noch nicht gemeldet
+    bool umsetzen;                   // sie steht seit dem nächsten Wert auf einer neuen Null
     uint16_t gemeldet;               // Gründe, die für diesen Bezug schon gemeldet sind
     nwg_aus_t grund;
     int32_t null_cg, netto, hoechst, roh_cg, null_kand;
@@ -135,6 +136,7 @@ bool nwg_wahl_gueltig(const nwg_wahl_t *w);
 void nwg_init(nwg_t *w, const nwg_lern_t *gespeichert);                 // NULL oder ungültig: Werkswerte
 void nwg_probe(nwg_t *w, int64_t jetzt, const nwg_probe_t *p);          // je empfangenem Wert, jetzt = Empfang
 void nwg_tara(nwg_t *w, int64_t jetzt);                                 // die Waage hat tariert
+void nwg_tara_sprung(nwg_t *w, int64_t jetzt);                          // … und der nächste Wert von nwg_probe ist der erste danach: im Bezug weiterrechnen
 uint32_t nwg_takt(nwg_t *w, int64_t jetzt, const nwg_lage_t *l);        // alle 50 bis 200 ms
 void nwg_abgelehnt(nwg_t *w);                                           // der Stopp ging nicht hinaus oder wurde abgelehnt
 void nwg_getrennt(nwg_t *w);                                            // Hauptplatine weg: laufender Bezug endet ohne Ergebnis

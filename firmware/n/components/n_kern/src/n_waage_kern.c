@@ -133,9 +133,9 @@ void n_waage_probe(n_kern_t *k, int64_t mono_ms, const nwg_probe_t *p)
     nwg_probe(&k->wk->g, mono_ms, &q);
 }
 
-void n_waage_tara(n_kern_t *k, int64_t mono_ms)
+void n_waage_tara(n_kern_t *k, int64_t mono_ms, bool sprung)
 {
-    if (k->wk) nwg_tara(&k->wk->g, mono_ms);
+    if (k->wk) (sprung ? nwg_tara_sprung : nwg_tara)(&k->wk->g, mono_ms);
 }
 
 void n_waage_an(n_kern_t *k, int neustart, int rest_s)

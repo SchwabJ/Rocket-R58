@@ -7,7 +7,7 @@ Rocket R58 mit eigener Software auf der Originalplatine.
 Die Hauptplatine von Rocket bleibt in der Maschine und bekommt eigene Software. Dazu kommt ein kleiner ESP für WLAN, App und Apple Home.
 
 - **Hauptplatine:** heizt, pumpt, füllt und schützt. Sie entscheidet allein, auch wenn ESP oder Display fehlen.
-- **Großes Display:** Bedienung im Aufbau wie bei Rocket, dazu Vorbrühen, Aufheizen, Shots, Geräte (mit Waage und Mühle) und Wartung.
+- **Großes Display:** Bedienung im Aufbau wie bei Rocket, dazu Aufheizen, Shots mit Rezepten (dort auch das Vorbrühen), Geräte (mit Waage und Mühle) und Wartung.
 - **Kleines Display:** Zustand der Maschine und Shot-Zeit.
 - **ESP:** App im Browser, Apple Home, Kalender, Verlauf, Mühle, Diagnose und Updates.
 - **Klebt ein Heizungsschalter**, kann die Platine die Heizung nicht abschalten, nur melden. Dann schützen die Sicherheitsthermostate an beiden Kesseln, und du ziehst den Netzstecker.
@@ -81,13 +81,14 @@ Spülprogramm und Entkalkprogramm gibt es auf der Originalplatine nicht.
 
 Ab Hauptplatine 1.12. Die Pumpe läuft kurz an und macht eine Pause, dann beginnt der Bezug. So wird das Kaffeemehl vorher feucht.
 
-- **Einschalten:** in der App unter Kaffee › Vorbrühen oder am großen Display im Menü unter Vorbrühen. Ab Werk ist es aus.
+- **Einschalten am großen Display** (die eigene Menüzeile ist mit ESP 0.4.9 und neuem Displaysatz entfallen): im Rezept unter Menü › Shots › Rezept antippen › Bearbeiten. Ist kein Rezept aktiv, geht es über „Ohne Rezept“ › Bearbeiten und gilt direkt an der Maschine. Ab Werk ist es aus.
+- **Einschalten in der App:** unter Kaffee › Vorbrühen. Die Zeile gibt es nur, wenn kein Rezept aktiv ist, sonst stellst du es im Rezept ein.
 - **Pumpe an:** 0,5 bis 8 Sekunden, ab Werk 2.
 - **Pause:** 0,5 bis 10 Sekunden, ab Werk 3.
 
 Mit einer Hauptplatine ab 1.12 steht während des Vorbrühens in der App und auf dem kleinen Display (ab Version 4) „Vorbrühen“, am großen Display zählt eine Stoppuhr unter den Sekunden die Restzeit. Die Shot-Zeit beginnt erst nach der Pause. Fällt der Hebel vorher, zählt das weder als Bezug noch als Spülen. Mit 1.12 zählt die Zeit ab dem Hebel.
 
-Zeigt das Display „–“ statt der Zahlen, ist die Hauptplatine älter als 1.12.
+Ist die Hauptplatine älter als 1.12, steht ohne Rezept am großen Display bei Vorbrühen „Aus“ und bei Pause „–“, und es lässt sich nichts verstellen.
 
 ## Aufheizen und Durchwärmen
 

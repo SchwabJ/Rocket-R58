@@ -248,7 +248,7 @@ static bool kern_takt(arbeit_t *a)     // false = der Kern war gerade belegt
         nww_meldung_t q;
         while (nww_meldung(&a->w, &q)) {
             if (q.art == NWW_GEWICHT) n_waage_probe(g_kern, q.ms, &q.probe);
-            else if (q.art == NWW_TARA) n_waage_tara(g_kern, q.ms);
+            else if (q.art == NWW_TARA) n_waage_tara(g_kern, q.ms, q.sprung);
             else n_waage_an(g_kern, q.neustart, q.rest_s);
         }
         np_freigeben();

@@ -846,6 +846,7 @@ int nrz_aus_eintrag(n_kern_t *k, uint32_t nr, uint32_t *id);
 uint32_t nrz_shots_stand(const n_kern_t *k);
 int nrz_shots_liste(n_kern_t *k, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILEN]);
 bool nrz_shots_rezept(n_kern_t *k, uint32_t id, nsh_rezept_t *aus);
+int nrz_freie_nummer(n_kern_t *k, const char *wort);   // kleinste Zahl N ab 1, zu der noch kein Rezept „wort N“ heißt; 0 = nicht lesbar
 bool nrz_shots_shot(n_kern_t *k, uint32_t nr, nsh_shot_t *aus);
 bool nrz_shots_standard(n_kern_t *k, uint32_t id);
 bool nrz_shots_bewerten(n_kern_t *k, uint32_t nr, int sterne);

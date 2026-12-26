@@ -34,6 +34,9 @@ WURZEL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(WURZEL / "firmware" / "dwin"))
 import dwin_umpacken as du  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import jpeg_symbole  # noqa: E402
+
 BLOCK = 32 * 1024                    # so viel schreibt ein Auftrag
 PUFFER = 0x8000                      # VP-Bereich des Displays für die Daten
 LESEPUFFER = 0xC000
@@ -221,6 +224,11 @@ class Display:
 
 # ------------------------------------------------------------------ Satz
 def jpeg(bmp: bytes, untertastung: int = 2) -> bytes:
+    """JPEG für das Display, nur mit Symbolen, die es richtig entpackt (jpeg_symbole.py). Dieselbe Regel steht in n_seitenbild.c"""
+    return jpeg_symbole.entschaerfen(jpeg_roh(bmp, untertastung))
+
+
+def jpeg_roh(bmp: bytes, untertastung: int = 2) -> bytes:
     """Das Display rechnet auf RGB565. Jede Farbe kommt vorher in die Mitte ihrer Stufe, sonst kippt sie durch das JPEG in die nächste, und die
     Icons (sie sind exakt) hätten einen sichtbaren Rand.
     4:2:0 mit Güte 95: Mit 4:4:4 und Güte 98 packte das Display Seite 50 falsch aus (ab Zeile 88 verschoben und grün, jedes Mal an derselben

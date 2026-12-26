@@ -9,7 +9,7 @@
 const S = {STANDBY: 1, HAUPT: 2, BEZUG: 3, MENUE: 4, KAFFEE: 5, OHNE_DAMPF: 6, DAMPF: 7, KOPIERT: 8, KOPIEREN: 9, KAL_EIN1: 10,
   SPRACHE: 11, WASSER: 13, KAL_AUS1: 18, KAL_EIN2: 19, KAL_AUS2: 20, KAL_LEER: 21, HINWEIS: 24, WLAN: 25, ZUSTAND: 53, SHOTS: 26, REZEPT: 31, SHOT: 33, REGION: 34,
   EINRICHTEN: 27, MUEHLE: 29, AUFHEIZEN: 30, GERAETE: 55, GROSS: 32, KLEIN: 52, LED: 51, WARTUNG: 35, SPUELEN: 36, INFO: 37, SPERRE: 38,
-  VORBRUEHEN: 50, FUELLZEIT: 54, UHR: 57, ENDE: 58, EINRICHTUNG: 60, ZIEL: 99};
+  FUELLZEIT: 54, UHR: 57, ENDE: 58, EINRICHTUNG: 60, ZIEL: 99};
 
 // Störungen, die „Störung zeigen“ reihum meldet. art: fehler (verriegelt), hinweis (meldet sich nur), einrichtung
 const STOERUNGEN = [
@@ -36,6 +36,8 @@ const WORT = {               // Reihenfolge der Sprachen wie im Display: it en d
   aktiv: ['Attiva', 'Active', 'Aktiv', 'Active', 'Aktiv'],
   gespeichert: ['Salvata come', 'Saved as', 'Gespeichert als', 'Enregistrée :', 'Sparat som'],
   voll: ['Memoria piena', 'Memory full', 'Speicher voll', 'Mémoire pleine', 'Minnet är fullt'],
+  rezept: ['Ricetta', 'Recipe', 'Rezept', 'Recette', 'Recept'],
+  wirklich: ['Sicuro?', 'Sure?', 'Wirklich?', 'Vraiment ?', 'Säkert?'],
   aus: ['Spenta', 'Off', 'Aus', 'Arrêt', 'Av'],
   ende: [['Manualmente', 'Manually', 'Von Hand', 'À la main', 'Manuellt'], ['Peso', 'Weight', 'Gewicht', 'Poids', 'Vikt'],   // je Art (ART)
     ['Tempo', 'Time', 'Zeit', 'Temps', 'Tid'], ['Peso / Tempo', 'Weight / Time', 'Gewicht / Zeit', 'Poids / Temps', 'Vikt / Tid']],
@@ -165,7 +167,7 @@ class Maschine {
     const t0 = jetzt().getTime();
     this.sh = {rezepte: REZEPTE.map(r => ({...r, vorbr: r.vorbr.slice(), ziel: r.ziel.slice()})), aktiv: 1, standard: 1,
       shots: SHOTS.map(([h, s, min, sterne, dg], i) => ({nr: SHOTS.length - i, ms: Math.floor(t0 / 36e5 - h) * 36e5 + min * 6e4, s, k: 93, sterne, dg, dosis: dg ? 180 : 0})),
-      verlauf: false, blatt: 0, rezept: 0, shot: 0, meldung: '', gesehen: 0, neu_s: -NEU_S};
+      verlauf: false, blatt: 0, rezept: 0, shot: 0, meldung: '', frage: 0, gesehen: 0, neu_s: -NEU_S};
     const tag = an => [{an, t: [6, 30, 9, 0]}, {an: false, t: [16, 0, 18, 0]}];
     this.woche = [1, 1, 1, 1, 1, 0, 0].map(a => tag(!!a));
     this.kal = null;                     // {entwurf, tag, feld, ansicht, kopiert_s}
@@ -336,6 +338,7 @@ class Maschine {
   wunsch(s) { if (s === S.MENUE) this.zurueck(); else this.gehe(s); }
   // Das Display meldet eine Seite (Befehl oder Selbstwechsel)
   gemeldet(s, vorher) {
+    if (s !== S.REZEPT) this.sh.frage = 0;
     if (!this.esp) return;
     const e = this.esp;
     const sprache = this.von_region && vorher === S.SPRACHE && s === S.MENUE;
@@ -379,13 +382,12 @@ class Maschine {
     if ([S.GERAETE, S.GROSS, S.KLEIN, S.LED].includes(seite) && c >= 115 && c <= 141) { this.anzeigenTaste(seite, c); return; }
     if (seite === S.REGION && (c === 142 || c === 143)) { this.fahrenheit = c === 143; return; }
     if (seite === S.GROSS && c === 197) { e.shots_taste = !e.shots_taste; return; }
-    if (c >= 176 && c <= 199 && this.shotsTaste(seite, c)) return;
+    if ((c === 160 || (c >= 176 && c <= 199)) && this.shotsTaste(seite, c)) return;
     if (c >= 228 && c <= 241 && seite === S.ZIEL) { this.wertTaste((c - 228) >> 1, c % 2 ? 1 : -1); return; }
     if (seite === S.ENDE && c >= 219 && c <= 226) { this.endeTaste(c); return; }
     if (seite === S.UHR && c >= 204 && c <= 215) { this.uhrTaste(c); return; }
     if (seite === S.MENUE && c === 104) { this.wunsch(S.AUFHEIZEN); return; }
     if ((seite === S.MUEHLE || seite === S.AUFHEIZEN) && c >= 105 && c <= 110) { this.muehleTaste(c); return; }
-    if (seite === S.VORBRUEHEN && c >= 160 && c <= 164) { this.vorbrTaste(c); return; }
     if (seite === S.MENUE && c === 26) {
       this.kal = {entwurf: this.woche.map(t => t.map(z => ({an: z.an, t: z.t.slice()}))), tag: 0, feld: 0, ansicht: 'tag'};
       this.feldWaehlen(false); this.kalZeigen(); return;
@@ -419,7 +421,8 @@ class Maschine {
   }
   shotsTaste(seite, c) {
     const h = this.sh, E = this.einst, r = this.gewaehltes(), x = h.shots.find(y => y.nr === h.shot);
-    h.meldung = '';
+    const frage = h.frage;
+    h.meldung = ''; h.frage = 0;
     if ((seite === S.HAUPT && c === 180 && this.esp.shots_taste) || (seite === S.MENUE && c === 178)) {
       h.verlauf = c === 180 && this.neuerShot(); h.blatt = 0;  // die Leiste zeigt nach einem neuen Shot gleich den Verlauf
       this.wunsch(S.SHOTS);
@@ -430,6 +433,15 @@ class Maschine {
       const z = this.shotsListe()[h.blatt * ZEILEN + c - 182];
       if (!z) return true;                         // leere Zeile: nichts öffnen
       if (h.verlauf) { h.shot = z.nr; this.wunsch(S.SHOT); } else { h.rezept = z.id === OHNE_REZEPT ? 0 : z.id; this.wunsch(S.REZEPT); }
+    } else if (seite === S.SHOTS && c === 179) {
+      if (!h.verlauf && h.rezepte.length < REZEPTE_MAX) { this.rezeptNeu(); this.wunsch(S.REZEPT); }
+    } else if (seite === S.REZEPT && c === 160) {
+      if (!r) return true;                         // „Ohne Rezept“
+      if (!frage || this.zeit - frage < 0.8) { h.frage = this.zeit || 1e-9; return true; }     // die Taste fragt erst: „Wirklich?“
+      h.rezepte = h.rezepte.filter(y => y !== r);
+      if (h.aktiv === r.id) h.aktiv = 0;
+      if (h.standard === r.id) h.standard = 0;
+      h.rezept = 0; h.blatt = 0; this.wunsch(S.SHOTS);
     } else if (seite === S.REZEPT && r && c === 198) {
       h.aktiv = r.id;
       E.soll_k = r.k;
@@ -448,6 +460,21 @@ class Maschine {
     } else return false;
     return true;
   }
+  // Ein Rezept mit allem, was gerade gilt (n_anzeige_kern.c › cb_sh_neu); noch einmal getippt, ohne dass sich etwas geändert hat, dasselbe
+  rezeptNeu() {
+    const h = this.sh, wort = WORT.rezept[this.einst.sprache];
+    h.rezept = 0;
+    const {w: [dosis, ausbeute, von, bis, k, ms, pause], art} = this.stellen();
+    const r = {bestes: 0, k, vorbr: [ms ? 1 : 0, ms || this.einst.vorbr_ms, pause], ziel: [von, bis], dosis, ausbeute, ende: art};
+    const wie = JSON.stringify(r), alt = h.neu && h.rezepte.find(y => y.id === h.neu.id);
+    if (alt && h.neu.wie === wie && h.neu.stand === JSON.stringify(alt)) { h.rezept = alt.id; return; }
+    let nr = 1;
+    while (h.rezepte.some(y => y.name === `${wort} ${nr}`)) nr++;
+    r.id = 1 + Math.max(0, ...h.rezepte.map(y => y.id)); r.name = `${wort} ${nr}`;
+    h.rezepte.push(r);
+    h.neu = {id: r.id, wie, stand: JSON.stringify(r)};
+    h.rezept = r.id;
+  }
   // Die Worte wie vom Modul (n_shots.c: bau_liste, bau_rezept, bau_shot, nsh_werte)
   shotsWerte(v) {
     const h = this.sh, spr = this.einst.sprache, w = k => WORT[k][spr];
@@ -457,7 +484,10 @@ class Maschine {
     const lege = (vp, b) => b.w.forEach((wort, i) => { v[vp + i] = wort; });
 
     const liste = this.shotsListe(), blaetter = Math.max(1, Math.ceil(liste.length / ZEILEN)), nr = Math.min(h.blatt, blaetter - 1);
-    const l = blatt(100);
+    const l = blatt(100), voll = h.rezepte.length >= REZEPTE_MAX;
+    // „Neues Rezept“ steht im Seitenbild: im Verlauf und bei vollem Speicher liegt leere Fläche darüber
+    if (!h.verlauf && voll) setzen(l, GRAU, MITTE, 160, 461, RAND_R - RAND_L, w('voll'));
+    lege(0x3D80, {w: Array.from({length: 10}, (_, i) => h.verlauf || voll ? [NSH_G_KOPIE, 1, Maschine.glyphen.waage.seite + 1, 0, 0, 319, 45, 0, 434, 0xFF00][i] : 0)});
     if (!liste.length) setzen(l, TEXT, LINKS, RAND_L, zeile_y(0), RAND_R - RAND_L, w(h.verlauf ? 'keine_shots' : 'keine_rezepte'));
     liste.slice(nr * ZEILEN, (nr + 1) * ZEILEN).forEach((z, i) => {
       const y = zeile_y(i);
@@ -489,11 +519,15 @@ class Maschine {
         r.dosis || r.ausbeute ? `${r.dosis ? komma(r.dosis) : '–'} / ${r.ausbeute ? komma(r.ausbeute) : '–'} g` : '–', WORT.ende[this.ende(da).art][spr]];
       werte.forEach((s, i) => setzen(rz, TEXT, LINKS, WERT_X, wert_y(i), RAND_R - WERT_X, s));
     }
+    const frage = da && h.frage;
+    if (frage) setzen(rz, GOLD, MITTE, 232, 446, 108, w('wirklich'));
     lege(0x3B40, rz);
     // Was gilt, steht auf der Taste, die man drückt: je Zustand eine Kopie; ohne Zustand alles Null
-    const kn = Maschine.glyphen.knopf, zeigt = !r ? [] : !da ? [KNOPF.aktiv, null] : [r.id === h.aktiv && KNOPF.aktiv, r.id === h.standard && KNOPF.standard].filter(z => z !== false);
-    // Ohne Rezept gibt es „Als Standard“ nicht: leere Fläche darüber
-    const kw = zeigt.flatMap(z => z === null ? [Maschine.glyphen.waage.seite + 1, 0, 0, 319, kn.h - 1, 0, 362]
+    const kn = Maschine.glyphen.knopf, zeigt = !r ? [] : !da ? [KNOPF.aktiv, 'standard', 'loeschen'] : [r.id === h.aktiv && KNOPF.aktiv, r.id === h.standard && KNOPF.standard].filter(z => z !== false);
+    if (frage) zeigt.push('frage');
+    // Leere Fläche: Ohne Rezept gibt es „Als Standard“ und „Löschen“ nicht, beim Nachfragen weicht die Schrift auf „Löschen“
+    const LEER = {standard: [319, kn.h - 1, 0, 362], loeschen: [159, 47, 160, 416], frage: [107, 27, 178, 425]};
+    const kw = zeigt.flatMap(z => LEER[z] ? [Maschine.glyphen.waage.seite + 1, 0, 0, ...LEER[z]]
       : [kn.seite + z, 0, kn.h * spr, 319, kn.h * spr + kn.h - 1, 0, kn.y[z]]);
     lege(0x3D60, {w: Array.from({length: 24}, (_, i) => !zeigt.length ? 0 : [NSH_G_KOPIE, zeigt.length, ...kw, 0xFF00][i] || 0)});
 
@@ -651,13 +685,6 @@ class Maschine {
       e.muehle_min = Math.min(60, c === 109 ? (Math.floor(m / 5) + 1) * 5 : m > 0 ? Math.floor((m - 1) / 5) * 5 : 0);
     } else e.muehle_ein = c - 104;
   }
-  vorbrTaste(c) {
-    const E = this.einst;
-    if (c === 160) { E.vorbr_an = E.vorbr_an ? 0 : 1; return; }
-    const ms = c <= 162, plus = c === 162 || c === 164, k = ms ? 'vorbr_ms' : 'vorbr_pause', ist = E[k];
-    const neu = plus ? (Math.floor(ist / 500) + 1) * 500 : Math.floor((ist - 1) / 500) * 500;
-    E[k] = Math.max(500, Math.min(ms ? 8000 : 10000, neu));
-  }
   anzeigenTaste(seite, c) {
     const R = this.regel;
     const stufen = {115: ['nacht_von', 55, -1], 116: ['nacht_von', 55, 1], 117: ['nacht_bis', 55, -1], 118: ['nacht_bis', 55, 1],
@@ -789,6 +816,7 @@ class Maschine {
   // -------------------------------------------------------------- Zeit
   takt(dt) {
     this.zeit += dt;
+    if (this.sh.frage && this.zeit - this.sh.frage > 5) this.sh.frage = 0;
     const E = this.einst, e = this.esp;
     const an = this.betrieb() && !this.verriegelt;
     // Temperaturen
@@ -941,10 +969,6 @@ class Maschine {
       v[o + 9] = 2;
     });
     this.spuelWerte(v);
-    // Vorbrühen
-    v[0x312A] = E.vorbr_an;
-    v[0x312B] = Math.round(E.vorbr_ms / 500);
-    v[0x312C] = Math.round(E.vorbr_pause / 500);
     return v;
   }
 
