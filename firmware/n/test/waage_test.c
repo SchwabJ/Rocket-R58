@@ -44,6 +44,8 @@ typedef struct {
     int hebel_nach, pause_ab, pause_ms;
     double spritz;                               // „Hebel runter“ entlastet die Brühgruppe: so viel Wasser trifft den Träger (g), nicht die Tasse
     int takt_ms;                                 // Abstand der Werte
+    int jeder;                                   // nur jeder n-te Wert kommt an, 0 = alle
+    int zacke_ab;                                // ab dann ist jeder zweite Wert 8 g zu hoch
     int ablehnen;                                // Stopp wird abgelehnt
     bool mitten;                                 // ESP startet mitten im Bezug
     int zweiter_ms;                              // so schnell nach „Hebel runter“ kommt der nächste Bezug, 0 = keiner
@@ -62,7 +64,7 @@ typedef struct {
 
 static const fall_t NORMAL = {.fluss = 1.8, .ziel = 38, .start = 900, .funk = 60, .filter = 0.35, .puls = 0.05, .nachlauf_s = 0.5,
                               .nachlauf_g = 1.2, .nach_tau = 0.8, .tropf_ab = 6000, .tasse_bei = -1, .weg_bei = -1, .ausreisser_bei = -1, .luecke_ab = -1,
-                              .stoss_bei = -1, .aus_bei = -1, .neustart_bei = -1, .tara_bei = -1, .uhr_bei = -1, .an_bei = -1,
+                              .stoss_bei = -1, .aus_bei = -1, .neustart_bei = -1, .tara_bei = -1, .uhr_bei = -1, .an_bei = -1, .zacke_ab = -1,
                               .hebel_nach = 2500, .pause_ab = -1, .takt_ms = 250, .automatik = true, .wahl = {.art = NWG_ART_GEWICHT}};
 
 static bool zwischen(int64_t b, int ab, int ms) { return ab >= 0 && b >= ab && b < ab + ms; }
@@ -135,8 +137,9 @@ static lauf_t lauf(nwg_t *w, const fall_t *c)
                 p.cg = -20000;
                 steht = true;
             }
+            if (c->zacke_ab >= 0 && b >= c->zacke_ab && stopp < 0 && nr % 2) p.cg += 800;
             if (aus) p = (nwg_probe_t){.start = start, .nr = nr, .ms = p.ms, .grund = NWG_G_AUS};
-            const bool weg = stumm || zufall() < c->verlust || zwischen(b, c->luecke_ab, c->luecke_ms);
+            const bool weg = stumm || zufall() < c->verlust || (c->jeder && nr % (uint32_t)c->jeder) || zwischen(b, c->luecke_ab, c->luecke_ms);
             if (!weg && post_n < 64) {
                 post[post_n].da = t + 5 + (int64_t)(c->stau > 0 && zufall() < c->stau ? 600 + 900 * zufall() : zufall() * c->funk);
                 if (c->stau > 0 && post[post_n].da <= post_zuletzt) post[post_n].da = post_zuletzt + 10;
@@ -283,6 +286,41 @@ static void spritzer(void)
     PRUEFE(!lauf(&w, &c).e.gelernt, "aus 0,5 s Nachtropfen gelernt");
 }
 
+// Mittlere Abweichung vom Ziel, wenn alles eingelernt ist
+static double streuung(fall_t c)
+{
+    double summe = 0;
+    int n = 0;
+    g_saat = 1;
+    for (int d = 0; d < 60; d++) {
+        nwg_t w;
+        nwg_init(&w, NULL);
+        c.nachlauf_s = 0.2 + 0.9 * zufall();
+        c.nachlauf_g = 1 + 8 * zufall();
+        for (int i = 0; i < 15; i++) {
+            c.fluss = 1.4 + 0.8 * zufall();
+            const lauf_t r = lauf(&w, &c);
+            PRUEFE(r.stopps == 1 && r.fertig == 1 && r.e.gewogen, "dicht: %d Stopps, gewogen %d", r.stopps, r.e.gewogen);
+            if (i >= 5) summe += fabs(r.end_g - c.ziel), n++;
+        }
+    }
+    return summe / n;
+}
+
+// Die Nano misst alle 107 ms: Jeder Wert muss in die Rechnung, nicht nur jeder zweite
+static void dicht(void)
+{
+    const unsigned saat = g_saat;
+    fall_t c = NORMAL;
+    c.takt_ms = 107, c.puls = 0.25, c.filter = 0.2;
+    const double alle = streuung(c);
+    c.jeder = 2;
+    const double halb = streuung(c);
+    printf("  alle 107 ms: im Mittel %.3f g daneben, mit jedem zweiten Wert %.3f g\n", alle, halb);
+    g_saat = saat;
+    PRUEFE(alle < 0.9 * halb, "dichte Werte bringen nichts: %.3f statt %.3f g", alle, halb);
+}
+
 static nwg_t W;
 static lauf_t R;
 static fall_t C;
@@ -331,6 +369,12 @@ static void lagen(void)
     PRUEFE(R.stopps == 1 && R.e.ungenau && !R.e.gelernt, "sehr schnell: stoppen, aber nicht lernen");
     FALL(C.takt_ms = 100);
     PRUEFE(NAH(4) && R.e.gewogen && fabs(R.e.end_cg / 100.0 - R.end_g) < 0.5, "10 Werte je Sekunde: %.1f, gemeldet %.2f", R.end_g, R.e.end_cg / 100.0);
+    FALL(C.takt_ms = 107, C.zacke_ab = 12000);
+    PRUEFE(!R.stopps || R.end_g > 34, "jeder zweite Wert falsch: zu früh gestoppt bei %.1f g", R.end_g);
+    for (int ms = 60; ms <= 240; ms += 20) {
+        FALL(C.takt_ms = ms, C.hebel_nach = 14000);
+        PRUEFE(NAH(4) && R.fertig == 1 && R.e.gewogen && R.e.gelernt && fabs(R.e.end_cg / 100.0 - R.end_g) < 0.5, "alle %d ms: %d Stopps, %.1f g, gemeldet %.2f, gelernt %d", ms, R.stopps, R.end_g, R.e.end_cg / 100.0, R.e.gelernt);
+    }
     FALL(C.takt_ms = 1000);
     PRUEFE(R.stopps == 1 && R.end_g < 45, "nur ein Wert je Sekunde: %d %.1f", R.stopps, R.end_g);
     FALL(C.takt_ms = 500);
@@ -530,6 +574,7 @@ int main(void)
     c.puls = 0.25;
     reihe("Pumpe schwingt, 0,25 g", c, 1.2, 2.4, 20);
     spritzer();
+    dicht();
     lagen();
     nullwert();
     unsinn();

@@ -93,8 +93,9 @@ typedef struct {                     // Ergebnis eines Bezugs
     float fluss, abweichung_g;       // Durchfluss kurz vor dem Stopp
 } nwg_erg_t;
 
-#define NWG_RING 16                  // bei höchstens 5 Werten je Sekunde (NWG_ABSTAND_MS) gut 3 s
-#define NWG_ABSTAND_MS 180           // dichtere Werte überspringen: Fenster und Ruhe rechnen mit 4 bis 5 je Sekunde
+#define NWG_RING 40                  // bei höchstens 12 Werten je Sekunde (NWG_DICHT_MS) gut 3 s
+#define NWG_ABSTAND_MS 180           // Stoß, Ruhe, Tropfen und Nullwert zählen Werte in diesem Abstand. Dichtere gehen nur in den Verlauf
+#define NWG_DICHT_MS 80              // noch dichtere überspringen. Die Nano misst alle 107 ms
 typedef struct {
     nwg_lern_t lern;
     bool lernen_an;
@@ -103,7 +104,7 @@ typedef struct {
     bool da, aus;
     uint32_t start, nr, ms_vor;
     int64_t ms64, versatz, empfang;  // empfang: letzte Nachricht, auch ungültig
-    int64_t wert_t, probe_t;         // letzter gültiger Wert und letzter, der in die Rechnung ging
+    int64_t wert_t, probe_t;         // letzter gültiger Wert und letzter, der als voller Wert zählte (NWG_ABSTAND_MS)
     int32_t letzt_cg;
     uint8_t spaet_n;
     // Verlauf

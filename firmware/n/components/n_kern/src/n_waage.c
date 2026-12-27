@@ -14,7 +14,8 @@
 #define FLIESST_N 8
 #define UNGENAU_GS 3.0f              // darüber nicht lernen
 #define NACH_MAX_MS 15000
-#define STILL_N 6                    // zwei Fenster zu je 1,5 s im Mittel gleich: ausgetropft
+#define STILL_MS 1500                // zwei Fenster dieser Länge im Mittel gleich: ausgetropft
+#define STILL_N 3                    // so viele Werte braucht jedes davon mindestens
 #define STILL_CG 8
 #define TROPF_CG 80                  // je 1,5 s: kein Strahl mehr, nur noch Tropfen. Das hört erst mit „Hebel runter“ auf und zählt nicht
 #define TROPF_AB_MS 8000             // vorher auf Ruhe warten
@@ -288,6 +289,24 @@ static void danach(nwg_t *w, int64_t t, int32_t cg)
     w->netto = netto;
 }
 
+// Dichter als NWG_ABSTAND_MS: Der Wert macht Durchfluss und Gewicht genauer, wenn gerade alles ruhig ist und er dazu passt. Ob etwas gestoßen,
+// weggenommen oder dazugestellt wurde, entscheidet erst der nächste volle Wert
+static void dazwischen(nwg_t *w, int64_t t, int32_t cg)
+{
+    if (w->phase == NWG_RUHE) return;   // der Nullwert entsteht nur aus vollen Werten
+    if (w->n && t - w->t[w->n - 1] < NWG_DICHT_MS) return;
+    if (!w->roh_t || w->umsetzen || w->gesprungen || fabsf((float)cg - (float)w->roh_cg) > STOSS_CGS * 0.2f) return;
+    const int32_t netto = cg - w->null_cg;
+    if (w->phase == NWG_BEZUG) {
+        if (!w->null_da || w->null_weg || w->unruhig || w->weg_n || netto < w->hoechst - SPRUNG_CG) return;
+        w->netto = netto;
+        if (netto > w->hoechst) w->hoechst = netto;
+    } else if (!w->runter_t || t <= w->runter_t) {
+        w->netto = netto;
+    }
+    dazu(w, t, cg);
+}
+
 void nwg_probe(nwg_t *w, int64_t jetzt, const nwg_probe_t *p)
 {
     const bool neu = !w->da || p->start != w->start;
@@ -324,7 +343,10 @@ void nwg_probe(nwg_t *w, int64_t jetzt, const nwg_probe_t *p)
     w->aus = false;
     w->wert_t = t;
     w->letzt_cg = p->cg;
-    if (w->probe_t && t >= w->probe_t && t - w->probe_t < NWG_ABSTAND_MS) return;
+    if (w->probe_t && t >= w->probe_t && t - w->probe_t < NWG_ABSTAND_MS) {
+        dazwischen(w, t, p->cg);
+        return;
+    }
     w->probe_t = t;
     if (w->phase == NWG_BEZUG) {
         im_bezug(w, t, p->cg);
@@ -467,14 +489,19 @@ static uint32_t stoppen(nwg_t *w, int64_t jetzt, const nwg_lage_t *l, nwg_stopp_
 // Ausgetropft? tropft: noch nicht, aber nur noch langsam
 static bool ruhe(const nwg_t *w, int32_t *mittel, bool *tropft)
 {
-    if (w->n < 2 * STILL_N || w->t[w->n - 2 * STILL_N] < w->nach_seit) return false;
+    if (!w->n) return false;
+    const int64_t t0 = w->t[w->n - 1];
     int64_t a = 0, b = 0;
-    for (int i = 0; i < STILL_N; i++) {
-        b += w->cg[w->n - 1 - i];
-        a += w->cg[w->n - 1 - STILL_N - i];
+    int na = 0, nb = 0;
+    if (t0 - 2 * STILL_MS < w->nach_seit) return false;
+    for (int i = w->n - 1; i >= 0 && t0 - w->t[i] < 2 * STILL_MS; i--) {
+        if (t0 - w->t[i] < STILL_MS) b += w->cg[i], nb++;
+        else a += w->cg[i], na++;
     }
-    const int64_t d = (b - a) / STILL_N;
-    *mittel = (int32_t)(b / STILL_N) - w->null_cg;
+    if (na < STILL_N || nb < STILL_N) return false;
+    b /= nb;
+    const int64_t d = b - a / na;
+    *mittel = (int32_t)b - w->null_cg;
     *tropft = d >= -STILL_CG && d <= TROPF_CG;
     return d <= STILL_CG && d >= -STILL_CG;
 }
