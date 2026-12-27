@@ -2062,7 +2062,7 @@
    ],
    "einheit": "min",
    "label": "Abgesenkt nach Leerlauf",
-   "text": "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display) seit dem Ein. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus",
+   "text": "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display), nach dem Ein erst ab durchgewärmt, spätestens nach 45 min. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus",
    "nur_lesen": false
   },
   {

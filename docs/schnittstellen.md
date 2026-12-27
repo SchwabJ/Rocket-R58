@@ -575,7 +575,7 @@ Einträge stehen im Vertrag unter `wartung` (`art`, `label`, `grundlage`, `regel
 
 Beide Stufen sind ab Werk aus (`0`). Eine Stufe sperrt die Automatik nicht: Sie wirkt, sobald N einen Sendeweg hat und die Regel > 0 ist.
 
-Leerlauf = Zeit seit der Ein-Flanke bzw. seit der letzten **lokalen Bedienung**: Bezug beginnt (`bezug.laeuft` false → true), neuer Tastencode ≠ 0 in VP 1000 vom Original-Display, Berührung am eigenen Display, jede Absicht mit Quelle `lokal`. Tasten, die N selbst einspeist, zählen nicht.
+Leerlauf = Zeit seit dem Ende der Heizphase (`bereitschaft.phase` wird nach der Ein-Flanke zum ersten Mal `bereit`, spätestens 45 min nach der Ein-Flanke; ab ESP 0.4.17) bzw. seit der letzten **lokalen Bedienung**: Bezug beginnt (`bezug.laeuft` false → true), neuer Tastencode ≠ 0 in VP 1000 vom Original-Display, Berührung am eigenen Display, jede Absicht mit Quelle `lokal`. Tasten, die N selbst einspeist, zählen nicht.
 
 | Leerlauf | Ziel | Absicht (Quelle) |
 |---|---|---|

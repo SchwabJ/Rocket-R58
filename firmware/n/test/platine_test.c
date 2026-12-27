@@ -1383,6 +1383,20 @@ static void cn4_update(void)
     g_crc = 0;
 }
 
+// Standby in Stufen zählt erst nach der Heizphase
+static void durchwaermen(void)
+{
+    const int32_t vorher = g_einst[RR_E_SOLL_KAFFEE];
+    int min = 0;
+    laufen(6 * 60000);                       // noch kalt, länger als das Absenken in den Tests (5 min)
+    PRUEFE(!nk_durchgewaermt(K) && g_einst[RR_E_SOLL_KAFFEE] == vorher, "kalt abgesenkt");
+    g_st.t_kaffee = (int16_t)vorher;
+    g_st.t_dampf = (int16_t)g_einst[RR_E_SOLL_DAMPF];
+    for (; min < 30 && !nk_durchgewaermt(K); min++) laufen(60000);
+    PRUEFE(nk_durchgewaermt(K), "nach %d min nicht durchgewärmt", min);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == vorher && !strcmp(K->ll_phase, "bereit"), "beim Aufheizen abgesenkt");
+}
+
 // Am Display des Mainboards bedient, während „Standby in Stufen“ abgesenkt hat: gilt als lokale Bedienung, und der dort
 // gewählte Sollwert bleibt. Ohne diese Regel schriebe N den alten zurück.
 static void mainboard_display(void)
@@ -1395,7 +1409,8 @@ static void mainboard_display(void)
     g_einst[RR_E_SOLL_KAFFEE] = 9500;
     g_einst[RR_E_SOLL_DAMPF] = 12300;
     gegenstelle(2);
-    laufen(4 * 60000);
+    durchwaermen();
+    laufen(3 * 60000);
     PRUEFE(zahl("kessel.kaffee.soll") == 95 && g_einst[RR_E_SOLL_KAFFEE] == 9500, "zu früh abgesenkt");
     // ECO am Display umgeschaltet: zählt als Bedienung, der Leerlauf beginnt neu
     g_einst[RR_E_ECO_AN] = !g_einst[RR_E_ECO_AN];
@@ -1432,6 +1447,12 @@ static void wecken(void)
     gegenstelle(2);
     laufen(2000);
     PRUEFE(rest("POST", "/api/v1/absicht", "{\"art\":\"ein\"}", t, sizeof t) == 409 && strstr(t, "läuft schon"), "nicht abgesenkt: %s", t);
+    durchwaermen();
+    // Uhr gestellt (NTP nach einem Neustart): zählt weiter, statt sofort abzusenken
+    n_kern_zeitsprung(K, g_wand, g_wand + 3600000);
+    g_wand += 3600000;
+    laufen(3000);
+    PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600 && !strcmp(K->ll_phase, "bereit"), "nach dem Stellen der Uhr abgesenkt");
     laufen(6 * 60000);
     PRUEFE(!strcmp(K->ll_phase, "abgesenkt") && g_einst[RR_E_SOLL_KAFFEE] == 9000, "nicht abgesenkt: %s", K->ll_phase);
     const int vorher = g_befehle;

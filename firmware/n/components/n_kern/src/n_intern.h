@@ -668,6 +668,7 @@ struct n_kern {
     // Standby in Stufen, flüchtig (leerlauf.py Leerlauf)
     bool ll_lief, ll_lokal_neu;     // Maschine lief im letzten Schritt; lokale Bedienung seit dem letzten Schritt
     int64_t ll_ein_ms, ll_lokal_ms; // Ein-Flanke, letzte lokale Bedienung (N_KEINE = None)
+    int64_t ll_warm_ms;             // Heizphase dieses Einschaltens vorbei, erst ab hier zählt der Leerlauf (N_KEINE = heizt noch)
     uint8_t ll_versucht;            // LL_V_* je Leerlauf-Abschnitt
     char ll_phase[12];              // "inaktiv" | "bereit" | "abgesenkt"
     const char *ll_ziel;            // NULL | "bereit" | "abgesenkt" | "standby"

@@ -199,6 +199,36 @@ class LeerlaufRein(unittest.TestCase):
         self.assertEqual([x[1] for x in a], [96, 124])               # Bedienung: normal
         self.assertEqual(L.rest_s, 20 * 60)                          # dann nach absenken_nach_min wieder abgesenkt
 
+    def test_zaehlt_erst_nach_dem_durchwaermen(self):
+        """Die Zeit läuft erst nach der Heizphase, sonst senkt sie kurz nach dem Warmwerden wieder ab"""
+        L = Leerlauf()
+        def s(minute, durch, lokal=False):
+            return L.schritt(START + minute * MIN, "bereit" if durch else "aufheizen", 96, 124, lokal, None, REGELN, True, None, durch)
+        self.assertEqual([s(m, False) for m in (0, 5, 24)], [[], [], []])
+        self.assertEqual((L.ziel, L.rest_s), ("bereit", 20 * 60))    # steht, solange geheizt wird
+        s(10, False, True)                                           # Bedienung beim Aufheizen verkürzt nichts
+        s(25, True)
+        s(30, False)                                                 # kurz unter Soll: zählt weiter
+        self.assertEqual(L.rest_s, 15 * 60)
+        self.assertEqual(s(44, True), [])
+        self.assertEqual([x[0] for x in s(45, True)], ["soll_kaffee", "soll_dampf"])
+
+    def test_wird_sie_nie_warm_zaehlt_es_trotzdem(self):
+        L = Leerlauf()
+        r = dict(REGELN, **{"leerlauf.absenken_nach_min": 0})
+        def s(minute):
+            return L.schritt(START + minute * MIN, "aufheizen", 96, 124, False, None, r, True, None, False)
+        self.assertEqual([s(m) for m in (0, 44, 45, 104)], [[]] * 4)
+        self.assertEqual(s(105), [("standby", None, "system", "Leerlauf 60 min")])
+
+    def test_neues_einschalten_beginnt_von_vorn(self):
+        L = Leerlauf()
+        L.schritt(START, "bereit", 96, 124, False, None, REGELN, True, None, True)
+        L.schritt(START + 10 * MIN, "standby", 96, 124, False, None, REGELN, True, None, False)
+        L.schritt(START + 20 * MIN, "aufheizen", 96, 124, False, None, REGELN, True, None, False)
+        self.assertEqual(L.schritt(START + 45 * MIN, "aufheizen", 96, 124, False, None, REGELN, True, None, False), [])
+        self.assertEqual(L.rest_s, 20 * 60)
+
     def test_ohne_freigabe_inaktiv(self):
         L = Leerlauf()
         self.assertEqual(L.schritt(START + 99 * MIN, "bereit", 96, 124, False, None, REGELN, False), [])

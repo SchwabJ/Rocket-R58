@@ -313,7 +313,7 @@ regeln:
   bezugsklassen.geste_bis_s: {standard: 1, bereich: [0, 3], einheit: s, label: "Geste bis"}
   bezugsklassen.spuelen_bis_s: {standard: 8, bereich: [3, 15], einheit: s, label: "Spülen bis"}
   bezugsklassen.bezug_bis_s: {standard: 60, bereich: [30, 120], einheit: s, label: "Bezug bis", text: "darüber: Wasser"}
-  leerlauf.absenken_nach_min: {standard: 0, bereich: [0, 85], einheit: min, label: "Abgesenkt nach Leerlauf", text: "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display) seit dem Ein. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus"}
+  leerlauf.absenken_nach_min: {standard: 0, bereich: [0, 85], einheit: min, label: "Abgesenkt nach Leerlauf", text: "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display), nach dem Ein erst ab durchgewärmt, spätestens nach 45 min. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus"}
   leerlauf.standby_nach_min: {standard: 0, bereich: [0, 85], einheit: min, label: "Standby nach Leerlauf", text: "0 = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Kleiner als die ECO-Zeit der Maschine wählen. Als zweite Stufe nach „abgesenkt“"}
   leerlauf.abgesenkt_kaffee_c: {standard: 90, bereich: [40, 100], einheit: "°C", label: "Kaffee-Soll abgesenkt", text: "nie über dem normalen Soll; Bereich wie die Absicht soll_kaffee"}
   leerlauf.abgesenkt_dampf_c: {standard: 117, bereich: [40, 126], einheit: "°C", label: "Dampf-Soll abgesenkt", text: "nie über dem normalen Soll; Bereich wie die Absicht soll_dampf"}

@@ -6,7 +6,8 @@ Vertrag für die Quelle `system` bzw. `zeitplan` nicht erlaubt, lehnt §7 ab. Ei
 
 Stufen: bereit (normale Sollwerte) → nach `leerlauf.absenken_nach_min` „abgesenkt“ (Sollwerte aus
 `leerlauf.abgesenkt_*_c`, nie über dem normalen Soll) → nach `leerlauf.standby_nach_min` Standby.
-Leerlauf zählt ab der Ein-Flanke bzw. der letzten lokalen Bedienung (Bezug, Taste, Display).
+Leerlauf zählt ab dem Ende der Heizphase (durchgewärmt, spätestens HEIZEN_MAX_MS nach der Ein-Flanke) bzw. der letzten
+lokalen Bedienung (Bezug, Taste, Display). Kühlt sie danach kurz ab, zählt er weiter.
 
 Zeitfenster der Pläne (fenster): bereit → nichts absenken, kein Leerlauf-Standby; abgesenkt → abgesenkt
 halten (nach lokaler Bedienung erst wieder nach absenken_nach_min), kein Leerlauf-Standby;
@@ -22,6 +23,7 @@ versucht. Eine lokale Bedienung oder die Ein-Flanke beginnt einen neuen Abschnit
 from __future__ import annotations
 
 LAUFEND = ("aufheizen", "bereit", "bezug")
+HEIZEN_MAX_MS = 45 * 60000   # wird sie nie „durchgewärmt“ (Fühler, Software von Rocket), zählt der Leerlauf ab hier trotzdem
 
 
 class Leerlauf:
@@ -32,6 +34,7 @@ class Leerlauf:
         self.lief = False
         self.ein_ms: int | None = None
         self.lokal_ms: int | None = None
+        self.warm_ms: int | None = None      # Heizphase dieses Einschaltens vorbei
         self.versucht: set = set()
         self.grenzen: dict = {}              # je Absicht (von, bis), was die Maschine gerade annimmt
         self.phase = "inaktiv"
@@ -50,7 +53,7 @@ class Leerlauf:
 
     def neustart(self) -> None:
         """Neustart von N: flüchtiger Zustand weg, die gemerkten Sollwerte bleiben."""
-        self.lief, self.ein_ms, self.lokal_ms, self.versucht = False, None, None, set()
+        self.lief, self.ein_ms, self.lokal_ms, self.warm_ms, self.versucht = False, None, None, None, set()
         self.phase, self.rest_s, self.ziel = "inaktiv", None, None
 
     # ------------------------------------------------------------ Hilfen
@@ -69,17 +72,20 @@ class Leerlauf:
 
     # ------------------------------------------------------------ Schritt
     def schritt(self, ms: int, zustand, soll_k, soll_d, lokal: bool, fenster, regeln: dict,
-                frei: bool, grenzen: dict | None = None) -> list:
+                frei: bool, grenzen: dict | None = None, durch: bool = True) -> list:
         """zustand = maschine.zustand; soll_k/soll_d = beobachtete Sollwerte (None, wenn unbekannt);
         lokal = lokale Bedienung seit dem letzten Schritt; fenster = Modus des Plan-Fensters jetzt
         (None, "bereit", "abgesenkt", "aus"); frei = Automatik grundsätzlich verfügbar (Quellen,
-        Weg, Boot-Schutz). Rückgabe: Aufträge [(art, wert, quelle, anlass), …]."""
+        Weg, Boot-Schutz); durch = bereitschaft.phase ist „bereit“. Rückgabe: Aufträge [(art, wert, quelle, anlass), …]."""
         self.grenzen = grenzen or {}
         laeuft = zustand in LAUFEND
         if laeuft and not self.lief:
             self.ein_ms = ms                 # Ein-Flanke: neuer Abschnitt
+            self.warm_ms = None
             self.versucht = set()
         self.lief = laeuft
+        if laeuft and self.warm_ms is None and (durch or ms - self.ein_ms >= HEIZEN_MAX_MS):
+            self.warm_ms = ms
         if lokal:
             self.lokal_ms = ms
             self.versucht = set()
@@ -99,7 +105,7 @@ class Leerlauf:
             self.phase = "inaktiv"
             return []
         basis = max(self.ein_ms or ms, self.lokal_ms or 0)
-        ruhe = ms - basis
+        ruhe = 0 if self.warm_ms is None else ms - max(basis, self.warm_ms)
         if fenster == "bereit":
             ziel, rest = "bereit", None
         elif fenster == "abgesenkt":

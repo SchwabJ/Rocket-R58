@@ -1473,7 +1473,7 @@
  "zählt Flanken von bezug.laeuft (Seite {0})": "protokoll.json",
  "{0} = Licht nachts aus": "protokoll.json",
  "{0} = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Kleiner als die ECO-Zeit der Maschine wählen. Als zweite Stufe nach „abgesenkt“": "protokoll.json",
- "{0} = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display) seit dem Ein. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus": "protokoll.json",
+ "{0} = aus (Standard). Wirkt, sobald N einen Sendeweg hat; eine Stufe sperrt das nicht. Leerlauf = keine lokale Bedienung (Bezug, Taste, Display), nach dem Ein erst ab durchgewärmt, spätestens nach {1} min. Nur wirksam, wenn kleiner als „Standby nach Leerlauf“ oder Standby aus": "protokoll.json",
  "{0} = aus. Eine Kesselmaschine alle {1} bis {2} Jahre. Kein belegter Wert, ab Werk nicht gesetzt; unter Regeln festlegen": "protokoll.json",
  "{0} = nachts stumm (Nachtruhe), auch der Fehlerton": "protokoll.json",
  "{0} alte Standardregeln jetzt nicht gesetzt": "n_kern.c",

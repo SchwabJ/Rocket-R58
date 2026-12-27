@@ -2879,7 +2879,7 @@ static void kern_dosis(void)
     PRUEFE(M.vp[NSH_VP_DOSIS_KNOPF] == NSH_G_KOPIE && fabs(naechster().dosis_g - 18.6) < 0.01 && nrz_rezept(K, 2)->dosis == 180, "inaktives Rezept: %g g", naechster().dosis_g);
 }
 
-// Geführter Kaffee nach Brew Ratio.
+// Geführter Kaffee nach Brew Ratio (Vorgabe).
 // Welcher Schritt steht, sagt die Quellseite des Bildes: 1 Waage, 2 leerer Siebträger, 3 mahlen, 4 Gewicht, 5 Hebel, 6 ohne Waage
 static int br_schritt(void)
 {

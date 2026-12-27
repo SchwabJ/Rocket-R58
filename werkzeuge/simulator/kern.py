@@ -559,7 +559,8 @@ class N:
                                           w.get("kessel.kaffee.soll", {}).get("wert"),
                                           w.get("kessel.dampf.soll", {}).get("wert"),
                                           lokal, self._fenster_jetzt(ms), self.regeln, frei,
-                                          {a: absichten_mod.bereich(self.v.absicht[a], self._einst(a)) for a in ("soll_kaffee", "soll_dampf")})
+                                          {a: absichten_mod.bereich(self.v.absicht[a], self._einst(a)) for a in ("soll_kaffee", "soll_dampf")},
+                                          w.get("bereitschaft.phase", {}).get("wert") == "bereit")
         self._speichern_wenn_noetig()        # gemerkte Sollwerte liegen sicher, bevor gesendet wird
         for art, wert, quelle, anlass in auftraege:
             label = self.v.absicht[art]["label"]

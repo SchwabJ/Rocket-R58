@@ -334,11 +334,12 @@ void nau_leerlauf_json(n_kern_t *k, n_json_t *j)
 #define LL_V_STANDBY 1
 #define LL_V_ABSENKEN 2
 #define LL_V_WIEDER 4
+#define LL_HEIZEN_MAX_MS (45 * 60000LL)   // wird sie nie „durchgewärmt“ (Fühler, Software von Rocket), zählt der Leerlauf ab hier trotzdem
 
 void nau_leerlauf_neustart(n_kern_t *k)
 {
     k->ll_lief = false;
-    k->ll_ein_ms = k->ll_lokal_ms = N_KEINE;
+    k->ll_ein_ms = k->ll_lokal_ms = k->ll_warm_ms = N_KEINE;
     k->ll_versucht = 0;
     n_kopieren(k->ll_phase, sizeof k->ll_phase, "inaktiv");
     k->ll_ziel = NULL;
@@ -445,9 +446,11 @@ void nau_leerlauf_schritt(n_kern_t *k, int64_t ms)
     const bool laeuft = zs && (!strcmp(zs, "aufheizen") || !strcmp(zs, "bereit") || !strcmp(zs, "bezug"));
     if (laeuft && !k->ll_lief) {   // Ein-Flanke: neuer Abschnitt
         k->ll_ein_ms = ms;
+        k->ll_warm_ms = N_KEINE;
         k->ll_versucht = 0;
     }
     k->ll_lief = laeuft;
+    if (laeuft && k->ll_warm_ms == N_KEINE && (nk_durchgewaermt(k) || ms - k->ll_ein_ms >= LL_HEIZEN_MAX_MS)) k->ll_warm_ms = ms;
     if (lokal) {
         k->ll_lokal_ms = ms;
         k->ll_versucht = 0;
@@ -475,7 +478,7 @@ void nau_leerlauf_schritt(n_kern_t *k, int64_t ms)
     const int64_t ein = (k->ll_ein_ms == N_KEINE || k->ll_ein_ms == 0) ? ms : k->ll_ein_ms;
     const int64_t lok = k->ll_lokal_ms == N_KEINE ? 0 : k->ll_lokal_ms;
     const int64_t basis = ein > lok ? ein : lok;
-    const int64_t ruhe = ms - basis;
+    const int64_t ruhe = k->ll_warm_ms == N_KEINE ? 0 : ms - (basis > k->ll_warm_ms ? basis : k->ll_warm_ms);
     const char *ziel;
     int64_t rest = -1;   // < 0 = None
     bool rest_da = false;
@@ -719,6 +722,7 @@ void nau_zeitsprung(n_kern_t *k, int64_t d)
     k->bs_boot_ms += d;
     if (k->ll_ein_ms != N_KEINE) k->ll_ein_ms += d;
     if (k->ll_lokal_ms != N_KEINE) k->ll_lokal_ms += d;
+    if (k->ll_warm_ms != N_KEINE) k->ll_warm_ms += d;
     if (k->bs_seit_jetzt && k->bs_seit_ms != N_KEINE) k->bs_seit_ms += d;
     for (int i = 0; i < k->v.n_wartung; i++) {   // „erledigt“ vor dem Stellen der Uhr: sonst läge der Anker 1970
         if (!k->w[i].da || k->w[i].ms >= UHR_GUELTIG_MS) continue;
