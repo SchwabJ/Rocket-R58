@@ -59,9 +59,9 @@ E_MIN_GROESSE = SATZ_KOPF + _auf4(E_FEST + 4)
 
 
 def rezept_groesse(r: dict) -> int:
-    ende = bool(r["ende_art"] or r["ende_s"])
+    ende = bool(r["ende_art"] or r["ende_s"] or r["sieb"])
     return SATZ_KOPF + _auf4(R_FEST + 2 * len(R_TEXTE) + sum(_bytes(r[t]) for t in R_TEXTE) + (R_VORBR if r["vorbr"] or ende else 0) +
-                             (R_ENDE if ende else 0))
+                             (R_ENDE if ende else 0) + (1 if r["sieb"] else 0))
 
 
 def eintrag_groesse(e: dict) -> int:
@@ -153,7 +153,7 @@ def _f(status: int, text: str, code: str, **extra):
 def _leeres_rezept(rid: int) -> dict:
     r = {"id": rid, "bestes": 0, "dosis": 0, "ausbeute": 0, "von": 0, "bis": 0, "kaffee": 0, "dampf": 0}
     r.update({t: "" for t in R_TEXTE})
-    r.update(vorbr=VB_OHNE, vorbr_ms=0, vorbr_pause_ms=0, ende_art=0, ende_s=0)
+    r.update(vorbr=VB_OHNE, vorbr_ms=0, vorbr_pause_ms=0, ende_art=0, ende_s=0, sieb=0)
     return r
 
 
@@ -212,7 +212,7 @@ class Rezepte:
             try:
                 x = _leeres_rezept(int(r["id"]))
                 for k in x:   # Felder, die es bei älteren Ständen noch nicht gab, bleiben leer
-                    if not (k.startswith(("vorbr", "ende_")) and k not in r):
+                    if not (k.startswith(("vorbr", "ende_", "sieb")) and k not in r):
                         x[k] = type(x[k])(r[k])
             except (KeyError, TypeError, ValueError):
                 continue
@@ -253,6 +253,7 @@ class Rezepte:
         o["vorbruehen_pause_ms"] = r["vorbr_pause_ms"] or None
         o["ende_art"] = ENDE_ART[r["ende_art"] - 1] if r["ende_art"] else None
         o["ende_s"] = r["ende_s"] or None
+        o["siebtraeger"] = r["sieb"] or None
         o["mahlgrad"] = r["mahlgrad"] or None
         o["notiz"] = r["notiz"] or None
         o["bestes_nr"] = r["bestes"] or None
@@ -327,6 +328,10 @@ class Rezepte:
                 fe, v = _ganzzahl(x, 3, 180, "3 bis 180 s")
                 if not fe:
                     r["ende_s"] = v
+            elif name == "siebtraeger":
+                fe, v = _ganzzahl(x, 1, 255, "1 bis 255")
+                if not fe:
+                    r["sieb"] = v
             elif name in ("id", "bestes_nr"):
                 fe = "nicht änderbar"
             else:

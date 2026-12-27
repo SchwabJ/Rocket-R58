@@ -25,12 +25,14 @@ class Dosis(unittest.TestCase):
     """Zweite Waage: main/waage_zwei.c"""
     def test_felder_wie_am_geraet(self):
         am_geraet = set(re.findall(r'(?:Add\w+ToObject|\w+_oder_null)\(j, "(\w+)"', QUELLE2)) | {"gefunden"}
+        am_sieb = set(re.findall(r'(?:Add\w+ToObject|gramm_oder_null)\(e, "(\w+)"', QUELLE2[QUELLE2.index('"siebtraeger");'):QUELLE2.index('"ruhig"')]))
+        self.assertEqual(am_sieb, set(waage.WaageDosis().post({"aktion": "siebtraeger", "name": "A", "g": 400})[1]["siebtraeger"][0]))
         self.assertEqual(am_geraet - {"stapel_frei"}, set(waage.WaageDosis().stand()))
 
     def test_wiegen(self):
         d = waage.WaageDosis()
         self.assertEqual("aus", d.post({"aktion": "wiegen"})[1]["zustand"])
-        self.assertEqual(409, d.post({"aktion": "leer"})[0])
+        self.assertEqual(400, d.post({"aktion": "leer"})[0], "die gibt es nicht mehr")
         d.post({"aktion": "suchen"})
         d.suche_ab -= waage.SUCHE_S
         self.assertEqual({"waage", "hds"}, {f["art"] for f in d.stand()["gefunden"]}, "kein Direktfunk")
@@ -40,7 +42,7 @@ class Dosis(unittest.TestCase):
         d.seit -= 1
         d.brutto = 450.0
         self.assertEqual((450.0, 450.0, True), tuple(d.stand()[k] for k in ("brutto_g", "netto_g", "ruhig")))
-        self.assertEqual(450.0, d.post({"aktion": "leer"})[1]["leer_g"])
+        self.assertEqual((450.0, 1), (lambda a: (a["leer_g"], a["sieb"]))(d.post({"aktion": "siebtraeger", "name": "Bodenlos", "g": 450.0})[1]))
         d.brutto = 468.3
         self.assertEqual(18.3, d.stand()["netto_g"])
         d.brutto = 18.3
@@ -49,13 +51,29 @@ class Dosis(unittest.TestCase):
         self.assertEqual(("ruht", None), tuple(d.stand()[k] for k in ("zustand", "netto_g")))
         self.assertEqual((False, 450.0), tuple(d.post({"aktion": "entfernen"})[1][k] for k in ("eingerichtet", "leer_g")))
 
-    def test_leergewicht_von_hand(self):
+    def test_siebtraeger(self):
+        """Wie sieb() in waage_zwei.c und nbr_deuten() in n_brauen.c"""
         d = waage.WaageDosis()
-        self.assertEqual((200, 410), (lambda a: (a[0], a[1]["leer_g"]))(d.post({"aktion": "leer", "g": 410})))
-        for g in (49, 2001, "410", True):
-            self.assertEqual(422, d.post({"aktion": "leer", "g": g})[0], g)
-        self.assertEqual(410, d.stand()["leer_g"])
-        self.assertIsNone(d.post({"aktion": "leer", "g": None})[1]["leer_g"])
+        neu = lambda name, g, **k: d.post({"aktion": "siebtraeger", "name": name, "g": g, **k})
+        self.assertEqual((None, None, []), tuple(d.stand()[k] for k in ("leer_g", "sieb", "siebtraeger")))
+        self.assertEqual([1, 2], [e["id"] for e in (neu("Bodenlos", 410), neu("2er", 600))[1][1]["siebtraeger"]])
+        for g in (49, 2001, "410", True, None):
+            self.assertEqual((422, "g"), (lambda a: (a[0], a[1]["code"]))(neu("x", g)), g)
+        for name in ("", "x" * 17, 7):
+            self.assertEqual((422, "name"), (lambda a: (a[0], a[1]["code"]))(neu(name, 400)), name)
+        self.assertEqual((422, 404), (d.post({"aktion": "siebtraeger", "name": "ohne g"})[0], neu("x", 400, id=9)[0]))
+        self.assertEqual({"id": 2, "name": "2er Auslauf", "leer_g": 600}, d.post({"aktion": "siebtraeger", "id": 2, "name": "2er Auslauf"})[1]["siebtraeger"][1])
+        d.ziel, d.bis = {"name": "K", "adresse": "192.0.2.9", "art": "waage"}, time.monotonic() + 99
+        d.stand()
+        d.seit -= 1
+        for brutto, sieb, netto in ((411, 1, 1.0), (428, 1, 18.0), (603, 2, 3.0), (618, 2, 18.0), (18, 1, 18.0)):
+            d.brutto = brutto
+            self.assertEqual((sieb, netto), tuple(d.stand()[k] for k in ("sieb", "netto_g")), brutto)
+        self.assertEqual([2], [e["id"] for e in d.post({"aktion": "siebtraeger_loeschen", "id": 1})[1]["siebtraeger"]])
+        self.assertEqual(404, d.post({"aktion": "siebtraeger_loeschen", "id": 1})[0])
+        for i in range(5):
+            self.assertEqual(200, neu(str(i), 300 + i)[0])
+        self.assertEqual((409, "voll"), (lambda a: (a[0], a[1]["code"]))(neu("zu viel", 400)))
 
 
 class Rest(unittest.TestCase):

@@ -43,7 +43,8 @@ static const uint16_t R_ZEICHEN[R_TEXTE] = {16, 40, 40, 10, 24, 16, 120};
 #define TEXT_BYTES(z) (4u * (z) + 1u)
 #define R_VORBR 5u                  // Schwanz hinter den Texten, nur wenn das Rezept Vorbrühen festlegt: Art, an, Pause
 #define R_ENDE 2u                   // dahinter, nur wenn das Rezept das Ende des Bezugs festlegt: Art, Zeit
-#define NUTZ_MAX (R_FEST + 2u * R_TEXTE + 4u * (16u + 40u + 40u + 10u + 24u + 16u + 120u) + R_VORBR + R_ENDE)
+#define R_SIEB 1u                   // dahinter, nur wenn es einen Siebträger nennt: seine Nummer (nbr_sieb_t)
+#define NUTZ_MAX (R_FEST + 2u * R_TEXTE + 4u * (16u + 40u + 40u + 10u + 24u + 16u + 120u) + R_VORBR + R_ENDE + R_SIEB)
 #define W_NUTZ 31u                  // Wiegung: nr, Gewichte, Ziel, Dosis, Kennzeichen, Zeiten, Fluss
 #define K_NUTZ (7u + 2u * NRZ_KURVE)   // Kurve: nr, Abstand, Anzahl, Punkte
 #define META_GROESSE (SATZ_KOPF + 12u)   // nächste id, aktiv, Standard (ältere Sätze ohne Standard: 8 Byte)
@@ -358,7 +359,7 @@ static uint32_t rezept_nutz(const rz_voll_t *r, uint8_t *p)
     wb_u8(&w, r->z.kaffee);
     wb_u8(&w, r->z.dampf);
     for (int i = 0; i < R_TEXTE; i++) wb_text(&w, r->t[i]);
-    const bool ende = r->z.ende_art || r->z.ende_s;
+    const bool ende = r->z.ende_art || r->z.ende_s || r->z.sieb;
     if (r->vorbr != VB_OHNE || ende) {   // ohne beides bleibt der Satz Byte für Byte wie früher
         wb_u8(&w, r->vorbr);
         wb_u16(&w, r->vorbr_ms);
@@ -368,6 +369,7 @@ static uint32_t rezept_nutz(const rz_voll_t *r, uint8_t *p)
         wb_u8(&w, r->z.ende_art);
         wb_u8(&w, r->z.ende_s);
     }
+    if (r->z.sieb) wb_u8(&w, r->z.sieb);
     return w.n;
 }
 
@@ -392,6 +394,7 @@ static bool rezept_aus(const uint8_t *p, uint32_t len, rz_voll_t *r)
         if (ende) {
             r->z.ende_art = rb_u8(&q);
             r->z.ende_s = rb_u8(&q);
+            if (q.ok && q.pos < len) r->z.sieb = rb_u8(&q);
             if (r->z.ende_art > NWG_ART_ANZAHL) return false;
         }
         if (r->vorbr != VB_AUS && r->vorbr != VB_AN && !(ende && r->vorbr == VB_OHNE)) return false;
@@ -1023,6 +1026,7 @@ static void rezept_json(const rz_voll_t *r, n_json_t *j)
     zahl_oder_null(j, "vorbruehen_pause_ms", r->vorbr_pause_ms);
     nj_ks(j, "ende_art", nwk_art_text(r->z.ende_art - 1));
     zahl_oder_null(j, "ende_s", r->z.ende_s);
+    zahl_oder_null(j, "siebtraeger", r->z.sieb);
     text_oder_null(j, "mahlgrad", r->t[RT_MAHLGRAD]);
     text_oder_null(j, "notiz", r->t[RT_NOTIZ]);
     zahl_oder_null(j, "bestes_nr", r->z.bestes);
@@ -1318,6 +1322,9 @@ static int rezept_pruefen(const cJSON *b, rz_voll_t *r, n_json_t *felder)
         } else if (strcmp(name, "ende_s") == 0) {
             f = ganz_pruefen(x, 3, 180, "3 bis 180 s", &v);
             if (!f) r->z.ende_s = (uint8_t)v;
+        } else if (strcmp(name, "siebtraeger") == 0) {
+            f = ganz_pruefen(x, 1, 255, "1 bis 255", &v);
+            if (!f) r->z.sieb = (uint8_t)v;
         } else if (strcmp(name, "id") == 0 || strcmp(name, "bestes_nr") == 0) {
             f = "nicht änderbar";
         } else {
@@ -2113,6 +2120,7 @@ int nrz_aus_eintrag(n_kern_t *k, uint32_t nr, uint32_t *id)
         r->z.von = (uint16_t)von;
         r->z.bis = (uint16_t)bis;
     }
+    r->z.sieb = akt ? akt->sieb : 0;
     r->z.dosis = e->dosis ? e->dosis : akt ? akt->dosis : 0;
     r->z.ausbeute = e->ausbeute ? e->ausbeute : akt ? akt->ausbeute : 0;
     n_kopieren(r->t[RT_MAHLGRAD], sizeof r->t[RT_MAHLGRAD], e->mahlgrad);

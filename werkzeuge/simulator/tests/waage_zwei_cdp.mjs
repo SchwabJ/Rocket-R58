@@ -73,7 +73,44 @@ try {
   aus.eingerichtet = await js(`document.querySelector("${MIT}").innerText`);
   await foto("zweite_da");
 
-  // Blatt „Dosis“: Siebträger leer, dann voll
+  // Siebträger: gewogen anlegen, von Hand anlegen, umbenennen, löschen
+  const SIEB = "#inhalt [data-teil=siebe]", siebe = async () => (await get("/api/v1/waage/dosis")).siebtraeger;
+  await waage({ brutto: 0 });
+  await klick(SIEB + ' [data-sieb=""]');
+  await muss(`document.querySelector(".blatt .waage-zahl")?.innerText.startsWith("0,0")`);
+  aus.siebLeer = [await blatt(), await aus_("leer"), await aus_("ok")];
+  await waage({ brutto: 450.2, ruhig: false });
+  await muss(`document.querySelector(".blatt .waage-zahl").innerText.startsWith("450,2")`);
+  aus.unruhig = await aus_("leer");
+  await waage({ ruhig: true });
+  await muss(`!document.querySelector('.blatt [data-b="leer"]').disabled`);
+  await tippe("#f-sieb-name", "Bodenlos");
+  await klick('.blatt [data-b="leer"]');
+  aus.gewogen = await js(`document.querySelector("#f-sieb-g").value`);
+  await beide("sieb_neu");
+  await klick('.blatt [data-b="ok"]');
+  await muss(`!document.querySelector(".blatt")`);
+  for (const [n, g] of [["1er Auslauf", "3"], ["1er Auslauf", "500"], ["2er Auslauf", "600,5"]]) {
+    if (g !== "500") await klick(SIEB + ' [data-sieb=""]');
+    await tippe("#f-sieb-name", n); await tippe("#f-sieb-g", g);
+    await klick('.blatt [data-b="ok"]');
+    if (g === "3") aus.siebUnsinn = [!!await blatt(), (await siebe()).length];
+    else await muss(`!document.querySelector(".blatt")`);
+  }
+  await beide("siebe");
+  aus.siebe = await js(`document.querySelector("${SIEB}").innerText`);
+  await klick(SIEB + ' [data-sieb="2"]');
+  await tippe("#f-sieb-name", "Einer");
+  await klick('.blatt [data-b="ok"]');
+  await muss(`document.querySelector("${SIEB}").innerText.includes("Einer")`);
+  aus.umbenannt = await siebe();
+  await klick(SIEB + ' [data-sieb="2"]');
+  await foto("sieb_aendern");
+  await klick('.blatt [data-b="loeschen"]');
+  await muss(`!document.querySelector("${SIEB}").innerText.includes("Einer")`);
+  aus.siebDanach = await siebe();
+
+  // Blatt „Dosis“: nichts darauf, dann der gefüllte Siebträger
   await waage({ brutto: 0 });
   await seite("maschine");
   await muss(`!!document.querySelector("${DZ}")`);
@@ -82,14 +119,7 @@ try {
   await muss(`document.querySelector("${DZ}").innerText.includes("18,0")`);
   await klick(DZ);
   await muss(`document.querySelector(".blatt .waage-zahl")?.innerText.startsWith("0,0")`);
-  aus.leer = [await blatt(), await aus_("leer"), await aus_("nimm")];
-  await waage({ brutto: 450.2, ruhig: false });
-  await muss(`document.querySelector(".blatt .waage-zahl").innerText.startsWith("450,2")`);
-  aus.unruhig = [await aus_("leer"), await aus_("nimm")];
-  await waage({ ruhig: true });
-  await muss(`!document.querySelector('.blatt [data-b="leer"]').disabled`);
-  await klick('.blatt [data-b="leer"]');
-  aus.gewogen = await js(`document.querySelector("#f-leer").value`);
+  aus.leer = [await blatt(), await aus_("nimm")];
   await tippe("#f-gewogen", "17");
   await waage({ brutto: 468.5 });
   await muss(`document.querySelector(".blatt .waage-zahl").innerText.startsWith("18,3")`);
@@ -121,30 +151,26 @@ try {
   await seite("maschine");
   await klick(DZ);
   await schlaf(800);
-  aus.ohneZweite = [await js(`document.querySelector(".blatt [data-zweite]").innerHTML`), await js(`document.querySelector("#f-leer").value`), await js(`document.querySelector('.blatt [data-b="leer"]').hidden`)];
-  // Siebträger mit Kaffee von Hand: 428,5 g − 410 g
-  await tippe("#f-leer", "410"); await tippe("#f-gewogen", "428,5");
+  aus.ohneZweite = [await js(`document.querySelector(".blatt [data-zweite]").innerHTML`), await js(`[...document.querySelector("#f-sieb").options].map(o => o.text)`)];
+  // Siebträger mit Kaffee von Hand: 619 g − 600,5 g
+  await tippe("#f-sieb", "3"); await tippe("#f-gewogen", "619");
   aus.rechnung = await blatt();
   await beide("dosis_hand");
   await klick('.blatt [data-b="ok"]');
   await muss(`!document.querySelector(".blatt")`);
   await muss(`document.querySelector("${DZ}").innerText.includes("18,5")`);
-  aus.vonHand = [(await get("/api/v1/waage/dosis")).leer_g, (await get("/api/v1/zustand")).regel.waage.ziel_g];
+  aus.vonHand = [(await siebe()).length, (await get("/api/v1/zustand")).regel.waage.ziel_g];
   // Bei „Gewicht“ bleibt das Ziel, die Dosis ändert nur das Verhältnis. Der Kaffee allein geht mit gespeichertem Leergewicht genauso
   await post("regeln", { "shot.ende_art": "gewicht" }, "PUT");
   await muss(`document.querySelector("${DZ}").innerText.includes("36")`);
   await klick(DZ);
-  await muss(`!document.querySelector("[data-leer]").hidden`);
+  await muss(`!document.querySelector("[data-sieb]").hidden`);
   await tippe("#f-gewogen", "20");
   aus.fest = await blatt();
-  await tippe("#f-leer", "3");
-  await klick('.blatt [data-b="ok"]');
-  aus.unsinn = !!await js(`!!document.querySelector(".blatt")`);
-  await tippe("#f-leer", "");
   await klick('.blatt [data-b="ok"]');
   await muss(`!document.querySelector(".blatt")`);
   await schlaf(1200);
-  aus.festDanach = [(await get("/api/v1/waage/dosis")).leer_g, (await get("/api/v1/zustand")).regel.waage.ziel_g, (await get("/api/v1/zustand")).regel.waage.dosis_g];
+  aus.festDanach = [(await get("/api/v1/zustand")).regel.waage.ziel_g, (await get("/api/v1/zustand")).regel.waage.dosis_g];
 
   // Ende des Bezugs ohne Rezept: Die Dosis nimmt das Ziel mit
   await seite("ende");
@@ -175,17 +201,28 @@ try {
   aus.rezeptDosis = [await wertVon("ausbeute_g"), await wertVon("ratio"), await subs()];
   await tippe("#f-ausbeute_g", "60");
   aus.rezeptAusbeute = [await wertVon("dosis_g"), await wertVon("ratio")];
+  aus.rezeptSiebe = await js(`[...document.querySelector("#f-siebtraeger").options].map(o => o.text)`);
+  await tippe("#f-siebtraeger", "3");
   await js(`document.querySelector("#f-ende").scrollIntoView({ block: "center" })`);
   await beide("rezept_ratio");
   await klick('[data-ende-wahl="gewicht"]');
-  aus.ohneRatio = await wertVon("ratio");
+  aus.ohneRatio = [await wertVon("ratio"), await wertVon("siebtraeger")];
   await tippe("#f-dosis_g", "15");
   aus.gewichtFest = await wertVon("ausbeute_g");
   await klick('[data-ende-wahl="verhaeltnis"]');
+  aus.siebBleibt = await wertVon("siebtraeger");
   await klick(".blatt [data-b=sichern]");
   await muss(`!document.querySelector(".blatt")`);
   aus.rezept = (await get("/api/v1/rezepte")).rezepte.find(r => r.kurzname === "Ratio");
   await foto("rezept_ratio_offen");
+  // Der Siebträger ist weg: Das Rezept steht wieder auf „Automatisch“
+  await post("waage/dosis", { aktion: "siebtraeger_loeschen", id: 3 });
+  await klick("[data-bearbeiten]");
+  await muss(`!!document.querySelector("#f-siebtraeger")`);
+  aus.siebWeg = await wertVon("siebtraeger");
+  await klick(".blatt [data-b=sichern]");
+  await muss(`!document.querySelector(".blatt")`);
+  aus.siebWegDanach = (await get("/api/v1/rezepte")).rezepte.find(r => r.kurzname === "Ratio").siebtraeger;
   aus.fehler = fehler;
   console.log(JSON.stringify(aus));
 } finally {

@@ -53,9 +53,16 @@ const WORT = {               // Reihenfolge der Sprachen wie im Display: it en d
   uebernommen: ['Applicata', 'Applied', 'Übernommen', 'Appliquée', 'Sparad'],
   gewogen: ['pesata', 'weighed', 'gewogen', 'pesée', 'vägd'],
   laut_rezept: ['da ricetta', 'from recipe', 'laut Rezept', 'de la recette', 'från recept'],
+  // Geführter Kaffee nach Brew Ratio, die kleine Zeile je Stand (BRAU)
+  brau: [null, ['Lasciarla vuota', 'Leave it empty', 'Bitte leer lassen', 'La laisser vide', 'Lämna den tom'],
+    ['Il portafiltro vuoto', 'The empty portafilter', 'Leeren Siebträger', 'Le porte-filtre vide', 'Den tomma portafiltern'],
+    ['Poi riappoggiarlo', 'Then put it back on', 'Danach wieder auflegen', 'Puis le reposer', 'Ställ sedan tillbaka'], null,
+    ['Pressare e agganciare', 'Tamp and lock in', 'Tampern und einspannen', 'Tasser et verrouiller', 'Tampa och sätt i']],
+  kaffee: ['Caffè', 'Coffee', 'Kaffee', 'Café', 'Kaffe'],
+  in_tasse: ['In tazza', 'In the cup', 'In der Tasse', 'Dans la tasse', 'I koppen'],
   ohne_rezept: ['Senza ricetta', 'No recipe', 'Ohne Rezept', 'Sans recette', 'Utan recept']};
 const REZEPTE = [            // erfunden, dieselben wie in der Demo der App
-  {id: 1, name: 'Haus-Espresso', k: 93, vorbr: [1, 3000, 5000], ziel: [25, 30], dosis: 180, ausbeute: 360, bestes: 0},
+  {id: 1, name: 'Haus-Espresso', k: 93, vorbr: [1, 3000, 5000], ziel: [25, 30], dosis: 180, ausbeute: 360, bestes: 0, ende: 4},
   {id: 2, name: 'Äthiopien hell', k: 95, vorbr: [1, 4000, 6000], ziel: [28, 34], dosis: 180, ausbeute: 450, bestes: 0},
   {id: 3, name: 'Koffeinfrei', k: 92, vorbr: [0, 2000, 3000], ziel: [24, 29], dosis: 170, ausbeute: 340, bestes: 0}];
 const SHOTS = [[1, 25, 28, 4, 361], [2, 25, 41, 5, 358], [23, 26, 5, 0, 366], [26, 27, 30, 4, 360], [48, 29, 12, 3, 0], [50, 28, 44, 0, 0], [73, 24, 9, 2, 341]];
@@ -67,6 +74,8 @@ const WERTE_AB = [0, 6, 12, 15, 18, 23, 29, 33], NAME_AB = 45, WERTE_N = 70;   /
 const ziffer = z => 1 + z % 10;                               // 0 = leer
 const SPUEL = {AUS: 0, AN: 1, SIEB: 2, FERTIG: 3};             // geführtes Rückspülen, n_anzeige.h › nanz_spuelen_t
 const ART = {AUS: 0, GEWICHT: 1, ZEIT: 2, ZUERST: 3, VERHAELTNIS: 4};       // n_waage.h › nwg_art_t
+const BRAU = {AUS: 0, WAAGE: 1, LEER: 2, MAHLEN: 3, WIEGEN: 4, HEBEL: 5};    // n_brauen.h › nbr_stand_t
+const BRAU_S = [0, 2, 3, 4, 2.5], BRAU_ENDE_S = 600;          // so lange steht jeder Schritt der nachgemachten Waage, dann ist Schluss
 const p2 = n => String(n).padStart(2, '0');
 
 // ------------------------------------------------------------------ Text als „Basisgrafik“, Regeln wie n_shots.c › setzen
@@ -118,7 +127,8 @@ function setzen(b, stil, anker, x, y, breite, text) {
   for (const c of t) {
     const [w, dx, dy, vor] = glyphe(c);
     if (w && b.n < b.max) {
-      const links = Math.max(Math.trunc((x8 + 4) / 8) + dx, frei);    // nie auf den Vorgänger
+      let links = Math.trunc((x8 + 4) / 8) + dx;
+      if (links < frei) { links = frei; if (anker === LINKS) x8 = 8 * (links - dx); }   // nie auf den Vorgänger, der Rest rückt mit
       paket(b, links, y + dy, stil, c);
       frei = links + w;
     }
@@ -166,6 +176,7 @@ class Maschine {
     this.wg = {dg: 0, ziel: 0, art: 0, hand: false, dosis: 0, gilt: false, seit: 0};      // Waage und Ende des laufenden oder letzten Bezugs
     this.gewogen = 0;                    // Kaffeemehl für den nächsten Kaffee, 0 = laut Rezept
     this.zwei = null;                    // was auf der zweiten Waage steht, seit „Dosis“ offen ist
+    this.brau = null;                    // geführter Kaffee nach Brew Ratio: {stand, ab}
     this.bezug = false; this.bezug_ds = 0; this.shot_ds = 0; this.vorbr_phase = ''; 
     this.bohne = false; this.heiz_s = -99; this.esp_im_bezug = false; this.esp_bezug_ende = -99; this.dauer_ds = 0;
     // Gedächtnis des kleinen Displays (firmware/shot_timer/kern/st_logik.c), Zeiten in s
@@ -360,6 +371,7 @@ class Maschine {
     this.von_region = vorher === S.REGION && s === S.SPRACHE;
     if (!kalSeite(s)) this.kal = null;
     if (![S.SHOTS, S.REZEPT, S.SHOT, S.ZIEL, S.ENDE, S.DOSIS].includes(s)) this.sh.rezept = 0;    // die Wahl gilt nur unterwegs
+    if (s !== S.SHOTS) this.brau = null;
     if (s === S.DOSIS) this.zwei = {ab: this.zeit, leer: false};
     if (s !== S.WARTUNG) e.frage = 0;
     if (sprache) { this.wunsch(S.REGION); return; }
@@ -392,6 +404,12 @@ class Maschine {
       if (!this.bezug) e.waage_an = !e.waage_an, e.waage_s = 0, e.waage = e.waage || e.waage_an;     // ein und aus, wie an der Waage selbst
       return;
     }
+    if (seite === S.HAUPT && c === 242) {
+      if (!this.brauLage().start) { this.wunsch(S.AUFHEIZEN); return; }
+      this.wunsch(S.SHOTS); this.gewogen = 0; this.brau = {stand: BRAU.WAAGE, ab: this.zeit};
+      return;
+    }
+    if (seite === S.SHOTS && this.brau) return;     // darüber liegt der Ablauf
     if (seite === S.HAUPT && c === 145) return;     // „Aufwärmen“: Die Demo senkt die Kessel nie ab
     if (c === 102) { this.wunsch(S.MENUE); return; }
     // „Geräte“ und seine Unterseiten wechselt das Display selbst, hier kommen nur ihre Werte und Schalter an
@@ -524,13 +542,67 @@ class Maschine {
       if (Math.abs(neu - soll) <= DOSIS_PASST * soll) this.gewogen = neu;
     }
   }
-  // Bei Brew Ratio übernimmt die Maschine den gefüllten Siebträger von selbst, jedes Mal nur einmal (n_waage_zwei.c › nwz_von_selbst)
-  dosisVonSelbst() {
-    const z = this.zwei;
-    if (!z || z.genommen || this.zeigt !== S.DOSIS) return;
-    const d = this.dosis();
-    if (this.ende(this.aktives()).art !== ART.VERHAELTNIS || !d.aktiv || this.dosisStatus(d)) return;
-    this.gewogen = d.netto; z.genommen = true;
+  // -------------------------------------------------------------- Geführter Kaffee nach Brew Ratio (n_brauen.c, n_shots.c › nsh_brauen)
+  brauLage() {
+    const r = this.aktives(), ratio = !!r && this.ende(r).art === ART.VERHAELTNIS, soll = r ? r.dosis : 0, raus = r ? r.ausbeute : 0;
+    const b = this.brau || {stand: BRAU.AUS}, t = this.zeit - b.ab, voll = soll + KAFFEE_DG - 180;
+    const netto = b.stand === BRAU.WIEGEN ? Math.min(voll, Math.round(voll * t)) : 0, gewogen = b.stand === BRAU.HEBEL;
+    return {stand: b.stand, zu: 0, gewogen, passt: !!netto && Math.abs(netto - soll) <= DOSIS_PASST * soll, start: ratio && this.betrieb() && this.warm && !this.esp.sp && !this.brau,
+      soll, raus, netto, dosis: gewogen ? voll : 0, ziel: gewogen ? this.dosis(r).ziel : 0, name: b.stand >= BRAU.MAHLEN ? 'Bodenlos' : ''};
+  }
+  brauTakt() {
+    const b = this.brau;
+    if (!b) return;
+    if (this.bezug) { this.brau = null; return; }
+    const t = this.zeit - b.ab;
+    if (b.stand < BRAU.HEBEL) {
+      if (t < BRAU_S[b.stand]) return;
+      b.stand++; b.ab = this.zeit;
+      if (b.stand === BRAU.MAHLEN) this.esp.muehle = 2;
+      if (b.stand === BRAU.HEBEL) this.gewogen = this.aktives().dosis + KAFFEE_DG - 180;
+    } else if (t > BRAU_ENDE_S) this.gehe(S.HAUPT);
+  }
+  brauWerte(v) {
+    const x = this.brauLage(), G = Maschine.glyphen, B = G.brau, P = G.spuel, spr = this.einst.sprache;
+    const kopien = (vp, l) => { for (let i = 0; i < 31; i++) v[vp + i] = l.length ? [NSH_G_KOPIE, l.length, ...l.flat(), 0xFF00][i] || 0 : 0; };
+    if (x.start) {                       // „Start“ kommt hinter die Leiste
+      const n = v[0x3D00] === NSH_G_KOPIE ? 1 : 0, x0 = spr % 3 * B.start_b, y0 = B.start_ab + Math.floor(spr / 3) * B.start_h;
+      v[0x3D00] = NSH_G_KOPIE; v[0x3D01] = n + 1;
+      [B.bild, x0, y0, x0 + B.start_b - 1, y0 + B.start_h - 1, 204, 55, 0xFF00].forEach((w, i) => { v[0x3D02 + 7 * n + i] = w; });
+    }
+    kopien(0x3150, []);
+    if (!x.stand) return;
+    const b = blatt(70), wiegt = x.stand === BRAU.WIEGEN, bilder = [[B.seite, 0, 0, 319, 479, 0, 0]];
+    if (!wiegt) {
+      const [seite, i] = x.stand === BRAU.LEER ? [P.seite + Math.floor(P.sieb / 3), P.sieb % 3] : x.stand === BRAU.HEBEL ? [P.seite + Math.floor(P.hoch / 3), P.hoch % 3]
+        : [B.bild, x.stand === BRAU.MAHLEN ? 1 : 0];
+      bilder.push([seite, 0, P.b * i, 319, P.b * i + P.b - 1, 0, 56]);
+    }
+    const s = x.stand === BRAU.HEBEL ? P.n * spr + P.hoch : B.n * spr + [0, B.waage, B.auflegen, B.mahlen, B.wiegen][x.stand];
+    bilder.push(x.stand === BRAU.HEBEL ? [P.text + Math.floor(s / 10), 0, s % 10 * P.h + 6, 319, s % 10 * P.h + 5 + B.h, 0, 239]
+      : [B.texte[Math.floor(s / B.je)], 0, s % B.je * B.h, 319, s % B.je * B.h + B.h - 1, 0, 239]);
+    kopien(0x3130, bilder);
+    if (wiegt) {                         // Ziffer für Ziffer ausgeschnitten, dahinter „g“
+      const t = this.gramm(x.netto, true), zahl = [];
+      let x8 = 8 * 160 - Math.trunc((satzBreite8(B, t) + satzBreite8(G.einheit, 'g') + 32) / 2), frei = 0;
+      for (const c of t) {
+        const i = B.zeichen.indexOf(c), [w, dx, , vor] = B.tafel[i], q = i % B.zahl_je * B.zahl_b, y = Math.floor(i / B.zahl_je) * B.zahl_h;
+        const nach = Math.max(Math.trunc((x8 + 4) / 8) + dx, frei);
+        zahl.push([B.zahl, q, y, q + w - 1, y + B.zahl_h - 1, nach, 176 - B.zahl_linie]);
+        frei = nach + w; x8 += vor;
+      }
+      kopien(0x3150, zahl);
+      satzSetzen(b, G.einheit, x8 + 32, 176, 'g');
+    }
+    if (WORT.brau[x.stand]) setzen(b, GRAU, MITTE, 160, 224, RAND_R - RAND_L, WORT.brau[x.stand][spr]);
+    const jetzt = wiegt && x.passt, stil = x.gewogen || jetzt ? GOLD : GRAU;
+    const dosis = x.gewogen ? x.dosis : jetzt ? x.netto : x.soll, raus = x.gewogen ? x.ziel : jetzt ? Math.floor((x.netto * x.raus + Math.floor(x.soll / 2)) / x.soll) : x.raus;
+    [[dosis, 326, WORT.kaffee[spr] + (x.name ? ` · ${x.name}` : '')], [raus, 374, WORT.in_tasse[spr]]].forEach(([dg, y, text]) => {
+      const t = dg ? `${this.gramm(dg, false)} g` : '–';
+      setzen(b, stil, RECHTS, 299, y, 80, t);
+      setzen(b, TEXT, LINKS, 20, y, 279 - Math.trunc((breite8(t) + 7) / 8) - 12, text);
+    });
+    b.w.forEach((wort, i) => { v[0x3A00 + i] = wort; });
   }
   dosisWerte(v) {
     const spr = this.einst.sprache, d = this.dosis(), G = Maschine.glyphen, b = blatt(60), w = k => WORT[k][spr];
@@ -966,13 +1038,13 @@ class Maschine {
     if (this.kal && this.kal.ansicht === 'kopiert' && (this.kal.kopiert_s += dt) >= 6) {
       this.kal.ansicht = 'tag'; this.feldWaehlen(false); this.kalZeigen();
     }
-    this.dosisVonSelbst();
+    this.brauTakt();
     if (this.gefuehrt && !e.sp_zug && this.zeit - e.sp_bewegt > 180) e.sp = SPUEL.AUS;
     if (e.sp === SPUEL.FERTIG && this.bezug) e.sp = SPUEL.AUS;
     // Tastensperre: zurückholen, sobald Haupt- oder Menüseite steht
     if (e.gesperrt && this.zeigt !== S.SPERRE && this.seiteZumZustand() === S.HAUPT) this.wunsch(S.SPERRE);
     // Zurück zur Seite des Zustands nach 60 s ohne Taste
-    const gehalten = e.gesperrt || this.gefuehrt || (this.zeigt === S.INFO && e.koppelt) || this.zeigt === S.EINRICHTEN;
+    const gehalten = e.gesperrt || this.gefuehrt || this.brau || (this.zeigt === S.INFO && e.koppelt) || this.zeigt === S.EINRICHTEN;
     if (this.ruhe >= RUHE_S && this.zeigt !== this.soll_alt && !gehalten &&
         !(this.seite === S.STANDBY && this.soll_alt === S.FUELLZEIT)) this.gehe(this.soll_alt);
   }
@@ -1064,6 +1136,7 @@ class Maschine {
       v[o + 9] = 2;
     });
     this.spuelWerte(v);
+    this.brauWerte(v);
     return v;
   }
 

@@ -45,10 +45,12 @@ Kein Konto. Keine Cloud. Keine App aus dem Store. Alles läuft in der Maschine.
 
 **Brew Ratio: Das Ziel folgt deiner Dosis.** Neu ab ESP 0.4.14. Du legst im Rezept nur das Verhältnis fest, etwa 1 : 2. Landen heute 18,5 g im Sieb statt 18, zielt die Maschine auf 37 g in der Tasse.
 
-- **Zwei Waagen zugleich.** Eine steht unter der Tasse, eine zweite im WLAN wiegt vorher das Kaffeemehl. Steht der gefüllte Siebträger ruhig darauf, übernimmt die Maschine den Wert von selbst (ESP ab 0.4.15).
-- **Der Siebträger darf dranbleiben.** Sein Leergewicht wiegst du einmal oder trägst es ein, danach zählt nur noch der Kaffee: 428,5 g − 410 g = 18,5 g.
-- **Keine zweite Waage?** Dann trägst du die Dosis einfach ein.
-- **Stand:** Der erste Bezug mit beiden Waagen ist gelungen: 17,5 g im Sieb, Ziel 35 g, 36,6 g in der Tasse. Gewogen und eingetragen wird in der App oder am großen Display auf der Seite „Dosis“ (ESP ab 0.4.15).
+- **Das Display führt dich.** „Start“ antippen, dann sagt es immer genau den nächsten Schritt: Siebträger auflegen, mahlen, wieder auflegen, Hebel hoch. Die zweite Waage geht dafür von selbst an und danach wieder aus. Neu ab ESP 0.4.16, noch nicht mit Kaffee erprobt.
+- **Mehrere Siebträger.** Ein Auslauf, zwei Ausläufe, bodenlos: Bis zu sechs trägst du mit Namen und Leergewicht ein. Welcher auf der Waage steht, erkennt die Maschine am Gewicht.
+- **Keine zweite Waage?** Dann trägst du die Dosis einfach ein, in der App oder am großen Display.
+- **Stand:** Der erste Bezug mit beiden Waagen ist gelungen: 17,5 g im Sieb, Ziel 35 g, 36,6 g in der Tasse.
+
+<img src="docs/readme/2026/display_brew_ratio.png" alt="Großes Display: Start auf der Hauptseite, Siebträger auflegen, mahlen, Kaffee wiegen, Hebel hoch" width="100%">
 
 <img src="docs/readme/2026/zeig_regler.png" alt="App: Anlernen und gemessener Kessel" width="100%">
 
@@ -248,8 +250,8 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 
 | | |
 |---|---|
-| **Läuft an der Maschine** | Hauptplatine 1.18, ESP 0.4.15, kleines Display Version 7, großes Display 0.4.12 mit eigener Oberfläche: Vorbrühen, beide Heizungen zugleich (die Dampfheizung läuft beim Milchschäumen durch), Durchwärmen mit Restzeit auf beiden Displays, „Shots“ mit bis zu 20 Rezepten und den 10 neuesten Shots, Rezepte am Display anlegen, bearbeiten und löschen, mit Vorbrühen und womit der Bezug endet, Uhrzeit über das Internet oder von Hand, Mühle an einer Matter-Steckdose, zwei Funkwaagen verbunden, Brew Ratio als Ende des Bezugs, WLAN ohne Stromsparen, solange die Maschine an ist, Menüs „Geräte“ und „Wartung“ mit geführtem Rückspülen, Tastensperre, „Weitere Einstellungen“ mit QR-Code, eigenes WLAN zum Einrichten, Stromverbrauch in der App, MQTT, Kennwort, Updates über WLAN |
-| **Gerade in der Erprobung** | Stopp nach Gewicht: Der erste Kaffee damit lief noch über das Ziel hinaus, danach waren es 37,3 g bei Ziel 38 g. Neu und noch nicht erprobt: Ab „Hebel runter“ zählt die Waage nicht mehr mit. Brew Ratio mit zwei Waagen: Der erste Bezug ergab 36,6 g bei Ziel 35 g. Neu und noch nicht erprobt: die Seite „Dosis“ am großen Display und die Übernahme von selbst. Direktfunk zur Waage: verbunden, der Dauertest steht noch aus. Neu: Mit „Hebel hoch“ nullt sich eine Waage am Direktfunk selbst. Das geführte Rückspülen ist aufgespielt, an der Maschine aber noch nicht durchgespielt |
+| **Läuft an der Maschine** | Hauptplatine 1.18, ESP 0.4.16, kleines Display Version 7, großes Display 0.4.13 mit eigener Oberfläche: Vorbrühen, beide Heizungen zugleich (die Dampfheizung läuft beim Milchschäumen durch), Durchwärmen mit Restzeit auf beiden Displays, „Shots“ mit bis zu 20 Rezepten und den 10 neuesten Shots, Rezepte am Display anlegen, bearbeiten und löschen, mit Vorbrühen und womit der Bezug endet, Uhrzeit über das Internet oder von Hand, Mühle an einer Matter-Steckdose, zwei Funkwaagen verbunden, Brew Ratio als Ende des Bezugs, WLAN ohne Stromsparen, solange die Maschine an ist, Menüs „Geräte“ und „Wartung“ mit geführtem Rückspülen, Tastensperre, „Weitere Einstellungen“ mit QR-Code, eigenes WLAN zum Einrichten, Stromverbrauch in der App, MQTT, Kennwort, Updates über WLAN |
+| **Gerade in der Erprobung** | Stopp nach Gewicht: Der erste Kaffee damit lief noch über das Ziel hinaus, danach waren es 37,3 g bei Ziel 38 g. Neu und noch nicht erprobt: Ab „Hebel runter“ zählt die Waage nicht mehr mit. Brew Ratio mit zwei Waagen: Der erste Bezug ergab 36,6 g bei Ziel 35 g. Neu und noch nicht erprobt: der geführte Ablauf am großen Display mit mehreren Siebträgern. Er ist aufgespielt. Direktfunk zur Waage: verbunden, der Dauertest steht noch aus. Neu: Mit „Hebel hoch“ nullt sich eine Waage am Direktfunk selbst. Das geführte Rückspülen ist aufgespielt, an der Maschine aber noch nicht durchgespielt |
 | **Geplant** | Druck an der Brühgruppe messen und Druckprofile · Rezepte, die aus Bohnenmenge, Ausbeute und Zeit lernen und Mahlgrad oder Menge vorschlagen · überarbeitete Trägerplatine · ESP32 mit äußerer Antenne (Seeed XIAO ESP32-S3) |
 | **Bekannter Fehler** | Nach kurzem Aus und Ein bleibt der ESP32-S3-Zero manchmal beim Start hängen: keine App, kleines Display ohne Daten. Kaffee und Dampf laufen weiter. **Abhilfe:** ausschalten, 10 Sekunden warten, einschalten. Er hängt, bevor unsere Software läuft, die Ursache liegt sehr wahrscheinlich an der Beschaltung des Moduls. Eine Trägerplatine mit Entladewiderstand und der XIAO werden als Lösung erprobt |
 

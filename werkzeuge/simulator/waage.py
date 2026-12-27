@@ -309,6 +309,7 @@ class WaageRest:
         return nein(400, "Unbekannte Aktion", "eingabe")
 
 
+SIEBE_MAX = 6                         # NBR_SIEBE
 NACH_GEWICHT = ("gewicht", "zuerst", "verhaeltnis")
 
 
@@ -319,12 +320,56 @@ class WaageDosis:
     def __init__(self, kern=None):
         self.kern = kern
         self.ziel, self.suche_ab, self.funde, self.bis, self.seit = None, None, [], 0.0, None
-        self.leer = None
+        self.siebe = []                          # {"id", "name", "leer_g"}
         self.brutto, self.schlaeft, self.ruhig = 0.0, False, True      # stellt POST /sim {"aktion": "waage", "brutto": …}
 
     def _frei(self):
         m = self.kern.modell if self.kern else None
         return m is None or not m.standby and m.bezug_start_ms is None
+
+    def _sieb(self, g):
+        """Der Siebträger, der zu diesem Gewicht gehört: nbr_deuten() und nbr_leer() in n_brauen.c"""
+        live = getattr(self.kern, "waage_live", None)
+        r = self.kern.rezepte.aktiv if live else None
+        soll = (live._dosis_soll() if live else None) or 18
+        passt = live._dosis_passt if live else lambda n: 5 <= n <= 40
+        wunsch = next((s for s in self.siebe if r and s["id"] == r["sieb"]), None)
+        if wunsch and passt(g - wunsch["leer_g"]):
+            return wunsch
+        leer = [s for s in self.siebe if abs(g - s["leer_g"]) <= 5]
+        voll = [s for s in self.siebe if passt(g - s["leer_g"])]
+        if leer:
+            return min(leer, key=lambda s: abs(g - s["leer_g"]))
+        if voll:
+            return min(voll, key=lambda s: abs(g - s["leer_g"] - soll))
+        return wunsch or (self.siebe[0] if self.siebe else None)
+
+    def _sieb_setzen(self, b, weg):
+        """sieb() in main/waage_zwei.c"""
+        nr, name, g = b.get("id"), b.get("name"), b.get("g")
+        zahl = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        if nr is not None and not (zahl(nr) and nr == int(nr) and 1 <= nr <= 255):
+            return 422, "Eingabe ungültig", "id"
+        if "name" in b and not (isinstance(name, str) and 1 <= len(name) <= 16 and name.isprintable()):
+            return 422, "Name mit 1 bis 16 Zeichen", "name"
+        if "g" in b and not (zahl(g) and 50 <= g <= 2000):
+            return 422, "Leergewicht zwischen 50 und 2000 g", "g"
+        alt = next((s for s in self.siebe if s["id"] == nr), None)
+        if nr is not None and not alt:
+            return 404, "Diesen Siebträger gibt es nicht", "id"
+        if weg:
+            if not alt:
+                return 409, "Mehr Siebträger passen nicht", "voll"
+            self.siebe.remove(alt)
+        elif alt:
+            alt.update({k: v for k, v in (("name", name), ("leer_g", g and round(g, 1))) if v is not None})
+        elif name is None or g is None:
+            return 422, "Name und Leergewicht fehlen", "g"
+        elif len(self.siebe) >= SIEBE_MAX:
+            return 409, "Mehr Siebträger passen nicht", "voll"
+        else:
+            self.siebe.append({"id": max((s["id"] for s in self.siebe), default=0) + 1, "name": name, "leer_g": round(g, 1)})
+        return None
 
     def stand(self):
         if self.suche_ab is not None and time.monotonic() - self.suche_ab >= SUCHE_S:
@@ -335,10 +380,13 @@ class WaageDosis:
         self.seit = (self.seit or jetzt) if wiegt else None
         da = wiegt and jetzt - self.seit > 0.5
         wert = da and not self.schlaeft
-        netto = self.brutto - self.leer if self.leer and self.brutto > self.leer / 2 else self.brutto
+        sieb = self._sieb(self.brutto if wert else 0)
+        leer = sieb and sieb["leer_g"]
+        netto = self.brutto - leer if leer and self.brutto > leer / 2 else self.brutto
         return {"eingerichtet": z is not None, "name": z["name"] if z else None, "adresse": z["adresse"] if z else None, "art": z["art"] if z else None,
                 "zustand": "aus" if not z else "verbunden" if da else "verbindet" if wiegt else "ruht", "schlaeft": bool(da and self.schlaeft),
-                "brutto_g": round(self.brutto, 1) if wert else None, "netto_g": round(netto, 1) if wert else None, "leer_g": self.leer, "ruhig": wert and self.ruhig,
+                "brutto_g": round(self.brutto, 1) if wert else None, "netto_g": round(netto, 1) if wert else None, "leer_g": leer, "sieb": sieb and sieb["id"],
+                "siebtraeger": [dict(s) for s in self.siebe], "ruhig": wert and self.ruhig,
                 "sucht": self.suche_ab is not None, "gefunden": self.funde}
 
     def post(self, b):
@@ -352,20 +400,10 @@ class WaageDosis:
                 self.schlaeft = self.schlaeft and aktion != "an"
         elif aktion == "suchen":
             self.suche_ab = time.monotonic()
-        elif aktion == "leer" and "g" in b:      # eingetragen, geht auch ohne Waage
-            g = b["g"]
-            if g is not None and (isinstance(g, bool) or not isinstance(g, (int, float)) or not 50 <= g <= 2000):
-                return nein(422, "Leergewicht zwischen 50 und 2000 g", "g")
-            self.leer = g and round(g, 1)
-        elif aktion == "leer":
-            s = self.stand()
-            if not self.ziel:
-                return nein(409, "Die Waage ist nicht verbunden", "getrennt")
-            if not s["ruhig"]:
-                return nein(409, "Die Waage steht noch nicht still", "unruhig")
-            if s["brutto_g"] < 50:
-                return nein(409, "Es steht nichts auf der Waage", "leer")
-            self.leer = s["brutto_g"]
+        elif aktion in ("siebtraeger", "siebtraeger_loeschen"):
+            nicht = self._sieb_setzen(b, aktion != "siebtraeger")
+            if nicht:
+                return nein(*nicht)
         elif aktion == "einrichten":
             fund = next((f for f in self.funde if f["name"] == b.get("name") and b.get("art", f["art"]) == f["art"]), None)
             ip = b.get("adresse")
@@ -380,7 +418,7 @@ class WaageDosis:
                 return nein(409, "Diese Waage steht schon unter der Tasse", "doppelt")
             self.ziel = dict(fund) if fund else {"name": None, "adresse": ip, "art": b.get("art", "waage")}
         elif aktion == "entfernen":
-            self.ziel = None                     # das Leergewicht gehört zum Siebträger und bleibt
+            self.ziel = None                     # die Siebträger bleiben
         else:
             return nein(400, "Unbekannte Aktion", "eingabe")
         return 200, self.stand()

@@ -4,7 +4,7 @@
 import { einheit, istF, tWert, tZurueck } from "../einheiten.js";
 import { S, tText, esc, setHTML, zahl, uhr, datumKurz, api, toast } from "../app.js";
 import { EINST, einstHolen, einstLaden, vorbruehenKann, vorbruehenKurz, regelDa } from "../regel.js";
-import { ENDE, ENDE_INFO, endeArten, endeText } from "../waage.js";
+import { ENDE, ENDE_INFO, endeArten, endeText, waageDosisLaden, siebWahl } from "../waage.js";
 import { kommaFeld, kommaZahl } from "../komma.js";
 import { I, blatt, rezeptTeile, rezeptName, rezeptMarke, info, mitInfo, schalter, stepper, zielJetzt } from "../ui.js";
 import { halteBinden } from "../stellen.js";
@@ -170,22 +170,25 @@ function vorbrTeil(w) {
  *  Zeilen zeigen sie gleich mit. Ein älteres Rezept ohne eigene Wahl beginnt mit der, die bisher allgemein galt. */
 function endeTeil(v) {
   let wahl = v?.ende_art ?? S.regeln?.["shot.ende_art"] ?? "aus", b = null;
+  let siebe = [], sieb = v?.siebtraeger ?? null;   // Siebträger zu diesem Rezept, null = die Maschine erkennt ihn am Gewicht
   // Brew Ratio: Gespeichert werden Dosis und Ausbeute. Gerechnet wird mit dem ungerundeten Verhältnis, sonst wandert es beim Tippen
   let ratio = v?.dosis_g > 0 && v?.ausbeute_g > 0 ? v.ausbeute_g / v.dosis_g : null, rechnet = false;
   const feld = id => { const t = b ? b.querySelector(`#f-${id}`)?.value.trim().replace(",", ".") : v?.[id]; return t == null || t === "" || !(Number(t) > 0) ? null : Number(t); };
   const sub = a => a === "aus" ? tr("Von Hand") : endeText(a, feld("ausbeute_g"), feld("ziel_bis_s") ?? S.regeln?.["shot.ende_s"] ?? 35, feld("dosis_g"));
   const ratioFeld = () => ratio ? kommaFeld(Math.round(ratio * 100) / 100) : "", ratioBreit = t => Math.max(2, t.length) + .5 + "ch";   // so breit wie die Zahl: „1 :“ steht dicht davor
-  const ratioZeile = () => wahl !== "verhaeltnis" ? "" : `<div class="liste" style="margin-top:12px"><div class="zeile eingabe"><label class="titel" for="f-ratio">${tr("Verhältnis")}</label><span class="einheit-text" style="margin-left:auto">1 :</span><input id="f-ratio" class="textfeld" style="flex:0 0 ${ratioBreit(ratioFeld())}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${ratioFeld()}"></div></div>`;
+  const ratioZeile = () => wahl !== "verhaeltnis" ? "" : `<div class="liste" style="margin-top:12px"><div class="zeile eingabe"><label class="titel" for="f-ratio">${tr("Verhältnis")}</label><span class="einheit-text" style="margin-left:auto">1 :</span><input id="f-ratio" class="textfeld" style="flex:0 0 ${ratioBreit(ratioFeld())}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${ratioFeld()}"></div>${siebe.length ? `<div class="zeile eingabe"><label class="titel" for="f-siebtraeger">${tr("Siebträger")}</label><select id="f-siebtraeger" class="textfeld"><option value="">${tr("Automatisch")}</option>${siebWahl(siebe, sieb)}</select></div>` : ""}</div>`;
   const innen = () => `<div class="liste" data-feld="ende_art">${endeArten(wahl).map(a => `<button type="button" class="zeile tipp wlan-netz" data-ende-wahl="${a}" aria-pressed="${a === wahl}"><span class="links"><span class="titel">${ENDE[a]}</span><span class="sub">${esc(sub(a))}</span></span><span class="r kupfer">${a === wahl ? "✓" : ""}</span></button>`).join("")}<span class="f-fehler" role="alert"></span></div>${ratioZeile()}`;
   return {
     html: () => `<h2>${mitInfo(tr("Ende des Bezugs"), ENDE_INFO)}</h2><div id="f-ende">${innen()}</div>`,
     binden(bl) {
       b = bl;
       const neu = () => { bl.querySelector("#f-ende").innerHTML = innen(); };
+      waageDosisLaden().then(d => { siebe = d?.siebtraeger || []; if (d && !siebe.some(s => s.id === sieb)) sieb = null; if (siebe.length && wahl === "verhaeltnis") neu(); });
       const setze = (id, n) => { const f = bl.querySelector(`#f-${id}`); f.value = kommaFeld(Math.round(n * 10) / 10); rechnet = true; f.dispatchEvent(new Event("input", { bubbles: true })); rechnet = false; };
       bl.addEventListener("input", ev => {
         const id = ev.target.id, d = feld("dosis_g"), a = feld("ausbeute_g");
         if (rechnet) return;
+        if (id === "f-siebtraeger") { sieb = Number(ev.target.value) || null; return; }
         if (id === "f-ratio") {
           ev.target.style.flexBasis = ratioBreit(ev.target.value);
           const n = kommaZahl(ev.target.value);
@@ -212,7 +215,7 @@ function endeTeil(v) {
         neu();
       });
     },
-    werte: () => ({ ende_art: wahl, ende_s: null }),
+    werte: () => ({ ende_art: wahl, ende_s: null, siebtraeger: sieb }),
   };
 }
 

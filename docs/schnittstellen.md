@@ -120,7 +120,7 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | `POST /api/v1/matter` | `{"aktion": "zuruecksetzen"}` entfernt alle Controller. Nur Simulator: `koppeln_simulieren`, `befehl_simulieren`. Siehe unten |
 | `GET`, `POST /api/v1/muehle` | Mühle an der smarten Steckdose, `firmware/n/LIESMICH.md` „Mühle an der smarten Steckdose“ |
 | `GET`, `POST /api/v1/waage` | Funkwaage suchen, einrichten, tarieren, `firmware/n/LIESMICH.md` „Waage“ |
-| `GET`, `POST /api/v1/waage/dosis` | zweite Waage für den Siebträger und sein Leergewicht, `firmware/n/LIESMICH.md` „Zweite Waage“ |
+| `GET`, `POST /api/v1/waage/dosis` | zweite Waage und die Siebträger mit Leergewicht, `firmware/n/LIESMICH.md` „Zweite Waage“ |
 | `GET`, `POST /api/v1/regel/waage` | Livewerte der Waage und der laufende Bezug, siehe „Waage“ |
 | `GET`, `POST /api/v1/mqtt` | MQTT für Home Assistant und andere, `firmware/n/LIESMICH.md` „MQTT“ |
 | `GET`, `POST /api/v1/zugang` | freiwilliges Kennwort, `firmware/n/LIESMICH.md` „Kennwort“. Ist eines gesetzt, antworten Einrichten, Automatiken und Updates ohne Anmeldung mit 401 `kennwort`. Lesen und Bedienen bleiben frei |
@@ -235,6 +235,7 @@ Ein Rezept hält, was du einträgst. Was du nicht einträgst, ist `null`; Beispi
 - Fehler: 400 `{"fehler": "Rezept ungültig", "code": "ungueltig", "felder": {"kaffee_soll": "40 bis 100 °C"}}`, 404 `nicht_gefunden`, 409 `voll` (mehr als 20 Rezepte oder Speicher voll), 503 ohne Speicher.
 - `id` wird nie wiederverwendet. Wird das aktive Rezept gelöscht, ist `aktiv` `null`. Logbuch-Einträge behalten ihre `rezept_id`.
 - Ende des Bezugs: `ende_art` `null` (wie die Regel), `aus`, `gewicht`, `verhaeltnis` (Brew Ratio, ab 0.4.14), `zeit` oder `zuerst`, `ende_s` (3–180, `null` = wie die Regel). Zielgewicht ist `ausbeute_g`, das Verhältnis `ausbeute_g` ÷ `dosis_g`.
+- `siebtraeger` (ab 0.4.16): Nummer aus `waage/dosis` (1–255) oder `null` = am Gewicht erkennen.
 - Vorbrühen: `vorbruehen_an` `null` (beim Anwenden unverändert), `false` oder `true`; bei `true` sind `vorbruehen_ms` (500–8000) und `vorbruehen_pause_ms` (500–10000) Pflicht, ganze Millisekunden.
 
 **Anwenden** (`PUT rezepte/aktiv`, im Kern `nrz_anwenden`): stellt, was im Rezept steht, über die Absichten `soll_kaffee`/`soll_dampf`, die Einstellungen `vorbruehen_*` und die Regeln `shot.ziel_von_s`/`shot.ziel_bis_s` (`shot.warn_ab_s` rückt mit, wenn es sonst im Fenster läge). Die Antwort nennt den Stand, `GET rezepte` zeigt ihn, solange etwas offen ist oder fehlschlug:

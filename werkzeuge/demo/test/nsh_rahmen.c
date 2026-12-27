@@ -26,6 +26,7 @@ typedef struct {
     int gesenkt;                        // am Ende: Der Test der Demo füllt der Reihe nach
     int offen;                          // Seite 59 „Dosis“ steht: In den Worten von „Shot“ stehen ihre
     nsh_dosis_t dosis;
+    int start;                          // „Start“ neben KAFFEE
 } fall_t;
 
 #include "faelle.h"
@@ -109,7 +110,7 @@ int main(void)
         F = &FAELLE[i];
         nsh_lage_t l = {.da = true, .echt = true, .voll = F->n_rz >= 20, .sprache = (uint8_t)F->sprache, .fahrenheit = F->fahrenheit, .taste = F->taste, .gesenkt = F->gesenkt,
                         .ziel_von = (uint8_t)F->ziel_von, .ziel_bis = (uint8_t)F->ziel_bis, .anw_id = (uint32_t)F->rezept,
-                        .anw = (uint8_t)F->anw, .stellen = F->stellen, .dosis = F->dosis};
+                        .anw = (uint8_t)F->anw, .stellen = F->stellen, .dosis = F->dosis, .brauen = {.start = F->start}};
         static nsh_t s;
         memset(&s, 0, sizeof s);
         s.verlauf = F->verlauf, s.blatt = (uint8_t)F->blatt, s.rezept = (uint32_t)F->rezept, s.shot = (uint32_t)F->shot;

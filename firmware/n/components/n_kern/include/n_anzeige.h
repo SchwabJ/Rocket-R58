@@ -207,7 +207,7 @@ typedef enum {            // Bildersatz
 #define NANZ_VP_SPUELEN 0x3120
 #define NANZ_SPUELEN_WORTE 10
 #define NANZ_VP_SP_BILD 0x3130         // Seite 36: Kopien von NSH_SPUEL_SEITE ff. (Bild oder Zahl, Anweisung, Taste)
-#define NANZ_SP_BILD_WORTE 24          // Befehl, Anzahl, drei Pakete zu sieben Worten, Ende
+#define NANZ_SP_BILD_WORTE 31          // Befehl, Anzahl, vier Pakete zu sieben Worten, Ende. Auf 26 der geführte Kaffee (n_shots.c › nsh_brauen)
 // Seite 57: Ziffern als Basisgrafik (n_shots.h, zwölf Pakete), dahinter die Quelle (1 Internet, 2 manuell) und ob − und + zu sehen sind
 #define NANZ_VP_UHR 0x3D20
 #define NANZ_UHR_WORTE 32
@@ -384,6 +384,7 @@ typedef struct {
 } nanz_lage_t;
 
 // ------------------------------------------------------------------ Automat
+typedef enum { NANZ_BR_START = 0, NANZ_BR_WEITER, NANZ_BR_ABBRUCH } nanz_brauen_t;
 typedef struct {
     void *ctx;
     // wie n_regel_roh: falsch = nicht gesendet, im nächsten Takt noch einmal
@@ -405,6 +406,7 @@ typedef struct {
     void (*uhr_aendern)(void *ctx, int feld, int delta);                    // Tasten 206–215
     void (*waage_schalten)(void *ctx);                                      // Taste 144; NULL = keine Funkwaage
     void (*beruehrt)(void *ctx);                                            // jemand bedient das Display, nicht im Bezug
+    void (*brauen)(void *ctx, nanz_brauen_t tat);                           // geführter Kaffee: Taste 242, „Weiter“, Seite verlassen
 } nanz_anbindung_t;
 
 typedef enum { NANZ_BL_KAL = 0, NANZ_BL_WLAN, NANZ_BL_ZUSTAND, NANZ_BL_MUEHLE, NANZ_BL_ANZEIGEN, NANZ_BL_QRWLAN, NANZ_BL_SCHLUESSEL,
@@ -511,8 +513,9 @@ void nanz_kern_update(nanz_kern_t *a, bool neuer);
 void nanz_kern_muehle(nanz_kern_t *a, void *ctx, uint8_t (*stand)(void *ctx), void (*schalten)(void *ctx));
 // Funkwaage (main/waage_ws.c): ein- oder ausschalten, ebenso unter der Kern-Sperre und ohne zu warten
 void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool an));
-// Zweite Waage für die Seite „Dosis“ (main/waage_zwei.c). Beide warten nie auf Netz oder Flash; wunsch: nwz_wunsch_t, Rückgabe nwz_grund_t
-void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was));
+// Zweite Waage für die Seite „Dosis“ und den geführten Kaffee (main/waage_zwei.c), siebe: die Siebträger. Alle warten nie auf Netz oder Flash; wunsch: nwz_wunsch_t, Rückgabe nwz_grund_t
+void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was),
+                     void (*siebe)(void *ctx, nbr_siebe_t *l));
 void nanz_kern_frei(nanz_kern_t *a);   // nur für Tests: r und k dürfen danach nicht weiterlaufen
 
 #ifdef __cplusplus

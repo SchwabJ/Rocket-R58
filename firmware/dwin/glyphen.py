@@ -65,7 +65,7 @@ EXTRA = {"gross": ("0123456789,.\x80", {"g": 58, "f": "text", "fett": 0.6}), "ei
 WAAGE_SEITE, WAAGE_AB = 46, 80
 GLAS_X, GLAS_B, GLAS_Y, GLAS_LINIE = 50, 220, 206, 239   # schmaler als ohne Waage: Rechts daneben braucht „44,4“ bis zum Rand Luft
 REIHE_Y, REIHE_H, REIHE_TEILUNG = 422, 48, 152  # „Automatik“ links, − und + ab x 152
-# Geführtes Rückspülen (36, und genauso über 3 und 2): Auffangseiten wie oben, aber erst hinter den Fehlerseiten (60 + Nummer, bis 91).
+# Geführtes Rückspülen (36, und genauso über 3 und 2): Auffangseiten wie oben, aber erst hinter den Fehlerseiten (60 + Nummer, höchstens 88).
 # SPUEL_SEITE: je Anweisung ein Bild, drei untereinander; wo eine Zahl steht, gibt es keins. SPUEL_TEXT: je Sprache und Anweisung ein
 # Streifen, zehn untereinander. SPUEL_KNOPF: je Sprache „Start“ und „Weiter“. SPUEL_ZAHL: große Sekunden 1 bis 10, zwei nebeneinander.
 # SPUEL_STAND: die beiden Zähler von 36 nach 0 bis 10 Durchgängen, nebeneinander auf SPUEL_SEITE + 1. Eine Kopie der Seite 36 bringt nur ihr
@@ -78,8 +78,18 @@ SPUEL_STAND_X, SPUEL_STAND_Y, SPUEL_STAND_B, SPUEL_STAND_H, SPUEL_STAND_AB = 256
 SPUEL_ZIFFERN = ((260, 309), (260, 357))        # „Mit Reiniger“ und „Klar“, esp_sp_reiniger und esp_sp_klar
 SPUEL_B, SPUEL_H, SPUEL_G, SPUEL_BREIT = 160, 48, 34, 288       # Höhe Bild und Streifen, Schriftgröße und größte Breite
 SPUEL_KNOEPFE = ("Start", "Weiter")
+# Geführter Kaffee nach Brew Ratio (n_shots.c, liegt über Seite 26). BRAU_SEITE: Grund mit Pfeil, Titel und Linie. BRAU_BILD: Waage und Mühle
+# untereinander wie SPUEL_SEITE, darunter je Sprache „Start“ für die Hauptseite. BRAU_TEXTE: je Sprache und Anweisung ein Streifen, zwölf je
+# Seite. BRAU_ZAHL: Ziffern und Komma für das Gewicht; der ESP kopiert von jeder nur so viel, wie sie breit ist
+BRAU = {"waage": "Waage startet", "auflegen": "Auflegen", "mahlen": "Mahlen", "wiegen": "Kaffee wiegen", "wenig": "Zu wenig", "viel": "Zu viel",
+        "fehlt": "Waage fehlt"}
+BRAU_SEITE, BRAU_BILD, BRAU_TEXTE, BRAU_ZAHL = 45, 49, (50, 89, 90), 91
+BRAU_H, BRAU_JE = 40, 12                        # Höhe eines Streifens, Streifen je Seite
+BRAU_START_B, BRAU_START_H, BRAU_START_AB = 96, 40, 320        # drei nebeneinander
+BRAU_ZEICHEN, BRAU_STIL = "0123456789,.", {"g": 92, "f": "kaffee", "fett": True}
+BRAU_ZAHL_B, BRAU_ZAHL_H, BRAU_ZAHL_JE, BRAU_ZAHL_LINIE = 64, 96, 5, 72    # Zelle, Zellen je Reihe, Schriftlinie darin
 QUELLSEITEN = (LEISTE_SEITE, GESENKT_SEITE, *range(KNOPF_SEITE, KNOPF_SEITE + len(KNOEPFE)), *range(WAAGE_SEITE, WAAGE_SEITE + 3),
-               *range(SPUEL_SEITE, SPUEL_ZAHL + 1))
+               *range(SPUEL_SEITE, SPUEL_ZAHL + 1), BRAU_SEITE, BRAU_BILD, *BRAU_TEXTE, BRAU_ZAHL)
 MASSE = Path(__file__).resolve().parents[1] / "n/components/n_kern/include/n_glyphen.h"
 RAND = 4
 SCHWACH = 0.35
@@ -320,10 +330,53 @@ def spuel_seiten(cfg: dict, grund: Image.Image) -> dict[int, Image.Image]:
     return seiten
 
 
+def _brau_grund(cfg: dict) -> Image.Image:
+    lw = db.Leinwand(cfg, 320, 480, "grund")
+    lw.symbol("zurueck", 20, 20, 24, "text", 1.8)
+    lw.laeufe([{"t": "Brew Ratio", "g": 18, "f": "text", "fett": True}], 160, 40, "m")
+    lw.linie(20, 344, 299, 344)
+    return lw.bild()
+
+
+def _brau_start(cfg: dict, sprache: str) -> Image.Image:
+    lw, lauf = db.Leinwand(cfg, 320, 480, "grund"), {"t": wort(cfg, "Start", sprache), "g": 17, "f": "dunkel", "fett": True}
+    lw.rechteck(0, 2, BRAU_START_B, 36, 18, "kaffee")
+    while lw.lauf_breite([lauf]) > BRAU_START_B - 20:
+        lauf["g"] -= .5
+    lw.laeufe([lauf], BRAU_START_B / 2, 26, "m")
+    return lw.bild().crop((0, 0, BRAU_START_B, BRAU_START_H))
+
+
+def brau_ziffer(cfg: dict, z: str) -> tuple[Image.Image, int, int]:
+    """(Zelle, Ort der Tinte in der Zelle, ihre Breite)"""
+    im, dx, dy, _ = bild(cfg, ord(z), BRAU_STIL)
+    zelle = db.Leinwand(cfg, BRAU_ZAHL_B, BRAU_ZAHL_H, "grund").bild()
+    if im.width > BRAU_ZAHL_B or BRAU_ZAHL_LINIE + dy < 0 or BRAU_ZAHL_LINIE + dy + im.height > BRAU_ZAHL_H:
+        raise ValueError(f"„{z}“ passt nicht in seine Zelle")
+    zelle.paste(im, (0, BRAU_ZAHL_LINIE + dy))
+    return zelle, dx, im.width
+
+
+def brau_seiten(cfg: dict) -> dict[int, Image.Image]:
+    seiten = {s: db.Leinwand(cfg, 320, 480, "grund").bild() for s in (BRAU_BILD, *BRAU_TEXTE, BRAU_ZAHL)}
+    seiten[BRAU_SEITE] = _brau_grund(cfg)
+    for i, symbol in enumerate(("waage", "muehle")):
+        seiten[BRAU_BILD].paste(_spuel_bild(cfg, symbol), (0, SPUEL_B * i))
+    for i, s in enumerate(LEISTE_SPRACHEN):
+        seiten[BRAU_BILD].paste(_brau_start(cfg, s), (BRAU_START_B * (i % 3), BRAU_START_AB + BRAU_START_H * (i // 3)))
+        for j, text in enumerate(BRAU.values()):
+            n = len(BRAU) * i + j
+            seiten[BRAU_TEXTE[n // BRAU_JE]].paste(_spuel_text(cfg, text, s).crop((0, 6, 320, 6 + BRAU_H)), (0, BRAU_H * (n % BRAU_JE)))
+    for i, z in enumerate(BRAU_ZEICHEN):
+        seiten[BRAU_ZAHL].paste(brau_ziffer(cfg, z)[0], (BRAU_ZAHL_B * (i % BRAU_ZAHL_JE), BRAU_ZAHL_H * (i // BRAU_ZAHL_JE)))
+    return seiten
+
+
 def quellseiten(cfg: dict, bilder: dict) -> dict[int, Image.Image]:
     """Alle Seiten, von denen das Display nur kopiert. bilder: ihre Bilder als Auffangseiten"""
     return {LEISTE_SEITE: leisten_seite(cfg, bilder[LEISTE_SEITE]), GESENKT_SEITE: gesenkt_seite(cfg, bilder[GESENKT_SEITE]),
-            **{KNOPF_SEITE + i: knopf_seite(cfg, z, bilder[KNOPF_SEITE + i]) for i, z in enumerate(KNOEPFE)}, **waage_seiten(cfg), **spuel_seiten(cfg, bilder[36])}
+            **{KNOPF_SEITE + i: knopf_seite(cfg, z, bilder[KNOPF_SEITE + i]) for i, z in enumerate(KNOEPFE)}, **waage_seiten(cfg), **spuel_seiten(cfg, bilder[36]),
+            **brau_seiten(cfg)}
 
 
 def extra(cfg: dict) -> list[tuple]:
@@ -427,7 +480,16 @@ def masse(cfg: dict) -> str:
             f"#define NSH_SPUEL_SEITE {SPUEL_SEITE}\n#define NSH_SPUEL_B {SPUEL_B}\n#define NSH_SPUEL_TEXT {SPUEL_TEXT}\n"
             f"#define NSH_SPUEL_H {SPUEL_H}\n#define NSH_SPUEL_KNOPF {SPUEL_KNOPF}\n"
             f"#define NSH_SPUEL_ZAHL {SPUEL_ZAHL}\n#define NSH_SPUEL_ZAHL_B {SPUEL_ZAHL_B}\n#define NSH_SPUEL_ZAHL_H {SPUEL_ZAHL_H}\n"
-            + "".join(f"#define NSH_SPUEL_STAND_{k} {v}\n" for k, v in (("X", SPUEL_STAND_X), ("Y", SPUEL_STAND_Y), ("B", SPUEL_STAND_B), ("H", SPUEL_STAND_H), ("AB", SPUEL_STAND_AB))))
+            + "".join(f"#define NSH_SPUEL_STAND_{k} {v}\n" for k, v in (("X", SPUEL_STAND_X), ("Y", SPUEL_STAND_Y), ("B", SPUEL_STAND_B), ("H", SPUEL_STAND_H), ("AB", SPUEL_STAND_AB)))
+            + "\n// Geführter Kaffee: Grund, Bilder (Waage, Mühle) mit den Tasten „Start“ darunter, Anweisungen je Sprache, Ziffern für das Gewicht\n"
+            f"typedef enum {{ {', '.join('NSH_BR_' + z.upper() for z in BRAU)}, NSH_BR_N }} nsh_brau_t;\n"
+            f"#define NSH_BRAU_SEITE {BRAU_SEITE}\n#define NSH_BRAU_BILD {BRAU_BILD}\n#define NSH_BRAU_TEXTE {{{', '.join(map(str, BRAU_TEXTE))}}}\n"
+            f"#define NSH_BRAU_H {BRAU_H}\n#define NSH_BRAU_JE {BRAU_JE}\n"
+            f"#define NSH_BRAU_START_B {BRAU_START_B}\n#define NSH_BRAU_START_H {BRAU_START_H}\n#define NSH_BRAU_START_AB {BRAU_START_AB}\n"
+            f"#define NSH_BRAU_ZAHL {BRAU_ZAHL}\n#define NSH_BRAU_ZAHL_B {BRAU_ZAHL_B}\n#define NSH_BRAU_ZAHL_H {BRAU_ZAHL_H}\n"
+            f"#define NSH_BRAU_ZAHL_JE {BRAU_ZAHL_JE}\n#define NSH_BRAU_ZAHL_LINIE {BRAU_ZAHL_LINIE}\n#define NSH_BRAU_ZEICHEN \"{BRAU_ZEICHEN}\"\n"
+            f"static const nsh_glyphe_t NSH_BRAU_ZIFFER[{len(BRAU_ZEICHEN)}] = {{"
+            + ",".join(f"{{{b.width},{dx},{dy},{round(vor * 8)}}}" for b, dx, dy, vor in (bild(cfg, ord(z), BRAU_STIL) for z in BRAU_ZEICHEN)) + "};\n")
 
 
 def quelle_cfg() -> dict:

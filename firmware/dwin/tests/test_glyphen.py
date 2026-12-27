@@ -411,14 +411,14 @@ class NichtsZugedeckt(unittest.TestCase):
 
 class Tafel(unittest.TestCase):
     def test_grau_reicht_fuer_die_woerter(self):
-        """Was n_shots.c grau setzt, sind Ziffern, Datum, das Wort vor dem Namen, „Ohne Rezept“, das Ende auf 99 und der Stand auf „Dosis“"""
+        """Was n_shots.c grau setzt, sind Ziffern, Datum, das Wort vor dem Namen, „Ohne Rezept“, das Ende auf 99 der Stand auf „Dosis“ und die kleine Zeile bei Brew Ratio"""
         import re
         quelle = (HIER.parents[1] / "n/components/n_kern/src/n_shots.c").read_text()
         for name in ("GESPEICHERT", "ZIEL", "OHNE_REZEPT", "VON_HAND", "GEWICHT", "ZEIT", "BEIDES", "VOLL", "LAUT_REZEPT", "KEINE_ZWEITE", "VERBINDET", "NICHT_DA", "WAAGE_AUS",
-                     "AUFSTELLEN", "FUELLEN", "ERST_LEER", "PASST_NICHT", "UNRUHIG", "ERST_VERWENDEN"):
+                     "AUFSTELLEN", "FUELLEN", "ERST_LEER", "PASST_NICHT", "UNRUHIG", "ERST_VERWENDEN", "LEER_LASSEN", "LEEREN", "WIEDER_AUF", "NACHMAHLEN", "WENIGER", "MENGE_REZEPT", "TAMPERN"):
             woerter = re.search(r"\[W_%s\] = \{(.*?)\}" % name, quelle).group(1)
             self.assertLessEqual(set(re.sub(r'[", ]', "", woerter)), {gl.zeichen(c) for c in gl.NUR_GRAU}, name)
-        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 16, "neue graue Texte: NUR_GRAU prüfen")
+        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 18, "neue graue Texte: NUR_GRAU prüfen")
 
     def test_tafel_im_esp_ist_aktuell(self):
         e = subprocess.run([sys.executable, "-B", str(HIER.parent / "glyphen.py"), "--pruefen"], capture_output=True, text=True, check=False)

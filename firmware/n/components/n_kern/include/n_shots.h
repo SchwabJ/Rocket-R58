@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "n_brauen.h"
 #include "n_waage_stand.h"
 
 #ifdef __cplusplus
@@ -48,6 +49,12 @@ extern "C" {
 #define NSH_WERTE_ENDE 33
 #define NSH_WERTE_NAME 45
 #define NSH_FW_BEZUG_TASTEN 0x0110      // Hauptplatine 1.16: Tasten ab 216 kommen auch im Bezug beim ESP an
+// Geführter Kaffee nach Brew Ratio (n_brauen.h): liegt als Kopie der ganzen Seite über „Shots“, denn deren Pfeil führt schon zur Hauptseite.
+// Bild und Taste in den Worten 0x3130 (n_anzeige.h › NANZ_VP_SP_BILD), die Ziffern des Gewichts in eigenen, die Texte in denen der Liste
+#define NSH_VP_BRAU_ZAHL 0x3150
+#define NSH_WORTE_BRAU 31               // Befehl, Anzahl, vier Pakete zu sieben Worten, Ende
+#define NSH_BL_BRAU 7                   // so viele Pakete der Liste: Der Rest bleibt, wie er ist, die Anzahl im Kopf schließt ihn aus
+#define NSH_T_START 242                 // Hauptseite, rechts neben KAFFEE
 #define NSH_BL_LISTE 10                 // Blöcke zu zehn Paketen; der erste trägt dazu Befehl und Anzahl
 #define NSH_BL_REZEPT 8
 #define NSH_BL_SHOT 6
@@ -61,7 +68,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
                NSH_B_SCHALTER = NSH_B_SHOT + NSH_BL_SHOT, NSH_B_STERNE, NSH_B_ZIEL, NSH_B_LEISTE, NSH_B_KNOEPFE, NSH_B_NEU,
                NSH_B_DOSIS_KNOPF, NSH_B_ENDE_WORT,
                NSH_B_WAAGE, NSH_B_WAAGE_TEXT, NSH_B_ENDE = NSH_B_WAAGE_TEXT + NSH_BL_WAAGE,
-               NSH_B_WERTE, NSH_B_ANZAHL = NSH_B_WERTE + NSH_BL_WERTE } nsh_block_t;
+               NSH_B_WERTE, NSH_B_BRAU_ZAHL = NSH_B_WERTE + NSH_BL_WERTE, NSH_B_ANZAHL } nsh_block_t;
 
 // ------------------------------------------------------------------ Seiten und Tasten
 #define NSH_S_LISTE 26
@@ -98,7 +105,8 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
     X(SH_REZEPT,  0x3B40, 242, "31")                                                                                         \
     X(SH_SHOT,    0x3C40, 182, "33, 59")                                                                                       \
     X(SH_WAAGE,   0x3E00, 31, "3")                /* Bezug mit Waage */                                                      \
-    X(SP_BILD,    0x3130, 24, "36")               /* Rückspülen: Anweisung und Taste (n_anzeige_wartung.c) */               \
+    X(SP_BILD,    0x3130, 31, "26, 36")           /* Rückspülen und geführter Kaffee: Anweisung und Taste */                 \
+    X(SH_BRAU_ZAHL, 0x3150, 31, "26")                                                                                         \
     X(SH_WAAGE_TEXT, 0x3E40, 122, "3")                                                                                       \
     X(SH_DOSIS_KNOPF, 0x3D90, 10, "59")                                                                                      \
     X(SH_ENDE_WORT, 0x3EC0, 32, "58")                                                                                        \
@@ -190,6 +198,17 @@ typedef struct {                        // Seite „Dosis“: Kaffeemehl auf der
     uint16_t dosis_dg, ziel_dg;         // was für den nächsten Kaffee gilt, 0 = nichts
 } nsh_dosis_t;
 
+typedef struct {                        // Geführter Kaffee nach Brew Ratio
+    uint8_t stand;                      // nbr_stand_t, NBR_AUS = läuft nicht
+    int8_t zu;                          // zu wenig (−1) oder zu viel (1) Kaffee
+    bool gewogen;                       // dosis_dg liegt fest
+    bool passt;                         // netto_dg liegt nahe genug an soll_dg
+    bool start;                         // die Taste auf der Hauptseite steht da
+    uint16_t soll_dg, raus_dg;          // laut Rezept: Kaffee und in der Tasse
+    uint16_t netto_dg, dosis_dg, ziel_dg;   // auf der Waage; festgelegt und was daraus in der Tasse wird
+    char name[NSH_NAME_MAX];            // erkannter Siebträger, "" = unbekannt
+} nsh_brauen_t;
+
 typedef struct {                        // Seite 99: das gewählte Rezept, ohne Wahl das aktive, sonst allgemein
     uint16_t w[NSH_W_ANZAHL];           // 0,1 g, 0,1 g, s, s, °C, ms, ms; 0 = nicht gesetzt, bei Vorbrühen aus
     uint8_t ende_art;                   // wie nsh_waage_t.art
@@ -214,6 +233,7 @@ typedef struct {                        // Teil der Lage, billig zu lesen (kein 
     nsh_waage_t waage;
     nsh_stellen_t stellen;
     nsh_dosis_t dosis;
+    nsh_brauen_t brauen;
 } nsh_lage_t;
 
 typedef struct {                        // NULL = dieser Teil fehlt
@@ -273,6 +293,11 @@ typedef struct {                        // Zustand, liegt in nanz_t
     uint8_t st_sprache;
     nsh_stellen_t stellen;
     uint16_t werte[NSH_G_WORTE(NSH_BL_WERTE)];
+    // Geführter Kaffee: steht auf 26, bis die Seite wechselt, auch wenn er schon zu Ende ist
+    bool br_an;
+    uint8_t br_sprache;
+    nsh_brauen_t br;                    // womit gerechnet wurde
+    uint16_t br_bild[NSH_WORTE_BRAU], br_zahl[NSH_WORTE_BRAU], br_text[NSH_G_WORTE(NSH_BL_BRAU)];
 } nsh_t;
 
 struct nsh_umgebung {                   // was n_shots von n_anzeige.c braucht
@@ -293,6 +318,7 @@ void nsh_uhr(uint16_t *w, bool manuell, bool gueltig, const uint16_t feld[5]);
 // Für die Anleitung zum Rückspülen: einen Ausschnitt an die Reihe w hängen, eine Zahl mit „s“ in großen Ziffern mittig setzen
 void nsh_kopie(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_y);
 void nsh_kopie_nach(uint16_t *w, int seite, int x0, int y0, int x1, int y1, int nach_x, int nach_y);
+void nsh_brauen(nsh_t *s, const nsh_lage_t *l, bool an);   // geführter Kaffee auf 26: an, neu rechnen oder weg
 void nsh_werte(const nsh_t *s, const nsh_lage_t *l, nsh_block_t b, uint16_t *w);
 
 #ifdef __cplusplus

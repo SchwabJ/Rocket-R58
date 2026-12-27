@@ -2,7 +2,7 @@
 // darunter drei Gruppen wie im Entwurf A_app_einstellungen.png: Maschine (Temperaturen und Eco, Wasser und Bezug),
 // An der Maschine (Display, Licht, Töne, Mini-Display) und Erinnerungen, System (Verbindungen, Technik und Service,
 // Sichern und Handbuch). Alles Technische liegt eine Ebene tiefer in „Technik und Service“.
-import { S, esc, setHTML, api, absichtSenden, laufendFuer, AUSSEHEN, darfSenden, ohneDisplay, abfrageTakt } from "../app.js";
+import { S, esc, setHTML, api, absichtSenden, laufendFuer, AUSSEHEN, darfSenden, ohneDisplay, abfrageTakt, zeitplanStand } from "../app.js";
 import { regelDa, ersatzDa, originalDa, lichtDa } from "../regel.js";
 import { DREH, SYMBOL, gruppenKopf } from "../ui.js";
 import { link } from "./gruppe.js";
@@ -33,7 +33,8 @@ export default function seite() {
     return [
       liste("", [link("#/aussehen", tr("Aussehen"), `${tr("App {a}", { a: name("web.aussehen") })}${ohneDisplay() ? "" : ` · ${tr("Display {a}", { a: name("anzeige.aussehen") })}`}`, SYMBOL.palette),
         S.rdef["anzeige.temperatur"] && link("#/region", tr("Region"), `${einheit()} · ${druckEinheit()}`, SYMBOL.welt)]),
-      liste(tr("Maschine"), [link("#/temperaturen", tr("Temperaturen und Eco"), darfSenden() ? tr("Soll, Aufheizen, Absenken, Standby") : tr("Soll"), SYMBOL.thermo),
+      liste(tr("Maschine"), [darfSenden() && link("#/zeitplan", tr("Zeitplan"), zeitplanStand().text, SYMBOL.kalender),
+        link("#/temperaturen", tr("Temperaturen und Eco"), darfSenden() ? tr("Soll, Aufheizen, Absenken, Standby") : tr("Soll"), SYMBOL.thermo),
         da && darfSenden() && link("#/wasser", tr("Wasser und Bezug"), er ? tr("Füllen, Pumpe, Spülen") : tr("Füllen, Bezug, Pumpe"), SYMBOL.tropfen)]),
       liste(tr("Gerät"), [amGeraet.length && link("#/an-der-maschine", tr("An der Maschine"), amGeraet.join(", "), SYMBOL.display),
         link("#/muehle", tr("Mühle"), !muehle ? "" : !muehle.eingerichtet ? tr("nicht eingerichtet") : muehle.anzeige === 3 ? tr("antwortet nicht") : muehle.anzeige === 2 ? tr("An") : tr("Aus"), SYMBOL.muehle),

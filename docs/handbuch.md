@@ -146,7 +146,7 @@ Im selben WLAN unter rocket.local. Vier Reiter:
 
 - **Sprache:** unter Einstellungen › Region oder am großen Display unter Region. Sie gilt überall zugleich: großes Display, kleines Display (ab Version 5) und App. Einige Seiten des großen Displays, zum Beispiel Menü und Wartung, wechseln erst im nächsten Standby. Das dauert rund eine Minute, das Display zeigt solange „Software wird aktualisiert“. Schaltest du dabei ein, geht das vor, und der Rest folgt im nächsten Standby.
 - **Einheiten:** unter Einstellungen › Region °C oder °F (App und großes Display) und bar oder psi (App), unabhängig von der Sprache.
-- **Zeitplan:** Pläne nach Wochentagen und „Abwesend“. Ab Werk gibt es keine. Der Kalender am großen Display gehört dazu.
+- **Zeitplan** (Maschine, Schaltfläche mit dem Kalender, oder Einstellungen › Zeitplan): Pläne nach Wochentagen und „Abwesend“. Ab Werk gibt es keine. Der Kalender am großen Display gehört dazu.
 - **Strom:** Verbrauch heute und der letzten Tage, mit Strompreis auch in Euro. Die Werte sind aus der Heizleistung geschätzt, die Platine misst keinen Strom.
 - **Technik und Service:** Software, Einrichtung, Fehler, Diagnose, Service und Regler.
 

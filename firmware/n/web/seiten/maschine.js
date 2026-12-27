@@ -3,7 +3,7 @@
 // (Kaffee und Dampf, Dampfkessel, ECO, Soll des aktiven Rezepts). Die Einrichtung steht oben als Banner, solange sie offen ist.
 // Der Temperaturverlauf liegt nur im Reiter „Verlauf“. Fehler: Titel, Text und was zu tun ist, ohne Knopf.
 import { einheit } from "../einheiten.js";
-import { S, tZahl, tText, sollBereich, esc, setHTML, zahl, uhr, tagText, w, api, absichtSenden, laufendFuer, ausstehend, toast, aussehen, nieVerbunden, darfSenden, ohneDisplay, abfrageTakt } from "../app.js";
+import { S, tZahl, tText, sollBereich, esc, setHTML, zahl, uhr, tagText, zeitplanStand, w, api, absichtSenden, laufendFuer, ausstehend, toast, aussehen, nieVerbunden, darfSenden, ohneDisplay, abfrageTakt } from "../app.js";
 import { breiteVon } from "../diagramm.js";
 import { fehlerKarte as regelFehlerKarte, einrichtungKarte, quittierKlick, netzZeile, regel as regelBlock, regelDa, originalDa, zustandNr } from "../regel.js";
 import { platineSeiten, fehlerHinweis, fehlerLaden, fehlerMarke } from "../platine_fehlerstand.js";
@@ -336,12 +336,7 @@ export default function seite() {
     return ausstehend("standby") ? `<button class="knopf" disabled>${DREH}${tr("Geht in Standby …")}</button>` : `<button class="knopf" data-knopf="standby">${I.mond}${tr("Standby")}</button>`;
   }
   function zeitplanZeile() {
-    const p = w("plan.naechster"), aktivPl = S.zustand?.absichten?.zeitplan_aktiv?.aktuell;
-    const ab = S.zustand?.absichten?.abwesend_bis?.aktuell;
-    const r = ab ? "pausiert" : aktivPl === false ? "aus" : p ? `${erst(tagText(p.ms, ms()))} ${uhr(p.zeit)}` : S.zustand ? tr("kein Plan") : "";
-    // Kurzform für die Pille in Crema (B): der Termin, sonst der Stand in einem Wort
-    const kurz = ab ? tr("Pausiert") : aktivPl === false ? tr("Plan aus") : p ? r : S.zustand ? tr("Kein Plan") : "";
-    return zeitplanBaustein({ text: r, kurz, href: "#/zeitplan" });   // Ziel steht hier, die Seite verlinkt ihre Unterseite
+    return zeitplanBaustein({ ...zeitplanStand(), href: "#/zeitplan" });   // Ziel steht hier, die Seite verlinkt ihre Unterseite
   }
 
   // ---------------------------------------------------------------- Zusammensetzen

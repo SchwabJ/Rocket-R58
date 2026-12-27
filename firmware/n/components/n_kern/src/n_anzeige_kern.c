@@ -244,6 +244,10 @@ struct nanz_kern {
     void *zwei_ctx;
     void (*zwei_stand)(void *ctx, nwz_stand_t *s);
     uint8_t (*zwei_wunsch)(void *ctx, uint8_t was);
+    void (*zwei_siebe)(void *ctx, nbr_siebe_t *l);
+    nbr_t br;                          // geführter Kaffee nach Brew Ratio
+    nbr_siebe_t siebe;
+    int64_t br_ms, br_eben_ms, br_da_ms;   // zuletzt gerechnet, zuletzt um das Gewicht gebeten, Maschine zuletzt gehört
     int64_t zwei_ms;                   // „Dosis“ steht: zuletzt um das Gewicht gebeten
     uint8_t waage, waage_wunsch;       // zuletzt sicher bekannt bzw. getippt: 1 aus, 2 an, 0 = nichts
     int64_t waage_ms, waage_wunsch_ms;
@@ -419,6 +423,7 @@ static uint8_t waage_taste(nanz_kern_t *a)
 static void shots_lage(const n_kern_t *k, nsh_lage_t *l);
 static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *l);
 static void dosis_lage(const nanz_kern_t *a, nsh_dosis_t *d);
+static void brauen_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_brauen_t *x);
 static void stellen_lage(nanz_kern_t *a, nsh_stellen_t *x);
 static void cb_lage(void *ctx, nanz_lage_t *l)
 {
@@ -473,6 +478,7 @@ static void cb_lage(void *ctx, nanz_lage_t *l)
     shots_lage(a->k, &l->shots);
     waage_lage(a, l, &l->shots.waage);
     dosis_lage(a, &l->shots.dosis);
+    brauen_lage(a, l, &l->shots.brauen);
     stellen_lage(a, &l->shots.stellen);
     n_uhr_lage_t uhr;
     n_uhr_lage(a->k, a->k->ms, &uhr);
@@ -1111,6 +1117,78 @@ static void dosis_takt(nanz_kern_t *a)
 }
 
 // „Automatik“ und − + im Bezug gelten nur für diesen
+// ------------------------------------------------------------------ Geführter Kaffee nach Brew Ratio (n_brauen.c)
+#define BR_TAKT_MS 100
+#define BR_LUECKE_MS 5000              // so lange darf die Hauptplatine schweigen
+
+static bool ratio(n_kern_t *k) { return nwk_ende_art(k, nrz_aktiv(k)) == NWG_ART_VERHAELTNIS; }
+
+static void brauen_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_brauen_t *x)
+{
+    n_kern_t *k = a->k;
+    memset(x, 0, sizeof *x);
+    if (!a->zwei_stand || !a->zwei_wunsch || !ratio(k)) return;
+    nwz_stand_t s = {0};
+    a->zwei_stand(a->zwei_ctx, &s);
+    // Aufgeheizt und durchgewärmt: Sonst steht an der Stelle die Restzeit
+    x->start = s.lage != NWZ_S_KEINE && n->verbunden && !n->shots.gesenkt && (n->durch == 3 || !n->durch) && !k->l.reinigung_an;
+    const nbr_t *b = &a->br;
+    if (!b->stand) return;
+    const nrz_rezept_t *rz = nrz_aktiv(k);
+    nwk_anzeige_t w;
+    nwk_anzeige(k, &w);
+    x->stand = b->stand, x->zu = b->zu;
+    x->gewogen = b->gewogen && w.dosis_gewogen;
+    nwk_sieb(k, &x->soll_dg);
+    x->raus_dg = rz && rz->ausbeute ? (uint16_t)rz->ausbeute : dg(nk_regel_zahl(k, "shot.ausbeute_g", NAN));
+    if (b->stand == NBR_WIEGEN) x->netto_dg = dg(b->netto_cg / 100.0), x->passt = nbr_passt(b->netto_cg, x->soll_dg);
+    if (x->gewogen) x->dosis_dg = dg(w.dosis_g), x->ziel_dg = dg(w.ziel_cg / 100.0);
+    if (b->sieb >= 0 && b->sieb < a->siebe.n) n_kopieren(x->name, sizeof x->name, a->siebe.s[b->sieb].name);
+}
+
+static void brauen_tun(nanz_kern_t *a, int tun)
+{
+    if (tun & NBR_T_AN) a->zwei_wunsch(a->zwei_ctx, NWZ_W_AN);
+    if (tun & NBR_T_DOSIS) nwk_dosis(a->k, a->br.dosis_cg / 100.0);
+    if (tun & NBR_T_AUS) a->zwei_wunsch(a->zwei_ctx, NWZ_W_AUS);
+    if (tun & NBR_T_MUEHLE && a->muehle_stand && a->muehle_schalten && a->muehle_stand(a->muehle_ctx) == 1) a->muehle_schalten(a->muehle_ctx);
+}
+
+static void cb_brauen(void *ctx, nanz_brauen_t tat)
+{
+    nanz_kern_t *a = ctx;
+    if (!a->zwei_wunsch) return;
+    if (tat == NANZ_BR_START) {
+        nwk_dosis(a->k, NAN);          // die vorige gilt nicht mehr
+        nbr_start(&a->br, a->jetzt_ms);
+        a->br_ms = a->br_eben_ms = INT64_MIN / 2;
+        a->br_da_ms = a->jetzt_ms;
+    } else if (tat == NANZ_BR_WEITER) nbr_weiter(&a->br, a->jetzt_ms);
+    else brauen_tun(a, nbr_ende(&a->br));
+}
+
+static void brauen_takt(nanz_kern_t *a)
+{
+    const int64_t ms = a->jetzt_ms;
+    if (!a->br.stand || ms - a->br_ms < BR_TAKT_MS) return;
+    a->br_ms = ms;
+    if (ms - a->br_eben_ms >= 1000) {
+        a->br_eben_ms = ms;
+        a->siebe.n = 0;
+        if (a->zwei_siebe) a->zwei_siebe(a->zwei_ctx, &a->siebe);
+        a->zwei_wunsch(a->zwei_ctx, NWZ_W_HALTEN);
+    }
+    nbr_ein_t e = {.ms = ms, .siebe = &a->siebe};
+    a->zwei_stand(a->zwei_ctx, &e.w);
+    e.wunsch = nwk_sieb(a->k, &e.soll_dg);
+    nwk_maschine_t m;
+    const bool da = n_waage_maschine(a->k, &m) && eigene_software(a);
+    if (da) a->br_da_ms = ms;
+    e.hebel = da && (m.hebel || m.bezug);
+    e.bereit = ratio(a->k) && (da ? !m.standby : ms - a->br_da_ms < BR_LUECKE_MS);
+    brauen_tun(a, nbr_takt(&a->br, &e));
+}
+
 static void cb_sh_von_hand(void *ctx) { nwk_von_hand(((nanz_kern_t *)ctx)->k); }
 static void cb_sh_gramm(void *ctx, int richtung) { nwk_ziel_schritt(((nanz_kern_t *)ctx)->k, richtung); }
 
@@ -1182,7 +1260,7 @@ nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
                                         {NULL, cb_sh_liste, cb_sh_rezept, cb_sh_shot, cb_sh_verwenden, cb_sh_standard,
                                          cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel, cb_sh_neu, cb_sh_loeschen,
                                          cb_sh_dosis, cb_sh_dosis_nehmen, cb_sh_dosis_leer, cb_sh_dosis_an},
-                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt};
+                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt, cb_brauen};
     nanz_kern_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
     a->k = k;
@@ -1222,6 +1300,7 @@ void nanz_kern_takt(nanz_kern_t *a, int64_t ms)
     stellen_takt(a);
     vorbr_takt(a);
     dosis_takt(a);
+    brauen_takt(a);
     nanz_takt(&a->n, ms);
 }
 
@@ -1245,12 +1324,14 @@ void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool
     a->waage_schalten = schalten;
 }
 
-void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was))
+void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was),
+                     void (*siebe)(void *ctx, nbr_siebe_t *l))
 {
     if (!a) return;
     a->zwei_ctx = ctx;
     a->zwei_stand = stand;
     a->zwei_wunsch = wunsch;
+    a->zwei_siebe = siebe;
 }
 
 void nanz_kern_frei(nanz_kern_t *a) { free(a); }

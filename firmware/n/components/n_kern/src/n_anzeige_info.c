@@ -165,6 +165,7 @@ bool nanz_info_halten(const nanz_t *n)
 {
     const int64_t ms = n->jetzt_ms;
     if (n->seite == NANZ_S_SPERRE) return n->gesperrt;
+    if (n->seite == NSH_S_LISTE) return n->sh.br_an && n->lage.shots.brauen.stand;     // mahlen dauert
     if (n->seite == NANZ_S_EINRICHTEN) return (n->lage.hotspot || n->wechsel) && ms - n->seit_ms < HALTEN_SEITE27_MS;
     return n->seite == NANZ_S_INFO && n->koppelt && ms - n->koppelt_ms < HALTEN_KOPPELN_MS;
 }

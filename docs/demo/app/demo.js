@@ -606,7 +606,7 @@
   }
 
   // ================================================================ Rezepte und Logbuch
-  const FELDER_R = ["kurzname", "bohne", "roester", "roestdatum", "getraenk", "mahlgrad", "notiz", "dosis_g", "ausbeute_g", "ziel_von_s", "ziel_bis_s", "kaffee_soll", "dampf_soll", "ende_art", "ende_s"];
+  const FELDER_R = ["kurzname", "bohne", "roester", "roestdatum", "getraenk", "mahlgrad", "notiz", "dosis_g", "ausbeute_g", "ziel_von_s", "ziel_bis_s", "kaffee_soll", "dampf_soll", "ende_art", "ende_s", "siebtraeger"];
   function rezeptPruefen(r) {
     const f = {};
     if (!String(r.kurzname || "").trim()) f.kurzname = "Pflichtfeld";
@@ -822,12 +822,19 @@
     if (r === "logbuch" || r.startsWith("logbuch/")) return logbuchWeg(m, rest("logbuch"), k, q);
     if (r === "muehle") return muehleWeg(m, k);
     if (r === "waage") return waageWeg(m, k);
-    if (r === "waage/dosis") {            // keine zweite Waage: ohne „gefunden“ blendet die Oberfläche sie aus. Das Leergewicht geht
-      if (m === "POST" && k?.aktion === "leer" && "g" in k) {
-        if (k.g !== null && !(k.g >= 50 && k.g <= 2000)) return [422, { fehler: "Leergewicht zwischen 50 und 2000 g", code: "g" }];
-        S.waage.leer = k.g; speichern();
-      } else if (m !== "GET") return nicht();
-      return gut({ eingerichtet: false, leer_g: S.waage.leer ?? null });
+    if (r === "waage/dosis") {            // keine zweite Waage: ohne „gefunden“ blendet die Oberfläche sie aus. Die Siebträger gehen
+      const l = S.waage.siebe ||= [], alt = l.find(s => s.id === k?.id);
+      if (m === "POST" && k?.aktion === "siebtraeger") {
+        const name = k.name ?? alt?.name, g = k.g ?? alt?.leer_g;
+        if (!String(name ?? "").trim() || [...name].length > 16) return [422, { fehler: "Name mit 1 bis 16 Zeichen", code: "name" }];
+        if (!(g >= 50 && g <= 2000)) return [422, { fehler: "Leergewicht zwischen 50 und 2000 g", code: "g" }];
+        if (alt) Object.assign(alt, { name, leer_g: g });
+        else if (l.length >= 6) return [409, { fehler: "Mehr Siebträger passen nicht", code: "voll" }];
+        else l.push({ id: Math.max(0, ...l.map(s => s.id)) + 1, name, leer_g: g });
+        speichern();
+      } else if (m === "POST" && k?.aktion === "siebtraeger_loeschen" && alt) { l.splice(l.indexOf(alt), 1); speichern(); }
+      else if (m !== "GET") return nicht();
+      return gut({ eingerichtet: false, leer_g: l[0]?.leer_g ?? null, sieb: l[0]?.id ?? null, siebtraeger: l });
     }
     if (r === "uhr" && (m === "GET" || m === "POST")) return uhrWeg(m, k);
     if (r === "absicht" && m === "POST") return absicht(k);

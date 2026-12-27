@@ -91,12 +91,8 @@ class Zweite(unittest.TestCase):
         self.assertIn("Kaffeewaage", self.a["eingerichtet"])
 
     def test_wiegen(self):
-        text, leer, nimm = self.a["leer"]
-        self.assertRegex(text, r"Siebträger\sleer")
-        self.assertEqual((True, True), (leer, nimm), "nichts darauf")
-        self.assertEqual([True, True], self.a["unruhig"])
-        self.assertEqual("450,2", self.a["gewogen"])
-        self.assertRegex(self.a["vollText"], r"Auf der Waage\s+Ziel 36,6\sg\s+18,3\sg")
+        self.assertEqual(True, self.a["leer"][1], "nichts darauf")
+        self.assertRegex(self.a["vollText"], r"Auf der Waage\s+Bodenlos · Ziel 36,6\sg\s+18,3\sg")
         self.assertIn("Von Hand", self.a["vollText"])
         self.assertEqual([False, "17"], self.a["voll"], "das Feld von Hand bleibt, wie es getippt wurde")
         offen, zeile, ziel = self.a["zeile"]
@@ -104,6 +100,16 @@ class Zweite(unittest.TestCase):
         self.assertRegex(zeile, r"gewogen · Ziel 36,6\sg\s+18,3\sg")
         self.assertEqual(36.6, ziel)
         self.assertRegex(self.a["ohneDosis"], r"^Dosis\s+Festlegen$")
+
+    def test_siebtraeger(self):
+        text, wiegen, sichern = self.a["siebLeer"]
+        self.assertRegex(text, r"(?s)Siebträger.*Name.*Leer.*Auf der Waage")
+        self.assertEqual((True, True, True), (wiegen, sichern, self.a["unruhig"]))
+        self.assertEqual("450,2", self.a["gewogen"])
+        self.assertEqual([True, 1], self.a["siebUnsinn"], "3 g wiegt kein Siebträger")
+        self.assertRegex(self.a["siebe"], r"(?s)Bodenlos\s+450,2\sg.*1er Auslauf\s+500,0\sg.*2er Auslauf\s+600,5\sg.*hinzufügen")
+        self.assertEqual({"id": 2, "name": "Einer", "leer_g": 500}, self.a["umbenannt"][1])
+        self.assertEqual([1, 3], [s["id"] for s in self.a["siebDanach"]])
 
     def test_nur_mit_offenem_blatt_verbunden(self):
         self.assertEqual(["verbunden", "ruht"], [self.a["verbunden"], self.a["danach"]])
@@ -113,20 +119,19 @@ class Zweite(unittest.TestCase):
 
     def test_entfernen(self):
         self.assertEqual([False, True], self.a["weg"])
-        self.assertEqual(["", "450,2", True], self.a["ohneZweite"], "das Leergewicht gehört zum Siebträger und bleibt")
+        self.assertEqual(["", ["Ohne", "Bodenlos", "2er Auslauf"]], self.a["ohneZweite"], "die Siebträger bleiben")
 
     def test_siebtraeger_von_hand(self):
         text = self.a["rechnung"].replace("\u00a0", " ")
-        self.assertRegex(text, r"Kaffee\s+428,5 g − 410,0 g\s+18,5 g")
+        self.assertRegex(text, r"Kaffee\s+619,0 g − 600,5 g\s+18,5 g")
         self.assertRegex(text, r"Ziel\s+1 : 2,0\s+37,0 g")
-        self.assertEqual([410, 37], self.a["vonHand"])
+        self.assertEqual([2, 37], self.a["vonHand"])
 
     def test_gewicht_bleibt_fest(self):
         text = self.a["fest"].replace("\u00a0", " ")
         self.assertRegex(text, r"Verhältnis\s+Ziel 36 g\s+1 : 1,8")
         self.assertNotIn("−", text, "20 g sind der Kaffee allein")
-        self.assertTrue(self.a["unsinn"], "3 g wiegt kein Siebträger")
-        self.assertEqual([None, 36, 20], self.a["festDanach"])
+        self.assertEqual([36, 20], self.a["festDanach"])
 
     def test_ende_ohne_rezept(self):
         self.assertEqual(["Aus", "Gewicht", "Brew Ratio", "Zeit", "Was zuerst eintritt"], self.a["arten"])
@@ -139,9 +144,12 @@ class Zweite(unittest.TestCase):
         self.assertEqual(["46,3", "2,5", "1 : 2,5 · 46,3 g"], glatt(self.a["rezeptRatio"]))
         self.assertEqual(["50", "2,5", "1 : 2,5 · 50 g"], glatt(self.a["rezeptDosis"]), "ohne Rundungsrest")
         self.assertEqual(["20", "3"], self.a["rezeptAusbeute"])
-        self.assertIsNone(self.a["ohneRatio"])
+        self.assertEqual([None, None], self.a["ohneRatio"])
+        self.assertEqual(["Automatisch", "Bodenlos", "2er Auslauf"], self.a["rezeptSiebe"])
+        self.assertEqual("3", self.a["siebBleibt"], "umgeschaltet und zurück")
+        self.assertEqual(["", None], [self.a["siebWeg"], self.a["siebWegDanach"]])
         self.assertEqual("60", self.a["gewichtFest"])
-        self.assertEqual(("verhaeltnis", 15, 60), tuple(self.a["rezept"][k] for k in ("ende_art", "dosis_g", "ausbeute_g")))
+        self.assertEqual(("verhaeltnis", 15, 60, 3), tuple(self.a["rezept"][k] for k in ("ende_art", "dosis_g", "ausbeute_g", "siebtraeger")))
 
     def test_keine_fehler(self):
         self.assertEqual([], self.a["fehler"])

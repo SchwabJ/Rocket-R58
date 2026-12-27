@@ -117,50 +117,44 @@ static void fuers_display(void)
     }
 }
 
-// Von selbst („und dann weiß er automatisch, dass ich im Brew Ratio bin“): Endet das aktive Rezept nach Brew Ratio, hört
-// die Maschine zu, solange sie bereit ist, und nimmt den gefüllten Siebträger, sobald er ruhig steht
-static void von_selbst(void)
+// Wer sie eingeschaltet hat, schaltet sie auch aus: Mit der Fassung 1.11 ginge sie sonst nach jeder Selbstabschaltung wieder an
+static uint32_t zufall(void) { return 7; }
+static void danach_aus(void)
 {
-    nwz_t z = {.leer_cg = 60000};
-    nwk_maschine_t m = {.bekannt = true, .ratio = true};
-    PRUEFE(nwz_hoert_zu(&z, &m));
-    z.leer_cg = 0;
-    PRUEFE(!nwz_hoert_zu(&z, &m), "ohne Leergewicht könnte es alles Mögliche sein");
-    z.leer_cg = 60000;
-    for (int i = 0; i < 6; i++) {
-        nwk_maschine_t n = m;
-        if (i == 0) n.bekannt = false;
-        if (i == 1) n.ratio = false;
-        if (i == 2) n.standby = true;
-        if (i == 3) n.hebel = true;
-        if (i == 4) n.bezug = true;
-        if (i == 5) n.misst = true;
-        PRUEFE(!nwz_hoert_zu(&z, &n), "Fall %d", i);
-    }
-    nwz_auto_t a = {0};
-    nwz_stand_t s = {.lage = NWZ_S_DA, .wert = true, .ruhig = true, .leer_cg = 60000};
-    #define STEHT(b) (s.brutto_cg = (b), s.netto_cg = (b) - 60000, nwz_von_selbst(&a, &s, s.netto_cg >= 1260 && s.netto_cg <= 2340))
-    PRUEFE(!STEHT(0) && !STEHT(60000), "leer");
-    s.ruhig = false;
-    PRUEFE(!STEHT(61750), "wackelt noch");
-    s.ruhig = true;
-    PRUEFE(STEHT(61750) && !STEHT(61750) && !STEHT(61760), "genau einmal, Zappeln zählt nicht");
-    PRUEFE(STEHT(61800) && !STEHT(61800), "nachgefüllt");
-    s.wert = false;
-    PRUEFE(!STEHT(61800));
-    s.wert = true;
-    PRUEFE(!STEHT(61800), "nach einer Funklücke nicht über das hinweg, was jemand am Display gestellt hat");
-    PRUEFE(!STEHT(30) && STEHT(61800), "abgehoben und wieder daraufgestellt");
-    PRUEFE(!STEHT(63300), "nasser Puck nach dem Bezug");
-    nwz_auto_neu(&a);
-    PRUEFE(STEHT(61800), "nächster Kaffee");
-    s.leer_cg = 0;
-    nwz_auto_neu(&a);
-    PRUEFE(!STEHT(1800), "ohne Leergewicht nie");
+    nwz_t z = {0};
+    nww_t w;
+    memset(&w, 0, sizeof w);
+    nww_init(&w, zufall);
+    w.offen = true;
+    PRUEFE(!nwz_ausschalten(&z, 1000, &w) && w.wunsch == NWW_W_KEINER, "nur angesehen: bleibt, wie sie ist");
+    nwz_an(&z);
+    PRUEFE(nwz_ausschalten(&z, 1000, &w) && w.wunsch == NWW_W_AUS, "noch verbunden bleiben");
+    PRUEFE(nwz_ausschalten(&z, 1100, &w) && w.wunsch == NWW_W_AUS, "noch nicht hinaus");
+    w.wunsch = NWW_W_KEINER, w.aus_n = 9;
+    PRUEFE(nwz_ausschalten(&z, 1200, &w), "steht noch im Puffer");
+    w.aus_n = 0;
+    PRUEFE(!nwz_ausschalten(&z, 1300, &w) && !nwz_ausschalten(&z, 1400, &w) && w.wunsch == NWW_W_KEINER, "genau einmal");
+    // Hängt die Verbindung, hält das nichts auf
+    nwz_an(&z);
+    PRUEFE(nwz_ausschalten(&z, 5000, &w) && nwz_ausschalten(&z, 5000 + NWZ_AUS_MS - 1, &w) && !nwz_ausschalten(&z, 5000 + NWZ_AUS_MS, &w));
+    // Gerade getrennt: beim nächsten Mal
+    w.wunsch = NWW_W_KEINER;
+    nwz_an(&z);
+    w.offen = false;
+    PRUEFE(!nwz_ausschalten(&z, 9000, &w) && w.wunsch == NWW_W_KEINER);
+    w.offen = true;
+    PRUEFE(nwz_ausschalten(&z, 9900, &w) && w.wunsch == NWW_W_AUS);
+    // Mitten im Ausschalten geht es weiter
+    nwz_an(&z);
+    PRUEFE(nwz_ausschalten(&z, 20000, &w) && w.wunsch == NWW_W_AUS);
+    // Schluss: nicht erst warten, bis die Anfrage abläuft
+    nwz_wiegen(&z, 30000);
+    PRUEFE(nwz_gebraucht(&z, 30000, &BEREIT));
+    nwz_schluss(&z);
+    PRUEFE(!nwz_gebraucht(&z, 30000, &BEREIT));
 }
 
 // Der Hebel schaltet die zweite Waage nie: Sie bekommt nww_maschine() nicht. Was sie von selbst hört, sind Handschlag, Lebenszeichen und „info“
-static uint32_t zufall(void) { return 7; }
 static bool enthaelt(const nww_t *w, const char *t)
 {
     // Nutzlast ist maskiert: jeden Rahmen auspacken
@@ -237,7 +231,7 @@ int main(void)
     werte();
     netto();
     fuers_display();
-    von_selbst();
+    danach_aus();
     wiederfinden();
     befehle();
     printf("waage_zwei_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);

@@ -44,16 +44,16 @@ typedef struct {                      // steht so im NVS („ziel2“)
     char ip[16];                      // nur bei fester Adresse gespeichert
     uint16_t port;
     uint8_t art;
-    int32_t leer_cg;                  // Siebträger ohne Kaffee. Gehört zu ihm, nicht zur Waage: bleibt ohne und mit neuer Waage stehen
+    int32_t leer_cg;                  // bis 0.4.15 der eine Siebträger. Steht noch da, damit ziel2 dieselbe Größe behält; jetzt „siebe“
 } ziel_t;
 
 // s_ablage (NVS) immer vor s_sperre (alles Übrige, nur kurz) nehmen
 static SemaphoreHandle_t s_ablage, s_sperre;
-static struct { ziel_t ziel, funde[FUNDE_MAX]; nwz_t z; } *s;   // im PSRAM: Der interne Speicher ist knapp
+static struct { ziel_t ziel, funde[FUNDE_MAX]; nwz_t z; nbr_siebe_t siebe; } *s;   // im PSRAM: Der interne Speicher ist knapp
 static uint32_t s_ziel_nr;            // zählt Änderungen: Die Aufgabe trennt die alte Verbindung
 static int s_funde_n;
 static bool s_suchen, s_an;           // Wünsche an die Aufgabe
-static bool s_leer_neu;               // Leergewicht vom Display, noch nicht im Flash
+static bool s_siebe_neu;              // Leergewicht vom Display, noch nicht im Flash
 static const char *s_zustand = "ruht";   // fester Text
 static char s_ip[16];
 static TaskHandle_t s_aufgabe;
@@ -82,15 +82,19 @@ static void laden(void)
     if (nvs_get_blob(h, "ziel2", &s->ziel, &n) != ESP_OK || n != sizeof s->ziel || s->ziel.art >= ART_ANZAHL || s->ziel.leer_cg < 0 || s->ziel.leer_cg > NWZ_LEER_MAX_CG)
         memset(&s->ziel, 0, sizeof s->ziel);
     s->ziel.name[sizeof s->ziel.name - 1] = s->ziel.host[sizeof s->ziel.host - 1] = s->ziel.ip[sizeof s->ziel.ip - 1] = 0;
-    s->z.leer_cg = s->ziel.leer_cg;
+    n = sizeof s->siebe;
+    if (nvs_get_blob(h, "siebe", &s->siebe, &n) != ESP_OK || n != sizeof s->siebe || !nbr_siebe_ok(&s->siebe)) {
+        memset(&s->siebe, 0, sizeof s->siebe);
+        if (s->ziel.leer_cg) nbr_sieb_setzen(&s->siebe, 0, "Siebträger", s->ziel.leer_cg);   // bis 0.4.15 gab es nur einen
+    }
     nvs_close(h);
 }
 
-static bool speichern(const ziel_t *z)
+static bool speichern(const char *name, const void *was, size_t n)
 {
     nvs_handle_t h;
     if (nvs_open("waage", NVS_READWRITE, &h) != ESP_OK) return false;
-    esp_err_t f = nvs_set_blob(h, "ziel2", z, sizeof *z);
+    esp_err_t f = nvs_set_blob(h, name, was, n);
     if (f == ESP_OK) f = nvs_commit(h);
     nvs_close(h);
     if (f != ESP_OK) ESP_LOGE(TAG, "nicht gespeichert: %s", esp_err_to_name(f));
@@ -122,12 +126,20 @@ static bool takt(void *ctx)
 {
     arbeit_t *a = ctx;
     vTaskDelay(pdMS_TO_TICKS(20));    // eine Gegenstelle ohne Pause lässt select() nie warten
-    if (!gebraucht(a)) return false;
+    if (!gebraucht(a)) {              // nicht einfach trennen: Was die Rocket eingeschaltet hat, schaltet sie auch aus
+        sperren();
+        const bool noch = nwz_ausschalten(&s->z, jetzt(), &a->w);
+        freigeben();
+        return noch;
+    }
     nww_meldung_t q;
     sperren();
     while (nww_meldung(&a->w, &q)) nwz_meldung(&s->z, &q);
-    if (s_an && a->w.offen) a->w.wunsch = NWW_W_AN;
-    s_an = false;
+    if (s_an && a->w.offen) {
+        a->w.wunsch = NWW_W_AN;
+        nwz_an(&s->z);
+        s_an = false;
+    }
     if (a->w.offen && a->w.form != NWW_FORM_UNBEKANNT) s_zustand = "verbunden";
     const bool gilt = a->nr == s_ziel_nr && !s_suchen;
     freigeben();
@@ -184,7 +196,7 @@ static void aufloesen(arbeit_t *a)
     mdns_query_async_delete(f);
 }
 
-// Kein ulTaskNotifyTake: Wer zuhört, weckt die Aufgabe jede Sekunde
+// Kein ulTaskNotifyTake: Der geführte Ablauf weckt die Aufgabe jede Sekunde
 static void pause(const arbeit_t *a)
 {
     for (uint32_t t = nwz_pause_ms(a->vergebens); t; t -= 100) {
@@ -262,21 +274,43 @@ static bool wecken(void)              // unter s_sperre
     return false;
 }
 
-// ------------------------------------------------------------------ Großes Display, Seite „Dosis“ (nanz_kern_dosis)
-// Beide laufen unter der Kern-Sperre in der Aufgabe der Leitung: kein Netz, kein Flash, s_sperre nur kurz
+// ------------------------------------------------------------------ Großes Display: „Dosis“ und geführter Kaffee (nanz_kern_dosis)
+// Alle laufen unter der Kern-Sperre in der Aufgabe der Leitung: kein Netz, kein Flash, s_sperre nur kurz
+// Setzt das Leergewicht des Siebträgers, der gerade gilt; Rückgabe: Platz in der Liste, −1 = keiner
+static int sieb_gilt(uint8_t wunsch, uint16_t soll_dg, int32_t cg)      // unter s_sperre
+{
+    s->z.leer_cg = nbr_leer(&s->siebe, wunsch, cg, soll_dg);
+    for (int i = 0; s->z.leer_cg && i < s->siebe.n; i++)
+        if (s->siebe.s[i].leer_cg == s->z.leer_cg) return i;
+    return -1;
+}
+
 void waage_zwei_stand(void *ctx, nwz_stand_t *a)
 {
     (void)ctx;
     memset(a, 0, sizeof *a);
     if (!s_sperre) return;
+    uint16_t soll;
+    const uint8_t wunsch = nwk_sieb(g_kern, &soll);
     sperren();
     const int64_t ms = jetzt();
     const bool da = da_(&s->ziel);
     a->wert = da && !s->z.aus && nwz_brutto(&s->z, ms, &a->brutto_cg);
     a->ruhig = a->wert && nwz_ruhig(&s->z, ms);
+    sieb_gilt(wunsch, soll, a->wert ? a->brutto_cg : 0);
     if (a->wert) a->netto_cg = nwz_netto(&s->z, a->brutto_cg);
-    a->leer_cg = s->ziel.leer_cg;
+    a->leer_cg = s->z.leer_cg;
     a->lage = (uint8_t)nwz_lage(da, s_zustand, s->z.aus);
+    freigeben();
+}
+
+void waage_zwei_siebe(void *ctx, nbr_siebe_t *l)
+{
+    (void)ctx;
+    memset(l, 0, sizeof *l);
+    if (!s_sperre) return;
+    sperren();
+    *l = s->siebe;
     freigeben();
 }
 
@@ -285,11 +319,15 @@ uint8_t waage_zwei_wunsch(void *ctx, uint8_t was)
     (void)ctx;
     if (!s_sperre) return NWZ_OK;
     uint8_t grund = NWZ_OK;
+    uint16_t soll;
+    const uint8_t wunsch = nwk_sieb(g_kern, &soll);
     sperren();
     if (was == NWZ_W_LEER) {
         int32_t cg = 0;
         grund = (uint8_t)nwz_leer_wiegen(&s->z, jetzt(), &cg);
-        if (grund == NWZ_OK) s->ziel.leer_cg = s->z.leer_cg = cg, s_leer_neu = true;
+        if (grund == NWZ_OK && nbr_leer_merken(&s->siebe, wunsch, cg, "Siebträger")) s_siebe_neu = true;
+    } else if (was == NWZ_W_AUS) {
+        nwz_schluss(&s->z);           // die Aufgabe schickt „aus“ und trennt
     } else if (da_(&s->ziel)) {
         nwz_wiegen(&s->z, jetzt());
         if (was == NWZ_W_AN) s_an = true;
@@ -299,47 +337,20 @@ uint8_t waage_zwei_wunsch(void *ctx, uint8_t was)
     return grund;
 }
 
-// Endet das aktive Rezept nach Brew Ratio, hört sie zu, solange die Maschine bereit ist, und übernimmt den gefüllten Siebträger von selbst.
-// Ist sie weg (Akku leer, neu gestartet, kein Empfang), fragt die Aufgabe an ihrer letzten Adresse ruhig weiter nach (nwz_pause_ms)
-#define HOERT_MS 1000
-static void hoert_zu(void)
-{
-    static nwz_auto_t a;
-    static int64_t gefragt = -HOERT_MS;
-    static bool vorher;
-    const int64_t ms = jetzt();
-    nwk_maschine_t m;
-    nwz_stand_t st;
-    waage_zwei_stand(NULL, &st);
-    if (st.lage == NWZ_S_KEINE || !st.leer_cg || !np_versuchen()) return;
-    if (!n_waage_maschine(g_kern, &m)) m.bekannt = false;
-    if (m.hebel || m.bezug) nwz_auto_neu(&a);
-    sperren();
-    const bool zu = nwz_hoert_zu(&s->z, &m);
-    freigeben();
-    if (zu && nwz_von_selbst(&a, &st, nwk_dosis_passt(g_kern, st.netto_cg / 100.0))) nwk_dosis(g_kern, st.netto_cg / 100.0);
-    np_freigeben();
-    if (zu && (!vorher || ms - gefragt >= HOERT_MS)) {
-        gefragt = ms;
-        waage_zwei_wunsch(NULL, NWZ_W_HALTEN);
-    }
-    vorher = zu;
-}
-
 void waage_zwei_takt(void)
 {
     if (!s_sperre) return;
-    hoert_zu();
     sperren();
-    const bool neu = s_leer_neu;
+    const bool neu = s_siebe_neu;
     freigeben();
     if (!neu) return;
+    static nbr_siebe_t l;             // nur in dieser Aufgabe
     xSemaphoreTake(s_ablage, portMAX_DELAY);
     sperren();
-    const ziel_t z = s->ziel;
-    s_leer_neu = false;
+    l = s->siebe;
+    s_siebe_neu = false;
     freigeben();
-    speichern(&z);
+    speichern("siebe", &l, sizeof l);
     xSemaphoreGive(s_ablage);
 }
 
@@ -359,11 +370,16 @@ static void gramm_oder_null(cJSON *j, const char *name, bool da, int32_t cg)
 static esp_err_t stand_senden(httpd_req_t *req)
 {
     cJSON *j = cJSON_CreateObject();
+    uint16_t soll;
+    np_sperren();
+    const uint8_t wunsch = nwk_sieb(g_kern, &soll);
+    np_freigeben();
     sperren();
     const bool da = da_(&s->ziel);
     const int64_t ms = jetzt();
     int32_t cg = 0;
     const bool wert = da && nwz_brutto(&s->z, ms, &cg);
+    const int gilt = sieb_gilt(wunsch, soll, wert ? cg : 0);
     cJSON_AddBoolToObject(j, "eingerichtet", da);
     text_oder_null(j, "name", s->ziel.name);
     text_oder_null(j, "adresse", s->ziel.name[0] ? s_ip : s->ziel.ip);
@@ -372,7 +388,17 @@ static esp_err_t stand_senden(httpd_req_t *req)
     cJSON_AddBoolToObject(j, "schlaeft", da && s->z.aus);
     gramm_oder_null(j, "brutto_g", wert, cg);
     gramm_oder_null(j, "netto_g", wert, nwz_netto(&s->z, cg));
-    gramm_oder_null(j, "leer_g", s->ziel.leer_cg > 0, s->ziel.leer_cg);
+    gramm_oder_null(j, "leer_g", gilt >= 0, s->z.leer_cg);
+    if (gilt >= 0) cJSON_AddNumberToObject(j, "sieb", s->siebe.s[gilt].id);
+    else cJSON_AddNullToObject(j, "sieb");
+    cJSON *sb = cJSON_AddArrayToObject(j, "siebtraeger");
+    for (int i = 0; i < s->siebe.n; i++) {
+        cJSON *e = cJSON_CreateObject();
+        cJSON_AddNumberToObject(e, "id", s->siebe.s[i].id);
+        cJSON_AddStringToObject(e, "name", s->siebe.s[i].name);
+        gramm_oder_null(e, "leer_g", true, s->siebe.s[i].leer_cg);
+        cJSON_AddItemToArray(sb, e);
+    }
     cJSON_AddBoolToObject(j, "ruhig", wert && nwz_ruhig(&s->z, ms));
     cJSON_AddBoolToObject(j, "sucht", s_suchen);
     // Kleinster freier Stapel der Aufgabe seit ihrem Start in Byte, null = sie läuft nicht
@@ -400,12 +426,11 @@ static esp_err_t api_lesen(httpd_req_t *req) { return web_erlaubt(req, WEB_NACH_
 static esp_err_t uebernehmen(httpd_req_t *req, const ziel_t *z)
 {
     xSemaphoreTake(s_ablage, portMAX_DELAY);
-    const bool ok = speichern(z);
+    const bool ok = speichern("ziel2", z, sizeof *z);
     if (ok) {
         sperren();
         const bool andere = strcmp(z->name, s->ziel.name) || strcmp(z->ip, s->ziel.ip) || z->art != s->ziel.art || z->port != s->ziel.port;
         s->ziel = *z;
-        s->z.leer_cg = z->leer_cg;
         if (andere) {
             s_ziel_nr++;
             s_ip[0] = 0;
@@ -451,29 +476,48 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
     return uebernehmen(req, &z);
 }
 
-// Der leere Siebträger steht auf der Waage. Mit "g" ist sein Gewicht eingetragen, das geht auch ohne Waage; null löscht es
-static esp_err_t leer(httpd_req_t *req, const cJSON *g)
+// {"id": …, "name": …, "g": …}: ohne id ein neuer, bei einem vorhandenen darf eins von beiden fehlen. weg: löschen
+static esp_err_t sieb(httpd_req_t *req, const cJSON *b, bool weg)
 {
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(b, "id"), *g = cJSON_GetObjectItemCaseSensitive(b, "g");
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(b, "name");
     int32_t cg = 0;
-    if (g) {
-        if (!cJSON_IsNull(g) && (!cJSON_IsNumber(g) || !nwz_leer_von_hand(g->valuedouble, &cg)))
-            return waage_ablehnen(req, "422 Unprocessable Entity", "Leergewicht zwischen 50 und 2000 g", "g");
-        sperren();
-        ziel_t z = s->ziel;
-        freigeben();
-        z.leer_cg = cg;
-        return uebernehmen(req, &z);
-    }
+    if (id && !cJSON_IsNull(id) && !(cJSON_IsNumber(id) && id->valuedouble >= 1 && id->valuedouble <= 255 && id->valuedouble == (int)id->valuedouble))
+        return waage_ablehnen(req, "422 Unprocessable Entity", "Eingabe ungültig", "id");
+    if (name && !(cJSON_IsString(name) && strlen(name->valuestring) < NBR_NAME && nbr_name_ok(name->valuestring)))
+        return waage_ablehnen(req, "422 Unprocessable Entity", "Name mit 1 bis 16 Zeichen", "name");
+    if (g && !(cJSON_IsNumber(g) && nwz_leer_von_hand(g->valuedouble, &cg)))
+        return waage_ablehnen(req, "422 Unprocessable Entity", "Leergewicht zwischen 50 und 2000 g", "g");
+    const uint8_t nr = cJSON_IsNumber(id) ? (uint8_t)id->valuedouble : 0;
+    nbr_siebe_t *l = heap_caps_malloc(sizeof *l, MALLOC_CAP_SPIRAM);
+    if (!l) return waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
+    const char *status = "409 Conflict", *text = "Mehr Siebträger passen nicht", *code = "voll";
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
     sperren();
-    ziel_t z = s->ziel;
-    const bool da = da_(&z);
-    const nwz_grund_t grund = nwz_leer_wiegen(&s->z, jetzt(), &cg);
+    *l = s->siebe;
     freigeben();
-    if (!da) return waage_ablehnen(req, "409 Conflict", "Die Waage ist nicht verbunden", "getrennt");
-    if (grund == NWZ_UNRUHIG) return waage_ablehnen(req, "409 Conflict", "Die Waage steht noch nicht still", "unruhig");
-    if (grund != NWZ_OK) return waage_ablehnen(req, "409 Conflict", "Es steht nichts auf der Waage", "leer");
-    z.leer_cg = cg;
-    return uebernehmen(req, &z);
+    const int i = nbr_sieb(l, nr);
+    bool ok;
+    if (nr && i < 0) {
+        ok = false, status = "404 Not Found", text = "Diesen Siebträger gibt es nicht", code = "id";
+    } else if (weg) {
+        ok = nbr_sieb_loeschen(l, nr);
+    } else {
+        char alt[NBR_NAME] = "";
+        if (i >= 0) strcpy(alt, l->s[i].name);
+        if (i < 0 && (!name || !g)) ok = false, status = "422 Unprocessable Entity", text = "Name und Leergewicht fehlen", code = "g";
+        else ok = nbr_sieb_setzen(l, nr, name ? name->valuestring : alt, g ? cg : l->s[i].leer_cg) != 0;
+    }
+    if (ok && !(ok = speichern("siebe", l, sizeof *l))) status = "500 Internal Server Error", text = "Nicht gespeichert", code = "speicher";
+    if (ok) {
+        sperren();
+        s->siebe = *l;
+        s_siebe_neu = false;
+        freigeben();
+    }
+    xSemaphoreGive(s_ablage);
+    free(l);
+    return ok ? stand_senden(req) : waage_ablehnen(req, status, text, code);
 }
 
 static esp_err_t api_schreiben(httpd_req_t *req)
@@ -507,7 +551,8 @@ static esp_err_t api_schreiben(httpd_req_t *req)
         }
         freigeben();
         e = platz ? stand_senden(req) : waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
-    } else if (!strcmp(aktion, "leer")) e = leer(req, cJSON_GetObjectItemCaseSensitive(b, "g"));
+    } else if (!strcmp(aktion, "siebtraeger")) e = sieb(req, b, false);
+    else if (!strcmp(aktion, "siebtraeger_loeschen")) e = sieb(req, b, true);
     else if (!web_erlaubt(req, WEB_EINRICHTEN)) e = ESP_OK;   // wiegen darf jeder, einrichten nur angemeldet
     else if (!strcmp(aktion, "einrichten")) e = einrichten(req, b);
     else if (!strcmp(aktion, "entfernen")) {

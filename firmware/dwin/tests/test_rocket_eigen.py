@@ -181,12 +181,12 @@ class RocketEigen(unittest.TestCase):
         # jetzt „Rezept“: sieben Zeilen, je − und + an den ESP (228–241), jede Fläche mindestens 48 hoch und 80 breit, keine
         # überlappt; der Pfeil führt zum Rezept (31) zurück statt ins Menü
         ersetzt = {t for t in tasten[0] - tasten[1] if (dict(t)["seite"], dict(t)["code"]) in ((2, 10), (2, 1), (2, 4), (99, 1), (99, -1), (99, 4))}
-        self.assertEqual(len(ersetzt), 8)
+        self.assertEqual(len(ersetzt), 9)                      # die Fläche des Kaffee-Solls ist zweigeteilt, rechts oben liegt „Start“ (242)
         rechtecke = {t["code"]: tuple(t["rechteck"]) for t in self.satz["tasten"] if t["seite"] == 99 and t["code"] >= 200}
         self.assertEqual(rechtecke, {228 + 2 * z + p: (228 if p else 136, 96 + 48 * z, 319 if p else 227, 143 + 48 * z) for z in range(7) for p in (0, 1)})
         self.assertLessEqual(tasten[0] - ersetzt, tasten[1])
         dazu = {(dict(t)["seite"], dict(t)["code"]) for t in tasten[1] - tasten[0]}
-        self.assertEqual(dazu, {(2, 10), (2, 103), (2, 144), (2, 145), (2, 1), (2, 4), (2, 180)} | {(99, c) for c in (31, 58, *range(228, 242))} | {(3, c) for c in (216, 217, 218)} | {(s, 32) for s in (10, 18, 19, 20)} | {(s, 48) for s in range(100) if s not in belegt})
+        self.assertEqual(dazu, {(2, 10), (2, 242), (2, 103), (2, 144), (2, 145), (2, 1), (2, 4), (2, 180)} | {(99, c) for c in (31, 58, *range(228, 242))} | {(3, c) for c in (216, 217, 218)} | {(s, 32) for s in (10, 18, 19, 20)} | {(s, 48) for s in range(100) if s not in belegt})
 
     # ------------------------------------------------------------ Eine Regel für alle Seiten („da fehlt noch Continuity“)
     def test_pfeil_titel_keine_leiste(self):
@@ -653,7 +653,7 @@ class RocketEigen(unittest.TestCase):
     def test_neues_rezept(self):
         """Die Taste steht im Seitenbild, in jeder Sprache ganz im Rahmen; der ESP deckt sie mit einer Kopie leerer Fläche ganz zu"""
         t = [t for t in self.satz["tasten"] if t["seite"] == 26 and t["code"] == 179]
-        self.assertEqual([tuple(x["rechteck"]) for x in t], [(0, 434, 319, 479)])
+        self.assertEqual([tuple(x["rechteck"]) for x in t], [(0, 428, 319, 479)])
         self.assertTrue(self.kern["taste_esp"](179) and 179 not in self.kern["tasten"])
         for a in (x["rechteck"] for x in self.satz["tasten"] if x["seite"] == 26 and x["code"] != 179):
             self.assertLess(a[3], 434, a)

@@ -538,6 +538,14 @@ void nwk_anzeige(const n_kern_t *k, nwk_anzeige_t *a)
     a->von_hand = x->von_hand;
 }
 
+uint8_t nwk_sieb(n_kern_t *k, uint16_t *soll_dg)
+{
+    const nrz_rezept_t *rz = nrz_aktiv(k);
+    const double g = dosis_soll(k);
+    *soll_dg = (uint16_t)(g > 0 && g < 6500 ? lround(g * 10.0) : 0);
+    return rz ? rz->sieb : 0;
+}
+
 bool nwk_dosis_passt(n_kern_t *k, double g) { return dosis_passt(g, dosis_soll(k)); }
 
 const char *nwk_dosis(n_kern_t *k, double g)

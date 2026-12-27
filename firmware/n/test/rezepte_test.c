@@ -1296,6 +1296,12 @@ static void ende_im_rezept(void)
     const int v = anlegen(k, "{\"kurzname\":\"v\",\"ende_art\":\"verhaeltnis\",\"dosis_g\":18.5,\"ausbeute_g\":37}");
     const int c = anlegen(k, "{\"kurzname\":\"c\",\"ende_art\":\"aus\",\"vorbruehen_an\":true,\"vorbruehen_ms\":3000,\"vorbruehen_pause_ms\":4000}");
     PRUEFE(a > 0 && b > 0 && c > 0 && v > 0, "anlegen");
+    const uint32_t mit_ende = nrz_rezept(k, (uint32_t)v)->groesse;
+    PRUEFE(anlegen(k, "{\"kurzname\":\"a\",\"siebtraeger\":0}") == -400 && anlegen(k, "{\"kurzname\":\"a\",\"siebtraeger\":256}") == -400 &&
+               anlegen(k, "{\"kurzname\":\"a\",\"siebtraeger\":\"2er\"}") == -400, "Unsinn als Siebträger angenommen");
+    const int t = anlegen(k, "{\"kurzname\":\"t\",\"siebtraeger\":255}");
+    const int u = anlegen(k, "{\"kurzname\":\"v\",\"ende_art\":\"verhaeltnis\",\"dosis_g\":18.5,\"ausbeute_g\":37,\"siebtraeger\":2}");
+    PRUEFE(t > 0 && u > 0, "mit Siebträger anlegen");
     n_kern_frei(k);
     k = starten(true, UHR);
     cJSON *o;
@@ -1305,6 +1311,9 @@ static void ende_im_rezept(void)
     PRUEFE(ist_null(x, "ende_art") && ist_null(x, "ende_s"), "Rezept ohne Ende");
     PRUEFE(strcmp(text(y, "ende_art"), "zuerst") == 0 && zahl(y, "ende_s") == 32 && ist_null(y, "vorbruehen_an"), "zuerst nach Neustart");
     PRUEFE(strcmp(text(z, "ende_art"), "aus") == 0 && ist_null(z, "ende_s") && zahl(z, "vorbruehen_ms") == 3000 && zahl(z, "vorbruehen_pause_ms") == 4000, "aus mit Vorbrühen");
+    PRUEFE(ist_null(x, "siebtraeger") && zahl(cJSON_GetArrayItem(l, 4), "siebtraeger") == 255 && ist_null(cJSON_GetArrayItem(l, 4), "ende_art") &&
+               zahl(cJSON_GetArrayItem(l, 5), "siebtraeger") == 2 && nrz_rezept(k, (uint32_t)u)->sieb == 2, "Siebträger nach Neustart");
+    PRUEFE(nrz_rezept(k, (uint32_t)v)->groesse == mit_ende, "ohne Siebträger bleibt der Satz wie früher");
     PRUEFE(nrz_rezept(k, (uint32_t)b)->ende_art == NWG_ART_ZUERST + 1 && nrz_rezept(k, (uint32_t)b)->ende_s == 32, "im RAM");
     cJSON_Delete(o);
     char p[32];

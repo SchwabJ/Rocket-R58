@@ -80,6 +80,16 @@ export function tagText(ms, jetzt) {
   if (tage === -1) return tr("gestern");
   return WT[a.getDay()];
 }
+/** Was der Zeitplan gerade tut: {text, kurz}. Zeile auf Maschine und unter Einstellungen */
+export function zeitplanStand() {
+  const p = w("plan.naechster"), a = S.zustand?.absichten, gross = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  if (!S.zustand) return { text: "", kurz: "" };
+  if (a?.abwesend_bis?.aktuell) return { text: tr("Pausiert"), kurz: tr("Pausiert") };
+  if (a?.zeitplan_aktiv?.aktuell === false) return { text: tr("Plan aus"), kurz: tr("Plan aus") };
+  if (!p) return { text: tr("Kein Plan"), kurz: tr("Kein Plan") };
+  const termin = `${gross(tagText(p.ms, S.zustand.ms))} ${uhr(p.zeit)}`;
+  return { text: p.art === "ein" && p.bereit_um ? `${gross(tagText(p.ms, S.zustand.ms))}, ${tr("bereit um")} ${uhr(p.bereit_um)}` : termin, kurz: termin };
+}
 export function dauerText(s, kurz = false) {
   if (s == null) return "–";
   s = Math.max(0, Math.round(s));
@@ -486,7 +496,7 @@ export const SEITEN = [
   // Verlauf › …
   { id: "strom", titel: tr("Strom"), eltern: "heizung", modul: () => import("./seiten/strom.js") },
   // Maschine › …
-  { id: "zeitplan", titel: tr("Zeitplan"), eltern: "maschine", modul: () => import("./seiten/zeitplan.js") },
+  { id: "zeitplan", titel: tr("Zeitplan"), eltern: "maschine", auch: "einstellungen", modul: () => import("./seiten/zeitplan.js") },
   // Kaffee › …
   { id: "shot", titel: tr("Shot-Ziel"), eltern: "rezepte", modul: einst("shot") },
   { id: "vorbruehen", titel: tr("Vorbrühen"), eltern: "rezepte", modul: () => import("./seiten/vorbruehen.js") },
@@ -551,7 +561,7 @@ function reiterVon(id) {
   for (let i = 0; d && !d.reiter && i < 8; i++) d = seiteVon(d.eltern);
   return d?.reiter || "maschine";
 }
-/** Ziel des Zurück-Pfeils: die Elternseite. */
+/** Ziel des Zurück-Pfeils: die Elternseite, oder „auch“, wenn man von dort kam. */
 function zurueckVon(def) {
   // Auf der Originalplatine gibt es kein Handbuch, „Einstellungen sichern“ steht dort direkt in den Einstellungen
   const ohneBuch = def.id === "sichern" && (S.zustand?.regel?.geraet ?? "ersatzplatine") !== "ersatzplatine";
@@ -663,7 +673,7 @@ async function route() {
     }
     aktuelleSeite = seite;
     if (def.eltern) {
-      const z = mod.zurueck?.() || zurueckVon(def);   // das Handbuch hat eigene Ebenen (Abschnitt, Eintrag)
+      const z = mod.zurueck?.() || zurueckVon(def.auch === vorher && vorher ? { eltern: def.auch } : def);   // das Handbuch hat eigene Ebenen (Abschnitt, Eintrag)
       // Erklärt eine Seite sich selbst (export const info im Seitenmodul), steht das hinter dem ⓘ am Titel, nie als Text darunter
       const erkl = typeof mod.info === "string" ? mod.info : "";
       const titel = erkl ? (await import("./ui.js")).mitInfo(def.titel, erkl) : esc(def.titel);

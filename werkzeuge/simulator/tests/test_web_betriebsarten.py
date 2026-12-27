@@ -259,7 +259,7 @@ class Ersatzplatine(unittest.TestCase):
                   ".map(x => { location.hash = '#/handbuch' + x; const z = zurueck(); return z && [z.href, z.titel]; })))")
         ueber = ["#/handbuch", "Handbuch"]
         self.assertEqual([None, ueber, ["#/handbuch?s=fehler", "Fehler"], ueber, ueber, None], node(code))
-        self.assertIn("mod.zurueck?.() || zurueckVon(def)", ohne_t((WEB / "app.js").read_text(encoding="utf-8")))
+        self.assertIn("mod.zurueck?.() || zurueckVon(", ohne_t((WEB / "app.js").read_text(encoding="utf-8")))
 
     def test_links_zeigen_einen_pfeil(self):
         """Eine Zeile, die auf eine andere Seite führt, trägt rechts den Pfeil."""

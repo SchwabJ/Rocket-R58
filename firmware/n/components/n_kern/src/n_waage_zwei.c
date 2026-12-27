@@ -1,7 +1,6 @@
 #include "n_waage_zwei.h"
 
 #include <math.h>
-#include <stdlib.h>
 #include <string.h>
 
 #define FRISCH_MS 1500
@@ -63,27 +62,31 @@ bool nwz_ruhig(const nwz_t *z, int64_t ms)
     return neu - alt >= SPANNE_MS && hi - lo <= RUHIG_CG;
 }
 
-#define ANDERS_CG 15                  // weniger ist Zappeln der letzten Stelle
-
-bool nwz_hoert_zu(const nwz_t *z, const nwk_maschine_t *m)
+void nwz_an(nwz_t *z)
 {
-    return z->leer_cg > 0 && m->ratio && m->bekannt && !m->standby && !m->hebel && !m->bezug && !m->misst;
+    z->an = true;
+    z->aus_ms = 0;
 }
 
-bool nwz_von_selbst(nwz_auto_t *a, const nwz_stand_t *s, bool passt)
+void nwz_schluss(nwz_t *z) { z->bis = 0; }
+
+bool nwz_ausschalten(nwz_t *z, int64_t ms, nww_t *w)
 {
-    if (!s->wert || !s->ruhig || s->leer_cg <= 0) return false;
-    if (s->brutto_cg <= s->leer_cg / 2) return nwz_auto_neu(a), false;     // abgehoben
-    if (!passt || abs(s->netto_cg - a->cg) <= ANDERS_CG) return false;
-    a->cg = s->netto_cg;
-    return true;
+    if (!z->an || !w->offen) return false;
+    if (!z->aus_ms) {
+        z->aus_ms = ms;
+        w->wunsch = NWW_W_AUS;
+        return true;
+    }
+    if ((w->wunsch == NWW_W_AUS || w->aus_n) && ms - z->aus_ms < NWZ_AUS_MS) return true;
+    z->an = false;
+    z->aus_ms = 0;
+    return false;
 }
 
 uint32_t nwz_pause_ms(uint32_t vergebens) { return vergebens < 4 ? 1000 : 3000; }
 
 bool nwz_name_fragen(bool adresse, uint32_t vergebens) { return !adresse || (vergebens && vergebens % 10 == 0); }
-
-void nwz_auto_neu(nwz_auto_t *a) { a->cg = 0; }
 
 nwz_lage_t nwz_lage(bool eingerichtet, const char *zustand, bool aus)
 {

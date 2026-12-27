@@ -86,3 +86,21 @@ typedef enum { NSH_SP_HOCH, NSH_SP_RUNTER, NSH_SP_SIEB, NSH_SP_FERTIG, NSH_SP_PA
 #define NSH_SPUEL_STAND_B 16
 #define NSH_SPUEL_STAND_H 80
 #define NSH_SPUEL_STAND_AB 160
+
+// Geführter Kaffee: Grund, Bilder (Waage, Mühle) mit den Tasten „Start“ darunter, Anweisungen je Sprache, Ziffern für das Gewicht
+typedef enum { NSH_BR_WAAGE, NSH_BR_AUFLEGEN, NSH_BR_MAHLEN, NSH_BR_WIEGEN, NSH_BR_WENIG, NSH_BR_VIEL, NSH_BR_FEHLT, NSH_BR_N } nsh_brau_t;
+#define NSH_BRAU_SEITE 45
+#define NSH_BRAU_BILD 49
+#define NSH_BRAU_TEXTE {50, 89, 90}
+#define NSH_BRAU_H 40
+#define NSH_BRAU_JE 12
+#define NSH_BRAU_START_B 96
+#define NSH_BRAU_START_H 40
+#define NSH_BRAU_START_AB 320
+#define NSH_BRAU_ZAHL 91
+#define NSH_BRAU_ZAHL_B 64
+#define NSH_BRAU_ZAHL_H 96
+#define NSH_BRAU_ZAHL_JE 5
+#define NSH_BRAU_ZAHL_LINIE 72
+#define NSH_BRAU_ZEICHEN "0123456789,."
+static const nsh_glyphe_t NSH_BRAU_ZIFFER[12] = {{56,3,-70,490},{27,-1,-69,272},{53,-1,-70,422},{51,-1,-69,422},{60,2,-69,492},{51,0,-69,422},{53,3,-70,454},{52,1,-69,440},{55,2,-70,474},{53,1,-70,454},{15,3,-16,168},{16,2,-16,168}};

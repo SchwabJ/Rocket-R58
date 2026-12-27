@@ -371,6 +371,7 @@ typedef struct {                    // Rezept im RAM: Zahlen und Ort des Satzes;
     uint16_t von, bis;              // s, 0 = nicht gesetzt
     uint8_t kaffee, dampf;          // °C, 0 = nicht gesetzt
     uint8_t ende_art, ende_s;       // Bezug beenden: nwg_art_t + 1 und Bezugszeit in s, 0 = wie allgemein eingestellt
+    uint8_t sieb;                   // Siebträger dazu (nbr_sieb_t.id), 0 = keiner genannt
 } nrz_rezept_t;
 
 // Wiegung zu einem Eintrag im Logbuch (eigener Satz neben dem Eintrag, n_rezepte.c)

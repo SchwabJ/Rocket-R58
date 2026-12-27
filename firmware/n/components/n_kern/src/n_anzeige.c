@@ -39,6 +39,7 @@ static const struct {
                           [NANZ_BL_SHOTS + NSH_B_DOSIS_KNOPF] = {NSH_VP_DOSIS_KNOPF, NSH_WORTE_DOSIS_KNOPF},
                           [NANZ_BL_SHOTS + NSH_B_ENDE_WORT] = {NSH_VP_ENDE_WORT, NSH_WORTE_ENDE_WORT},
                           [NANZ_BL_SHOTS + NSH_B_WAAGE] = {NSH_VP_WAAGE, NSH_WORTE_WAAGE},
+                          [NANZ_BL_SHOTS + NSH_B_BRAU_ZAHL] = {NSH_VP_BRAU_ZAHL, NSH_WORTE_BRAU},
                           [NANZ_BL_SHOTS + NSH_B_ENDE] = {NSH_VP_ENDE, NSH_WORTE_ENDE}};
 _Static_assert(NANZ_BL_ANZAHL <= 64, "die Blöcke stehen als Bits in uint64_t");
 
@@ -47,7 +48,7 @@ static uint16_t block_vp(uint8_t b)
 {
     const int i = b - NANZ_BL_SHOTS;
     if (i >= NSH_B_WAAGE_TEXT && i < NSH_B_ENDE) return (uint16_t)NSH_G_VP(NSH_VP_WAAGE_TEXT, i - NSH_B_WAAGE_TEXT);
-    if (i >= NSH_B_WERTE) return (uint16_t)NSH_G_VP(NSH_VP_WERTE, i - NSH_B_WERTE);
+    if (i >= NSH_B_WERTE && i < NSH_B_BRAU_ZAHL) return (uint16_t)NSH_G_VP(NSH_VP_WERTE, i - NSH_B_WERTE);
     if (i < 0 || i >= NSH_B_SCHALTER) return BLOCK[b].vp;
     return (uint16_t)(i < NSH_B_REZEPT ? NSH_G_VP(NSH_VP_LISTE, i)
                       : i < NSH_B_SHOT ? NSH_G_VP(NSH_VP_REZEPT, i - NSH_B_REZEPT) : NSH_G_VP(NSH_VP_SHOT, i - NSH_B_SHOT));
@@ -57,7 +58,7 @@ static uint8_t block_worte(uint8_t b)
 {
     const int i = b - NANZ_BL_SHOTS;
     if (i >= NSH_B_WAAGE_TEXT && i < NSH_B_ENDE) return i == NSH_B_WAAGE_TEXT ? 32 : 30;
-    if (i >= NSH_B_WERTE) return i == NSH_B_WERTE ? 32 : 30;
+    if (i >= NSH_B_WERTE && i < NSH_B_BRAU_ZAHL) return i == NSH_B_WERTE ? 32 : 30;
     return i < 0 || i >= NSH_B_SCHALTER ? BLOCK[b].worte : i == NSH_B_LISTE || i == NSH_B_REZEPT || i == NSH_B_SHOT ? 32 : 30;
 }
 
@@ -106,7 +107,9 @@ static uint8_t block_von(const nanz_t *n, uint8_t seite)
 static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
 {
     const uint8_t b = block_von(n, seite);
-    const uint64_t shots = seite == NSH_S_LISTE ? SHOTS_LISTE
+    // Über „Shots“ liegt der geführte Kaffee. Bild und Ziffern gehören immer dazu: Ohne ihn müssen sie leer sein
+    const uint64_t liste = (n->sh.br_an ? SHOTS_REIHE(NSH_B_LISTE, NSH_BL_BRAU) : SHOTS_LISTE) | NANZ_BIT(NANZ_BL_SP_BILD) | SHOTS_BIT(NSH_B_BRAU_ZAHL);
+    const uint64_t shots = seite == NSH_S_LISTE ? liste
                            : seite == NSH_S_REZEPT ? SHOTS_REZEPT : seite == NSH_S_DOSIS ? SHOTS_DOSIS
                            : seite == NSH_S_SHOT ? SHOTS_REIHE(NSH_B_SHOT, NSH_BL_SHOT) | SHOTS_BIT(NSH_B_STERNE)
                            : seite == NSH_S_BEZUG ? SHOTS_WAAGE : seite == NSH_S_ENDE ? SHOTS_ENDE
@@ -165,6 +168,10 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
         }
     }
     if (b == NANZ_BL_SHOTS + NSH_B_LEISTE && nanz_w_tafel(n, true, w)) return;
+    if (b == NANZ_BL_SP_BILD && (n->wunsch == NSH_S_LISTE || (n->seite == NSH_S_LISTE && n->wunsch != NANZ_S_SPUELEN))) {
+        if (n->sh.br_an) memcpy(w, n->sh.br_bild, sizeof n->sh.br_bild);
+        return;
+    }
     if (b >= NANZ_BL_SHOTS) {
         nsh_werte(&n->sh, &l->shots, (nsh_block_t)(b - NANZ_BL_SHOTS), w);
         return;
@@ -538,10 +545,48 @@ static bool shots_taste(nanz_t *n, uint16_t code)
     return true;
 }
 
+// Geführter Kaffee: Er gehört zu Seite 26. Wer sie verlässt (Pfeil, Hebel, Fehler), beendet ihn
+static void brauen_takt(nanz_t *n)
+{
+    if (!n->sh.br_an) return;
+    const bool da = n->seite == NSH_S_LISTE || n->wunsch == NSH_S_LISTE;
+    if (!da && n->lage.shots.brauen.stand && n->a.brauen) {
+        n->a.brauen(n->a.ctx, NANZ_BR_ABBRUCH);
+        lage_holen(n);
+    }
+    nsh_brauen(&n->sh, &n->lage.shots, da);
+}
+
+static bool brauen_taste(nanz_t *n, uint8_t seite, uint16_t code)
+{
+    brauen_takt(n);
+    if (seite == NSH_S_LISTE && n->sh.br_an) {             // darunter liegen die Tasten von „Shots“
+        if (code == NSH_T_NEU && n->lage.shots.brauen.stand == NBR_FEHLT && n->a.brauen) {
+            n->a.brauen(n->a.ctx, NANZ_BR_WEITER);
+            lage_holen(n);
+        }
+        return true;
+    }
+    if (code != NSH_T_START) return false;
+    if (seite != NANZ_S_HAUPT || n->sh.br_an) return true;  // ein zweiter Tipp, bevor die Seite kommt
+    schliessen(n);
+    if (n->lage.shots.brauen.start && n->a.brauen) {
+        n->a.brauen(n->a.ctx, NANZ_BR_START);
+        lage_holen(n);
+    }
+    if (n->lage.shots.brauen.stand) {
+        nsh_brauen(&n->sh, &n->lage.shots, true);
+        nanz_wuenschen(n, NSH_S_LISTE);
+    } else nanz_wuenschen(n, NANZ_S_AUFHEIZEN);            // dort stehen Restzeit oder Bohne
+    return true;
+}
+
 static void taste(nanz_t *n, uint8_t seite, uint16_t code)
 {
     if (code == RR_TASTE_EINHEIT) {
         if (n->a.einheit_wechseln) n->a.einheit_wechseln(n->a.ctx);
+    } else if (brauen_taste(n, seite, code)) {
+        return;
     } else if (nanz_info_taste(n, seite, code)) {
         schliessen(n);
     } else if (shots_taste(n, code)) {
@@ -690,7 +735,7 @@ static bool rahmen_senden(nanz_t *n)
     if (!l || !n->a.senden(n->a.ctx, RR_ANZ_SCHREIBEN, nutz, l)) return false;
     n->u_ms = n->gesendet_ms = n->jetzt_ms;
     n->dicht = n->u_block >= NANZ_BL_SHOTS && (n->u_block < NANZ_BL_SHOTS + NSH_B_SCHALTER || (n->u_block >= NANZ_BL_SHOTS + NSH_B_WAAGE && n->u_block < NANZ_BL_SHOTS + NSH_B_ENDE) ||
-               n->u_block == NANZ_BL_SHOTS + NSH_B_ENDE_WORT || n->u_block >= NANZ_BL_SHOTS + NSH_B_WERTE);
+               n->u_block == NANZ_BL_SHOTS + NSH_B_ENDE_WORT || (n->u_block >= NANZ_BL_SHOTS + NSH_B_WERTE && n->u_block < NANZ_BL_SHOTS + NSH_B_BRAU_ZAHL));
     n->u_versuche++;
     return true;
 }
@@ -779,6 +824,7 @@ void nanz_takt(nanz_t *n, int64_t ms)
         meldung(n, &m);
     }
     nanz_w_takt(n);
+    brauen_takt(n);
     {
         const struct nsh_umgebung u = shots_umgebung(n);
         nsh_takt(&n->sh, &u);

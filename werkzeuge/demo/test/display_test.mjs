@@ -302,9 +302,9 @@ test('Seite „Rezept“: jede Zeile stellt das aktive Rezept, Vorbrühen lässt
   const m = new Maschine(UHR), r = m.sh.rezepte[0], vorher = m.stellen().w;
   m.gehe(S.ZIEL);
   for (let c = 229; c <= 241; c += 2) m.taste(c);
-  assert.deepEqual(m.stellen().w, [185, 370, 26, 31, 94, 3500, 5500]);
-  assert.deepEqual([r.dosis, r.ausbeute, r.ziel, r.k, r.vorbr], [185, 370, [26, 31], 94, [1, 3500, 5500]]);
-  assert.deepEqual([m.einst.soll_k, m.einst.vorbr_ms, m.esp.ziel, m.ende(r).g], [94, 3500, [26, 31], 37]);
+  assert.deepEqual(m.stellen().w, [185, 380, 26, 31, 94, 3500, 5500]);
+  assert.deepEqual([r.dosis, r.ausbeute, r.ziel, r.k, r.vorbr], [185, 380, [26, 31], 94, [1, 3500, 5500]]);
+  assert.deepEqual([m.einst.soll_k, m.einst.vorbr_ms, m.esp.ziel, m.ende(r).g], [94, 3500, [26, 31], 38]);
   for (let c = 228; c <= 240; c += 2) m.taste(c);
   assert.deepEqual(m.stellen().w, vorher);
   for (let i = 0; i < 6; i++) m.taste(238);
@@ -405,7 +405,7 @@ test('die Texte sind Wort für Wort die von n_shots.c', () => {
     const d = m.dosis(), dosis = [3, +d.aktiv, +d.wert, +d.ruhig, +d.passt, +d.gewogen, +d.steht, d.netto, d.brutto, 4100, d.dosis, d.ziel];     // 3 = NWZ_S_DA
     teile.push(`static const rz_t R${i}[] = {${rz.join() || '{0}'}};\nstatic const sh_t H${i}[] = {${sh.join() || '{0}'}};`);
     faelle.push(`{${[m.einst.sprache, +m.fahrenheit, +m.esp.shots_taste, ...m.esp.ziel, +h.verlauf, h.blatt, h.rezept, h.shot, {voll: 1}[h.meldung] || 0, 0, +m.uhr_manuell]}, ${h.aktiv}, ${h.standard}, `
-      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${m.stellen().art}, ${c(m.stellen().name)}, 0}, ${+!!h.frage}, 0, ${+[S.DOSIS, S.REZEPT].includes(m.zeigt)}, {${dosis}}}`);
+      + `{${[u.getHours(), u.getMinutes(), u.getDate(), u.getMonth() + 1, u.getFullYear()]}}, R${i}, ${rz.length}, H${i}, ${sh.length}, ${m.zeigt !== S.BEZUG ? 0 : m.bezug ? 1 : 2}, {${waage}}, {{${m.stellen().w}}, ${m.stellen().art}, ${c(m.stellen().name)}, 0}, ${+!!h.frage}, 0, ${+[S.DOSIS, S.REZEPT].includes(m.zeigt)}, {${dosis}}, ${+m.brauLage().start}}`);
   });
   const bau = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-nsh-'));
   try {
@@ -471,6 +471,54 @@ test('Rückspülen: führt wie das Modul', () => {
   } finally { fs.rmSync(bau, {recursive: true, force: true}); }
 });
 
+// Brew Ratio: Start auf der Hauptseite, dann führt das Display bis zum Hebel. Jeder Stand gegen den Code des Moduls (n_shots.c › nsh_brauen)
+test('Brew Ratio: führt wie das Modul', () => {
+  const bau = fs.mkdtempSync(path.join(os.tmpdir(), 'brau-')), kern = path.join(REPO, 'firmware/n/components/n_kern'), faelle = [], ist = [];
+  const m = new Maschine(UHR), staende = new Set();
+  const blick = () => {
+    const x = m.brauLage();
+    faelle.push([m.einst.sprache, x.stand, x.zu, +x.gewogen, +x.passt, +x.start, x.soll, x.raus, x.netto, x.dosis, x.ziel, x.name || '-'].join(' '));
+    ist.push(m.werte());
+    staende.add(x.stand);
+    for (const vp of [0x3130, 0x3150, 0x3D00]) {
+      const w = ist.at(-1), n = w[vp] === 6 ? w[vp + 1] : 0;
+      for (let i = 0; i < n; i++) assert.ok(kopierbild(daten, w[vp + 2 + 7 * i]) >= 0, `Seite ${w[vp + 2 + 7 * i]} fehlt zum Kopieren`);
+    }
+  };
+  blick(); assert.ok(!m.brauLage().start, 'noch nicht durchgewärmt');
+  m.taste(242); assert.equal(m.zeigt, S.AUFHEIZEN); m.gehe(S.HAUPT);
+  lauf(m, 60); assert.ok(m.warm);
+  m.sh.aktiv = 2; assert.ok(!m.brauLage().start, 'endet nicht nach Brew Ratio');
+  m.sh.aktiv = 1; assert.ok(m.brauLage().start);
+  for (let spr = 0; spr < 5; spr++) {
+    m.einst.sprache = spr; blick();
+    m.taste(242); assert.equal(m.zeigt, S.SHOTS);
+    for (let i = 0; i < 140; i++) { m.takt(0.1); if (i % 7 === 0) blick(); }
+    assert.equal(m.brauLage().stand, 5, 'Hebel hoch');
+    assert.equal(m.gewogen, m.aktives().dosis + 5);
+    m.taste(179); assert.equal(m.sh.rezepte.length, 3, 'unter dem Ablauf liegen keine Tasten');
+    if (spr % 2) { m.gehe(S.HAUPT); m.takt(0.1); assert.equal(m.brauLage().stand, 0, 'der Pfeil bricht ab'); continue; }
+    const ziel = m.brauLage().ziel;
+    m.hebel(true); m.takt(0.1);
+    assert.deepEqual([m.zeigt, m.brauLage().stand, m.wg.ziel, m.wg.dosis], [S.BEZUG, 0, ziel, 185]);
+    lauf(m, 40); assert.ok(!m.bezug); lauf(m, 8); assert.equal(m.zeigt, S.HAUPT); assert.equal(m.gewogen, 0);
+  }
+  assert.deepEqual([...staende].sort(), [0, 1, 2, 3, 4, 5]);
+  m.taste(242); lauf(m, 660); assert.deepEqual([m.brauLage().stand, m.zeigt], [0, S.HAUPT], '10 Minuten ohne Hebel');
+  assert.deepEqual(m.unbekannt, []);
+  try {
+    execFileSync(process.env.CC || 'cc', ['-std=c11', '-Wall', '-I', path.join(kern, 'include'), path.join(REPO, 'werkzeuge/demo/test/brau_rahmen.c'),
+      path.join(kern, 'src/n_shots.c'), '-o', path.join(bau, 'rahmen')], {stdio: 'pipe'});
+    let n = 0;
+    for (const zeile of execFileSync(path.join(bau, 'rahmen'), {input: faelle.join('\n'), maxBuffer: 1e8}).toString().trim().split('\n')) {
+      const [i, vp, w] = zeile.split(' ').map(Number);
+      assert.equal(ist[i][vp] || 0, w, `Fall ${i} (${faelle[i]}): ${vp.toString(16)}`);
+      n++;
+    }
+    assert.ok(n > 5000, `${n} Worte`);
+  } finally { fs.rmSync(bau, {recursive: true, force: true}); }
+});
+
 // ------------------------------------------------------------------ Kleines Display (n_mini.c und st_logik.c)
 const lauf = (m, s) => { for (let i = 0; i < s * 10; i++) m.takt(0.1); };
 const ohneWaage = () => { const m = new Maschine(UHR); m.esp.waage = false; m.esp.ende.art = 0; return m; };
@@ -529,7 +577,7 @@ test('kleines Display: mit Waage ganze Gramm statt der Symbole', () => {
 test('Ende des Bezugs: nach Gewicht, Zeit oder was zuerst eintritt; „Automatik“ und − + nur für diesen Bezug', () => {
   const dauer = (art, tun = () => {}) => {
     const m = new Maschine(UHR);
-    m.esp.ende.art = art;
+    m.esp.ende.art = art; m.sh.rezepte[0].ende = undefined;
     m.hebel(true); lauf(m, 10); tun(m);
     for (let i = 0; i < 600 && m.bezug; i++) m.takt(0.1);
     return [m, m.bezug ? 0 : Math.round(m.dauer_ds / 10)];
@@ -550,7 +598,7 @@ test('Ende des Bezugs: nach Gewicht, Zeit oder was zuerst eintritt; „Automatik
   sp.gehe(S.WARTUNG); sp.taste(157); sp.taste(227); sp.hebel(true); lauf(sp, 9); assert.ok(sp.bezug);
 });
 
-test('Brew Ratio: Der gefüllte Siebträger gilt von selbst, genau für einen Kaffee', () => {
+test('Seite „Dosis“: Übernommen wird auf Tipp, genau für einen Kaffee, und bei Brew Ratio folgt das Ziel', () => {
   const m = warm(), h = m.sh, r = h.rezepte[0];
   const tippe = (seite, was) => { assert.equal(m.zeigt, seite); m.tippe(daten.seiten[seite].tasten.find(was)); };
   h.aktiv = r.id; Object.assign(r, {dosis: 180, ausbeute: 360, ende: 4});
@@ -558,6 +606,8 @@ test('Brew Ratio: Der gefüllte Siebträger gilt von selbst, genau für einen Ka
   tippe(S.REZEPT, t => t.nach === S.DOSIS);
   assert.deepEqual([m.dosis().dosis, m.dosis().ziel], [180, 360]);
   lauf(m, 6);
+  assert.equal(m.dosis().gewogen, false, 'nichts gilt ungefragt');
+  tippe(S.DOSIS, t => t.code === 162);
   assert.deepEqual([m.dosis().dosis, m.dosis().ziel, m.dosisStatus(m.dosis())], [185, 370, 'uebernommen']);
   assert.deepEqual([r.dosis, r.ausbeute], [180, 360], 'das Rezept bleibt');
   tippe(S.DOSIS, t => t.code === 228);
@@ -568,7 +618,7 @@ test('Brew Ratio: Der gefüllte Siebträger gilt von selbst, genau für einen Ka
   m.hebel(true); assert.deepEqual([m.wg.dosis, m.wg.ziel], [184, 368]);
   lauf(m, 8); m.hebel(false);
   assert.deepEqual([m.dosis(r).dosis, m.dosis(r).ziel], [180, 360], 'nach dem Kaffee gilt wieder das Rezept');
-  // „Gewicht“ ist ein festes Ziel, und übernommen wird nur auf Tipp
+  // „Gewicht“ ist ein festes Ziel
   r.ende = 1; h.rezept = r.id; m.gehe(S.DOSIS); h.rezept = r.id; lauf(m, 6);
   assert.equal(m.dosis().gewogen, false);
   tippe(S.DOSIS, t => t.code === 162);
@@ -756,7 +806,7 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await tippe(nach(99), 99); await tippe(code(229), 99); await foto('handy_bearbeiten');
   assert.deepEqual(await js('demo.maschine.stellen().w[0]'), 185);
   await tippe(nach(58), 58); await tippe(code(161), 58); await foto('handy_verhaeltnis'); await tippe(code(222), 58); await tippe(code(224), 58); await foto('handy_ende');
-  assert.deepEqual(await js('demo.maschine.ende(demo.maschine.aktives())'), {art: 3, g: 37, s: 30});
+  assert.deepEqual(await js('demo.maschine.ende(demo.maschine.aktives())'), {art: 3, g: 38, s: 30});
   await tippe(nach(99), 99); await tippe(code(239), 99); await foto('handy_vorbruehen'); await tippe(nach(31), 31); await tippe(nach(26), 26);
   await tippe(code(179), 31); await foto('handy_rezept_neu'); await tippe(nach(26), 26); await tippe(nach(2), 2); await tippe(nach(4), 4);
   await tippe(code(150), 35); await foto('handy_wartung'); await tippe(code(157), 36); await tippe(code(158), 35); await tippe(code(158), 4);
@@ -784,7 +834,7 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   await js('for (let i = 0; i < 230; i++) demo.maschine.takt(0.1); demo.zeichne()');
   await foto('handy_bezug');
   await tippe(code(216), 3); await tippe(code(218), 3);
-  assert.deepEqual(await js('[demo.maschine.wg.hand, demo.maschine.wg.ziel]'), [true, 380]);
+  assert.deepEqual(await js('[demo.maschine.wg.hand, demo.maschine.wg.ziel]'), [true, 390]);
   await knopf('kaffee');
   await knopf('stoerung'); await foto('handy_stoerung');
   assert.equal(await js('Number(document.getElementById("lcd").dataset.seite)'), 79, 'Störung nicht sofort zu sehen');

@@ -204,7 +204,7 @@ static const char *x_lies(nsh_block_t ab, int bloecke, int stil, int y)
         {NSH_GROSS_AB, sizeof NSH_GROSS_ZEICHEN - 1, NSH_GROSS_ZEICHEN, NSH_GROSS}, {NSH_EINHEIT_AB, sizeof NSH_EINHEIT_ZEICHEN - 1, NSH_EINHEIT_ZEICHEN, NSH_EINHEIT},
         {NSH_MARKE_AB, sizeof NSH_MARKE_ZEICHEN - 1, NSH_MARKE_ZEICHEN, NSH_MARKE}};
     static char t[64];
-    uint16_t w[2 + 30 * NSH_BL_SHOT] = {0};
+    uint16_t w[2 + 30 * NSH_BL_LISTE] = {0};
     int n = 0, marke = 0;
     for (int i = 0; i < bloecke; i++) nsh_werte(&S, &L, (nsh_block_t)(ab + i), i ? &w[2 + 30 * i] : w);
     PRUEFE((w[0] == 0x1707 && w[1] == (ab == NSH_B_ENDE ? 9 : 10 * bloecke)) || (!w[0] && !w[1]), "Kopf %04x %u", w[0], w[1]);
@@ -224,7 +224,7 @@ static const char *x_lies(nsh_block_t ab, int bloecke, int stil, int y)
         }
         PRUEFE(x + g->b <= 320 && yy < 480, "Zeichen %c bei %d, %d", z, x, yy);
         if (st != stil || yy - g->dy != y) continue;
-        if (n && 8 * (x - g->dx) - marke > 20) t[n++] = ' ';
+        if (n && 8 * (x - g->dx) - marke >= 20) t[n++] = ' ';
         if (!n) w_links = x;
         t[n++] = z, w_rechts = x + g->b, marke = 8 * (x - g->dx) + g->vor8;
     }
@@ -434,6 +434,93 @@ static void test_dosis(void)
     nsh_takt(&S, &U);
     PRUEFE(!strcmp(WERT(4), "Brew Ratio 1 : 2,1"), "Ende „%s“", WERT(4));
     rez_ende = 1;
+    L = l_vorher, S = s_vorher, U.seite = seite;
+}
+
+// Geführter Kaffee: immer eine Anweisung, darunter was gilt. Die Bilder und großen Ziffern sind Ausschnitte der Quellseiten
+static uint16_t br_bild(int i) { return S.br_bild[i]; }
+static const char *br_zahl(void)
+{
+    static char t[8];
+    int n = 0, frei = 0;
+    const int k = wort(NSH_B_BRAU_ZAHL, 1);
+    PRUEFE(k <= 4 && wort(NSH_B_BRAU_ZAHL, 0) == (k ? NSH_G_KOPIE : 0) && wort(NSH_B_BRAU_ZAHL, 2 + 7 * k) == (k ? 0xFF00 : 0), "%d Ziffern", k);
+    for (int i = 0; i < k; i++) {
+        uint16_t p[7];
+        for (int j = 0; j < 7; j++) p[j] = wort(NSH_B_BRAU_ZAHL, 2 + 7 * i + j);
+        const int z = p[1] / NSH_BRAU_ZAHL_B + NSH_BRAU_ZAHL_JE * (p[2] / NSH_BRAU_ZAHL_H);
+        PRUEFE(p[0] == NSH_BRAU_ZAHL && z < 12 && p[3] - p[1] + 1 == NSH_BRAU_ZIFFER[z].b && p[5] >= frei && p[5] + p[3] - p[1] < 300 && p[6] >= 64 && p[6] + p[4] - p[2] < 210,
+               "Ziffer %d: %d–%d nach %d, %d", z, p[1], p[3], p[5], p[6]);
+        frei = p[5] + p[3] - p[1] + 1;
+        t[n++] = NSH_BRAU_ZEICHEN[z];
+    }
+    t[n] = 0;
+    return t;
+}
+#define BR(stil, y) x_lies(NSH_B_LISTE, NSH_BL_BRAU, stil, y)
+static void test_brauen(void)
+{
+    const nsh_lage_t l_vorher = L;
+    const nsh_t s_vorher = S;
+    const uint8_t seite = U.seite;
+    L.da = true, L.sprache = 2, U.seite = NSH_S_LISTE;
+    nsh_takt(&S, &U);
+    PRUEFE(!wort(NSH_B_BRAU_ZAHL, 0) && ZEILE(0)[0], "ohne Ablauf steht die Liste da");
+    nsh_brauen_t *x = &L.brauen;
+    static const struct { uint8_t stand; int8_t zu; const char *klein; int seite, oben; } F[] = {
+        {NBR_WAAGE, 0, "Bitte leer lassen", NSH_BRAU_BILD, 0}, {NBR_LEER, 0, "Leeren Siebtr\xE4ger", NSH_SPUEL_SEITE, 320},
+        {NBR_MAHLEN, 0, "Danach wieder auflegen", NSH_BRAU_BILD, 160}, {NBR_WIEGEN, 0, "", 0, 0}, {NBR_WIEGEN, -1, "Etwas nachmahlen", 0, 0},
+        {NBR_WIEGEN, 1, "Etwas herausnehmen", 0, 0}, {NBR_FEHLT, 0, "Menge aus dem Rezept", NSH_BRAU_BILD, 0}, {NBR_HEBEL, 0, "Tampern und einspannen", NSH_SPUEL_SEITE, 0}};
+    uint16_t texte[5][8];
+    for (int sp = 0; sp < 5; sp++) {
+        L.sprache = (uint8_t)sp;
+        for (int i = 0; i < 8; i++) {
+            *x = (nsh_brauen_t){.stand = F[i].stand, .zu = F[i].zu, .soll_dg = 180, .raus_dg = 360, .netto_dg = 121, .name = "Doppelauslauf 58"};
+            nsh_brauen(&S, &L, true);
+            const char *k = BR(NSH_GRAU, 224);
+            PRUEFE(!strcmp(k, sp == 2 ? F[i].klein : k) && !k[0] == !F[i].klein[0] && !strstr(k, "...") && (!k[0] || (w_links >= 20 && w_rechts <= 300 && abs(w_links + w_rechts - 320) <= 5)), "%d, %d: „%s“", sp, i, k);
+            const bool zahl = F[i].stand == NBR_WIEGEN, knopf = F[i].stand == NBR_FEHLT;
+            PRUEFE(br_bild(0) == NSH_G_KOPIE && br_bild(1) == (zahl ? 2 : knopf ? 4 : 3) && br_bild(2) == NSH_BRAU_SEITE && br_bild(6) == 479, "%d, %d: %d Kopien", sp, i, br_bild(1));
+            PRUEFE(zahl || (br_bild(9) == F[i].seite && br_bild(11) == F[i].oben && br_bild(15) == 56), "Bild %d", i);
+            const int t = zahl ? 9 : 16;
+            PRUEFE(br_bild(t + 4) - br_bild(t + 2) == 39 && br_bild(t + 6) == 239, "Streifen %d", i);
+            texte[sp][i] = (uint16_t)(1000 * (br_bild(t) - 48) / 2 + br_bild(t + 2));
+            for (int j = 0; j < sp * 8 + i; j++) PRUEFE(texte[j / 8][j % 8] != texte[sp][i], "Streifen %d wie %d", sp * 8 + i, j);
+            PRUEFE(!knopf || (br_bild(23) == NSH_SPUEL_KNOPF && br_bild(25) == 48 * (2 * sp + 1) && br_bild(29) == 424), "„Weiter“");
+            PRUEFE(!strcmp(br_zahl(), zahl ? sp == 1 ? "12.1" : "12,1" : "") && !strcmp(BR(4, 176), zahl ? "g" : ""), "Zahl „%s“", br_zahl());
+            PRUEFE(!strcmp(BR(NSH_GRAU, 326), "18 g") && w_rechts <= 300 && !strcmp(BR(NSH_GRAU, 374), "36 g"), "Rezept „%s“", BR(NSH_GRAU, 326));
+            PRUEFE(strstr(BR(NSH_TEXT, 326), "Doppel") && w_links >= 19 && w_rechts < 255 && BR(NSH_TEXT, 374)[0], "„%s“ bis %d", BR(NSH_TEXT, 326), w_rechts);
+            PRUEFE(w_pakete < 10 * NSH_BL_BRAU, "%d Zeichen", w_pakete);
+        }
+    }
+    // Es läuft mit, sobald es passen kann, und steht dann fest
+    L.sprache = 2;
+    *x = (nsh_brauen_t){.stand = NBR_WIEGEN, .soll_dg = 180, .raus_dg = 360, .netto_dg = 175, .passt = true};
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(br_zahl(), "17,5") && !strcmp(BR(NSH_GOLD, 326), "17,5 g") && !strcmp(BR(NSH_GOLD, 374), "35 g") && !strcmp(BR(NSH_TEXT, 326), "Kaffee"), "„%s“", BR(NSH_GOLD, 374));
+    x->stand = NBR_HEBEL, x->gewogen = true, x->dosis_dg = 175, x->ziel_dg = 350, x->netto_dg = 0, strcpy(x->name, "Bodenlos");
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(BR(NSH_GOLD, 326), "17,5 g") && !strcmp(BR(NSH_GOLD, 374), "35 g") && !strcmp(BR(NSH_TEXT, 326), "Kaffee \xB7 Bodenlos"), "„%s“", BR(NSH_TEXT, 326));
+    x->stand = NBR_WIEGEN, x->gewogen = false, x->netto_dg = 1234;
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(br_zahl(), "99,9"), "„%s“", br_zahl());
+    // Zu Ende: Das Letzte bleibt, bis die Seite wechselt. Danach ist alles wie vorher
+    *x = (nsh_brauen_t){0};
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(br_zahl(), "99,9"), "bleibt stehen");
+    nsh_brauen(&S, &L, false);
+    PRUEFE(!wort(NSH_B_BRAU_ZAHL, 0) && !wort(NSH_B_BRAU_ZAHL, 1) && ZEILE(0)[0], "die Liste steht wieder da");
+    // „Start“ neben KAFFEE, mit und ohne „Shots“ in der Leiste
+    for (int sp = 0; sp < 5; sp++) {
+        for (int mit = 0; mit < 2; mit++) {
+            L.sprache = (uint8_t)sp, L.taste = mit, L.gesenkt = false, x->start = true;
+            const int p = 2 + 7 * mit;
+            PRUEFE(wort(NSH_B_LEISTE, 0) == NSH_G_KOPIE && wort(NSH_B_LEISTE, 1) == 1 + mit && wort(NSH_B_LEISTE, p) == NSH_BRAU_BILD && wort(NSH_B_LEISTE, p + 1) == sp % 3 * 96 &&
+                       wort(NSH_B_LEISTE, p + 2) == 320 + sp / 3 * 40 && wort(NSH_B_LEISTE, p + 5) == 204 && wort(NSH_B_LEISTE, p + 7) == 0xFF00, "Start, Sprache %d", sp);
+            x->start = false;
+            PRUEFE(wort(NSH_B_LEISTE, 1) == mit, "noch nicht");
+        }
+    }
     L = l_vorher, S = s_vorher, U.seite = seite;
 }
 
@@ -996,6 +1083,7 @@ int main(void)
 
     test_neu();
     test_dosis();
+    test_brauen();
 
     // Was nicht mehr da ist, steht als Null im Speicher: Icon 0 ist unsichtbar
     PRUEFE(!NSH_GLYPHE[0xAD - 0x20].b, "weiches Trennzeichen hat kein Bild");
