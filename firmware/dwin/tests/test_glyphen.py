@@ -161,7 +161,7 @@ class Leiste(unittest.TestCase):
             self.assertEqual(hoechstens(self.seite(s, self.worte[len(gl.LEISTE_SPRACHEN) + s]), self.seite(s, {})), 0, name)
 
     def test_gleiche_abstaende_in_jeder_sprache(self):
-        """„Die Abstände der Menübar unten passen nicht“"""
+        """Abstände der Leiste unten"""
         for n, s in enumerate(gl.LEISTE_SPRACHEN):
             im = self.seite(n, self.worte[n]).crop((0, 416, 320, 480))
             tinte = ImageChops.difference(im, Image.new("RGB", im.size, im.getpixel((0, 8)))).convert("L").point(lambda v: 255 * (v > 24))
@@ -179,8 +179,7 @@ class Leiste(unittest.TestCase):
 
 
 class Rezepttasten(unittest.TestCase):
-    """„Rezept“ (31): Der Zustand steht auf der Taste, die man drückt, als deckende Kopie von einer nie gezeigten Seite. „Als Standard
-    setzen funktioniert nicht … Doch, es funktioniert. Es wird nur doof angezeigt“"""
+    """„Rezept“ (31): Der Zustand steht auf der Taste, die man drückt, als deckende Kopie von einer nie gezeigten Seite"""
     FAELLE = ((dict(aktiv=2, standard=2), ()), (dict(aktiv=1, standard=2), ("aktiv",)), (dict(aktiv=2, standard=1), ("standard",)),
               (dict(aktiv=1, standard=1), ("aktiv", "standard")), (dict(aktiv=0, standard=1), ("standard",)),
               (dict(aktiv=1, standard=2, anw=2), ("wartet",)),
