@@ -819,6 +819,41 @@ static void abruf(const char *py)
     wtcp_abruf_ende(&a);              // zweimal schadet nicht
 }
 
+// Akku der Waage unter der Tasse: gefragt wird nur, wenn sie wiegt und kein Bezug läuft
+static void akku_frei(void)
+{
+    static nww_t w;
+    int64_t ms = 1000;
+    nwk_maschine_t m = {.bekannt = true};
+    nww_init(&w, zufall);
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "ohne Verbindung");
+    verbinden(&w, ms);
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "noch kein Gewicht");
+    text(&w, ms, "{\"grams\":1.0,\"ms\":5,\"nr\":1,\"ok\":true}");
+    PRUEFE(nww_akku_frei(&w, ms, &m));
+    m.hebel = true;
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "Hebel oben");
+    m = (nwk_maschine_t){.bekannt = true, .bezug = true};
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "Bezug");
+    m = (nwk_maschine_t){.bekannt = true, .misst = true};
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "tropft nach");
+    m = (nwk_maschine_t){0};
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "Maschine unbekannt: es könnte ein Bezug laufen");
+    m.bekannt = true;
+    PRUEFE(!nww_akku_frei(&w, ms + 5000, &m), "schickt nichts mehr");
+    ms += 5000;
+    text(&w, ms, "{\"grams\":null,\"ms\":5005,\"nr\":2,\"ok\":false,\"grund\":\"aus\"}");
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "ausgeschaltet: ihr letztes Zeichen ist alt");
+    text(&w, ms, "{\"grams\":1.0,\"ms\":5100,\"nr\":3,\"ok\":true}");
+    PRUEFE(nww_akku_frei(&w, ms, &m));
+    nww_getrennt(&w);
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "getrennt");
+    nww_neue_waage(&w, NWW_FORM_HDS);
+    verbinden(&w, ms);
+    text(&w, ms, "{\"grams\":1.0,\"ms\":5}");
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "die HDS hat kein /stand");
+}
+
 static void netz(const char *py)
 {
     static const struct {
@@ -872,6 +907,7 @@ int main(int argc, char **argv)
     werte();
     echt();
     pausen();
+    akku_frei();
     if (argc > 1) netz(argv[1]), abruf(argv[1]);
     printf("waage_ws_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler ? 1 : 0;

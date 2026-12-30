@@ -2576,7 +2576,7 @@
     "aus"
    ],
    "label": "Waage: Akkuwarnung",
-   "text": "Meldet die Waage für den Siebträger höchstens noch einen Balken und lädt nicht, steht das in der App und im geführten Kaffee am großen Display",
+   "text": "Meldet eine der beiden Waagen höchstens noch einen Balken und lädt nicht, steht das in der App und im geführten Kaffee am großen Display",
    "nur_lesen": false
   },
   {

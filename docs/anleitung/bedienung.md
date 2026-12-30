@@ -85,6 +85,24 @@ Menü › Wartung zeigt drei Erinnerungen: **Rückspülen** (nach Bezügen), **W
 
 **Geführt rückspülen:** Blindsieb mit Reiniger einsetzen, auf der Seite „Rückspülen“ **Start** tippen und dem Display folgen. Es zeigt immer nur einen Schritt und höchstens eine Zahl: „Hebel hoch“, „Spülen“ von 10 bis 1, „Hebel runter“, „Pause“ von 10 bis 1. Darunter steht, wie viele Züge mit Reiniger und wie viele klare fertig sind. Das kleine Display zeigt dabei „Spült“ statt der Shot-Zeit (ab ESP 0.4.11 mit neuem Displaysatz). Nach 5 Zügen mit Reiniger spülst du das Sieb aus und tippst „Weiter“, dann folgen 5 klare Züge. Das Vorbrühen setzt dabei aus und gilt danach wieder. Diese Züge zählen nicht in Statistik und Wartungszähler. Die Anleitung endet nach dem letzten Zug. Sie bricht auch ab, wenn du die Seite verlässt, länger als 20 s beziehst oder 3 Minuten lang den Hebel nicht anfasst.
 
+## Lecksensor
+
+Auf Wunsch schaltet die Maschine ab, wenn unter ihr Wasser steht. Das geht mit jeder R58 am Festwasser ab Hauptplatine 1.21, ab Werk ist es aus. An einer Maschine mit Wassertank geht es nicht, dort gehört derselbe Anschluss der Tanksonde.
+
+**Was du brauchst:** zwei blanke Metallkontakte, zum Beispiel zwei Schrauben aus Edelstahl, je mit einem Kabel. Eine Platine oder ein eigenes Netzteil braucht es nicht.
+
+**Anschließen,** nur bei gezogenem Netzstecker:
+
+1. Die grüne Klemme **CN3** suchen. Liegt die Platine so vor dir, dass CN3 oben ist, zählst du von links: 1 = TAN (Tanksonde), 2 = LIV (Sonde im Dampfkessel), 3 = frei, 4 = Schalter am Hebel, 5 = REF (Masse). **Nie an Pol 2:** Dort misst die Maschine den Wasserstand im Kessel.
+2. Den ersten Kontakt an **Pol 1**. Sitzt dort schon das Kabel der Tanksonde, nimmst du sie als ersten Kontakt. Lässt sie sich nicht herauslegen, ziehst du ihr Kabel ab und isolierst es, sonst löst Wasser im Tank den Alarm aus. Den zweiten Kontakt an **Pol 5**, das Kabel dort bleibt dran.
+3. Beide Kontakte unter die Maschine legen, nah beieinander, ohne dass sie sich berühren. Nicht in die Tropfschale, die ist im Betrieb nass. Die Kabel mit mindestens 8 mm Abstand zu allem mit Netzspannung verlegen.
+4. Netzstecker einstecken, die Maschine im Standby lassen und in der App unter **Einstellungen › Wasser und Bezug** den „Lecksensor“ einschalten. Das geht nur im Standby.
+5. **Proben:** ein nasses Tuch über beide Kontakte legen. Nach etwa 3 Sekunden muss F14 kommen, auch im Standby. Ohne diese Probe weißt du nicht, ob er arbeitet: Trocken und nicht angeschlossen sehen für die Maschine gleich aus.
+
+**Bei Wasser** gehen Pumpe, Ventile und Heizungen aus, auch mitten im Bezug und ohne WLAN. App und Display melden F14. Quittieren geht erst, wenn die Kontakte wieder trocken sind.
+
+**Was er nicht kann:** Ist der Schlauch vor der Maschine undicht oder schließt ihr Einlassventil nicht, läuft das Wasser weiter. Dann hilft nur der Wasserhahn. Mit echten Kontakten ist die Funktion noch nicht erprobt.
+
 ## Kleines Display (Shot-Timer)
 
 Zeigt eine Tasse beim Einschalten, beim Vorbrühen „Vorbrühen“ (ab Version 4; Version 3 zeigt dabei „Keine Daten“), große Sekunden während des Bezugs, danach die letzte Zeit (ab Werk 20 s) und Zustand mit Symbol und Wort. Haben die Kessel ihr Soll und läuft noch das Durchwärmen, steht dort „Vorwärmen“ mit Stoppuhr und Restzeit (ab Version 6 und ESP 0.3.5). Im Standby und ECO bleibt es dunkel. Kommt 2 Sekunden lang nichts an, zeigt es „Keine Daten“. Es braucht den ESP.
@@ -145,7 +163,7 @@ Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › Geräte › 
 - **Brew Ratio** (ab ESP 0.4.14): Im Rezept stellst du das Verhältnis ein, zum Beispiel 1 : 2. Auf der Startseite tippst du auf „Dosis“ und trägst ein, was gewogen wurde, das Ziel in der Tasse folgt. Mit Siebträger auf der Waage trägst du einmal sein Leergewicht ein: 428,5 g − 410 g sind 18,5 g Kaffee, bei 1 : 2 also 37 g. Mit einer zweiten Waage im WLAN geht es ab ESP 0.4.15 ohne Tippen: Du stellst den gefüllten Siebträger auf die eingeschaltete Waage, die Maschine übernimmt die Dosis von selbst. Am Display steht dasselbe im Rezept hinter der Zeile „Menge“.
 - **Geführter Kaffee von Hand** (ab ESP 0.4.21): Hast du schon gemahlen oder die Waage gerade nicht zur Hand, tippst du auf „Weiter“ und bist beim Hebel. Mit − und + darüber stellst du vorher die Kaffeemenge in Schritten von 0,1 g ein, das Ziel in der Tasse folgt. Die Menge gilt nur für diesen Kaffee.
 - **Siebträger:** Bis zu sechs hast du mit Namen und Leergewicht gespeichert, die Maschine erkennt den aufgelegten am Gewicht. Wiegst du einen unbekannten leer und danach mit Kaffee, merkt sie ihn sich ab ESP 0.4.21 von selbst als „Siebträger 1“, „Siebträger 2“ und so weiter. Umbenennen, neu wiegen und löschen kannst du ihn in der App unter **Einstellungen › Geräte › Waage für den Siebträger**.
-- **Akkuwarnung der zweiten Waage:** Ist ihr Akku fast leer (höchstens ein Feld, kein Ladekabel), steht „Akku der Waage fast leer“ oben in der App und im geführten Kaffee am großen Display. Den Stand zeigt die App unter Einstellungen › Geräte › Waage für den Siebträger, dort lässt sich die Warnung auch abschalten.
+- **Akkuwarnung** (beide Waagen ab ESP 0.4.24): Ist der Akku einer Waage fast leer (höchstens ein Feld, kein Ladekabel), steht das oben in der App und im geführten Kaffee am großen Display, je mit der Waage, um die es geht. Den Stand zeigt die App unter **Einstellungen › Geräte** bei der jeweiligen Waage, dort lässt sich die Warnung für beide abschalten. Die Waage muss ihren Akku melden: Das kann eine umgebaute Timemore im WLAN, die Half Decent Scale und der Direktfunk nicht. Eine Waage am Dauerstrom zeigt nichts an.
 - **Ohne Waage beziehen:** im Rezept unter „Ende“ „Von Hand“ oder „Zeit“ wählen. Das Rezept bleibt aktiv, sein Zielgewicht gespeichert.
 - **Ablauf:** Tasse auf die Waage, Hebel hoch. Die Waage geht an, die Pumpe stoppt von selbst. Danach den Hebel herunter, erst dann hört das Tropfen ganz auf.
 - **Im Bezug** änderst du am großen Display und in der App das Ziel oder schaltest „Automatik“ aus. Dann endet er nur am Hebel.

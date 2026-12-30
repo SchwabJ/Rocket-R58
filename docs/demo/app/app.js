@@ -457,9 +457,9 @@ function baenderZeichnen() {
       continue;
     }
     // Akku der Waage: eine Zeile auf „Maschine“, weggeklickt für einen Tag wie die Hinweise der Diagnose
-    if (m.id === "waage_akku") {
+    if (m.id === "waage_akku" || m.id === "waage_akku_tasse") {
       const s = hinweisSchluessel(m);
-      if (seiteJetzt() === "maschine" && !(Date.now() - weg[s] < TAG_MS)) teile.push(hinweisBand(s, "#/waage-siebtraeger", kernText(m.text), tr("Waage ›")));
+      if (seiteJetzt() === "maschine" && !(Date.now() - weg[s] < TAG_MS)) teile.push(hinweisBand(s, m.id === "waage_akku" ? "#/waage-siebtraeger" : "#/waage", kernText(m.text), tr("Waage ›")));
       continue;
     }
     // Hinweise der Diagnose: eine Zeile, nur auf „Maschine“; der Text steht unter Diagnose

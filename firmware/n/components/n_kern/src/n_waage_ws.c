@@ -236,6 +236,7 @@ void nww_verbunden(nww_t *w, int64_t ms, const char *host)
     nww_getrennt(w);
     w->fehler = NULL;
     w->seit = w->gehoert = w->gefragt = w->gewicht_ms = ms;
+    w->wiegt = false;
     static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     char k[25];
     for (int i = 0; i < 21; i++) k[i] = B64[w->zufall() & 63u];
@@ -301,6 +302,7 @@ static void gewicht(nww_t *w, int64_t ms, const nww_satz_t *s)
     w->gewicht_ms = ms;
     w->werte++;
     const bool ok = s->gewicht && (!s->ok_da || s->ok);
+    w->wiegt = ok;
     melden(w, &(nww_meldung_t){.art = NWW_GEWICHT,
                                .ms = ms,
                                .probe = {.start = w->start, .nr = w->nr, .ms = s->ms, .cg = ok ? s->cg : 0, .ok = ok,
@@ -565,6 +567,13 @@ bool nww_takt(nww_t *w, int64_t ms)
     // Ohne Hauptplatine ist nicht bekannt, ob ein Bezug läuft
     if (w->frist && !w->m_weg && !w->m.misst && ms - w->frist_ab >= w->m.aus_nach_min * INT64_C(60000) && ausschalten(w)) w->frist = false;
     return true;
+}
+
+// Unter der Tasse geht das Tempo vor: im Bezug und beim Nachtropfen nie. Ausgeschaltet meldet sie nur ein altes Akkuzeichen
+#define AKKU_WERT_MS 2000
+bool nww_akku_frei(const nww_t *w, int64_t ms, const nwk_maschine_t *m)
+{
+    return w->offen && w->form == NWW_FORM_1 && w->wiegt && ms - w->gewicht_ms <= AKKU_WERT_MS && m->bekannt && !m->hebel && !m->bezug && !m->misst;
 }
 
 int nww_pause(const nwk_maschine_t *m, int fehlschlaege)

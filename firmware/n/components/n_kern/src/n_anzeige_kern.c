@@ -1142,7 +1142,7 @@ static void brauen_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_brauen_t
     n_kern_t *k = a->k;
     memset(x, 0, sizeof *x);
     if (!a->zwei_stand || !a->zwei_wunsch || !ratio(k)) return;
-    x->akku = n_waage_akku_warnung(k);
+    x->akku = n_waage_akku_warnung(k, NWK_SIEB) ? NSH_AKKU_SIEB : n_waage_akku_warnung(k, NWK_TASSE) ? NSH_AKKU_TASSE : 0;
     nwz_stand_t s = {0};
     a->zwei_stand(a->zwei_ctx, &s);
     // Aufgeheizt und durchgewärmt: Sonst steht an der Stelle die Restzeit

@@ -74,6 +74,7 @@ typedef struct {
     bool schluss;                     // Gegenseite schließt
     const char *fehler;               // NULL = in Ordnung
     int64_t seit, gehoert, gefragt, gewicht_ms;
+    bool wiegt;                       // das letzte Gewicht (gewicht_ms) galt, sie ist also an
     bool info_gefragt, rate_gefragt;
     char kopf[NWW_KOPF_MAX];
     uint16_t kopf_n;
@@ -111,6 +112,7 @@ void nww_getrennt(nww_t *w);
 void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p);
 void nww_funk_antwort(nww_t *w, int64_t ms, uint8_t cmd, bool angenommen);
 
+bool nww_akku_frei(const nww_t *w, int64_t ms, const nwk_maschine_t *m);   // jetzt nach dem Akku fragen: Sie wiegt, und es läuft kein Bezug
 int nww_pause(const nwk_maschine_t *m, int fehlschlaege);   // ms bis zum nächsten Versuch, gibt nie auf
 void nww_name(char *z, size_t max, const char *name);   // Name aus dem Netz: nur gültiges UTF-8 ohne Steuerzeichen, gekürzt
 

@@ -1,4 +1,4 @@
-// Akku der zweiten Waage: was sie in GET /stand meldet und wann das eine Warnung ist (n_waage_zwei.c)
+// Akku der Waagen: was sie in GET /stand melden und wann das eine Warnung ist (n_waage_zwei.c)
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -6,6 +6,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef enum { NWK_TASSE, NWK_SIEB, NWK_WAAGEN } nwk_waage_t;   // unter der Tasse, für den Siebträger
 
 // GET /stand › „akku“ gibt es ab Waage 1.16
 #define NWZ_AKKU_ABSTAND_MS (5 * 60000)   // so selten wird gefragt

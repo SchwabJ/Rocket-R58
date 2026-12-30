@@ -36,10 +36,10 @@ void n_waage_probe(n_kern_t *k, int64_t mono_ms, const nwg_probe_t *p);
 void n_waage_tara(n_kern_t *k, int64_t mono_ms, bool sprung);        // die Waage meldet: tariert. sprung: der nächste Wert ist der erste danach
 void n_waage_an(n_kern_t *k, int neustart, int rest_s);              // Antwort auf „an“, nur fürs Logbuch. −1 = nicht genannt
 bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m);         // false = Zustand der Maschine unbekannt
-// Akku der zweiten Waage (n_waage_zwei.h › nwz_akku_t, main/waage_zwei.c). Warnung: zwei Meldungen „fast leer“ und die Regel an
 const char *n_waage_eigener_name(const n_kern_t *k);       // leer = keiner oder keine Waage eingerichtet
-void n_waage_akku_setzen(n_kern_t *k, const nwz_akku_t *a);
-bool n_waage_akku_warnung(const n_kern_t *k);
+// Akku je Waage (n_waage_akku.h, main/waage_ws.c und waage_zwei.c). Warnung: zwei Meldungen „fast leer“ und die Regel an
+void n_waage_akku_setzen(n_kern_t *k, nwk_waage_t w, const nwz_akku_t *a);
+bool n_waage_akku_warnung(const n_kern_t *k, nwk_waage_t w);
 uint8_t nwk_sieb(n_kern_t *k, uint16_t *soll_dg);                    // Siebträger des aktiven Rezepts (nbr_sieb_t.id), 0 = keiner; dazu sein Kaffeemehl
 bool nwk_dosis_passt(n_kern_t *k, double g);                         // nahe genug an der Dosis des aktiven Rezepts
 const char *nwk_dosis(n_kern_t *k, double g);                        // gewogenes Kaffeemehl für den nächsten Kaffee, NAN = wieder das eingestellte. NULL oder warum nicht

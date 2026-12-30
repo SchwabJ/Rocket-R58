@@ -71,6 +71,7 @@ static struct {
     int8_t rssi;
     uint32_t werte, verworfen, abbrueche;
     char ip[16];                      // womit gerade verbunden wird
+    nwz_akku_t akku;
     struct {                          // Direktfunk, seit „messen“
         uint32_t pakete, luecken, doppelt;
         int32_t pause_ms;
@@ -96,6 +97,13 @@ typedef struct {
     char ip[16];                      // aufgelöst, leer = noch keine
     mdns_search_once_t *aufl;
     bool geloest, veraltet;           // veraltet: Die laufende Auflösung gilt noch der vorigen Waage
+    nwz_akku_t akku;                  // GET /stand neben der Verbindung, nie im Bezug
+    bool akku_neu;                    // noch nicht im Kern
+    bool akku_fehlt;                  // diese Fassung kennt keinen Akku: nicht noch einmal fragen
+    char akku_fassung[12];
+    wtcp_abruf_t abruf;
+    uint8_t abruf_ip[4];
+    char antwort[AKKU_ANTWORT_MAX];
 } arbeit_t;
 
 static int64_t jetzt(void) { return esp_timer_get_time() / 1000; }
@@ -293,6 +301,7 @@ static bool kern_takt(arbeit_t *a)     // false = der Kern war gerade belegt
     if (frei) {
         if (!n_waage_maschine(g_kern, &a->m)) a->m.bekannt = false;
         n_waage_netz(g_kern, &n);
+        if (a->akku_neu) n_waage_akku_setzen(g_kern, NWK_TASSE, &a->akku), a->akku_neu = false;
         nww_meldung_t q;
         while (nww_meldung(&a->w, &q)) {
             if (q.art == NWW_GEWICHT) n_waage_probe(g_kern, q.ms, &q.probe);
@@ -303,6 +312,40 @@ static bool kern_takt(arbeit_t *a)     // false = der Kern war gerade belegt
     }
     nww_maschine(&a->w, jetzt(), &a->m);
     return frei;
+}
+
+static void akku_merken(arbeit_t *a)
+{
+    a->akku_neu = true;
+    sperren();
+    if (a->nr == s_ziel_nr) s_stand.akku = a->akku;
+    freigeben();
+}
+
+// Akku der Waage: selten, ein Schritt je Takt, und mit dem Hebel ist sofort Schluss
+static void akku_takt(arbeit_t *a)
+{
+    const int64_t ms = jetzt();
+    if (!nww_akku_frei(&a->w, ms, &a->m)) {
+        wtcp_abruf_ende(&a->abruf);
+        return;
+    }
+    if (a->abruf.laeuft) {
+        int8_t balken;
+        bool laedt;
+        if (wtcp_abruf_schritt(&a->abruf, ms) != 1) return;
+        const int da = nwz_akku_lesen(a->antwort, &balken, &laedt);
+        if (da < 0) return;
+        a->akku_fehlt = !da;
+        memcpy(a->akku_fassung, a->w.fassung, sizeof a->akku_fassung);
+        nwz_akku_merken(&a->akku, ms, balken, laedt);
+        akku_merken(a);
+        return;
+    }
+    if (a->akku_fehlt && !strcmp(a->akku_fassung, a->w.fassung)) return;
+    if (!nwz_akku_faellig(&a->akku, ms) || heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < AKKU_FREI_MIN) return;
+    nwz_akku_gefragt(&a->akku, ms);
+    (void)wtcp_abruf_start(&a->abruf, a->abruf_ip, a->ziel.port, ms, a->antwort, sizeof a->antwort);
 }
 
 // Zähler für /api/v1/waage, einmal je Sekunde: Die Auswertung geht alle Fächer durch
@@ -346,6 +389,7 @@ static bool takt(void *ctx)
     suche_takt(a);
     kern_takt(a);
     if (direkt(&a->ziel)) funk_stand(a);
+    else akku_takt(a);
     sperren();
     const bool gilt = a->nr == s_ziel_nr;
     if (s_wunsch != NWW_W_KEINER && a->w.offen) a->w.wunsch = s_wunsch;
@@ -402,6 +446,9 @@ static void aufgabe(void *arg)
             a->ip[0] = 0;
             a->geloest = false;
             a->veraltet = true;
+            memset(&a->akku, 0, sizeof a->akku);
+            a->akku_neu = true, a->akku_fehlt = false;
+            s_stand.akku = a->akku;
             nww_neue_waage(&a->w, direkt(&s_ziel) ? NWW_FORM_FUNK : s_ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_UNBEKANNT);
             uint8_t mac[6];
             nwn_koppeln(&a->n, direkt(&s_ziel) && nwn_mac_lesen(s_ziel.host, mac) ? mac : NULL);
@@ -449,7 +496,9 @@ static void aufgabe(void *arg)
             sperren();
             memcpy(s_stand.ip, a->ip, sizeof s_stand.ip);
             freigeben();
+            memcpy(a->abruf_ip, ip, sizeof ip);
             grund = wtcp_lauf(&a->w, ip, a->ziel.port, &u);
+            wtcp_abruf_ende(&a->abruf);
         }
         if (!grund) continue;                          // wir wollten das Ende
         zustand(grund);
@@ -503,9 +552,27 @@ static void text_oder_null(cJSON *j, const char *name, const char *t)
     else cJSON_AddNullToObject(j, name);
 }
 
+// Der letzte Stand des Akkus, auch ohne Verbindung. null = die Waage meldet keinen
+void waage_akku_json(cJSON *j, const nwz_akku_t *a, int64_t ms, bool warnung)
+{
+    if (!a || !a->n || (a->w[0].balken < 0 && !a->w[0].laedt)) {
+        cJSON_AddNullToObject(j, "akku");
+        return;
+    }
+    cJSON *k = cJSON_AddObjectToObject(j, "akku");
+    if (a->w[0].balken >= 0) cJSON_AddNumberToObject(k, "balken", a->w[0].balken);
+    else cJSON_AddNullToObject(k, "balken");
+    cJSON_AddBoolToObject(k, "laedt", a->w[0].laedt);
+    cJSON_AddNumberToObject(k, "alter_s", (double)((ms - a->ms) / 1000));
+    cJSON_AddBoolToObject(k, "warnung", warnung);
+}
+
 static esp_err_t stand_senden(httpd_req_t *req)
 {
     cJSON *j = cJSON_CreateObject();
+    np_sperren();
+    const bool warnung = n_waage_akku_warnung(g_kern, NWK_TASSE);
+    np_freigeben();
     sperren();
     const bool da = da_(&s_ziel);
     cJSON_AddBoolToObject(j, "eingerichtet", da);
@@ -526,6 +593,7 @@ static esp_err_t stand_senden(httpd_req_t *req)
     cJSON_AddNumberToObject(j, "werte", s_stand.werte);
     cJSON_AddNumberToObject(j, "verworfen", s_stand.verworfen);
     cJSON_AddNumberToObject(j, "abbrueche", s_stand.abbrueche);
+    waage_akku_json(j, da ? &s_stand.akku : NULL, jetzt(), warnung);
     cJSON_AddBoolToObject(j, "sucht", s_sucht || s_suchen);
     if (funk) {                       // seit der Einrichtung oder „messen“
         cJSON *d = cJSON_AddObjectToObject(j, "direktfunk");

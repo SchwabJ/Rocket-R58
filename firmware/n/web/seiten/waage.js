@@ -17,7 +17,7 @@ const INFO_SIEBE = tr("Trag hier jeden Siebträger ein, den du benutzt, zum Beis
 const INFO_NAME = tr("So heißt die Waage in der App. Ist das Feld leer, gilt der Name, mit dem sie sich meldet.");
 const HDS = "Half Decent Scale";
 const KEINE = `<div class="karte"><p class="lesetext">${tr("Keine Verbindung zum Gerät.")}</p></div>`;
-/** Akku der zweiten Waage: drei Felder wie an ihrer Anzeige oder „lädt“. Ohne Meldung keine Zeile */
+/** Akku einer Waage: drei Felder wie an ihrer Anzeige oder „lädt“. Ohne Meldung keine Zeile */
 const akkuBild = n => `<svg viewBox="0 0 27 13" width="27" height="13" role="img" aria-label="${tr("{n} von 3", { n })}" fill="currentColor"><rect x=".75" y=".75" width="23" height="11.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><rect x="25.2" y="4" width="1.8" height="5" rx=".9" opacity=".45"/>${[0, 1, 2].filter(i => i < n).map(i => `<rect class="an" x="${3 + 6.5 * i}" y="3" width="5" height="7" rx="1"/>`).join("")}</svg>`;
 function akkuZeile(s) {
   const a = s.akku;
@@ -38,6 +38,7 @@ export default function seite(nr = 1) {
     const innen = pfeil => `<span class="links"><span class="titel">${tr("Name")}</span>${s.art === "hds" ? `<span class="sub">${HDS}</span>` : ""}</span><span class="r">${esc(waagenName(s) || tr("unbekannt"))}${pfeil}</span>`;
     return s.eigener_name === undefined ? `<div class="zeile">${innen("")}</div>` : `<button type="button" class="zeile tipp wlan-netz" data-name="${nr}">${innen(I.chev)}</button>`;
   };
+  const akkuSchalter = () => regeln && S.rdef["waage.akku_warnung"] ? schalterZeile(regeln, "waage.akku_warnung", tr("Akkuwarnung")) : "";
   function oben() {
     if (!da()) return "";
     const wg = waageJetzt(), schlaeft = verbunden() && waageAus(), bezug = w("bezug.laeuft") === true;
@@ -45,7 +46,7 @@ export default function seite(nr = 1) {
     const titel = schlaeft ? ENDE.aus : verbunden() && wg?.stand === "still" ? tr("Schickt kein Gewicht") : platine() ? tr("Eingebaut") : gross(STAND[stand.zustand] || stand.zustand);
     const unter = platine() ? "" : stand.art === "direkt" ? tr("Direktfunk") : stand.adresse || "";
     return `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${esc(titel)}</span>${unter ? `<span class="sub">${esc(unter)}</span>` : ""}</span><span class="r"><b class="waage-zahl">${g}</b></span></div>
-      ${platine() ? "" : nameZeile(stand, 1)}${!verbunden() || platine() ? "" : waageZeile() + (schlaeft ? "" : `<div class="zeile"><span class="links"><span class="titel">${tr("Auf null setzen")}</span></span><span class="r"><button type="button" class="knopf klein" data-tara ${bezug ? "disabled" : ""}>${tr("Tarieren")}</button></span></div>`)}</div>`;
+      ${platine() ? "" : nameZeile(stand, 1) + (stand.akku ? akkuZeile(stand) + akkuSchalter() : "")}${!verbunden() || platine() ? "" : waageZeile() + (schlaeft ? "" : `<div class="zeile"><span class="links"><span class="titel">${tr("Auf null setzen")}</span></span><span class="r"><button type="button" class="knopf klein" data-tara ${bezug ? "disabled" : ""}>${tr("Tarieren")}</button></span></div>`)}</div>`;
   }
   function suche() {
     if (da() || !stand) return "";
@@ -60,7 +61,7 @@ export default function seite(nr = 1) {
   function zweiteTeil() {
     if (!zweite?.gefunden) return "";   // die Demo kennt nur die Siebträger
     const kopf = kopfInfo(tr("Waage"), INFO_ZWEITE), l = zweite.gefunden || [];
-    if (zweite.eingerichtet) return `${kopf}<div class="liste">${nameZeile(zweite, 2)}${akkuZeile(zweite)}${regeln && S.rdef["waage.akku_warnung"] && zweite.art !== "hds" ? schalterZeile(regeln, "waage.akku_warnung", tr("Akkuwarnung")) : ""}</div><div class="wlan-knoepfe"><button type="button" class="wlan-textknopf" data-weg2>${tr("Waage entfernen")}</button></div>`;
+    if (zweite.eingerichtet) return `${kopf}<div class="liste">${nameZeile(zweite, 2)}${akkuZeile(zweite)}${zweite.art !== "hds" ? akkuSchalter() : ""}</div><div class="wlan-knoepfe"><button type="button" class="wlan-textknopf" data-weg2>${tr("Waage entfernen")}</button></div>`;
     return `${kopf}<div class="wlan-knoepfe" style="margin-top:0">${zweite.sucht ? `<button type="button" class="knopf" disabled>${DREH}${tr("Sucht …")}</button>` : `<button type="button" class="knopf" data-suchen2>${tr("Waage suchen")}</button>`}</div>
       ${l.length ? fundListe(l, "data-fund2") : gesucht2 && !zweite.sucht ? `<p class="lesetext" style="text-align:center">${tr("Nichts gefunden")}</p>` : ""}`;
   }

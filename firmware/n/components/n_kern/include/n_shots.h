@@ -207,6 +207,7 @@ typedef struct {                        // Seite „Dosis“: Kaffeemehl auf der
     uint16_t dosis_dg, ziel_dg;         // was für den nächsten Kaffee gilt, 0 = nichts
 } nsh_dosis_t;
 
+enum { NSH_AKKU_SIEB = 1, NSH_AKKU_TASSE };
 typedef struct {                        // Geführter Kaffee nach Brew Ratio
     uint8_t stand;                      // nbr_stand_t, NBR_AUS = läuft nicht
     int8_t zu;                          // zu wenig (−1) oder zu viel (1) Kaffee
@@ -215,7 +216,7 @@ typedef struct {                        // Geführter Kaffee nach Brew Ratio
     bool start;                         // die Taste auf der Hauptseite steht da
     bool frei;                          // „Weiter“ sowie − und + stehen da
     bool hand;                          // dosis_dg ist mit − und + eingestellt
-    bool akku;                          // der Akku der zweiten Waage ist fast leer
+    uint8_t akku;                       // der Akku dieser Waage ist fast leer: NSH_AKKU_*, 0 = keiner
     uint16_t soll_dg, raus_dg;          // laut Rezept: Kaffee und in der Tasse
     uint16_t netto_dg, dosis_dg, ziel_dg;   // auf der Waage; festgelegt und was daraus in der Tasse wird
     char name[NSH_NAME_MAX];            // erkannter Siebträger, "" = unbekannt

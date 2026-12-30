@@ -137,10 +137,16 @@ class Zweite(unittest.TestCase):
     def test_akku(self):
         self.assertEqual(["Akku", 3], self.a["akkuVoll"])
         self.assertEqual(["Akku Akku der Waage fast leer", 1], self.a["akkuWenig"])
-        self.assertIn("Akku der Waage fast leer", self.a["band"])
+        self.assertIn("Waage für den Siebträger: Akku fast leer", self.a["band"])
         self.assertEqual(["Akku lädt", 0], self.a["akkuLaedt"])
         self.assertEqual(["Akku", 2], self.a["akkuZwei"])
         self.assertEqual(["aus", False], self.a["akkuAus"])
+
+    def test_akku_unter_der_tasse(self):
+        self.assertEqual([False, False], self.a["tasseOhne"], "eine Waage ohne Akku zeigt weder Zeile noch Schalter")
+        self.assertEqual([True, 1], self.a["tasse"])
+        self.assertIn("Waage unter der Tasse: Akku fast leer", self.a["baender"][0])
+        self.assertIn("Waage für den Siebträger: Akku fast leer", self.a["baender"][1])
 
     def test_eigener_name(self):
         self.assertRegex(self.a["benannt"][0], r"Name\s+Große Waage")

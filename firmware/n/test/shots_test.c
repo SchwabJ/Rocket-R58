@@ -574,12 +574,15 @@ static void test_brauen(void)
             PRUEFE(!BR(NSH_GOLD, 452)[0], "ohne Warnung nichts");
             char vorher[64];
             strcpy(vorher, BR(NSH_GRAU, 224));
-            x->akku = true, strcpy(x->name, "iiiiiiiiiiiiiiii");
+            strcpy(x->name, "iiiiiiiiiiiiiiii");
+            for (int welche = NSH_AKKU_SIEB; welche <= NSH_AKKU_TASSE; welche++) {
+            x->akku = (uint8_t)welche;
             nsh_brauen(&S, &L, true);
             const char *a = BR(NSH_GOLD, 452);
             PRUEFE(!a[0] == knopf && !strstr(a, "...") && (knopf || (w_links >= 20 && w_rechts <= 300 && abs(w_links + w_rechts - 320) <= 5)), "%d, %d: „%s“ %d–%d", sp, i, a, w_links, w_rechts);
-            PRUEFE(sp != 2 || knopf || !strcmp(a, "Akku der Waage fast leer"), "„%s“", a);
+            PRUEFE(sp != 2 || knopf || !strcmp(a, welche == NSH_AKKU_SIEB ? "Akku der Waage fast leer" : "Akku unter der Tasse fast leer"), "„%s“", a);
             PRUEFE(!strcmp(BR(NSH_GRAU, 224), vorher) && w_pakete < 10 * NSH_BL_BRAU, "%d Zeichen", w_pakete);
+            }
         }
     }
     // Oben die Menge des Rezepts, das Ziel läuft mit, sobald es passen kann. Gewogen kommt der nächste Schritt dazu, die Zahl bleibt

@@ -24,7 +24,7 @@ QUELLE2 = (pathlib.Path(__file__).resolve().parents[3] / "firmware/n/main/waage_
 class Dosis(unittest.TestCase):
     """Zweite Waage: main/waage_zwei.c"""
     def test_felder_wie_am_geraet(self):
-        am_geraet = set(re.findall(r'(?:Add\w+ToObject|\w+_oder_null)\(j, "(\w+)"', QUELLE2)) | {"gefunden"}
+        am_geraet = set(re.findall(r'(?:Add\w+ToObject|\w+_oder_null)\(j, "(\w+)"', QUELLE2)) | {"gefunden", "akku"}   # akku: waage_akku_json()
         am_sieb = set(re.findall(r'(?:Add\w+ToObject|gramm_oder_null)\(e, "(\w+)"', QUELLE2[QUELLE2.index('"siebtraeger");'):QUELLE2.index('"ruhig"')]))
         self.assertEqual(am_sieb, set(waage.WaageDosis().post({"aktion": "siebtraeger", "name": "A", "g": 400})[1]["siebtraeger"][0]))
         self.assertEqual(am_geraet - {"stapel_frei"}, set(waage.WaageDosis().stand()))
@@ -105,6 +105,7 @@ class Rest(unittest.TestCase):
     def test_felder_wie_am_geraet(self):
         am_geraet = set(re.findall(r'(?:Add\w+ToObject|text_oder_null)\(j, "(\w+)"', QUELLE))
         self.assertEqual(am_geraet - {"stapel_frei", "direktfunk"}, set(waage.WaageRest().stand()))
+        self.assertIn("waage_akku_json(j,", QUELLE2)
 
     def test_ab_werk_aus(self):
         s = waage.WaageRest().stand()

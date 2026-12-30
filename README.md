@@ -85,7 +85,7 @@
 
 **Endlich sehen, was passiert.** Beide Kessel im Verlauf, dazu der geschätzte Stromverbrauch in Kilowattstunden und Euro.
 
-**Und außerdem:** Kaffee von 40 bis 100 °C · Uhr, die sich selbst stellt · Displays, die sich ohne Bedienung abdunkeln · Lecksensor am Anschluss der Tanksonde · Akkuwarnung der Waage · fünf Sprachen, °C oder °F, bar oder psi · Zeitplan mit „Abwesend“ · Kennwort für Einstellungen und Updates
+**Und außerdem:** Kaffee von 40 bis 100 °C · Uhr, die sich selbst stellt · Displays, die sich ohne Bedienung abdunkeln · [Lecksensor](docs/anleitung/bedienung.md#lecksensor) aus zwei Kontakten · Akkuwarnung für beide Waagen · fünf Sprachen, °C oder °F, bar oder psi · Zeitplan mit „Abwesend“ · Kennwort für Einstellungen und Updates
 
 </details>
 
@@ -250,13 +250,13 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 
 <!-- Einzige Stelle mit dem aktuellen Stand. Nach jedem Aufspielen hier anpassen. -->
 
-**Läuft an der Maschine:** Hauptplatine 1.21, ESP 0.4.23, großes Display 0.4.22, kleines Display Version 7
+**Läuft an der Maschine:** Hauptplatine 1.21, ESP 0.4.24, großes Display 0.4.22, kleines Display Version 7
 
 | | |
 |---|---|
 | **Im Alltag erprobt** | Regler und Anlernen beider Kessel, beide Heizungen zugleich, Zeitplan, Durchwärmen, Shot-Ziel, Rezepte und Verlauf, Mühle an einer Matter-Steckdose, Stromverbrauch, Updates über WLAN |
 | **Mit ersten Kaffees erprobt** | Stopp nach Gewicht und Brew Ratio mit zwei Waagen (Ziel 35 g, in der Tasse 36,6 g), geführter Ablauf am großen Display |
-| **Neu, noch nicht im Alltag erprobt** | Displays dunkeln ab, Lecksensor und Tanksonde, Akkuwarnung der Waage, mehrere Siebträger von selbst erkennen, geführtes Rückspülen, Direktfunk zur Waage. MQTT und das Plugin für Homebridge sind nur am Rechner geprüft |
+| **Neu, noch nicht im Alltag erprobt** | Displays dunkeln ab, Lecksensor und Tanksonde, Akkuwarnung der Waagen, mehrere Siebträger von selbst erkennen, geführtes Rückspülen, Direktfunk zur Waage. MQTT und das Plugin für Homebridge sind nur am Rechner geprüft |
 | **Geplant** | Druck messen und Druckprofile fahren · elektrische Brühgruppe statt Hebel · überarbeitete Trägerplatine, auch für den Seeed XIAO ESP32-S3 mit äußerer Antenne |
 | **Bekannter Fehler** | Nach kurzem Aus und Ein bleibt der ESP32-S3-Zero manchmal beim Start hängen: keine App, kleines Display ohne Daten. Kaffee und Dampf laufen weiter. **Abhilfe:** ausschalten, 10 Sekunden warten, einschalten |
 

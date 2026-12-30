@@ -36,8 +36,6 @@ static const char *TAG = "waage2", *NAME = "name2";
 #define FUNDE_MAX 6
 #define SUCHE_MS 2500
 #define AUFLOESEN_MS 2000
-#define AKKU_FREI_MIN 24000           // interner Speicher in Byte: Die zweite Verbindung kostet kurz ein paar KB, im Betrieb blieben schon nur 7 KB
-#define AKKU_ANTWORT_MAX 4096         // GET /stand hat rund 1,5 KB, „akku“ steht vor der Netzliste
 
 typedef enum { ART_WAAGE, ART_HDS, ART_ANZAHL } art_t;
 static const char *const ART[] = {"waage", "hds"}, *const DIENST[] = {"_rocketwaage", "_decentscale"};
@@ -387,7 +385,7 @@ void waage_zwei_takt(void)
     freigeben();
     if (memcmp(&akku, &gemeldet, sizeof akku)) {
         np_sperren();
-        n_waage_akku_setzen(g_kern, &akku);
+        n_waage_akku_setzen(g_kern, NWK_SIEB, &akku);
         np_freigeben();
         gemeldet = akku;
     }
@@ -421,7 +419,7 @@ static esp_err_t stand_senden(httpd_req_t *req)
     uint16_t soll;
     np_sperren();
     const uint8_t wunsch = nwk_sieb(g_kern, &soll);
-    const bool warnung = n_waage_akku_warnung(g_kern);
+    const bool warnung = n_waage_akku_warnung(g_kern, NWK_SIEB);
     np_freigeben();
     sperren();
     const bool da = da_(&s->ziel);
@@ -436,15 +434,7 @@ static esp_err_t stand_senden(httpd_req_t *req)
     text_oder_null(j, "art", da ? ART[s->ziel.art] : NULL);
     cJSON_AddStringToObject(j, "zustand", da ? s_zustand : "aus");
     cJSON_AddBoolToObject(j, "schlaeft", da && s->z.aus);
-    // Der letzte Stand des Akkus, auch ohne Verbindung. null = die Waage meldet keinen
-    if (da && s->akku.n && (s->akku.w[0].balken >= 0 || s->akku.w[0].laedt)) {
-        cJSON *k = cJSON_AddObjectToObject(j, "akku");
-        if (s->akku.w[0].balken >= 0) cJSON_AddNumberToObject(k, "balken", s->akku.w[0].balken);
-        else cJSON_AddNullToObject(k, "balken");
-        cJSON_AddBoolToObject(k, "laedt", s->akku.w[0].laedt);
-        cJSON_AddNumberToObject(k, "alter_s", (double)((ms - s->akku.ms) / 1000));
-        cJSON_AddBoolToObject(k, "warnung", warnung);
-    } else cJSON_AddNullToObject(j, "akku");
+    waage_akku_json(j, da ? &s->akku : NULL, ms, warnung);
     gramm_oder_null(j, "brutto_g", wert, cg);
     gramm_oder_null(j, "netto_g", wert, nwz_netto(&s->z, cg));
     gramm_oder_null(j, "leer_g", gilt >= 0, s->z.leer_cg);

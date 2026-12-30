@@ -120,6 +120,23 @@ try {
   await akkuDa('e?.innerText.includes("fast leer")');
   await waage({ akku: { balken: 3, laedt: false } });
   await akkuDa('e && !e.innerText.includes("fast leer")');
+  // Die Waage unter der Tasse genauso. Meldet sie keinen Akku, steht dort auch kein Schalter
+  const TASSE = "#inhalt [data-teil=stand]", band1 = '#baender a[href="#/waage"]', schalter = `!!document.querySelector('${TASSE} [data-regel-setzen="waage.akku_warnung"]')`;
+  await seite("waage");
+  await muss(`!!document.querySelector('${TASSE} [data-name="1"]')`);
+  aus.tasseOhne = [await js(`!!document.querySelector("${TASSE} [data-akku]")`), await js(schalter)];
+  await waage({ akku_tasse: { balken: 1, laedt: false } });
+  await muss(`document.querySelector("${TASSE} [data-akku]")?.innerText.includes("fast leer")`, 12000);
+  aus.tasse = [await js(schalter), await js(`document.querySelectorAll("${TASSE} [data-akku] rect.an").length`)];
+  await beide("waage_akku_tasse");
+  await waage({ akku: { balken: 1, laedt: false } });
+  await seite("maschine");
+  await muss(`!!document.querySelector('${band1}') && !!document.querySelector('${band}')`, 12000);
+  aus.baender = await js(`['${band1}', '${band}'].map(b => document.querySelector(b).closest(".band").innerText.replace(/\\s+/g, " ").trim())`);
+  await beide("waage_akku_beide");
+  await waage({ akku: { balken: 3, laedt: false }, akku_tasse: null });
+  await muss(`!document.querySelector('${band1}') && !document.querySelector('${band}')`, 12000);
+  await seite("waage-siebtraeger");
 
   // Eigener Name: der Gerätename bleibt, leer führt zu ihm zurück
   const NAME = `${MIT} [data-name="2"]`, name = async t => {

@@ -644,8 +644,8 @@ struct n_kern {
     int64_t w_meldung_ms;
     int64_t einst_fehler_ms;        // letzter gescheiterter Versuch, die Einstellungen zu speichern, N_KEINE = gesichert
     int64_t einst_offen_ms;          // erste noch nicht gespeicherte Änderung (n_absichten.c), N_KEINE = keine
-    nwz_akku_t akku_zwei;           // Akku der zweiten Waage (n_waage_kern.h)
-    int64_t akku_seit_ms;           // Beginn der Warnung, für ihre Meldung
+    nwz_akku_t akku[NWK_WAAGEN];    // Akku je Waage (n_waage_kern.h)
+    int64_t akku_seit_ms[NWK_WAAGEN];   // Beginn der Warnung, für ihre Meldung
     int64_t sperre_seit_ms;         // Beginn der Meldung „aus der Ferne gesperrt“, N_KEINE = nicht gesperrt
     int32_t bs_zaehler;
     bool bs_aktiv, bs_geaendert, bs_seit_jetzt;

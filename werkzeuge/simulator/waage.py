@@ -288,11 +288,21 @@ def name_setzen(waage, b):
     return None
 
 
+def akku_json(waage, a):
+    """waage_akku_json() in main/waage_ws.c. Dass erst zwei gleiche Meldungen warnen, prüft der Host-Test (n_waage_zwei.c)"""
+    if not waage.ziel or not a or a["balken"] < 0 and not a["laedt"]:
+        return None
+    warnung = 0 <= a["balken"] <= 1 and not a["laedt"] and (not waage.kern or waage.kern.regeln.get("waage.akku_warnung", "an") == "an")
+    return {"balken": a["balken"] if a["balken"] >= 0 else None, "laedt": a["laedt"], "alter_s": 0, "warnung": warnung}
+
+
 class WaageRest:
     """Eine Adresse auf .99 ist nicht erreichbar, auf .98 antwortet etwas anderes als eine Waage"""
 
-    def __init__(self):
+    def __init__(self, kern=None):
+        self.kern = kern
         self.ziel, self.suche_ab, self.funde, self.seit = None, None, [], 0.0
+        self.akku = None              # stellt POST /sim {"aktion": "waage", "akku_tasse": …}; die Nano am Dauerstrom meldet keinen
         self.eigen = None             # selbst vergebener Name
         self.lage = None              # nur im Simulator gestellt, siehe LAGEN
         self.wach, self.benutzt = True, None   # eingeschaltet; über die App „an“ oder „tara“ (WaageLive.ein_aus)
@@ -309,7 +319,7 @@ class WaageRest:
                 "art": z["art"] if z else None, "fest": bool(z and not z["name"]), "verbunden": da,
                 "zustand": "aus" if not z else "verbunden" if da else fehler or "verbindet", "modell": "Nachgemacht" if da else None,
                 "fassung": "1.5" if da else None, "rssi": -61 if da else None, "werte": 0, "verworfen": 0, "abbrueche": 0,
-                "sucht": self.suche_ab is not None, "gefunden": self.funde,
+                "akku": akku_json(self, self.akku), "sucht": self.suche_ab is not None, "gefunden": self.funde,
                 **({"direktfunk": {"kanal": 6, "pakete": 0, "luecken": 0, "doppelt": 0, "laengste_pause_ms": 0, "verzug_ms": -1, "verzug_max_ms": -1, "rssi_min": 0}}
                    if z and z["art"] == "direkt" else {})}
 
@@ -415,14 +425,6 @@ class WaageDosis:
             self.siebe.append({"id": max((s["id"] for s in self.siebe), default=0) + 1, "name": name, "leer_g": round(g, 1)})
         return None
 
-    def akku_stand(self):
-        """Wie in main/waage_zwei.c. Dass erst zwei gleiche Meldungen warnen, prüft der Host-Test (n_waage_zwei.c)"""
-        a = self.akku
-        if not self.ziel or not a or a["balken"] < 0 and not a["laedt"]:
-            return None
-        warnung = 0 <= a["balken"] <= 1 and not a["laedt"] and (not self.kern or self.kern.regeln.get("waage.akku_warnung", "an") == "an")
-        return {"balken": a["balken"] if a["balken"] >= 0 else None, "laedt": a["laedt"], "alter_s": 0, "warnung": warnung}
-
     def stand(self):
         if self.suche_ab is not None and time.monotonic() - self.suche_ab >= SUCHE_S:
             erste = self.kern.waage.ziel if self.kern else None
@@ -437,7 +439,7 @@ class WaageDosis:
         netto = self.brutto - leer if leer and self.brutto > leer / 2 else self.brutto
         return {"eingerichtet": z is not None, "name": z["name"] or None if z else None, "eigener_name": self.eigen, "adresse": z["adresse"] if z else None, "art": z["art"] if z else None,
                 "zustand": "aus" if not z else "verbunden" if da else "verbindet" if wiegt else "ruht", "schlaeft": bool(da and self.schlaeft),
-                "akku": self.akku_stand(),
+                "akku": akku_json(self, self.akku),
                 "brutto_g": round(self.brutto, 1) if wert else None, "netto_g": round(netto, 1) if wert else None, "leer_g": leer, "sieb": sieb and sieb["id"],
                 "siebtraeger": [dict(s) for s in self.siebe], "ruhig": wert and self.ruhig,
                 "sucht": self.suche_ab is not None, "gefunden": self.funde}
@@ -780,9 +782,10 @@ class WaageLive:
                 return None
             self.platine = k["platine"]
         zwei = self.k.waage_dosis
-        if "akku" in k:
-            a = k["akku"]
-            zwei.akku = a and {"balken": int(a["balken"]), "laedt": bool(a["laedt"])}
+        for feld, ziel in (("akku", zwei), ("akku_tasse", self.k.waage)):
+            if feld in k:
+                a = k[feld]
+                ziel.akku = a and {"balken": int(a["balken"]), "laedt": bool(a["laedt"])}
         zwei.brutto, zwei.schlaeft, zwei.ruhig = float(k.get("brutto", zwei.brutto)), bool(k.get("schlaeft", zwei.schlaeft)), bool(k.get("ruhig", zwei.ruhig))
         if k.get("grund"):
             if k["grund"] not in GRUENDE:

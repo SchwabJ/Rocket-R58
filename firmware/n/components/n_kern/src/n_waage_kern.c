@@ -173,15 +173,15 @@ nwk_stand_t nwk_stand(const n_kern_t *k)
     return !x->netz.eingerichtet ? NWK_S_KEINE : x->netz.schlaeft ? NWK_S_AUS : NWK_S_STILL;
 }
 
-void n_waage_akku_setzen(n_kern_t *k, const nwz_akku_t *a)
+void n_waage_akku_setzen(n_kern_t *k, nwk_waage_t w, const nwz_akku_t *a)
 {
-    if (nwz_akku_warnung(a) && !nwz_akku_warnung(&k->akku_zwei)) k->akku_seit_ms = k->ms;
-    k->akku_zwei = *a;
+    if (nwz_akku_warnung(a) && !nwz_akku_warnung(&k->akku[w])) k->akku_seit_ms[w] = k->ms;
+    k->akku[w] = *a;
 }
 
-bool n_waage_akku_warnung(const n_kern_t *k)
+bool n_waage_akku_warnung(const n_kern_t *k, nwk_waage_t w)
 {
-    return nwz_akku_warnung(&k->akku_zwei) && !strcmp(nk_regel_text(k, "waage.akku_warnung", "an"), "an");
+    return nwz_akku_warnung(&k->akku[w]) && !strcmp(nk_regel_text(k, "waage.akku_warnung", "an"), "an");
 }
 
 bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m)

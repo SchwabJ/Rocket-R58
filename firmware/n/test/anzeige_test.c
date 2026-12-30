@@ -2950,15 +2950,17 @@ static bool br_akku(void)
     }
     return false;
 }
-static bool hat_akku_meldung(void)
+static bool hat_meldung(const char *id)
 {
     n_json_t j;
     nj_init(&j, 16384);
     n_kern_zustand(K, "web", &j);
-    const bool da = j.p && strstr(j.p, "waage_akku");
+    const bool da = j.p && strstr(j.p, id);
     nj_frei(&j);
     return da;
 }
+static bool hat_akku_meldung(void) { return hat_meldung("\"waage_akku\""); }
+static bool hat_tasse_meldung(void) { return hat_meldung("\"waage_akku_tasse\""); }
 static void br_hauptseite(void)
 {
     seite_setzen(2);
@@ -3055,10 +3057,10 @@ static void kern_brauen(void)
     // Akku der zweiten Waage: erst zwei gleiche Meldungen, dann Hinweis der App und Zeile am Display, wo kein „Weiter“ steht. Die Regel schaltet beides ab
     nwz_akku_t akku = {0};
     nwz_akku_merken(&akku, T, 1, false);
-    n_waage_akku_setzen(K, &akku), c_warte(600);
+    n_waage_akku_setzen(K, NWK_SIEB, &akku), c_warte(600);
     PRUEFE(!br_akku() && !hat_akku_meldung(), "eine Meldung genügt nicht");
     nwz_akku_merken(&akku, T, 1, false);
-    n_waage_akku_setzen(K, &akku), c_warte(1000);
+    n_waage_akku_setzen(K, NWK_SIEB, &akku), c_warte(1000);
     PRUEFE(!br_akku() && hat_akku_meldung() && br_schritt() == 2, "neben „Weiter“ steht sie nur in der App: Schritt %d", br_schritt());
     br_auf(601.5, true);
     PRUEFE(br_schritt() == 3 && g_taste_n == 1 && g_stand == 2, "Schritt %d, Mühle %d", br_schritt(), g_stand);
@@ -3089,8 +3091,21 @@ static void kern_brauen(void)
     c_warte(1000);
     PRUEFE(br_akku() && hat_akku_meldung(), "wieder an");
     nwz_akku_merken(&akku, T, 1, true);
-    n_waage_akku_setzen(K, &akku), c_warte(1000);
+    n_waage_akku_setzen(K, NWK_SIEB, &akku), c_warte(1000);
     PRUEFE(!br_akku() && !hat_akku_meldung(), "lädt");
+    // Die Waage unter der Tasse genauso, jede für sich
+    nwz_akku_t tasse = {0};
+    nwz_akku_merken(&tasse, T, 1, false), nwz_akku_merken(&tasse, T, 0, false);
+    n_waage_akku_setzen(K, NWK_TASSE, &tasse), c_warte(1000);
+    PRUEFE(br_akku() && hat_tasse_meldung() && !hat_akku_meldung(), "Waage unter der Tasse");
+    PRUEFE(n_waage_akku_warnung(K, NWK_TASSE) && !n_waage_akku_warnung(K, NWK_SIEB), "jede für sich");
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.akku_warnung\":\"aus\"}", g_t, sizeof g_t) == 200, "%s", g_t);
+    c_warte(1000);
+    PRUEFE(!br_akku() && !hat_tasse_meldung(), "die Regel gilt für beide");
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.akku_warnung\":\"an\"}", g_t, sizeof g_t) == 200, "%s", g_t);
+    memset(&tasse, 0, sizeof tasse);
+    n_waage_akku_setzen(K, NWK_TASSE, &tasse), c_warte(1000);
+    PRUEFE(!br_akku() && !hat_tasse_meldung(), "andere Waage: vergessen");
     PRUEFE(!g_zwei_aus && g_zwei_an == 1, "die Waage bleibt bis zum Hebel an: aus %d", g_zwei_aus);
     g_st.zustand = RR_Z_BEZUG, g_st.eingaenge |= 1u << RR_I_HEBEL;
     seite_setzen(3);

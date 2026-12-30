@@ -103,7 +103,7 @@ typedef enum {
     W_KEINE_ZWEITE, W_VERBINDET, W_NICHT_DA, W_WAAGE_AUS, W_AUFSTELLEN, W_FUELLEN, W_ERST_LEER, W_PASST_NICHT, W_UNRUHIG, W_NICHTS_DRAUF, W_ERST_VERWENDEN,
     W_UEBERNOMMEN, W_GEWOGEN, W_LAUT_REZEPT,
     W_LEER_LASSEN, W_LEEREN, W_WIEDER_AUF, W_NACHMAHLEN, W_WENIGER, W_MENGE_REZEPT, W_TAMPERN, W_KAFFEE, W_IN_TASSE,
-    W_FEINER, W_GROEBER, W_MEHR, W_WENIGER_MEHL, W_AKKU, W_ANZAHL
+    W_FEINER, W_GROEBER, W_MEHR, W_WENIGER_MEHL, W_AKKU, W_AKKU_TASSE, W_ANZAHL
 } wort_t;
 static const char *const WORT[W_ANZAHL][5] = {
     [W_KEINE_REZEPTE] = {"Nessuna ricetta", "No recipes yet", "Noch keine Rezepte", "Aucune recette", "Inga recept än"},
@@ -157,6 +157,7 @@ static const char *const WORT[W_ANZAHL][5] = {
     [W_WENIGER_MEHL] = {"Meno caffè", "Less coffee", "Weniger Kaffeemehl", "Moins de café", "Mindre kaffe"},
     // Geführter Kaffee, ganz unten: höchstens 280 px
     [W_AKKU] = {"Batteria bilancia quasi scarica", "Scale battery almost empty", "Akku der Waage fast leer", "Batterie balance presque vide", "Vågens batteri nästan tomt"},
+    [W_AKKU_TASSE] = {"Batteria sotto la tazza scarica", "Cup scale battery almost empty", "Akku unter der Tasse fast leer", "Batterie sous la tasse faible", "Koppvågen: lågt batteri"},
 };
 static const char *wort(const nsh_lage_t *l, wort_t w) { return WORT[w][l->sprache < 5 ? l->sprache : 2]; }
 
@@ -752,7 +753,7 @@ static void bau_brauen(nsh_t *s, const nsh_lage_t *l)
         setzen(&b, NSH_TEXT, LINKS, 20, y, 279 - breit, t);
     }
     if (x->frei) setzen(&b, NSH_GRAU, MITTE, 160, BR_WAHL_Y + 30, 68, wort(l, W_KAFFEE));
-    if (x->akku && !x->frei && x->stand != NBR_FEHLT) setzen(&b, NSH_GOLD, MITTE, 160, BR_AKKU_Y, RAND_R - RAND_L, wort(l, W_AKKU));
+    if (x->akku && !x->frei && x->stand != NBR_FEHLT) setzen(&b, NSH_GOLD, MITTE, 160, BR_AKKU_Y, RAND_R - RAND_L, wort(l, x->akku == NSH_AKKU_TASSE ? W_AKKU_TASSE : W_AKKU));
 }
 
 void nsh_brauen(nsh_t *s, const nsh_lage_t *l, bool an)
