@@ -95,7 +95,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
 #define NSH_T_STERN 190                 // 190–194
 #define NSH_T_SPEICHERN 196             // Seite 33
 #define NSH_T_TASTE_AN 197              // Seite 32: Taste „Shots“
-#define NSH_T_EMPFEHLUNG 200            // Seite 32: Mahlempfehlung nach dem Bezug
+#define NSH_T_EMPFEHLUNG 200            // Seite 29: Mahlempfehlung nach dem Bezug
 #define NSH_T_VERWENDEN 198
 #define NSH_T_STANDARD 199
 // Was der Satz wo zeigt: X(Name, erste VP, Worte, "Seiten"). firmware/dwin/dwin_pruef.py liest das wie NANZ_FELDER

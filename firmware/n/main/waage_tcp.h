@@ -23,9 +23,12 @@ typedef struct {
     int64_t ab;
     size_t gesendet, frage_n, n, max;
     char *puffer;                     // die Antwort samt Kopfzeilen, endet mit 0
-    char frage[96];
+    char frage[160];
 } wtcp_abruf_t;
 
 bool wtcp_abruf_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, char *puffer, size_t max);
+// Ebenso POST /name: Die Waage speichert ihren neuen Namen und startet gleich danach neu
+bool wtcp_name_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, const char *name, char *puffer, size_t max);
+bool wtcp_antwort_ok(const char *puffer);              // die Antwort war 200
 int wtcp_abruf_schritt(wtcp_abruf_t *a, int64_t ms);   // 0 läuft, 1 Antwort da (auch eine am Puffer abgeschnittene), −1 gescheitert
 void wtcp_abruf_ende(wtcp_abruf_t *a);

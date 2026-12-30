@@ -110,7 +110,7 @@ def hoechstens(a: Image.Image, b: Image.Image) -> int:
 
 class Leiste(unittest.TestCase):
     """Die Leiste der Hauptseite, wie das Display sie zeichnet: Satz und Worte des ESP zusammen. Einmal lagen am Gerät beide
-    Leisten übereinander („Jetzt habe ich wieder die doppelte Bar unten“): Icons der Basisgrafik decken nichts zu"""
+    Leisten übereinander: Icons der Basisgrafik decken nichts zu"""
     @classmethod
     def setUpClass(cls):
         cls.satz = t5.t5_satz_lesen(SATZ)

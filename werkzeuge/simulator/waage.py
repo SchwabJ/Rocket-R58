@@ -51,7 +51,7 @@ class Waage:
     """Eine Waage, viele Verbindungen. Gewicht in g, Zeit aus der eigenen Uhr"""
 
     def __init__(self, art="1", stoerung="keine", fluss=2.0, menge=60.0, verzug=3.0, tasse=212.4, takt=None, stand="normal", akku=(3, False)):
-        self.stand_art, self.akku = stand, akku
+        self.stand_art, self.akku, self.name = stand, akku, "Nachgemacht"
         self.art, self.stoerung, self.fluss, self.menge, self.verzug = art, stoerung, fluss, menge, verzug
         self.takt = takt or (0.25 if art == "1" else 0.5)
         self.ab = time.monotonic()
@@ -167,17 +167,28 @@ class Verbindung(threading.Thread):
         except OSError:
             pass
 
+    def name_annehmen(self, n):
+        """namePost in waage_wlan.ino: 1 bis 24 Byte. Die echte Waage startet danach neu"""
+        t = b""
+        while len(t) < n:
+            t += self.s.recv(n - len(t)) or b"\0" * (n - len(t))
+        gut = 1 <= n <= 24 and min(t) >= 32
+        if gut:
+            self.w.name = t.decode()
+        k = b"ok" if gut else b"1 bis 24 Zeichen"
+        self.raus(f"HTTP/1.1 {'200 OK' if gut else '400 Bad Request'}\r\nContent-Length: {len(k)}\r\n\r\n".encode() + k)
+
     def stand_antworten(self):
         """Wie die Waage: „Connection: close“ steht da, die Verbindung bleibt trotzdem offen, das Ende sagt Content-Length"""
         art = self.w.stand_art
         if art == "haengt":
             time.sleep(60)
             return
-        d = {"name": "Nachgemacht", "fassung": "1.20"}
+        d = {"name": self.w.name, "fassung": "1.20"}
         if art != "ohne":
             d["akku"] = {"zeichen": "7F", "balken": self.w.akku[0], "laedt": self.w.akku[1]}
         d["netze"] = ["n" * 8000] if art == "riesig" else []
-        k = json.dumps(d, separators=(",", ":")).encode()
+        k = json.dumps(d, separators=(",", ":"), ensure_ascii=False).encode()
         status = "404 Not Found" if art == "404" else "200 OK"
         laenge = "" if art == "offen" else f"Content-Length: {len(k)}\r\n"
         self.raus(f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\n{laenge}\r\n".encode() + k)
@@ -202,6 +213,9 @@ class Verbindung(threading.Thread):
             kopf += t
         if kopf.startswith(b"GET /stand "):
             self.stand_antworten()
+            return
+        if kopf.startswith(b"POST /name "):
+            self.name_annehmen(int(re.search(rb"content-length: *(\d+)", kopf, re.I)[1]))
             return
         if st == "stumm":
             time.sleep(60)

@@ -157,7 +157,7 @@ Das Update läuft nicht über dieses Protokoll, sondern über den Systemspeicher
 
 ## Phase des Einrichtungsschritts (`es_phase` im ROH)
 
-ROH trägt am Ende (nach `leck_roh`) das Feld `es_phase` (u8): die Phase im laufenden Einrichtungsschritt. Außerhalb eines laufenden Schritts ist es 0, die Oberfläche wertet es deshalb nur mit `schritt` ≠ 0 aus. Die Phasen stehen in `firmware/regel/kern/rk_einricht.c`:
+ROH trägt am Ende (nach `leck_roh`) das Feld `es_phase` (u8): die Phase im laufenden Einrichtungsschritt. Außerhalb eines laufenden Schritts ist es 0, die Oberfläche wertet es deshalb nur mit `schritt` ≠ 0 aus. Die Phasen:
 
 | Schritt | Phase 0 | Phase 1 | Phase 2 | Phase 3 |
 |---|---|---|---|---|

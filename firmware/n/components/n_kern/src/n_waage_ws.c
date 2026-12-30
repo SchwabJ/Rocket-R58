@@ -601,3 +601,34 @@ void nww_name(char *z, size_t max, const char *name)
     }
     z[n] = 0;
 }
+
+void nww_geraetename(char z[NWW_GERAETENAME], const char *name)
+{
+    while (name && *name == ' ') name++;
+    nww_name(z, NWW_GERAETENAME, name);
+    for (size_t n = strlen(z); n && z[n - 1] == ' ';) z[--n] = 0;
+}
+
+// Wie nameLaden() in der Software der Waage: Kleinbuchstaben und Ziffern, Umlaute ausgeschrieben, alles andere ein „-“
+void nww_netzname(char z[NWW_NETZNAME], const char *geraet)
+{
+    static const char *const U[][2] = {{"ä", "ae"}, {"ö", "oe"}, {"ü", "ue"}, {"Ä", "ae"}, {"Ö", "oe"}, {"Ü", "ue"}, {"ß", "ss"}};
+    size_t n = 0;
+    for (const char *c = geraet; *c && n + 3 < NWW_NETZNAME;) {
+        size_t u = 0;
+        while (u < sizeof U / sizeof *U && strncmp(c, U[u][0], 2)) u++;
+        if (u < sizeof U / sizeof *U) {
+            z[n++] = U[u][1][0];
+            z[n++] = U[u][1][1];
+            c += 2;
+            continue;
+        }
+        const char k = *c >= 'A' && *c <= 'Z' ? (char)(*c + 32) : *c;
+        c++;
+        if ((k >= 'a' && k <= 'z') || (k >= '0' && k <= '9')) z[n++] = k;
+        else if (n && z[n - 1] != '-') z[n++] = '-';
+    }
+    while (n && z[n - 1] == '-') n--;
+    z[n] = 0;
+    if (!n) strcpy(z, "waage");
+}

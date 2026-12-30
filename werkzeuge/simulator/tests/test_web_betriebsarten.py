@@ -213,6 +213,10 @@ class AnCn4(unittest.TestCase):
         # Ab Software 1.9 stellt der ESP Helligkeit und Status-LED der Hauptplatine: dann gibt es „Display“ auch ohne eigenes
         self.assertIn('(!ohneDisplay() || lichtDa()) && "Displays"', seite("einstellungen"))
         self.assertIn('(!ohneDisplay() || lichtDa()) && link("#/anzeige"', seite("gruppe"))
+        # Die Status-LED ist ein eigenes Gerät, nicht Teil des großen Displays
+        self.assertIn('lichtDa() && S.rdef["led.an"] && link("#/status-led"', seite("gruppe"))
+        self.assertNotIn("statusLed(r)", ausschnitt(seite("einst"), "function anzeige(r)", "const ohneKopf"))
+        self.assertIn('"status-led": statusLed', seite("einst"))
         self.assertIn('ohneDisplay() ? "" : ` · Display ${name("anzeige.aussehen")}`', seite("einstellungen"))
         self.assertIn('ohneDisplay() ? "" : aussehenWahl(r, "anzeige.aussehen"', seite("einst"))
         self.assertIn("if (!p || !regeln || ohneDisplay()) return \"\";", seite("system"))

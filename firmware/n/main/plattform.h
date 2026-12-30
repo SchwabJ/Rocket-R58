@@ -102,6 +102,7 @@ uint8_t waage_zwei_wunsch(void *ctx, uint8_t was);
 void waage_zwei_siebe(void *ctx, nbr_siebe_t *l);     // die Siebträger mit ihren Leergewichten
 void waage_zwei_merken(void *ctx, int32_t leer_cg);  // ein neuer, gerade leer gewogen
 void waage_zwei_takt(void);                   // aus dem Takt von main.cpp: schreibt ein am Display gewogenes Leergewicht ins Flash
+void waage_name_takt(void);                   // ebenso: gibt einen neuen Namen an die Waage selbst weiter (waage_name.c)
 void waage_zwei_start(void);                  // zweite Waage für das Kaffeemehl (waage_zwei.c), nach waage_start: /api/v1/waage/dosis
 
 // ------------------------------------------------------------------ Selbstüberwachung (wache.c, Rechnung n_wache.c)

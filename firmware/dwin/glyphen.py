@@ -49,8 +49,8 @@ LEISTE_Y, LEISTE_H = 416, 64
 # Auffangseite, die nie jemand zeigt: Fehlerseiten beginnen bei 60, die übrigen Nummern stehen in or_anzeige.c und n_anzeige.h, die der
 # Original-Software enden bei 24 und 54. Käme sie doch, blieben Pfeil und OK
 LEISTE_SEITE = 40
-# Dieselbe Leiste, solange die Kessel abgesenkt sind: links statt „Maschine“ und „Shots“ die gefüllte Taste „Aufwärmen“ (
-# „es sieht alles aus wie normal“)
+# Dieselbe Leiste, solange die Kessel abgesenkt sind: links statt „Maschine“ und „Shots“ die gefüllte Taste „Aufwärmen“,
+# damit man das Absenken sieht
 GESENKT_SEITE = 44
 # Tasten von „Rezept“ (31), auf denen steht, was gilt: Zustand → (Symbol, Text, Reihe, Füllung). Je Zustand eine Auffangseite wie oben, ab
 # KNOPF_SEITE. Der Streifen reicht über die ganze Breite und deckt die Taste des Seitenbilds samt Rand

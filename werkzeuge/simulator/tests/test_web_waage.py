@@ -302,7 +302,8 @@ class Oberflaeche(unittest.TestCase):
         self.assertIn("Braucht eine Notgrenze", self.a["feinTropfen"])
 
     def test_mahlempfehlung(self):
-        """Schalter und Schwellen; abgeschaltet stehen die Schwellen nicht da"""
+        """Bei der Mühle, nicht bei der Waage: Schalter und Schwellen; abgeschaltet stehen die Schwellen nicht da"""
+        self.assertNotIn("Mahlempfehlung", self.a["empfWaage"])
         text, regel = self.a["empfAn"]
         self.assertEqual("an", regel)
         for t in ("Mahlempfehlung", "Kaffeemehl ab", "3 %", "Mahlgrad ab", "15 %", "bei 15 g ab 0,5 g"):

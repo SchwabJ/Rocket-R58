@@ -873,7 +873,8 @@ void funk_pruefen()
         ESP_LOGI(TAG, "WLAN %s Stromsparen", soll == WIFI_PS_NONE ? "ohne" : "mit");
 }
 
-// rocket.local zeigt auf die WLAN-Adresse von N (mDNS von ESP-IDF, das auch Matter benutzt)
+// rocket.local zeigt auf die WLAN-Adressen von N (mDNS von ESP-IDF, das auch Matter benutzt). Auch IPv6: Fehlt es, beantwortet mDNS die
+// Frage danach mit der IPv4-Adresse, und macOS wartet bei jedem Öffnen 5 s auf die passende Antwort
 void rocket_local()
 {
 #if !CONFIG_USE_MINIMAL_MDNS
@@ -881,16 +882,23 @@ void rocket_local()
     esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
     esp_netif_ip_info_t ip;
     if (!sta || esp_netif_get_ip_info(sta, &ip) != ESP_OK || ip.ip.addr == 0) return;
-    mdns_ip_addr_t a = {};
-    a.addr.type = ESP_IPADDR_TYPE_V4;
-    a.addr.u_addr.ip4.addr = ip.ip.addr;
+    mdns_ip_addr_t a[1 + CONFIG_LWIP_IPV6_NUM_ADDRESSES] = {};
+    a[0].addr.type = ESP_IPADDR_TYPE_V4;
+    a[0].addr.u_addr.ip4.addr = ip.ip.addr;
+    esp_ip6_addr_t v6[CONFIG_LWIP_IPV6_NUM_ADDRESSES];
+    const int n = esp_netif_get_all_ip6(sta, v6);
+    for (int i = 0; i < n; i++) {
+        a[i + 1].addr.type = ESP_IPADDR_TYPE_V6;
+        a[i + 1].addr.u_addr.ip6 = v6[i];
+        a[i].next = &a[i + 1];                         // mDNS kopiert die Liste
+    }
     if (!angelegt) {
-        if (mdns_delegate_hostname_add(CONFIG_N_HOSTNAME, &a) != ESP_OK) return;
+        if (mdns_delegate_hostname_add(CONFIG_N_HOSTNAME, a) != ESP_OK) return;
         mdns_service_add_for_host(s_name, "_http", "_tcp", CONFIG_N_HOSTNAME, 80, nullptr, 0);
         angelegt = true;
         ESP_LOGI(TAG, "http://%s.local", CONFIG_N_HOSTNAME);
     } else {
-        mdns_delegate_hostname_set_address(CONFIG_N_HOSTNAME, &a);
+        mdns_delegate_hostname_set_address(CONFIG_N_HOSTNAME, a);
     }
 #endif
 }

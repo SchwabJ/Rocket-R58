@@ -935,7 +935,7 @@ int main(void)
     }
     rez_ende = 1, L.stand++;
     nsh_takt(&S, &U);
-    // Der Zustand steht auf der Taste, die man drückt („Es wird nur doof angezeigt“): „✓ Aktiv“ und „✓ Standard“ als
+    // Der Zustand steht auf der Taste, die man drückt: „✓ Aktiv“ und „✓ Standard“ als
     // deckende Kopien, darüber keine wechselnde Zeile. Nur was schiefging, steht als Text da
     KNOEPFE(KN_AKTIV, KN_STANDARD);
     PRUEFE(!STATUS()[0], "keine Statuszeile „%s“", STATUS());

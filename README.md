@@ -6,7 +6,7 @@
 
 <p align="center">
   Eigene Software für die Rocket R58, zum Nachbauen und Mitmachen: eigene Steuerung, App, Apple Home, neue Displays.<br>
-  Die Maschine bleibt original, dazu kommt eine Platine, kleiner als eine Streichholzschachtel.
+  Die Hardware bleibt original, dazu kommt eine Platine, kleiner als eine Streichholzschachtel.
 </p>
 
 <p align="center">
@@ -15,6 +15,8 @@
   <a href="https://github.com/SchwabJ/Rocket-R58/wiki"><b>📖 Wiki</b></a> &nbsp;·&nbsp;
   <a href="CONTRIBUTING.md"><b>🙌 Mitmachen</b></a>
 </p>
+
+<p align="center"><sub>⚠️ In der Maschine liegen 230 V an, und die Originalsoftware geht beim Umbau endgültig verloren. Vor dem Bauen <a href="HAFTUNG.md">bitte lesen</a>.</sub></p>
 
 <p align="center"><img src="docs/readme/2026/film.webp" alt="Die App in Bewegung: aufheizen mit Restzeit, durchwärmen, Mühle an, Shot bis ins grüne Shot-Ziel" width="100%"></p>
 
@@ -28,7 +30,7 @@
 
 <img src="docs/readme/2026/zeig_waage.png" alt="Bezug mit Waage: Livekurve in der App, Glas mit Ziellinie am großen Display" width="100%">
 
-**Brew by Weight.** Beim Zielgewicht aus deinem Rezept stoppt die Pumpe von selbst. Die Waage unter der Tasse geht mit dem Hebel an und danach wieder aus, tarieren musst du nichts. Die Maschine rechnet das Nachtropfen ein und lernt es aus jedem Bezug. Fällt das WLAN aus, endet der Bezug nach der Zeit aus dem Rezept.
+**Brew by Weight.** Beim Zielgewicht aus deinem Rezept stoppt die Pumpe von selbst. Die Waage unter der Tasse geht mit dem Hebel an und danach wieder aus, tarieren musst du nichts. Die Maschine rechnet das Nachtropfen ein und lernt es aus jedem Bezug. Fällt der Funk zur Waage aus, läuft der Bezug weiter. Bei „Brew Ratio“ und „Was zuerst eintritt“ endet er dann nach der Zeit aus dem Rezept, bei „Gewicht“ mit dem Hebel.
 
 <img src="docs/readme/2026/zeig_ratio.png" alt="Brew Ratio: Blatt „Dosis“ in der App, Ende des Bezugs am großen Display" width="100%">
 
@@ -138,7 +140,7 @@ Dann http://localhost:8058 öffnen. Es ist dieselbe App, die auch aus der Maschi
 <table>
   <tr>
     <td align="center" width="50%"><img src="docs/readme/2026/z1_schraeg.png" width="100%" alt="Z1 mit ESP32-S3-Zero"><br><sub>Die Z1: 31,6 × 26,6 mm, trägt einen fertigen ESP32-S3-Zero</sub></td>
-    <td align="center" width="50%"><img src="docs/readme/hauptplatine_mit_modul.jpg" width="100%" alt="Hauptplatine mit eingebauter Z1"><br><sub>Eingebaut: vier Litzen an einen freien Anschluss. Hier auf den Relais, <a href="docs/anleitung/aufsetzen.md#101-stecken">die Anleitung</a> setzt sie weiter nach oben</sub></td>
+    <td align="center" width="50%"><img src="docs/readme/hauptplatine_mit_modul.jpg" width="100%" alt="Hauptplatine mit eingebauter Z1"><br><sub>Eingebaut: vier Litzen an einen freien Anschluss. <b>Diesen Platz bitte nicht nachmachen:</b> An den Relais liegen 230 V. <a href="docs/anleitung/aufsetzen.md#101-stecken">Die Anleitung</a> setzt sie auf das freie Feld weiter oben</sub></td>
   </tr>
 </table>
 
@@ -250,7 +252,7 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 
 <!-- Einzige Stelle mit dem aktuellen Stand. Nach jedem Aufspielen hier anpassen. -->
 
-**Läuft an der Maschine:** Hauptplatine 1.21, ESP 0.4.24, großes Display 0.4.22, kleines Display Version 7
+**Läuft an der Maschine:** Hauptplatine 1.21, ESP 0.4.25, großes Display 0.4.25, kleines Display Version 7
 
 | | |
 |---|---|

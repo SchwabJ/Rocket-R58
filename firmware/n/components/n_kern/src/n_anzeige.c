@@ -120,6 +120,7 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
                            : seite == NSH_S_ZIEL ? SHOTS_WERTE : 0;
     return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) |
            (seite == NANZ_S_ANZEIGEN ? NANZ_BIT(NANZ_BL_MUEHLE) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_GERAET : 0) | shots |
+           (seite == NANZ_S_MUEHLE ? NANZ_BIT(NANZ_BL_ANZEIGEN) : 0) |      // darin die Mahlempfehlung
            (seite == NANZ_S_UHR ? UHR_BLOECKE : 0) | (seite == NANZ_S_SPUELEN ? NANZ_BIT(NANZ_BL_SP_BILD) : 0) | nanz_info_bloecke(seite);
 }
 
@@ -482,7 +483,7 @@ static const struct {
     {NANZ_T_MINI_HEIZEN, NANZ_R_MINI_HEIZEN, NANZ_S_KLEIN},   {NANZ_T_MINI_PUMPE, NANZ_R_MINI_PUMPE, NANZ_S_KLEIN},
     {NANZ_T_MINI_BEREIT, NANZ_R_MINI_BEREIT, NANZ_S_KLEIN},   {NANZ_T_LED_AN, NANZ_R_LED_AN, NANZ_S_LED},
     {NANZ_T_LED_AUFHEIZEN, NANZ_R_LED_AUFHEIZEN, NANZ_S_LED}, {NANZ_T_LED_FEHLER, NANZ_R_LED_FEHLER, NANZ_S_LED},
-    {NSH_T_TASTE_AN, NANZ_R_SHOTS_TASTE, NANZ_S_GROSS},       {NSH_T_EMPFEHLUNG, NANZ_R_EMPFEHLUNG, NANZ_S_GROSS},
+    {NSH_T_TASTE_AN, NANZ_R_SHOTS_TASTE, NANZ_S_GROSS},       {NSH_T_EMPFEHLUNG, NANZ_R_EMPFEHLUNG, NANZ_S_MUEHLE},
 };
 
 static int stufe(uint8_t regel, int v, bool plus, int min)
@@ -617,7 +618,7 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
         }
     } else if (code == NANZ_T_MENUE) {
         if (seite >= NANZ_S_WLAN && seite <= NANZ_S_AUFHEIZEN && seite != NSH_S_LISTE) nanz_wuenschen(n, NANZ_S_MENUE);
-    } else if (anzeigen_seite(seite) && code >= NANZ_T_NACHT_VON_MINUS) {
+    } else if ((anzeigen_seite(seite) || seite == NANZ_S_MUEHLE) && code >= NANZ_T_NACHT_VON_MINUS) {
         anzeigen_taste(n, seite, code);
     } else if ((seite == NANZ_S_MENUE || seite == NANZ_S_HAUPT) && code == NANZ_T_MUEHLE_SEITE) {
         schliessen(n);

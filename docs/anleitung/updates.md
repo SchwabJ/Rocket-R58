@@ -9,7 +9,7 @@ Nach dem [ersten Flashen](aufsetzen.md) geht alles über WLAN, ohne die Maschine
 - Die Maschine steht im **Standby**, der Hebel ist unten.
 - Niemand bedient die Maschine während des Updates.
 - Die Skripte brauchen die Adresse des ESP: die Shell-Skripte als `ROCKET=http://<IP-des-ESP>`, das Display-Werkzeug als `--esp <IP-des-ESP>`.
-- Ist ein App-Kennwort gesetzt, lehnt der ESP die Skripte ab. Hauptplatine und ESP dann in der App aktualisieren. Für das große Display gibt es keinen Weg in der App: das Kennwort vorher entfernen.
+- Ist ein App-Kennwort gesetzt, lehnt der ESP die Skripte ab. Hauptplatine und ESP dann in der App aktualisieren. Für das große Display gibt es keinen Weg in der App: das Kennwort vorher entfernen und **danach sofort wieder setzen**.
 
 ## Reihenfolge bei mehreren Updates
 

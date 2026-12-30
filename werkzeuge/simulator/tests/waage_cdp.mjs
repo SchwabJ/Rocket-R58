@@ -157,17 +157,21 @@ try {
   await foto("waage_fein");
   await klick('.blatt [data-regel-setzen="shot.ende_ab"][data-wert="hebel"]');
   await klick('.blatt [data-b="zu"]');
-  const empf = async () => [await text('#inhalt [data-teil="empf"]'), (await get("/api/v1/regeln"))["shot.empfehlung"]];
-  await muss(`document.querySelector('#inhalt [data-teil="empf"]')?.innerText.includes("0,5")`);
+  // Die Mahlempfehlung gehört zur Mühle, auch ohne eingerichtete Steckdose
+  aus.empfWaage = await text("#inhalt");
+  await seite("muehle");
+  const empf = async () => [await text('#inhalt'), (await get("/api/v1/regeln"))["shot.empfehlung"]];
+  await muss(`document.querySelector('#inhalt')?.innerText.includes("0,5")`);
   aus.empfAn = await empf();
-  await beide("waage_empfehlung");
+  await beide("muehle_empfehlung");
   await klick('#inhalt [data-regel="shot.empfehlung_dosis_prozent"][data-r="1"]');
-  await muss(`document.querySelector('#inhalt [data-teil="empf"]')?.innerText.includes("0,6")`);
+  await muss(`document.querySelector('#inhalt')?.innerText.includes("0,6")`);
   await klick('#inhalt [data-regel="shot.empfehlung_dosis_prozent"][data-r="-1"]');
   await klick('#inhalt [data-regel-setzen="shot.empfehlung"]');
   await muss(`!document.querySelector('#inhalt [data-regel="shot.empfehlung_dosis_prozent"]')`);
   aus.empfAus = await empf();
   await klick('#inhalt [data-regel-setzen="shot.empfehlung"]');
+  await seite("waage");
   for (const [lage, name] of [["antwortet_nicht", "stumm"], ["verbindet", "verbindet"], ["aus", "schlaeft"]]) {
     await sim({ aktion: "waage", lage });
     await schlaf(3600);

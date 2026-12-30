@@ -48,7 +48,7 @@ ORTE = {
 GRUPPEN = {"an-der-maschine", "verbindungen", "technik-service", "entwickler", "sichern-handbuch"}
 # Seiten, die nach dem Umbau neu dazukamen (keine frühere Seite): Einstellungen › Aussehen
 # Vorbrühen im Reiter „Kaffee“ und die Hauptplatine mit eigener Software (Gesamtpaket), die Mühle an der Steckdose
-NEU = {"aussehen", "platine-software", "platine-aufspielen", "platine-einrichtung", "fehler", "platine-diagnose", "platine-service", "muehle", "mqtt", "zugang", "strom", "vorbruehen", "region", "waage", "waage-siebtraeger", "ende"}
+NEU = {"aussehen", "platine-software", "platine-aufspielen", "platine-einrichtung", "fehler", "platine-diagnose", "platine-service", "muehle", "mqtt", "zugang", "strom", "vorbruehen", "region", "waage", "waage-siebtraeger", "ende", "status-led"}
 
 
 def seiten():
@@ -136,10 +136,10 @@ class Struktur(unittest.TestCase):
     def test_geraete_liegen_zusammen(self):
         """Displays, Mühle und beide Waagen stehen unter einem Punkt „Geräte“, wie am großen Display"""
         self.assertEqual("Geräte", self.s["an-der-maschine"]["titel"])
-        self.assertEqual({"anzeige", "licht", "toene", "mini", "muehle", "waage", "waage-siebtraeger"},
+        self.assertEqual({"anzeige", "licht", "toene", "mini", "status-led", "muehle", "waage", "waage-siebtraeger"},
                          {i for i, d in self.s.items() if d["eltern"] == "an-der-maschine"})
-        self.assertEqual(["Großes Display", "Kleines Display", "Waage unter der Tasse", "Waage für den Siebträger"],
-                         [self.s[i]["titel"] for i in ("anzeige", "mini", "waage", "waage-siebtraeger")])
+        self.assertEqual(["Großes Display", "Kleines Display", "Status-LED", "Waage unter der Tasse", "Waage für den Siebträger"],
+                         [self.s[i]["titel"] for i in ("anzeige", "mini", "status-led", "waage", "waage-siebtraeger")])
         haupt = ohne_t((WEB / "seiten/einstellungen.js").read_text(encoding="utf-8"))
         for weg in ("#/muehle", "#/waage", "#/anzeige"):
             self.assertNotIn(weg, haupt)

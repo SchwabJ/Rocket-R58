@@ -173,7 +173,7 @@ Der ESP schaltet die Kaffeemühle über eine smarte Steckdose im eigenen WLAN (S
 
 ## WLAN
 
-- **Erstes Einrichten:** Die Maschine öffnet das WLAN „Rocket-R58-“ mit vier Zeichen dahinter. Verbinden und 192.168.4.1 öffnen. Solange sie noch nie in einem WLAN war und nichts gekoppelt ist, ist dieses Netz offen, danach hat es ein Passwort. Das große Display zeigt Name, Passwort und QR-Code.
+- **Erstes Einrichten:** Die Maschine öffnet das WLAN „Rocket-R58-“ mit vier Zeichen dahinter. Verbinden und 192.168.4.1 öffnen. Solange sie noch nie in einem WLAN war und nichts gekoppelt ist, ist dieses Netz offen, und dein WLAN-Passwort geht unverschlüsselt darüber. Danach hat es ein Passwort. Das große Display zeigt Name, Passwort und QR-Code.
 - **WLAN ändern:** am großen Display im Menü über ⓘ › „WLAN ändern“. Das eigene WLAN ist dann 15 Minuten lang an.
 - Ein neues Netz gilt erst, wenn die Verbindung steht. Sonst bleibt das alte.
 

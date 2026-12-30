@@ -109,7 +109,7 @@ void wtcp_abruf_ende(wtcp_abruf_t *a)
     a->laeuft = false;
 }
 
-bool wtcp_abruf_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, char *puffer, size_t max)
+static bool anfangen(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, char *puffer, size_t max)
 {
     wtcp_abruf_ende(a);
     const int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -125,10 +125,26 @@ bool wtcp_abruf_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64
         return false;
     }
     *a = (wtcp_abruf_t){.laeuft = true, .fd = fd, .ab = ms, .puffer = puffer, .max = max};
-    a->frage_n = (size_t)snprintf(a->frage, sizeof a->frage, "GET /stand HTTP/1.1\r\nHost: %u.%u.%u.%u\r\nConnection: close\r\n\r\n", ip[0], ip[1], ip[2], ip[3]);
     puffer[0] = 0;
     return true;
 }
+
+bool wtcp_abruf_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, char *puffer, size_t max)
+{
+    if (!anfangen(a, ip, port, ms, puffer, max)) return false;
+    a->frage_n = (size_t)snprintf(a->frage, sizeof a->frage, "GET /stand HTTP/1.1\r\nHost: %u.%u.%u.%u\r\nConnection: close\r\n\r\n", ip[0], ip[1], ip[2], ip[3]);
+    return true;
+}
+
+bool wtcp_name_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, const char *name, char *puffer, size_t max)
+{
+    if (strlen(name) >= NWW_GERAETENAME + 1 || !anfangen(a, ip, port, ms, puffer, max)) return false;
+    a->frage_n = (size_t)snprintf(a->frage, sizeof a->frage, "POST /name HTTP/1.1\r\nHost: %u.%u.%u.%u\r\nConnection: close\r\nContent-Length: %u\r\n\r\n%s",
+                                  ip[0], ip[1], ip[2], ip[3], (unsigned)strlen(name), name);
+    return true;
+}
+
+bool wtcp_antwort_ok(const char *puffer) { return !strncmp(puffer, "HTTP/1.1 200", 12); }
 
 // Die Waage lässt die Verbindung offen, das Ende sagt Content-Length
 static bool vollstaendig(const wtcp_abruf_t *a)

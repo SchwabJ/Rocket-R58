@@ -17,7 +17,7 @@ Rocket-Platine stromlos, **Netzstecker gezogen, alle anderen Stecker ab**. Zero 
 
 An GP10 und an GND hängen je zwei Drähte. Am einfachsten steckt der Zero auf einem Steckbrett, dort hat jeder Stift mehrere Löcher. Sonst ein Y-Draht. Das Ende der Brücke an GND bleibt immer stecken, denn dort liegen 5V und 3V3 daneben. An GP10 trifft ein Fehlgriff nur GP9 oder GP11.
 
-**Kontrolle vor dem Einstecken, an den Stiften des Zero:** 3V3 gegen CN4 Pin 1 piept, GND gegen CN4 Pin 4 piept. Mehr ist nicht nötig: Jede Vertauschung, die den Chip beschädigen könnte (1↔3, 1↔4, 3↔4), fällt damit auf. Das Skript merkt sie erst nach dem Einstecken. Die Brücke hat `--leitung` schon geprüft.
+**Kontrolle vor dem Einstecken, an den Stiften des Zero:** 3V3 gegen CN4 Pin 1 piept, GND gegen CN4 Pin 4 piept. Damit fällt jede Vertauschung auf, die den Chip beschädigen könnte (1↔3, 1↔4, 3↔4). Gründlicher sind alle sechs Piepser aus [Schritt 7.3](../../docs/anleitung/aufsetzen.md#73-piepser-vor-jedem-usb). Das Skript merkt sie erst nach dem Einstecken. Die Brücke hat `--leitung` schon geprüft.
 
 CNP 2 bleibt frei. Drähte unter 15 cm. Nie 5V anschließen. Ein Widerstand von 100–470 Ω in der Leitung zu CNP 4 darf sein, muss aber nicht.
 

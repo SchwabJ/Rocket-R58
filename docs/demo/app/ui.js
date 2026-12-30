@@ -28,6 +28,7 @@ export const SYMBOL = {
   palette: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.4 0-.9.7-1.6 1.7-1.6h2.1a3.8 3.8 0 0 0 3.8-3.8C20.5 7 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11.5" r="1.1"/><circle cx="10.5" cy="7.6" r="1.1"/><circle cx="15" cy="7.8" r="1.1"/></svg>`,
   muehle: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M11.5 7.5V3h6M7.5 11.5a4.5 4.5 0 0 1 9 0M4 11.5h16M5.5 11.5v10h13v-10M10 16.5h4"/></svg>`,
   klein: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><rect x="5" y="8" width="14" height="8" rx="1.8"/><path d="M8 12h4"/></svg>`,
+  led: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M8.5 15v-4a3.5 3.5 0 0 1 7 0v4zM10.5 15v5M13.5 15v4M12 3v1.8M5.6 5.6l1.3 1.3M18.4 5.6l-1.3 1.3"/></svg>`,
   licht: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M5 7h14M8 11l-2 6M12 11v7M16 11l2 6"/></svg>`,
   ton: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>`,
   waage: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M4 5h16M12 5v4M6.2 9h11.6l2 11.5H4.2zM12 16.2l1.8-2.4M8.3 16.2a3.7 3.7 0 0 1 7.4 0"/></svg>`,

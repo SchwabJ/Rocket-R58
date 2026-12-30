@@ -119,10 +119,6 @@ firmware/n/flashen_platine.sh pruefen
 
 **Richtig:** „Dateien in Ordnung. Hauptplatine: Version …“
 
-Wer eigene Hilfsskripte neben das Repo legt (persönliche Build- und Flash-Abkürzungen wie `esp_bauen_fix.sh`,
-`xiao_bauen.sh`, `ota_flash.py` oder einen Python-3.12-Shim `.py312bin/`), findet hier Platz: sie stehen in
-`.gitignore` und bleiben lokal. Ins Repo gehören sie nicht.
-
 ### 4.2 Zero flashen
 
 ![Zero an den Mac](bilder/zero_usb.jpg)
@@ -137,7 +133,7 @@ firmware/n/flashen_platine.sh
 
 ![WLAN einrichten](bilder/wlan.jpg)
 
-Danach den Zero mit einem USB-Netzteil dorthin legen, wo er später in der Maschine sitzt, und `rocket.local` am Handy öffnen. **Lädt die Seite dort nicht zügig, erst den Empfang verbessern.** Ohne WLAN gibt es keinen Assistenten, und ohne ihn heizt die Maschine nicht.
+Danach **bei gezogenem Netzstecker** den Zero mit einem USB-Netzteil dorthin legen, wo er später in der Maschine sitzt, und `rocket.local` am Handy öffnen. **Lädt die Seite dort nicht zügig, erst den Empfang verbessern.** Ohne WLAN gibt es keinen Assistenten, und ohne ihn heizt die Maschine nicht.
 
 ### 4.4 Z1 prüfen und löten
 
@@ -192,7 +188,7 @@ Noch läuft Rockets Software, das neue Display arbeitet damit zusammen (erprobt 
    ```
 
 4. **Netzstecker ziehen.** Die Karte kommt in den Schacht auf der Rückseite des Displays. Klemmt sie, umdrehen, nie drücken.
-5. Netzstecker einstecken, einschalten und warten, bis „END“ dasteht.
+5. **Deckel drauf, Hände weg vom Inneren.** Netzstecker einstecken, einschalten und warten, bis „END“ dasteht.
 
 ![Karte einlesen](bilder/einlesen.jpg)
 
@@ -235,8 +231,9 @@ Klebt eines der beiden Halbleiterrelais, kann keine Software die Heizung abschal
 | Alles dran | rund 75 Ω (erprobte Maschine 74,7 Ω) |
 | Eine Fahne am Dampf-Thermostat ab | offen |
 | Wieder dran, eine Fahne am Kaffee-Thermostat ab | offen |
+| **Alles wieder dran**, Fahnen fest aufgeschoben | wieder rund 75 Ω |
 
-Bleibt der Wert beim Abziehen gleich, trennt dieser Thermostat nicht. **Dann hier aufhören.**
+An den Fahnen liegt später Netzspannung, keine darf lose bleiben. Bleibt der Wert beim Abziehen gleich, trennt dieser Thermostat nicht. **Dann hier aufhören.**
 
 ## 7. Den Chip kennenlernen
 

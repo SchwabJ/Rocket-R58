@@ -171,6 +171,7 @@ static bool block_auf(int b, uint8_t seite)   // gehört der Block zur Seite?
 {
     return b == block(seite) || ((seite == 36 || seite == 3 || seite == 26) && b == NANZ_BL_SP_BILD) || (seite == 27 && (b == NANZ_BL_QRWLAN || b == NANZ_BL_SCHLUESSEL)) ||
            (seite == 4 && (b == NANZ_BL_ANZEIGEN || b == NANZ_BL_WAAGE)) || (seite == 55 && (b == NANZ_BL_MUEHLE || b == NANZ_BL_WAAGE)) ||   // schon im Menü, das Display wechselt selbst
+           (seite == 29 && b == NANZ_BL_ANZEIGEN) ||          // darin die Mahlempfehlung
            (seite == 37 && b == NANZ_BL_ZUSTAND) || ((seite == 34 || seite == 57) && (b == NANZ_BL_UHR || b == NANZ_BL_UHR2)) || shots_auf(b, seite);
 }
 static int block_vp(uint16_t vp)
@@ -681,7 +682,7 @@ static void test_jede_taste(void)
             PRUEFE(M.seite == (soll ? soll : s), "Seite %d, Taste %d: jetzt %d statt %d", s, code, M.seite, soll ? soll : s);
             if (!soll && fremd) PRUEFE(M.gesendet_n == vorher, "Seite %d, Taste %d: %d Rahmen %d %d %d", s, code, M.gesendet_n - vorher, N.u_block, N.u_von, N.u_n);
             PRUEFE(g_gespeichert == 0, "Seite %d, Taste %d: gespeichert", s, code);
-            const int seite_der_taste = code >= 115 && code <= 118 ? 55 : code == 197 || code == 200 || (code >= 119 && code <= 124) ? 32 :
+            const int seite_der_taste = code >= 115 && code <= 118 ? 55 : code == 197 || (code >= 119 && code <= 124) ? 32 :
                                         code >= 125 && code <= 135 ? 52 : code >= 136 && code <= 141 ? 51 : code == 142 || code == 143 ? 34 : 0;
             // Was schon so steht (hellste Stufe plus, LED-Standby „aus“), wird nicht noch einmal geschrieben
             const bool steht = code == 120 || code == 133 || code == 137 || code == 142;
@@ -1504,9 +1505,10 @@ static void test_anzeigen(void)
     }
 
     start("Anzeigen: Schalter");
+    L.muehle = 1;                               // ohne Mühle gibt es Seite 29 nicht
     static const uint8_t SCHALT[][3] = {{125, NANZ_R_MINI_AN, 52}, {126, NANZ_R_MINI_TIMER, 52}, {127, NANZ_R_MINI_HEIZEN, 52},
                                         {128, NANZ_R_MINI_PUMPE, 52}, {129, NANZ_R_MINI_BEREIT, 52}, {136, NANZ_R_LED_AN, 51},
-                                        {140, NANZ_R_LED_AUFHEIZEN, 51}, {141, NANZ_R_LED_FEHLER, 51}, {197, NANZ_R_SHOTS_TASTE, 32}, {200, NANZ_R_EMPFEHLUNG, 32}};
+                                        {140, NANZ_R_LED_AUFHEIZEN, 51}, {141, NANZ_R_LED_FEHLER, 51}, {197, NANZ_R_SHOTS_TASTE, 32}, {200, NANZ_R_EMPFEHLUNG, 29}};
     for (size_t i = 0; i < sizeof SCHALT / sizeof *SCHALT; i++) {
         anzeigen_oeffnen(SCHALT[i][2]);
         const int vorher = L.regel[SCHALT[i][1]];
@@ -1515,6 +1517,15 @@ static void test_anzeigen(void)
         druecke(SCHALT[i][0]);
         PRUEFE(L.regel[SCHALT[i][1]] == vorher, "Taste %d zurück", SCHALT[i][0]);
     }
+    // Die Mahlempfehlung gehört zur Mühle: Auf „Großes Display“ gibt es sie nicht mehr, in der App geändert folgt Seite 29
+    anzeigen_oeffnen(32);
+    druecke(200);
+    PRUEFE(L.regel[NANZ_R_EMPFEHLUNG] == 1, "Seite 32 schaltet die Mahlempfehlung: %d", L.regel[NANZ_R_EMPFEHLUNG]);
+    anzeigen_oeffnen(29);
+    L.regel[NANZ_R_EMPFEHLUNG] = 0;
+    warte(700);
+    PRUEFE(M.vp[0x305B] == 0 && M.seite == 29, "aus der App: %d auf %d", M.vp[0x305B], M.seite);
+    L.regel[NANZ_R_EMPFEHLUNG] = 1;
     anzeigen_oeffnen(51);
     for (int i = 2; i >= 0; i--) {
         druecke(NANZ_T_LED_STANDBY + i);
@@ -3985,6 +3996,12 @@ static void kern_anzeigen(void)
     PRUEFE(nk_regel_zahl(K, "anzeige.helligkeit_tag", 0) == 90 && nk_regel_zahl(K, "anzeige.helligkeit_nacht", 0) == 50 &&
            nk_regel_zahl(K, "anzeige.helligkeit_standby", 0) == 20, "Helligkeit %g %g %g", nk_regel_zahl(K, "anzeige.helligkeit_tag", 0),
            nk_regel_zahl(K, "anzeige.helligkeit_nacht", 0), nk_regel_zahl(K, "anzeige.helligkeit_standby", 0));
+    nanz_kern_muehle(A, &g_stand, c_muehle_stand, c_muehle_taste);
+    g_stand = 1;
+    seite_setzen(55);
+    c_warte(900);
+    seite_setzen(29);
+    c_warte(900);
     c_druecke(NSH_T_EMPFEHLUNG);
     PRUEFE(!strcmp(nk_regel_text(K, "shot.empfehlung", ""), "aus") && M.vp[0x305B] == 0, "Mahlempfehlung aus: %s, %d", nk_regel_text(K, "shot.empfehlung", ""), M.vp[0x305B]);
     c_druecke(NSH_T_EMPFEHLUNG);

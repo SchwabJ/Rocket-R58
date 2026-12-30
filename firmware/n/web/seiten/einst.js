@@ -1,5 +1,5 @@
 // Unterseiten der Einstellungen (wie die Gruppen der iPhone-Einstellungen): shot (Kaffee › Shot-Ziel),
-// erinnerungen (je Wartung Stand, Intervall und „Erledigt“), aussehen (App und Display, Einstellungen › Aussehen), anzeige, licht, toene, mini
+// erinnerungen (je Wartung Stand, Intervall und „Erledigt“), aussehen (App und Display, Einstellungen › Aussehen), anzeige, status-led, licht, toene, mini
 // (Einstellungen › Geräte).
 // Alles sind Regeln (PUT /api/v1/regeln); ein ab Werk nicht gesetzter Wert wird in seiner Zeile festgelegt.
 import { verlaufReihenfolge, verlaufErstSetzen } from "../reihenfolge.js";
@@ -83,7 +83,7 @@ function aussehenWahl(r, id, titel, erklaerung) {
     `<button class="aussehen-knopf${r[id] === v ? " an" : ""}" role="radio" aria-checked="${r[id] === v}" data-aussehen-regel="${esc(id)}" data-wert="${v}">
       <span class="mini" data-v="${v}" aria-hidden="true">${MINI[v]}</span><span class="aussehen-name">${esc(name)}</span></button>`).join("")}</div>`;
 }
-/** Status-LED an der Hauptplatine; die übrigen Zeilen nur, wenn sie an ist (wie beim kleinen Display). */
+/** Geräte › Status-LED: LED an der Hauptplatine; die übrigen Zeilen nur, wenn sie an ist (wie beim kleinen Display). */
 function statusLed(r) {
   if (!lichtDa() || !S.rdef["led.an"]) return "";
   const an = (r["led.an"] ?? S.rdef["led.an"].standard) === "an";
@@ -98,7 +98,6 @@ function anzeige(r) {
       ${regelZeile(r, "anzeige.helligkeit_tag", tr("Tagsüber"))}${regelZeile(r, "anzeige.helligkeit_nacht", tr("Nachts"))}
       ${lichtDa() ? regelZeile(r, "anzeige.helligkeit_standby", tr("Im Standby")) : ""}
       ${zeit("anzeige.nacht_von", tr("Nachts ab"))}${zeit("anzeige.nacht_bis", tr("Nachts bis"))}</div>
-    ${statusLed(r)}
     <h2>${tr("Anzeige")}</h2><div class="liste">
       ${ohneDisplay() && !schonerDa() ? "" : regelZeile(r, "anzeige.schoner_min", tr("Bildschirmschoner"), tr("startet nach"))}
       ${regelZeile(r, "anzeige.bezug_rueckkehr_s", tr("Shot-Anzeige"), tr("bleibt stehen"))}
@@ -164,7 +163,7 @@ function zielKlick(knopf, zeichnen) {
     zeichnen();
   });
 }
-const INHALT = { shot, erinnerungen, anzeige, region, aussehen: aussehenSeite,
+const INHALT = { shot, erinnerungen, anzeige, "status-led": statusLed, region, aussehen: aussehenSeite,
   licht: r => ohneKopf(geraeteAbschnitt("licht", r)), toene: r => ohneKopf(geraeteAbschnitt("summer", r)), mini: (r, { mini, miniSendet }) => ohneKopf(geraeteAbschnitt("mini", r)) + miniSoftware(mini, miniSendet, zustandNr() === 3) };
 
 // Licht, Töne und Mini-Display hängen an der Ersatzplatine: auf der Originalplatine (mit jeder Software) nur der Hinweis

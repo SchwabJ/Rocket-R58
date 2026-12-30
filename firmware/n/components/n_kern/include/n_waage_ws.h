@@ -114,6 +114,11 @@ void nww_funk_antwort(nww_t *w, int64_t ms, uint8_t cmd, bool angenommen);
 
 bool nww_akku_frei(const nww_t *w, int64_t ms, const nwk_maschine_t *m);   // jetzt nach dem Akku fragen: Sie wiegt, und es läuft kein Bezug
 int nww_pause(const nwk_maschine_t *m, int fehlschlaege);   // ms bis zum nächsten Versuch, gibt nie auf
+// Der in der App vergebene Name an der Waage selbst: gekürzt, ohne Leerzeichen am Rand, und die Adresse ohne „.local“, die sie daraus macht
+#define NWW_GERAETENAME 25            // die Waage nimmt 1 bis 24 Byte
+#define NWW_NETZNAME 40
+void nww_geraetename(char z[NWW_GERAETENAME], const char *name);
+void nww_netzname(char z[NWW_NETZNAME], const char *geraet);
 void nww_name(char *z, size_t max, const char *name);   // Name aus dem Netz: nur gültiges UTF-8 ohne Steuerzeichen, gekürzt
 
 #ifdef __cplusplus

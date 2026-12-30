@@ -62,6 +62,7 @@ static ziel_t s_funde[FUNDE_MAX];
 static int s_funde_n;
 static bool s_suchen, s_sucht;
 static nww_wunsch_t s_wunsch;
+static bool s_fest_neu;               // umbenannt, und die Adresse ist von Hand eingetragen: Was sie jetzt sagt, ist unbekannt
 static bool s_messen;                 // Zähler des Direktfunks auf null
 static struct {
     bool verbunden;
@@ -70,6 +71,7 @@ static struct {
     char modell[24], fassung[12];
     int8_t rssi;
     uint32_t werte, verworfen, abbrueche;
+    bool wiegt;                       // eingeschaltet
     char ip[16];                      // womit gerade verbunden wird
     nwz_akku_t akku;
     struct {                          // Direktfunk, seit „messen“
@@ -166,6 +168,15 @@ bool waage_unter_der_tasse(const char *host, const char *ip)
     const bool ja = netz && ((host[0] && !strcasecmp(host, s_ziel.host)) || (ip[0] && (!strcmp(ip, s_ziel.ip) || !strcmp(ip, s_stand.ip))));
     freigeben();
     return ja;
+}
+
+// Ein Name, der im WLAN schon vergeben ist, geht nicht an die Waage: Sie hieße dann „…-2“, und die Rocket fände die falsche
+bool waage_auftrag(waage_auftrag_t *a, const char *eigen, const char *host)
+{
+    if (!eigen[0]) return false;
+    nww_geraetename(a->geraet, eigen);
+    nww_netzname(a->netz, a->geraet);
+    return a->geraet[0] && strcmp(a->netz, CONFIG_N_HOSTNAME) && strcasecmp(a->netz, host);
 }
 
 static bool speichern(const ziel_t *z)
@@ -400,6 +411,7 @@ static bool takt(void *ctx)
     memcpy(s_stand.modell, a->w.modell, sizeof s_stand.modell);
     memcpy(s_stand.fassung, a->w.fassung, sizeof s_stand.fassung);
     s_stand.rssi = a->w.rssi;
+    s_stand.wiegt = a->w.wiegt;
     s_stand.werte = a->w.werte;
     s_stand.verworfen = a->w.verworfen + a->n.verworfen;
     freigeben();
@@ -678,6 +690,71 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
     return platz ? stand_senden(req) : waage_ablehnen(req, "503 Service Unavailable", "Kein Speicher", "speicher");
 }
 
+// ------------------------------------------------------------------ Name an die Waage selbst (waage_name.c)
+static bool name_ruht(void)
+{
+    if (!s_sperre) return false;
+    sperren();
+    const bool ja = !s_stand.verbunden || !s_stand.wiegt;
+    freigeben();
+    return ja;
+}
+
+static bool name_offen(waage_auftrag_t *a)
+{
+    *a = (waage_auftrag_t){.port = 80};
+    char eigen[NBR_NAME];
+    sperren();
+    const ziel_t z = s_ziel;
+    const bool fest_neu = s_fest_neu;
+    memcpy(eigen, s_eigen, sizeof eigen);
+    freigeben();
+    if (!da_(&z) || z.art == ART_HDS) return false;
+    if (!z.name[0]) {
+        strcpy(a->ip, z.ip);
+        a->port = z.port;
+        return waage_auftrag(a, eigen, "") && fest_neu && !waage_fuer_siebtraeger(a->netz);
+    }
+    if (direkt(&z)) {                 // gemerkt ist die Funkadresse. Im WLAN heißt sie nach ihrem Namen
+        char alt[NWW_GERAETENAME];
+        nww_geraetename(alt, z.name);
+        nww_netzname(a->host, alt);
+        // Heißt die andere Waage genauso, ist nicht klar, welche antwortet
+        if (waage_fuer_siebtraeger(a->host)) return false;
+    } else {
+        strcpy(a->host, z.host);
+        a->port = z.port;
+    }
+    return waage_auftrag(a, eigen, a->host) && !waage_fuer_siebtraeger(a->netz);
+}
+
+static void name_fertig(const waage_auftrag_t *a)
+{
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
+    sperren();
+    ziel_t z = s_ziel;
+    freigeben();
+    waage_auftrag_t jetzt_offen;
+    const bool gilt = name_offen(&jetzt_offen) && !strcmp(jetzt_offen.host, a->host) && !strcmp(jetzt_offen.ip, a->ip);   // inzwischen eine andere eingerichtet?
+    if (gilt && z.name[0]) {
+        const bool funk = direkt(&z);
+        strcpy(z.name, funk ? a->geraet : a->netz);
+        if (!funk) strcpy(z.host, a->netz);
+        if (speichern(&z)) {
+            sperren();
+            s_ziel = z;
+            if (!funk) s_ziel_nr++;   // neue Adresse suchen. Der Direktfunk läuft weiter
+            freigeben();
+        }
+    } else if (gilt) {
+        sperren();
+        s_fest_neu = false;
+        freigeben();
+    }
+    xSemaphoreGive(s_ablage);
+}
+const waage_benennen_t waage_benennen_tasse = {name_offen, name_ruht, name_fertig};
+
 static esp_err_t entfernen(httpd_req_t *req)
 {
     const ziel_t leer = {0};
@@ -695,7 +772,7 @@ static esp_err_t entfernen(httpd_req_t *req)
     return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
 }
 
-// {"name": …}: nur die Anzeige. Der Gerätename bleibt, über ihn wird die Waage im WLAN gefunden
+// {"name": …}: gilt sofort in der Anzeige. An die Waage selbst geht er, sobald sie frei ist (waage_name.c)
 static esp_err_t benennen(httpd_req_t *req, const cJSON *b)
 {
     const char *name = waage_name_neu(b);
@@ -708,7 +785,9 @@ static esp_err_t benennen(httpd_req_t *req, const cJSON *b)
     if (ok) {
         sperren();
         strcpy(s_eigen, name);
+        s_fest_neu = true;
         freigeben();
+        waage_name_bald();
     }
     xSemaphoreGive(s_ablage);
     if (!da) return waage_ablehnen(req, "404 Not Found", "Diese Waage wurde nicht gefunden", "name");

@@ -2,7 +2,7 @@
 
 > Grundlage für die Schnittstellen, nicht vollständig. Maßgeblich sind `protokoll/protokoll.yaml` und `firmware/n/main/web.c`. Die Abschnitte zum Display „D“ beschreiben ein Gerät, das nicht gebaut wurde.
 
-Verbindlich für Simulator (`werkzeuge/simulator/`), Web-Oberfläche (`firmware/n/web/`), Display (`firmware/display/`) und später die Firmware von N.
+Verbindlich für Simulator (`werkzeuge/simulator/`), Web-Oberfläche (`firmware/n/web/`), das große Display (`firmware/dwin/`) und später die Firmware von N.
 
 Die Bedeutung aller Werte steht in **`protokoll/protokoll.yaml`** (das Datenprotokoll). Dieses Dokument beschreibt nur, **wie** die Werte transportiert werden. Kein Teil darf Labels, Einheiten, Status oder Verfügbarkeit fest einbauen. Alles kommt aus dem Protokoll (`/api/v1/vertrag`, `protokoll.h`) oder aus dem Zustand zur Laufzeit.
 
@@ -118,12 +118,12 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | `POST /api/v1/admin/ota` | Firmware-Upload. Im Simulator 501 „nicht im Simulator“ |
 | `GET /api/v1/matter` | Matter: Gerät, Kopplungscodes, Controller, Endpunkte mit aktiv/wartet. 404, wenn das Protokoll kein `matter` hat. Siehe unten |
 | `POST /api/v1/matter` | `{"aktion": "zuruecksetzen"}` entfernt alle Controller. Nur Simulator: `koppeln_simulieren`, `befehl_simulieren`. Siehe unten |
-| `GET`, `POST /api/v1/muehle` | Mühle an der smarten Steckdose, `firmware/n/LIESMICH.md` „Mühle an der smarten Steckdose“ |
-| `GET`, `POST /api/v1/waage` | Funkwaage suchen, einrichten, tarieren, `firmware/n/LIESMICH.md` „Waage“ |
-| `GET`, `POST /api/v1/waage/dosis` | zweite Waage und die Siebträger mit Leergewicht, `firmware/n/LIESMICH.md` „Zweite Waage“ |
+| `GET`, `POST /api/v1/muehle` | Mühle an der smarten Steckdose |
+| `GET`, `POST /api/v1/waage` | Funkwaage suchen, einrichten, tarieren |
+| `GET`, `POST /api/v1/waage/dosis` | zweite Waage und die Siebträger mit Leergewicht |
 | `GET`, `POST /api/v1/regel/waage` | Livewerte der Waage und der laufende Bezug, siehe „Waage“ |
-| `GET`, `POST /api/v1/mqtt` | MQTT für Home Assistant und andere, `firmware/n/LIESMICH.md` „MQTT“ |
-| `GET`, `POST /api/v1/zugang` | freiwilliges Kennwort, `firmware/n/LIESMICH.md` „Kennwort“. Ist eines gesetzt, antworten Einrichten, Automatiken und Updates ohne Anmeldung mit 401 `kennwort`. Lesen und Bedienen bleiben frei |
+| `GET`, `POST /api/v1/mqtt` | MQTT für Home Assistant und andere |
+| `GET`, `POST /api/v1/zugang` | freiwilliges Kennwort. Ist eines gesetzt, antworten Einrichten, Automatiken und Updates ohne Anmeldung mit 401 `kennwort`. Lesen und Bedienen bleiben frei |
 | `POST /api/v1/platine/anzeige/roh` | großes Display neu bespielen, nur für `werkzeuge/display_update`, braucht Hauptplatine 1.8 und Standby |
 | `POST /api/v1/sim` | nur Simulator, §9 |
 | `GET /api/v1/ereignisse` | SSE, §4 |

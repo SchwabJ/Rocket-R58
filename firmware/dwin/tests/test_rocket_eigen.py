@@ -636,11 +636,11 @@ class RocketEigen(unittest.TestCase):
         self.assertIsNone(ImageChops.difference(self.menue(x39f3=9), ruhe).getbbox())      # „Shots“ zeigt keine Zeit
 
     def test_aufheizen_seiten(self):
-        for seite, codes in ((29, [55, 103, 105, 106, 107, 110, 111]), (30, [102, 108, 109])):
+        for seite, codes in ((29, [55, 103, 105, 106, 107, 110, 111, 200]), (30, [102, 108, 109])):
             tasten = [(t["code"], tuple(t["rechteck"])) for t in self.satz["tasten"] if t["seite"] == seite]
             self.assertEqual(sorted(c for c, _ in tasten), codes)
             for i, (code, (x0, y0, x1, y1)) in enumerate(tasten):
-                self.assertGreaterEqual(min(x1 - x0, y1 - y0) + 1, 48, code)
+                self.assertGreaterEqual(min(x1 - x0, y1 - y0) + 1, 44, code)
                 for _, (a0, b0, a1, b1) in tasten[i + 1:]:
                     self.assertFalse(x0 <= a1 and a0 <= x1 and y0 <= b1 and b0 <= y1, (seite, code))
         # Durchwärmen: 0 leer, 100 + Minuten jede Zahl eigen
@@ -650,12 +650,14 @@ class RocketEigen(unittest.TestCase):
         self.assertEqual([t["folgeseite"] for t in self.satz["tasten"] if t["seite"] == 29 and t["rechteck"][1] == 0], [55])
         bild = lambda box, **w: rb.rendern(self.satz, 29, {int(k[1:], 16): v for k, v in w.items()}).crop(box).tobytes()  # noqa: E731
         # Einschalten: je Wert genau die eigene Zeile gefüllt, bei 0 keine
-        zeilen = [(270, y, 306, y + 36) for y in (162, 210, 258, 306)]
+        zeilen = [(270, y, 306, y + 36) for y in (146, 190, 234, 278)]
         leer = [bild(z, x303E=0) for z in zeilen]
         for wahl in (1, 2, 3, 4):
             self.assertEqual([bild(z, x303E=wahl) != l for z, l in zip(zeilen, leer)], [i == wahl - 1 for i in range(4)], wahl)
-        self.assertNotEqual(bild((248, 395, 300, 425), x3040=0), bild((248, 395, 300, 425), x3040=1))
-        self.assertEqual(len({bild((248, 75, 300, 105), x303D=v) for v in range(4)}), 4)
+        self.assertNotEqual(bild((248, 359, 300, 389), x3040=0), bild((248, 359, 300, 389), x3040=1))
+        # Mahlempfehlung: bei der Mühle statt beim großen Display
+        self.assertNotEqual(bild((248, 437, 300, 467), x305B=0), bild((248, 437, 300, 467), x305B=1))
+        self.assertEqual(len({bild((248, 71, 300, 101), x303D=v) for v in range(4)}), 4)
 
     def test_geraete_waage_und_muehle(self):
         """Beide Schalter auf „Geräte“ zeigen vier Stände, jeder nur in seiner Zeile, ohne Gerät bleibt der Platz leer"""
@@ -719,7 +721,7 @@ class RocketEigen(unittest.TestCase):
     # ------------------------------------------------------------ „Geräte“ und „Region“: Menü ohne Helligkeit, Seiten 31–34
     # 11 und 51 bzw. 31 sind Folgeseiten: Dort wechselt das Display selbst
     # 55, 32, 52, 34 wechselt das Display selbst (Code = Zielseite), der Pfeil ebenso
-    SEITEN_CODES = {55: [4, 29, 32, 51, 52, 103, 115, 116, 117, 118, 144], 32: [55, 119, 120, 121, 122, 123, 124, 174, 197, 200],
+    SEITEN_CODES = {55: [4, 29, 32, 51, 52, 103, 115, 116, 117, 118, 144], 32: [55, 119, 120, 121, 122, 123, 124, 174, 197],
                     52: [55, *range(125, 136)], 34: [4, 11, 57, 142, 143], 51: [55, *range(136, 142)]}
     # „Uhrzeit“ (57): Quelle, dann je Zeile − und +
     SEITEN_CODES[57] = [34, *range(204, 216)]
@@ -820,13 +822,13 @@ class RocketEigen(unittest.TestCase):
             self.assertEqual(len(set(bilder)), len(werte) + 1, (seite, hex(vp)))
             for daneben in (99, max(werte) + 1):
                 self.assertEqual(self.kasten(seite, vp, [daneben])[0], bilder[0], (seite, hex(vp), daneben))
-        for seite, vp in ((52, 0x304C), (52, 0x304D), (52, 0x304E), (52, 0x304F), (52, 0x3050), (32, 0x3059), (32, 0x305B), (51, 0x3054), (51, 0x3056), (51, 0x3057)):
+        for seite, vp in ((52, 0x304C), (52, 0x304D), (52, 0x304E), (52, 0x304F), (52, 0x3050), (32, 0x3059), (29, 0x305B), (51, 0x3054), (51, 0x3056), (51, 0x3057)):
             self.assertEqual(len(set(self.kasten(seite, vp, (0, 1)))), 2, hex(vp))
         self.assertEqual(len(set(self.kasten(51, 0x3055, (0, 1, 2, 3)))), 4)
         self.assertEqual(len(set(self.kasten(34, 0x3058, (0, 1, 2)))), 3)          # keine Marke, °C, °F
 
     def test_anzeigen_zeigt_alle_felder(self):
-        soll = {55: {0x303D, 0x305A, 0x3047, 0x3048, 0x3DA0, 0x3DB0}, 32: {0x3049, 0x304A, 0x304B, 0x3059, 0x305B}, 52: set(range(0x304C, 0x3054)), 34: {0x3058}, 51: set(range(0x3054, 0x3058)),
+        soll = {55: {0x303D, 0x305A, 0x3047, 0x3048, 0x3DA0, 0x3DB0}, 32: {0x3049, 0x304A, 0x304B, 0x3059}, 29: {0x303D, 0x303E, 0x3040, 0x305B}, 52: set(range(0x304C, 0x3054)), 34: {0x3058}, 51: set(range(0x3054, 0x3058)),
                 57: {0x3D20, 0x3D46, 0x3D47}, 58: {0x3EC0, 0x3F00, 0x3F1D}, 59: {0x3C40, 0x3D90}, 99: {0x3F20}}
         for seite, vps in soll.items():
             self.assertEqual({e["vp"] for e in self.satz["elemente"][seite]} - {0x1100}, vps, seite)

@@ -23,7 +23,7 @@ Alle Kontrollen hier laufen stromlos mit dem Piepser, dem Ohm- oder dem Diodenbe
 | Kabel K2 am ESP32-C3 | [Bild](bilder/kabel_cnp_c3.png) | wie am Zero | – |
 | Lötpunkte unter der Z1 | [Bild](bilder/rettung_z1_unten.png) | – | – |
 
-Schaltpläne und Bilder entstehen aus einer Liste, `werkzeuge/netze.py`. Änderungen nur dort, danach `werkzeuge/schaltplan.py` (ERC und Netzlistenvergleich) und `werkzeuge/bilder.py` laufen lassen.
+Schaltpläne und Bilder entstehen aus einer Liste, `werkzeuge/netze.py`. Änderungen nur dort, danach `werkzeuge/schaltplan.py` (ERC und Netzlistenvergleich) laufen lassen.
 
 ## 1. Wo welcher Anschluss liegt
 
@@ -342,7 +342,7 @@ Der 5V-Pin des Zero ist ohne Diode mit der USB-C-Buchse verbunden (Schaltplan Wa
 | nur Maschine | Normalbetrieb |
 | beide | Die Maschine ist geschützt (D1). **Der Rechner nicht:** Die 5 V der Maschine liegen an seiner USB-Buchse. Außerdem verbindet das Kabel seine Masse mit dem Schutzleiter der Maschine |
 
-**Regel:** USB-C nur bei gezogenem Netzstecker. Muss es doch einmal gleichzeitig sein, dann nur mit einem Kabel oder Adapter ohne 5-V-Ader. Ein Bauteil auf unserer Seite kann das nicht verhindern, weil die Verbindung auf dem Zero selbst liegt.
+**Regel:** USB-C nur bei gezogenem Netzstecker, ohne Ausnahme. Ein Bauteil auf unserer Seite kann das nicht verhindern, weil die Verbindung auf dem Zero selbst liegt.
 
 ## 9. Einbau
 

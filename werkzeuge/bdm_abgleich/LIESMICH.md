@@ -60,7 +60,7 @@ Streuen die Antworten nicht, bricht das Skript ab, denn dann stimmen auch die Ru
 **Offen: Abgeglichen wird mit 3,3 V, die Maschine läuft mit 5 V.** Das Datenblatt sagt nicht, bei welcher Spannung der Ausgangspunkt der ±2 % liegt. Im schlechtesten Fall wären es bis zu 4 %, das überschritte beide Grenzen. Zwei Wege:
 
 - **Vor dem Löschen:** den Abgleich mit 5 V und Pegelwandler wiederholen.
-- **Nach dem Löschen:** am Tisch bei 5 V die Bitbreite der eigenen Software messen. Stimmt sie nicht, kostet die Korrektur einen weiteren Löschvorgang samt seinem Risiko (`../bdm_loescher/LIESMICH.md`).
+- **Nach dem Löschen:** am Tisch bei 5 V die Bitbreite der eigenen Software messen. Stimmt sie nicht, gleicht der Schritt „Takt abgleichen“ in der App den Takt ab, ohne den Chip noch einmal zu löschen ([Flashen und einrichten](../../docs/anleitung/aufsetzen.md)).
 
 ## Was offen bleibt
 

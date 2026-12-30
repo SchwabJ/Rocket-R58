@@ -280,7 +280,7 @@ typedef enum {            // Bildersatz
     X(EINHEIT,      0x3058,  1, NANZ_K_DREI,     NANZ_B_ANZEIGEN,  "34")          /* 1 °C, 2 °F */                                \
     X(WAAGE,        0x305A,  1, NANZ_K_MUEHLE,   NANZ_B_MUEHLE,    "2, 55")       /* Taste der Waage, Stand wie die Mühle */       \
     X(SHOTS_TASTE,  0x3059,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "32")          /* Taste „Shots“ auf der Hauptseite */            \
-    X(EMPFEHLUNG,   0x305B,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "32")          /* Mahlempfehlung nach dem Bezug */               \
+    X(EMPFEHLUNG,   0x305B,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "29")          /* Mahlempfehlung nach dem Bezug */               \
     X(QR_WLAN,      0x3800, 24, NANZ_K_ASCII,    NANZ_B_QR,        "27")                                                           \
     X(SCHLUESSEL,   0x3818, 12, NANZ_K_HEX,      NANZ_B_HEX,       "27")          /* drei Gruppen zu vier */                       \
     X(QR_APP,       0x3830, 13, NANZ_K_ASCII,    NANZ_B_QR,        "37")          /* „http://<IP>/“ */                             \
@@ -296,7 +296,7 @@ enum {   // NANZ_F_IP = 0x3000 usw.
 
 typedef enum { NANZ_M_EINSCHALTEN = 0, NANZ_M_DURCHWAERMEN, NANZ_M_STANDBY } nanz_muehle_regel_t;   // Wert: NANZ_K_WAHL, Minuten, 0/1
 
-// Regeln der Seiten 55, 32, 52, 34 und 51, je ein Wort ab NANZ_VP_ANZEIGEN in dieser Reihenfolge (ab EMPFEHLUNG eins weiter, dazwischen
+// Regeln der Seiten 55, 32, 52, 34, 51 und 29, je ein Wort ab NANZ_VP_ANZEIGEN in dieser Reihenfolge (ab EMPFEHLUNG eins weiter, dazwischen
 // liegt die Waage). Wert in lage.regel[] und beim Schreiben:
 // Nacht in Minuten seit 00:00, Helligkeit in Prozent, letzte Zeit in Sekunden, Schalter 0/1, LED im Standby 1 aus, 2 an, 3 blinkt, Temperatur 1 °C, 2 °F
 typedef enum {

@@ -16,7 +16,7 @@ Kleine Platine für den ESP. Sie nimmt einen fertigen **Waveshare ESP32-S3-Zero 
 | Versorgung | 5 V aus der Maschine über Strombegrenzer (505–616 mA) und Diode zum Zero |
 | Anschlüsse | J1 Maschine, J2 Display, J3 Sensor (je JST XH 4-polig), J4 Lecksensor (JST XH 2-polig) |
 
-An CN4 wird nur **J1** gebraucht. J2 bleibt frei, das große Display hängt direkt an der Hauptplatine. J3 und J4 sind vorbereitet, die Software wertet sie noch nicht aus.
+An CN4 wird nur **J1** gebraucht. J2 bleibt frei, das große Display hängt direkt an der Hauptplatine. J3 und J4 sind vorbereitet, die Software wertet sie noch nicht aus. **Ein Sensor an J4 löst also keinen Alarm aus.** Der Lecksensor kommt an CN3 der Hauptplatine ([Bedienung](../../docs/anleitung/bedienung.md)).
 
 ## Bestellen
 

@@ -1,5 +1,5 @@
 // Gruppenseiten der Einstellungen (Konzept §3.1/§3.2), eine Datei für alle: Zeilen, die auf Unterseiten führen.
-//   an-der-maschine   „Geräte“: Displays, Unterbodenlicht, Töne, Mühle, beide Waagen (wie am großen Display unter Menü › Geräte)
+//   an-der-maschine   „Geräte“: Displays, Unterbodenlicht, Töne, Status-LED, Mühle, beide Waagen (wie am großen Display unter Menü › Geräte)
 //   verbindungen      Apple Home, WLAN, MQTT, Kennwort, System
 //   technik-service   Strom und Fühler, Regler, Sicherheitsgrenzen, Anschlüsse, Diagnose, Service, Inbetriebnahme, Einrichtung, Entwickler;
 //                     auf der Originalplatine stattdessen „Hauptplatine“ mit Fehler, Diagnose und Service
@@ -57,6 +57,7 @@ const INHALT = {
       da && S.rdef["summer.modus"] && link("#/toene", tr("Töne"), v("summer.modus") === "aus" ? "aus" : pz("summer.lautstaerke") ? tr("Lautstärke {a}", { a: pz("summer.lautstaerke") }) : "", SYMBOL.ton),
       originalDa() && S.rdef["mini.an"] && link("#/mini", tr("Kleines Display"), v("mini.an") === "aus" ? "aus" : tr("Shot-Timer, Heizen, Pumpe"), SYMBOL.klein),
       da && S.rdef["mini.protokoll"] && link("#/mini", tr("Mini-Display"), v("mini.protokoll") === "keins" ? tr("kein Protokoll gewählt") : String(v("mini.protokoll") ?? ""), SYMBOL.klein),
+      lichtDa() && S.rdef["led.an"] && link("#/status-led", tr("Status-LED"), v("led.an") == null ? "" : v("led.an") === "an" ? tr("An") : tr("Aus"), SYMBOL.led),
       link("#/muehle", tr("Mühle"), muehleText(d.muehle), SYMBOL.muehle),
       regelDa() && link("#/waage", tr("Waage unter der Tasse"), waageText(d.waage), SYMBOL.waage),
       // Ein ESP ohne zweite Waage antwortet nicht: dann fehlt die Zeile

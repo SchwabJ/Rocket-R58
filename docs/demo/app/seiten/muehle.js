@@ -1,9 +1,11 @@
 // Unterseite „Mühle“ (Einstellungen › Geräte › Mühle): Kaffeemühle an einer smarten Steckdose im WLAN. Oben der
-// Schalter, darunter die Automatik (Regeln muehle.einschalten, muehle.nachlauf_s und muehle.aus_mit_standby, dieselben wie am großen Display, Seite 29), darunter die Einrichtung.
+// Schalter, darunter die Automatik (Regeln muehle.einschalten, muehle.nachlauf_s und muehle.aus_mit_standby, dieselben wie am großen Display, Seite 29) und die Mahlempfehlung nach dem Bezug, darunter die Einrichtung.
 // Ohne eingerichtete Steckdose steht die Einrichtung oben und die Automatik darunter. Geheimnisse (Schlüssel, Passwort) kommen nie vom ESP zurück:
 // ein leeres Feld heißt „unverändert“.
-import { esc, setHTML, api, toast, abfrageTakt } from "../app.js";
-import { schalter, regelZeile, regelKlick, kopfInfo, blatt, DREH, I } from "../ui.js";
+import { esc, setHTML, api, toast, abfrageTakt, S, zahl } from "../app.js";
+import { schalter, kopfInfo, blatt, DREH, I } from "../ui.js";
+import { regelZeile, regelKlick } from "../komma.js";
+import { waageLaden, waageJetzt } from "../waage.js";
 import { schalterZeile, geraeteBinden } from "../geraete.js";
 import { muehleLaden, muehleZeile, muehleKlick, TYPEN } from "../muehle.js";
 import { merossAnlernen } from "../meross_anlernen.js";
@@ -12,6 +14,7 @@ import { t as tr, kernText } from "../sprache.js";
 
 const INFO_EIN = tr("Von Hand: nur über den Schalter.\nMit der Maschine: die Mühle geht mit der Maschine an, auch beim Zurückkommen aus dem Standby.\nWenn durchgewärmt: die Mühle geht an, wenn alle Temperaturen erreicht sind und die Zeit zum Durchwärmen um ist. War die Maschine beim Einschalten noch warm, sofort.\nNur zum Mahlen: „Start“ am großen Display führt durch den Kaffee, beim Schritt „Mahlen“ geht die Mühle an. Nach dem Wiegen läuft sie noch so lange weiter, wie bei „Nachlaufen“ steht, falls etwas fehlt. Mit dem Hebel geht sie sofort aus. Von Hand eingeschaltet, geht sie mit dem nächsten Bezug aus.\nEin Schalten von Hand gilt, bis die Automatik das nächste Mal schaltet.");
 const INFO_AUS = tr("Geht die Maschine in den Standby, geht die Mühle aus, egal wie sie eingeschaltet wurde.");
+const INFO_EMPFEHLUNG = tr("Nach dem Bezug steht am großen Display und in der App, was du beim nächsten Kaffee ändern kannst: feiner oder gröber mahlen, mehr oder weniger Kaffeemehl. Es ist immer nur eins, das Kaffeemehl geht vor.\nKaffeemehl: So weit darf das Gewogene neben dem Rezept liegen, bevor ein Hinweis kommt.\nMahlgrad: So viel länger als eingestellt darf der Bezug dauern. „Feiner mahlen“ kommt, wenn das Gewicht vor der kürzesten Zeit erreicht ist.");
 const INFO_DOSE = tr("Die Suche findet Steckdosen von Shelly, Meross und Tasmota in deinem WLAN. Geräte aus Apple Home zeigt sie nicht, Apple gibt sie nicht weiter. Ein Shelly in der Mühle erscheint hier von selbst, auch wenn er in Apple Home eingebunden ist.\nDie Steckdose muss im selben WLAN sein wie der ESP, die Verbindung bleibt im Haus.\nMeross wird einmal angelernt, ohne Meross-Konto. Shelly und Tasmota brauchen Benutzer und Passwort nur, wenn in der Steckdose eines gesetzt ist.\nBei Tasmota wird das erste Relais geschaltet. Eine Tasmota-Steckdose mit Passwort findet die Suche nicht: Adresse von Hand eintragen.\nEine Matter-Steckdose, auch eine aus Apple Home, koppelst du mit einem Code.");
 
 const INFO_HAND = tr("Damit bleibt die Steckdose in der Meross-App. Die Rocket braucht dafür ihren Geräteschlüssel, von Hand eingetragen.");
@@ -19,8 +22,9 @@ const INFO_HAND = tr("Damit bleibt die Steckdose in der Meross-App. Die Rocket b
 const WAHL = [["hand", tr("Von Hand")], ["maschine", tr("Mit der Maschine")], ["aufgeheizt", tr("Wenn durchgewärmt")], ["bedarf", tr("Nur zum Mahlen")]];
 
 export default function seite() {
-  let el, stand = null, regeln = null, timer, offen = false, typ = null, formStand = "", gebaut = "", gesucht = false, vonHand = false, codeFehler = "", codeWert = "", schaut = false;
+  let el, stand = null, regeln = null, waage = null, timer, offen = false, typ = null, formStand = "", gebaut = "", gesucht = false, vonHand = false, codeFehler = "", codeWert = "", schaut = false;
 
+  const da = () => waageJetzt()?.quelle === "platine" || !!waage?.eingerichtet;
   const fest = () => stand?.eingerichtet;
   const koppelt = () => !!stand?.matter?.laeuft;
   const typJetzt = () => koppelt() ? "matter" : typ || stand?.typ || "meross";
@@ -38,6 +42,15 @@ export default function seite() {
       ${ein === "aufgeheizt" ? regelZeile(regeln, "bereitschaft.n_min", tr("Durchwärmen")) : ""}
       ${ein === "bedarf" ? regelZeile(regeln, "muehle.nachlauf_s", tr("Nachlaufen")) : ""}</div>
       ${kopfInfo(tr("Ausschalten"), INFO_AUS)}<div class="liste">${schalterZeile(regeln, "muehle.aus_mit_standby", tr("Mit dem Standby"))}</div>`;
+  }
+  /** Mahlempfehlung: Schalter und Schwellen. Sie braucht die Waage unter der Tasse; ein älterer ESP kennt die Regeln nicht: dann nichts */
+  function empfehlung() {
+    if (!regeln || !S.rdef["shot.empfehlung"] || !da()) return "";
+    const an = (regeln["shot.empfehlung"] ?? "an") === "an", mehl = regeln["shot.dosis_doppelt_g"], p = regeln["shot.empfehlung_dosis_prozent"];
+    // In 0,1 g wie im ESP, unter 0,3 g kommt nie ein Hinweis
+    const ab = mehl && p ? tr("bei {a} g ab {b} g", { a: zahl(mehl, mehl % 1 ? 1 : 0), b: zahl(Math.max(3, Math.ceil(Math.round(mehl * 10) * p / 100)) / 10, 1) }) : "";
+    return `${kopfInfo(tr("Nach dem Bezug"), INFO_EMPFEHLUNG)}<div class="liste">${schalterZeile(regeln, "shot.empfehlung", tr("Mahlempfehlung"))}
+      ${an ? regelZeile(regeln, "shot.empfehlung_dosis_prozent", tr("Kaffeemehl ab"), ab) + regelZeile(regeln, "shot.empfehlung_zeit_prozent", tr("Mahlgrad ab")) : ""}</div>`;
   }
   function funde() {
     const l = stand?.gefunden || [];
@@ -83,8 +96,8 @@ export default function seite() {
     if (!el || !stand) return;
     const teil = n => el.querySelector(`[data-teil="${n}"]`);
     setHTML(teil("oben"), oben());
-    setHTML(teil("automatik"), fest() ? automatik() : "");
-    setHTML(teil("automatik-unten"), fest() ? "" : automatik());
+    setHTML(teil("automatik"), fest() ? automatik() + empfehlung() : "");
+    setHTML(teil("automatik-unten"), fest() ? "" : automatik() + empfehlung());
     const auf = !fest() || offen || koppelt();
     const art = `${auf}|${fest()}`;
     if (gebaut !== art) {
@@ -105,6 +118,7 @@ export default function seite() {
   // Schlägt schon die erste Abfrage fehl, sagt die Seite das und fragt weiter: Sie baut sich auf, sobald das Gerät antwortet
   async function laden() {
     if (!regeln) { try { regeln = await api("/api/v1/regeln"); } catch { /* nächster Takt */ } }
+    if (!waage) waage = await waageLaden();
     const neu = await muehleLaden();
     if (!neu) {
       if (!stand) setHTML(el.querySelector('[data-teil="oben"]'), `<div class="karte"><p class="lesetext">${tr("Keine Verbindung zum Gerät.")}</p></div>`);

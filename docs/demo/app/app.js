@@ -523,6 +523,7 @@ export const SEITEN = [
   { id: "licht", titel: tr("Unterbodenlicht"), eltern: "an-der-maschine", modul: einst("licht") },
   { id: "toene", titel: tr("Töne"), eltern: "an-der-maschine", modul: einst("toene") },
   { id: "mini", titel: tr("Kleines Display"), eltern: "an-der-maschine", modul: einst("mini") },
+  { id: "status-led", titel: tr("Status-LED"), eltern: "an-der-maschine", modul: einst("status-led") },
   { id: "muehle", titel: tr("Mühle"), eltern: "an-der-maschine", modul: () => import("./seiten/muehle.js") },
   { id: "waage", titel: tr("Waage unter der Tasse"), eltern: "an-der-maschine", modul: () => import("./seiten/waage.js") },
   { id: "waage-siebtraeger", titel: tr("Waage für den Siebträger"), eltern: "an-der-maschine", modul: () => import("./seiten/waage.js").then(m => ({ default: () => m.default(2) })) },

@@ -11,7 +11,7 @@ Diese Seite beschreibt, was die eigene Software der Hauptplatine überwacht und 
 
 ## Wer schützt
 
-Alle Schutzfunktionen laufen auf der Hauptplatine. ESP, App und Display dürfen nur bitten. Sie können die festen Grenzen nicht aufheben.
+Alle Schutzfunktionen laufen auf der Hauptplatine. ESP, App und Display dürfen nur bitten. Sie können die festen Grenzen nicht aufheben, solange die Software der Hauptplatine nicht ausgetauscht wird.
 
 „Alles aus“ bedeutet: Zustand FEHLER, alle Lasten werden im selben 10-ms-Takt abgeschaltet. Nach dem Quittieren steht die Maschine im Standby. Quittiert wird mit „OK“ am Display oder in der App. Solange die Ursache besteht, lehnt die Hauptplatine das ab.
 
@@ -24,7 +24,7 @@ Die Werte stammen aus `firmware/original/kern/` (`or_waechter.c`, `or_kern.c`, `
 | F01, F02 | Temperaturfühler Kaffee bzw. Dampf offen oder kurzgeschlossen | nach 0,5 s, auch im Standby | wenn der Wert wieder stimmt |
 | F04 | Kaffeekessel zu heiß | feste Grenze 105 °C (einstellbar nur nach unten) | 5 °C unter der Grenze |
 | F05 | Dampfkessel zu heiß | feste Grenze 132 °C (einstellbar nur nach unten) | 5 °C unter der Grenze |
-| F06, F07 | Kessel wird nicht warm | 120 s bei mindestens 80 % Leistung unter 2 °C Anstieg, dazu eine Prüfung auf einen gelösten Fühler | erst nach 30 min |
+| F06, F07 | Kessel wird nicht warm | 120 s bei mindestens 80 % Leistung unter 2 °C Anstieg (bei 50 bis 79 % nach 240 s), dazu eine Prüfung auf einen gelösten Fühler | erst nach 30 min |
 | F08, F09 | Kessel heizt zu schnell (Trockengang) | mehr als 10 °C über dem Dreifachen der erwarteten Rate, aufsummiert | ja |
 | F10, F11 | SSR schaltet nicht ab | Temperatur steigt, obwohl die Heizung aus ist (nach 30 s, Fenster 20 s). Dampfkessel zusätzlich: ab 90 °C ohne Heizung in 2 min keine 0,2 °C kälter | nur nach Netz aus und ein |
 | F12 | Kessel füllt nicht (Füllzeit überschritten) | Höchstfüllzeit, ab Werk 30 s, einstellbar 20 bis 180 s. Ab 1.12 gilt sie auch, wenn der heiße, volle Kessel im Betrieb auf einmal viel Wasser verliert (Servicehahn, Heißwasser), aber nur bei Dampf-Soll ab 110 °C und nur, wenn die Sonde davor 60 s am Stück nass war. Sonst und bis 1.10 höchstens 10 s je Nachfüllung. Alles Nachfüllen zusammen höchstens 60 s in jeder Stunde | Display fragt „Weiter füllen?“. Ab 1.12 wirken „Ja“ und „Nein“ am Display immer |
@@ -40,7 +40,7 @@ F04, F05, F06 und F08 bis F11 stehen nach Netz aus und ein wieder an, bis sie qu
 
 ## Weitere Schutzmaßnahmen
 
-- **Ab Werk nie beide Heizungen gleichzeitig.** Heizen beide, wechseln sie sich ab. Ab 1.12 kannst du in der App erlauben, dass beide zugleich heizen (Einstellung `heiz_summe_prozent`, nur im Standby änderbar), höchstens beide voll, bei 2 × 1.400 W also 2.800 W. Steckdose und Sicherung müssen das tragen. Die Temperaturgrenzen gelten unverändert.
+- **Ab Werk nie beide Heizungen gleichzeitig.** Heizen beide, wechseln sie sich ab. Ab 1.12 kannst du in der App erlauben, dass beide zugleich heizen (Einstellung `heiz_summe_prozent`, nur im Standby änderbar), höchstens beide voll, bei 2 × 1.400 W also 2.800 W. Steckdose und Sicherung müssen das tragen. Nach 120 s zugleich folgen 60 s Pause, in der sie sich wieder abwechseln. Die Temperaturgrenzen gelten unverändert.
 - **Kaffee-Soll** höchstens 100 °C (ab 1.12, davor 98 °C). Die feste Grenze F04 bleibt 105 °C.
 - **Kontrollpause:** Bleibt ein Fühlerwert trotz Heizung stehen oder fällt er, setzt die Heizung kurz aus. So zeigt sich, ob der Fühler noch am Kessel sitzt. Ab 1.12 kommt beim Kaffeekessel zuerst ein kurzer Kontrollpuls, und eine Pause endet, sobald der Fühler den Beweis liefert. Beim dritten Mal ohne Wirkung kommt F06 oder F07. Ab 1.17 bekommt der Dampfkessel dafür mehr Zeit, wenn gerade kaltes Wasser nachgelaufen ist: Er darf über den Servicehahn ganz leer laufen. Die App zeigt solche Eingriffe im Journal.
 - **Kaltstart:** Ist der Kaffeefühler unter 80 °C, heizt zuerst nur der Kaffeekessel. Steigt der andere Fühler, sind die Stecker vertauscht: Standby, Einrichtung neu.
@@ -63,7 +63,7 @@ F04, F05, F06 und F08 bis F11 stehen nach Netz aus und ein wieder an, bis sie qu
 
 ## Netz und Zugriff
 
-Ohne Kennwort kann jedes Gerät im Heimnetz die Maschine bedienen und Software aufspielen. Setz eines unter **Einstellungen › Verbindungen › Kennwort** und gib die Maschine nie ins Internet frei. Was das Kennwort schützt, steht in der [Bedienung](../anleitung/bedienung.md#kennwort). Die Schutzabschaltungen oben gelten unabhängig davon.
+Ohne Kennwort kann jedes Gerät im Heimnetz die Maschine bedienen und Software aufspielen. Setz eines unter **Einstellungen › Verbindungen › Kennwort** und gib die Maschine nie ins Internet frei. Was das Kennwort schützt, steht in der [Bedienung](../anleitung/bedienung.md#kennwort). Die Schutzabschaltungen oben gelten auch ohne Kennwort, aber nur mit dieser Software: Der Lader prüft beim Aufspielen, ob eine Datei heil ist, nicht, von wem sie kommt. Ohne Kennwort könnte also jedes Gerät im Heimnetz eine andere Software ohne Schutz aufspielen.
 
 ## Sicherheitsthermostate und Ventil
 
@@ -71,13 +71,13 @@ Auf der erprobten Maschine sitzt je Kessel ein Kontaktthermostat. **Beide liegen
 
 Wer nachbaut, misst **beide** selbst, siehe [Anleitung](../anleitung/aufsetzen.md#64-sicherheitsthermostate), Schritt 6.4. Liegt ein Thermostat nicht im Heizkreis, sollte nicht mit dieser Software geheizt werden.
 
-Offen ist auch, bei welchem Druck das Sicherheitsventil heute öffnet und bei welcher Temperatur die eingebauten Thermostate trennen.
+Die Software nimmt an, dass das Sicherheitsventil bei 1,8 bar öffnet, das sind rund 131 °C. F05 (132 °C) käme dann erst nach dem Ventil. Nachgemessen ist das nicht. Offen ist also, bei welchem Druck es heute öffnet und bei welcher Temperatur die eingebauten Thermostate trennen.
 
 ## Grenzen des Belegs
 
-- Viele Zahlen in der Fehlermatrix stammen aus einem Rechenmodell mit angenommenen Verlusten und Fördermengen. Sie zeigen die Größenordnung, nicht das Verhalten der Maschine aufs Grad.
+- Viele Zahlen zu den Fehlerfällen stammen aus einem Rechenmodell mit angenommenen Verlusten und Fördermengen. Sie zeigen die Größenordnung, nicht das Verhalten der Maschine aufs Grad.
 - Die Temperaturkennlinie wurde an der erprobten Maschine gegen die Anzeige der Originalsoftware abgeglichen.
-- Ein langsamer Anstieg der 5-V-Versorgung könnte als Unterspannung gemeldet werden (F20). Siehe Punkt N7 der Fehlermatrix.
+- Ein langsamer Anstieg der 5-V-Versorgung könnte als Unterspannung gemeldet werden (F20).
 
 ## Wie getestet wird
 

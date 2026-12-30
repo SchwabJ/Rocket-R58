@@ -397,6 +397,7 @@ t5:
       "Wenn durchgewärmt": {en: "Once heat soaked", it: "A macchina calda", fr: "Une fois chaude", sv: "När den är varm"}
       "Nur zum Mahlen": {en: "Only to grind", it: "Solo per macinare", fr: "Pour moudre", sv: "Bara för malning"}
       "AUSSCHALTEN": {en: "SWITCH OFF", it: "SPEGNIMENTO", fr: "EXTINCTION", sv: "AVSTÄNGNING"}
+      "NACH DEM BEZUG": {en: "AFTER THE SHOT", it: "DOPO L’ESTRAZIONE", fr: "APRÈS L’EXTRACTION", sv: "EFTER BRYGGNINGEN"}
       "Mit dem Standby": {en: "With standby", it: "Con lo standby", fr: "Avec la veille", sv: "Med standby"}
       "Geräte": {en: "Devices", it: "Dispositivi", fr: "Appareils", sv: "Enheter"}
       "Großes Display": {en: "Large display", it: "Display grande", fr: "Grand écran", sv: "Stor skärm"}
@@ -618,7 +619,7 @@ t5:
       - {name: esp_fehler, vp: 0x3030, satz: esp_fehler, elemente: [{versatz: 0, namen: {keiner: 0}}], orte: [{seiten: [53], x: 20, y: 314}]}
       - {name: esp_update, vp: 0x303C, satz: esp_update, elemente: [{namen: {nein: 0, ja: 1}}], orte: [{seiten: [53], x: 274, y: 217}]}
       - {name: esp_muehle, vp: 0x303D, satz: esp_muehle, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}],
-         orte: [{seiten: [2], x: 176, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 75}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 265},
+         orte: [{seiten: [2], x: 176, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 71}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 265},
                 {seiten: [4], satz: esp_muehle_zeile, x: 192, y: 122}]}
       - {name: esp_vor_zeit, vp: 0x3041, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 2}}, {namen: {heizt: 4}}], orte: [{seiten: [2], x: 217, y: 57}]}
       - {name: esp_bohne, vp: 0x3041, satz: esp_bohne, elemente: [{namen: {fertig: 3}}], orte: [{seiten: [2], x: 265, y: 56}]}
@@ -628,14 +629,14 @@ t5:
          {namen: {e4: 4}}, {namen: {e5: 5}}], orte: [{seiten: [2], x: 103, y: 12, ueber: true}]}
       # nach esp_flamme_weg: liegt über der Flamme des Kerns und ihrer Abdeckung
       - {name: esp_waage_taste, vp: 0x305A, satz: esp_waage_taste, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}], orte: [{seiten: [2], x: 101, y: 6, ueber: true}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 217}]}
-      - {name: esp_muehle_hand, vp: 0x303E, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 162}]}
-      - {name: esp_muehle_maschine, vp: 0x303E, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 210}]}
-      - {name: esp_muehle_heiss, vp: 0x303E, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 258}]}
-      - {name: esp_muehle_bedarf, vp: 0x303E, satz: esp_wahl_bedarf, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 306}]}
+      - {name: esp_muehle_hand, vp: 0x303E, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 146}]}
+      - {name: esp_muehle_maschine, vp: 0x303E, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 190}]}
+      - {name: esp_muehle_heiss, vp: 0x303E, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 234}]}
+      - {name: esp_muehle_bedarf, vp: 0x303E, satz: esp_wahl_bedarf, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 278}]}
       - {name: esp_durchwaermen, vp: 0x303F, satz: esp_minuten, elemente: [{versatz: 100}], orte: [{seiten: [30], x: 194, y: 78},
                                                                                           {seiten: [4], satz: esp_menue_minuten, x: 215, y: 121}]}
       - {name: esp_muehle_standby, vp: 0x3040, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
-         orte: [{seiten: [29], x: 248, y: 395}]}
+         orte: [{seiten: [29], x: 248, y: 359}]}
       # Seiten 31–34 und 51 „Anzeigen“
       - {name: esp_nacht_von, vp: 0x3047, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 357}]}
       - {name: esp_nacht_bis, vp: 0x3048, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 405}]}
@@ -746,7 +747,7 @@ t5:
       - {name: esp_sh_links, vp: 0x3955, satz: esp_pfeil_links, elemente: [{namen: {l1: 1}}, {namen: {l3: 3}}], orte: [{seiten: [26], x: 68, y: 384}]}
       - {name: esp_sh_rechts, vp: 0x3955, satz: esp_pfeil_rechts, elemente: [{namen: {r2: 2, r3: 3}}], orte: [{seiten: [26], x: 204, y: 384}]}
       - {name: esp_shots_taste, vp: 0x3059, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [32], x: 248, y: 394}]}
-      - {name: esp_empfehlung, vp: 0x305B, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [32], x: 248, y: 442}]}
+      - {name: esp_empfehlung, vp: 0x305B, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [29], x: 248, y: 437}]}
       - {name: esp_ziel_von_zehner, vp: 0x39F2, satz: esp_ziel_klein_z, start: 3, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 148, y: 193}]}
       - {name: esp_ziel_von_einer, vp: 0x39F3, satz: esp_ziel_klein, start: 6, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 159, y: 193}]}
       - {name: esp_ziel_bis_zehner, vp: 0x39F4, satz: esp_ziel_klein_strich, start: 4, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 170, y: 193}]}
@@ -911,12 +912,12 @@ t5:
       # Seiten 30 „Aufheizen“ und 29 „Mühle“: ganze Zeilen wie im Menü
       - {name: durchwaermen_minus, seiten: [30], rechteck: [136, 60, 227, 115], code: 108}
       - {name: durchwaermen_plus, seiten: [30], rechteck: [228, 60, 319, 115], code: 109}
-      - {name: muehle_schalter, seiten: [29], rechteck: [0, 64, 319, 115], code: 103}
-      - {name: muehle_hand, seiten: [29], rechteck: [0, 156, 319, 203], code: 105}
-      - {name: muehle_maschine, seiten: [29], rechteck: [0, 204, 319, 251], code: 106}
-      - {name: muehle_heiss, seiten: [29], rechteck: [0, 252, 319, 299], code: 107}
-      - {name: muehle_bedarf, seiten: [29], rechteck: [0, 300, 319, 347], code: 111}
-      - {name: muehle_standby, seiten: [29], rechteck: [0, 384, 319, 435], code: 110}
+      - {name: muehle_schalter, seiten: [29], rechteck: [0, 64, 319, 107], code: 103}
+      - {name: muehle_hand, seiten: [29], rechteck: [0, 142, 319, 185], code: 105}
+      - {name: muehle_maschine, seiten: [29], rechteck: [0, 186, 319, 229], code: 106}
+      - {name: muehle_heiss, seiten: [29], rechteck: [0, 230, 319, 273], code: 107}
+      - {name: muehle_bedarf, seiten: [29], rechteck: [0, 274, 319, 317], code: 111}
+      - {name: muehle_standby, seiten: [29], rechteck: [0, 352, 319, 395], code: 110}
       - {name: auffang_ok, seiten: auffang, rechteck: [52, 332, 267, 407], code: 48}
       # Pfeil zurück wie auf 54 und den Auffangseiten zur Hauptseite; auf 60 und 81 ist die Maschine aus, dort zu Standby
       - {name: fehler_eigen_zurueck, seiten: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 74, 79, 80, 82, 85],
@@ -1003,7 +1004,7 @@ t5:
       - {name: ende_s_minus, seiten: [58], rechteck: [136, 408, 227, 459], code: 225}
       - {name: ende_s_plus, seiten: [58], rechteck: [228, 408, 319, 459], code: 226}
       - {name: shots_taste, seiten: [32], rechteck: [0, 384, 319, 431], code: 197}
-      - {name: empfehlung, seiten: [32], rechteck: [0, 432, 319, 479], code: 200}
+      - {name: empfehlung, seiten: [29], rechteck: [0, 430, 319, 473], code: 200}
       # „Datum / Uhrzeit“: auf „Region“ wie bisher im Menü. Auf 39 weist der Kern jede Taste ab, und „Region“ leitet er ohne ESP
       # wieder nach 39: deshalb über die eigene Seite 56, die das Display selbst öffnet
       - {name: region_uhr, seiten: [34], rechteck: [0, 300, 319, 347], seite: 57, beleg: abgeleitet}
@@ -1175,12 +1176,14 @@ t5:
           {text: "Router prüfen.", x: 160, y: 299, g: 18, f: gedaempft, fett: true, anker: m}, {baustein: e_ok}]}
       # „Mühle“, von „Geräte“ aus. Ohne eingerichtete Mühle holt der ESP stattdessen 37 (Weg in die App)
       - {id: 29, name: muehle, kopf: "Mühle", kopf_fest: true, elemente: [
-          {reihe: 64, text: "Mühle", ohne_linie: true},
-          {text: "EINSCHALTEN", x: 20, y: 148, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
-          {reihe: 156, hoehe: 48, text: "Von Hand"}, {reihe: 204, hoehe: 48, text: "Mit der Maschine"},
-          {reihe: 252, hoehe: 48, text: "Wenn durchgewärmt"}, {reihe: 300, hoehe: 48, text: "Nur zum Mahlen", ohne_linie: true},
-          {text: "AUSSCHALTEN", x: 20, y: 376, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
-          {reihe: 384, text: "Mit dem Standby", ohne_linie: true}]}
+          {reihe: 64, hoehe: 44, text: "Mühle", ohne_linie: true},
+          {text: "EINSCHALTEN", x: 20, y: 134, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 142, hoehe: 44, text: "Von Hand"}, {reihe: 186, hoehe: 44, text: "Mit der Maschine"},
+          {reihe: 230, hoehe: 44, text: "Wenn durchgewärmt"}, {reihe: 274, hoehe: 44, text: "Nur zum Mahlen", ohne_linie: true},
+          {text: "AUSSCHALTEN", x: 20, y: 344, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 352, hoehe: 44, text: "Mit dem Standby", ohne_linie: true},
+          {text: "NACH DEM BEZUG", x: 20, y: 422, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
+          {reihe: 430, hoehe: 44, text: "Mahlempfehlung", ohne_linie: true, fest: true}]}
       - {id: 30, name: aufheizen, kopf: "Aufheizen", elemente: [
           {reihe: 64, text: "Durchwärmen", ohne_linie: true},
           {rect: [156, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 81, g: 18, f: text, strich: 2.0},
@@ -1213,8 +1216,7 @@ t5:
           {reihe: 292, hoehe: 48, text: "Tastensperre", ohne_linie: true, fest: true},
           {rect: [248, 301, 52, 30], r: 15, f: linie}, {kreis: [263, 316, 12], f: gedaempft},
           {text: "SHOTS", x: 20, y: 372, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
-          {reihe: 384, hoehe: 48, text: "Taste „Shots“", fest: true},
-          {reihe: 432, hoehe: 48, text: "Mahlempfehlung", ohne_linie: true, fest: true}]}
+          {reihe: 384, hoehe: 48, text: "Taste „Shots“", ohne_linie: true, fest: true}]}
       - {id: 52, name: kleines_display, kopf: "Kleines Display", elemente: [
           {reihe: 64, hoehe: 42, text: "Eingeschaltet", ohne_linie: true},
           {text: "ZEIGT", x: 20, y: 130, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},

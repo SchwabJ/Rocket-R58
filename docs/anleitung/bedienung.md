@@ -61,7 +61,7 @@ Der Aufbau folgt dem Original. Die Nummern sind die Seitennummern im Display.
 
 Mit einer Hauptplatine ab 1.12 beginnt die Shot-Zeit erst nach der Pause: Bis dahin bleiben die Sekunden des großen Displays auf 0, darunter zählt eine Stoppuhr die Restzeit, die App zeigt „Vorbrühen“ und das kleine Display ab Version 4 auch. Mit einer älteren Hauptplatine zählt die Zeit ab dem Hebel.
 
-**Geräte:** Waage und Mühle ein und aus (ein Tipp auf „Mühle“ öffnet ihre Regeln), Nachtzeit (von, bis), Helligkeit des großen Displays am Tag, nachts und im Standby, Tastensperre, Taste „Shots“, kleines Display ein oder aus und was es zeigt, Status-LED (aus, leuchtet, blinkt, Blinken beim Aufheizen und bei Fehlern). Die Status-LED ist ab Werk aus. Die Helligkeit stellt die Hauptplatine ab Version 1.9 ein.
+**Geräte:** Waage und Mühle ein und aus (ein Tipp auf „Mühle“ öffnet ihre Regeln), Nachtzeit (von, bis), Helligkeit des großen Displays am Tag, nachts und im Standby, Tastensperre, Taste „Shots“, Mahlempfehlung (bei der Mühle), kleines Display ein oder aus und was es zeigt, Status-LED (aus, leuchtet, blinkt, Blinken beim Aufheizen und bei Fehlern). Die Status-LED ist ab Werk aus. Die Helligkeit stellt die Hauptplatine ab Version 1.9 ein.
 
 **Uhrzeit** (ab ESP 0.3.5 mit neuem Displaysatz): unter Region. **Internet** stellt die Uhr selbst, passend zur Zeitzone. Bei **Manuell** stellst du Stunde, Minute, Tag, Monat und Jahr mit − und +, drei Sekunden nach dem letzten Tippen gilt die neue Zeit. Nach einem Stromausfall zeigt das Display die Zeit dank Knopfzelle weiter, für App und Zeitplan muss eine von Hand gestellte Uhr neu gestellt werden.
 
@@ -96,7 +96,7 @@ Auf Wunsch schaltet die Maschine ab, wenn unter ihr Wasser steht. Das geht mit j
 1. Die grüne Klemme **CN3** suchen. Liegt die Platine so vor dir, dass CN3 oben ist, zählst du von links: 1 = TAN (Tanksonde), 2 = LIV (Sonde im Dampfkessel), 3 = frei, 4 = Schalter am Hebel, 5 = REF (Masse). **Nie an Pol 2:** Dort misst die Maschine den Wasserstand im Kessel.
 2. Den ersten Kontakt an **Pol 1**. Sitzt dort schon das Kabel der Tanksonde, nimmst du sie als ersten Kontakt. Lässt sie sich nicht herauslegen, ziehst du ihr Kabel ab und isolierst es, sonst löst Wasser im Tank den Alarm aus. Den zweiten Kontakt an **Pol 5**, das Kabel dort bleibt dran.
 3. Beide Kontakte unter die Maschine legen, nah beieinander, ohne dass sie sich berühren. Nicht in die Tropfschale, die ist im Betrieb nass. Die Kabel mit mindestens 8 mm Abstand zu allem mit Netzspannung verlegen.
-4. Netzstecker einstecken, die Maschine im Standby lassen und in der App unter **Einstellungen › Wasser und Bezug** den „Lecksensor“ einschalten. Das geht nur im Standby.
+4. Deckel drauf. Netzstecker einstecken, die Maschine im Standby lassen und in der App unter **Einstellungen › Wasser und Bezug** den „Lecksensor“ einschalten. Das geht nur im Standby.
 5. **Proben:** ein nasses Tuch über beide Kontakte legen. Nach etwa 3 Sekunden muss F14 kommen, auch im Standby. Ohne diese Probe weißt du nicht, ob er arbeitet: Trocken und nicht angeschlossen sehen für die Maschine gleich aus.
 
 **Bei Wasser** gehen Pumpe, Ventile und Heizungen aus, auch mitten im Bezug und ohne WLAN. App und Display melden F14. Quittieren geht erst, wenn die Kontakte wieder trocken sind.
@@ -109,7 +109,7 @@ Zeigt eine Tasse beim Einschalten, beim Vorbrühen „Vorbrühen“ (ab Version 
 
 ![Ansichten des Shot-Timers](../shot_timer/anzeigen.png)
 
-Das Bild zeigt alle Zustände, die die Software des Displays kennt. „Spült“ und „Entkalkt“ kommen auf der Originalplatine nicht vor.
+Das Bild zeigt alle Zustände, die die Software des Displays kennt. „Entkalkt“ kommt auf der Originalplatine nicht vor.
 
 ## App (Weboberfläche)
 
@@ -169,13 +169,13 @@ Ab ESP 0.4.0 und Hauptplatine 1.16. Einrichten: **Einstellungen › Geräte › 
 - **Im Bezug** änderst du am großen Display und in der App das Ziel oder schaltest „Automatik“ aus. Dann endet er nur am Hebel.
 - **Nachtropfen:** Die Maschine stoppt früher und lernt mit jedem Bezug, um wie viel. Der erste Bezug darf mehrere Gramm danebenliegen, die nächsten zwei, drei noch ein wenig. Geht der Hebel runter, zählt ab da nichts mehr: Das Wasser aus der Brühgruppe spritzt auf den Träger, nicht in die Tasse. Lässt du ihn oben, ist gewogen, sobald kein Strahl mehr läuft; die letzten Tropfen zählen nicht.
 - **Ausschalten:** 2 min nach dem Bezug oder nachdem du sie selbst eingeschaltet hast, einstellbar. Mit dem Standby sofort.
-- **Mahlempfehlung** (ab ESP 0.4.20): Nach dem Bezug steht am großen Display und in der App, was du beim nächsten Kaffee ändern kannst, zum Beispiel „Mehr Kaffeemehl“ oder „Feiner mahlen“. Es ist immer nur eins, das Kaffeemehl geht vor. An, aus und ab welcher Abweichung stellst du unter **Einstellungen › Geräte › Waage unter der Tasse** bei „Nach dem Bezug“ ein.
-- **Eigener Name** (ab ESP 0.4.20): unter **Einstellungen › Geräte** die Waage öffnen und die Zeile „Name“ antippen, bei beiden Waagen. Leer gelassen gilt wieder der Name, mit dem sich die Waage meldet. Den Namen der Waage unter der Tasse zeigt auch das große Display unter „Geräte“.
+- **Mahlempfehlung** (ab ESP 0.4.20): Nach dem Bezug steht am großen Display und in der App, was du beim nächsten Kaffee ändern kannst, zum Beispiel „Mehr Kaffeemehl“ oder „Feiner mahlen“. Es ist immer nur eins, das Kaffeemehl geht vor. An, aus und ab welcher Abweichung stellst du unter **Einstellungen › Geräte › Mühle** bei „Nach dem Bezug“ ein (bis ESP 0.4.24 bei der Waage unter der Tasse).
+- **Eigener Name** (ab ESP 0.4.20): unter **Einstellungen › Geräte** die Waage öffnen und die Zeile „Name“ antippen, bei beiden Waagen. Ab ESP 0.4.25 heißt auch die Waage selbst so, wenn sie die eigene Software hat, und ihre Seite öffnet sich unter dem neuen Namen: aus „Waage groß“ wird `http://waage-gross.local`. Leer gelassen gilt wieder der Name, mit dem sich die Waage meldet. Den Namen der Waage unter der Tasse zeigt auch das große Display unter „Geräte“.
 - **Fällt die Waage aus,** läuft der Bezug weiter, der Grund steht beim Bezug unter Verlauf. Bei „Brew Ratio“ und „Was zuerst eintritt“ endet er dann nach der Zeit im Rezept (Brew Ratio ab ESP 0.4.21), bei „Gewicht“ mit dem Hebel.
 
 ## WLAN
 
-**Erstes Einrichten:** Die Maschine öffnet ein eigenes WLAN „Rocket-R58-XXXX“. Verbinde dich und öffne die angezeigte Seite. Solange die Maschine noch nie in einem WLAN war und nichts gekoppelt ist, ist dieses Netz offen.
+**Erstes Einrichten:** Die Maschine öffnet ein eigenes WLAN „Rocket-R58-XXXX“. Verbinde dich und öffne die angezeigte Seite. Solange die Maschine noch nie in einem WLAN war und nichts gekoppelt ist, ist dieses Netz offen, und dein WLAN-Passwort geht unverschlüsselt darüber. Richte sie deshalb zügig ein, wenn niemand Fremdes in Funkreichweite ist.
 
 **Danach** ist das eigene WLAN nur noch mit Passwort da. Name, Passwort und QR-Code zeigt das große Display.
 

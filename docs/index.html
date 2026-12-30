@@ -227,18 +227,18 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   <div class="zwei">
     <div>
       <h2>Z1: die einzige neue Platine</h2>
-      <p>31,6 × 26,6 mm, trägt einen fertigen ESP32-S3-Zero. Vier Litzen gehen an den freien Anschluss CN4 der Hauptplatine, daher kommt auch der Strom. Gelötet werden nur das Modul und die Kabel.</p>
+      <p>31,6 × 26,6 mm, trägt einen fertigen ESP32-S3-Zero. Vier Litzen gehen an den freien Anschluss CN4 der Hauptplatine, daher kommt auch der Strom. Gelötet werden das Modul und die Kabel, auf manchen Platinen dazu zwei Widerstände.</p>
       <p>Der Rest der Maschine bleibt, wie er ist: Relais, Fühler, Ventile und Netzteil sind original.</p>
       <p><a href="https://github.com/SchwabJ/Rocket-R58/blob/main/hardware/traegerplatine_zero/LIESMICH.md">Schaltplan und Fertigungsdaten</a></p>
     </div>
     <img src="readme/2026/z1_schraeg.png" alt="Trägerplatine Z1 mit ESP32-S3-Zero">
   </div>
   <img style="display:block;margin:34px auto 0;max-width:min(520px,100%);border-radius:14px" src="readme/hauptplatine_mit_modul.jpg" alt="Z1 eingebaut im Gehäuse der Hauptplatine">
-  <p class="matt" style="text-align:center;margin:10px auto 0;max-width:none">Hier sitzt die Z1 mit 3 mm Klebeband auf den Relais. <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/anleitung/aufsetzen.md#101-stecken">Die Anleitung</a> setzt sie weiter nach oben.</p>
+  <p class="matt" style="text-align:center;margin:10px auto 0;max-width:none"><b>Diesen Platz bitte nicht nachmachen:</b> An den Relais unter der Z1 liegen 230 V. <a href="https://github.com/SchwabJ/Rocket-R58/blob/main/docs/anleitung/aufsetzen.md#101-stecken">Die Anleitung</a> setzt sie auf das freie Feld weiter oben.</p>
 </section>
 
 <section>
-  <h2>Sicherheit zuerst, und zwar geprüft</h2>
+  <h2>Sicherheit zuerst</h2>
   <p class="matt">Hier geht es um 230 V, zwei Heizungen und einen Druckkessel. Deshalb läuft jede Fassung erst am Rechner, bevor sie an die Maschine darf.</p>
   <div class="punkte" style="align-items:start">
     <div><div class="zahl">70+</div><p>Testteile für den ESP, dazu über 700 Prüfungen im Simulator</p></div>
@@ -315,7 +315,7 @@ const bild=([d,t])=>`<figure><img loading="lazy" src="readme/2026/${d}" alt="${t
 $("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_waage.png","Bezug mit Waage"],["app_rezepte.png","Rezepte"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
 $("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot im Ziel"],["display_waage.png","Bezug mit Waage"],["display_rezepte.png","Rezepte"],["display_rezept.png","Ein Rezept mit allen Werten"],["display_kalender.png","Kalender"],["display_muehle.png","Mühle"],["display_spuelen.png","Geführtes Rückspülen"],["display_geraete.png","Geräte"]].map(bild).join("");
 const S=[
-["Läuft an der Maschine",["Hauptplatine 1.21: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.24: App mit bis zu 20 Rezepten, Brew by Weight, Brew Ratio, Verlauf und Stromverbrauch, Kennwort","Mühle an einer Matter-Steckdose, zwei Funkwaagen","Großes Display 0.4.22 mit Shots, Rezepten, geführtem Kaffee, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
+["Läuft an der Maschine",["Hauptplatine 1.21: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.25: App mit bis zu 20 Rezepten, Brew by Weight, Brew Ratio, Verlauf und Stromverbrauch, Kennwort","Mühle an einer Matter-Steckdose, zwei Funkwaagen","Großes Display 0.4.25 mit Shots, Rezepten, geführtem Kaffee, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
 ["Neu, noch nicht im Alltag erprobt",["Displays dunkeln ohne Bedienung ab","Lecksensor am Anschluss der Tanksonde","Akkuwarnung der Waagen, Siebträger von selbst erkennen","Geführtes Rückspülen und Direktfunk zur Waage","MQTT und Homebridge, bisher nur am Rechner geprüft"]],
 ["Geplant",["Druck messen und Druckprofile fahren","Elektrische Brühgruppe statt Hebel","ESP32 mit äußerer Antenne und überarbeitete Trägerplatine"]]
 ];

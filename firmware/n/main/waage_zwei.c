@@ -57,6 +57,7 @@ static bool s_suchen, s_an;           // Wünsche an die Aufgabe
 static bool s_siebe_neu;              // Leergewicht vom Display, noch nicht im Flash
 static const char *s_zustand = "ruht";   // fester Text
 static char s_ip[16];
+static bool s_fest_neu;               // wie in waage_ws.c
 static TaskHandle_t s_aufgabe;
 
 typedef struct {
@@ -530,6 +531,62 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
     return uebernehmen(req, &z);
 }
 
+// ------------------------------------------------------------------ Name an die Waage selbst (waage_name.c), wie in waage_ws.c
+bool waage_fuer_siebtraeger(const char *host)
+{
+    if (!s_sperre) return false;
+    sperren();
+    const bool ja = da_(&s->ziel) && !strcasecmp(host, s->ziel.host);
+    freigeben();
+    return ja;
+}
+
+static bool name_ruht(void)
+{
+    if (!s_sperre) return false;
+    sperren();
+    const bool ja = !strcmp(s_zustand, "ruht") && !s_suchen;
+    freigeben();
+    return ja;
+}
+
+static bool name_offen(waage_auftrag_t *a)
+{
+    *a = (waage_auftrag_t){0};
+    char eigen[NBR_NAME];
+    sperren();
+    const ziel_t z = s->ziel;
+    const bool fest_neu = s_fest_neu;
+    memcpy(eigen, s->eigen, sizeof eigen);
+    freigeben();
+    if (!da_(&z) || z.art != ART_WAAGE || (!z.name[0] && !fest_neu)) return false;
+    strcpy(z.name[0] ? a->host : a->ip, z.name[0] ? z.host : z.ip);
+    a->port = z.port;
+    return waage_auftrag(a, eigen, a->host) && !waage_unter_der_tasse(a->netz, "");
+}
+
+static void name_fertig(const waage_auftrag_t *a)
+{
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
+    waage_auftrag_t jetzt_offen;
+    if (name_offen(&jetzt_offen) && !strcmp(jetzt_offen.host, a->host) && !strcmp(jetzt_offen.ip, a->ip)) {
+        sperren();
+        ziel_t z = s->ziel;
+        freigeben();
+        strcpy(z.name, z.name[0] ? a->netz : "");
+        if (z.name[0]) strcpy(z.host, a->netz);
+        if (!z.name[0] || speichern("ziel2", &z, sizeof z)) {
+            sperren();
+            s->ziel = z;
+            s_ziel_nr++;
+            s_fest_neu = false;
+            freigeben();
+        }
+    }
+    xSemaphoreGive(s_ablage);
+}
+const waage_benennen_t waage_benennen_sieb = {name_offen, name_ruht, name_fertig};
+
 // {"name": …}, wie benennen() in waage_ws.c
 static esp_err_t benennen(httpd_req_t *req, const cJSON *b)
 {
@@ -543,7 +600,9 @@ static esp_err_t benennen(httpd_req_t *req, const cJSON *b)
     if (ok) {
         sperren();
         strcpy(s->eigen, name);
+        s_fest_neu = true;
         freigeben();
+        waage_name_bald();
     }
     xSemaphoreGive(s_ablage);
     if (!da) return waage_ablehnen(req, "404 Not Found", "Diese Waage wurde nicht gefunden", "name");

@@ -10,7 +10,6 @@ import { t as tr, kernText } from "../sprache.js";
 
 const INFO_WAAGE = tr("Die Suche findet Waagen, die ihr Gewicht über das WLAN oder per Direktfunk ausgeben, zum Beispiel die Half Decent Scale. Über WLAN muss die Waage im selben Netz sein wie der ESP. Die Verbindung bleibt im Haus.\nEndet der Bezug nach Gewicht, geht die Waage mit dem Hebel von selbst an.");
 const INFO_FEIN = tr("Zeit zählt ab: Ab Hebel zählt wie auf den Displays, mit Vorbrühen nach dessen Pause. Ab dem ersten Tropfen braucht eine Notgrenze, sonst zählt der Hebel.\nNotgrenze: So lange läuft ein Bezug höchstens, der von selbst enden soll.\nNachtropfen lernen: Jeder saubere Bezug verbessert, wie viel früher die Pumpe stoppt.");
-const INFO_EMPFEHLUNG = tr("Nach dem Bezug steht am großen Display und in der App, was du beim nächsten Kaffee ändern kannst: feiner oder gröber mahlen, mehr oder weniger Kaffeemehl. Es ist immer nur eins, das Kaffeemehl geht vor.\nKaffeemehl: So weit darf das Gewogene neben dem Rezept liegen, bevor ein Hinweis kommt.\nMahlgrad: So viel länger als eingestellt darf der Bezug dauern. „Feiner mahlen“ kommt, wenn das Gewicht vor der kürzesten Zeit erreicht ist.");
 const INFO_AUS = tr("So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn du sie selbst einschaltest. Tarierst du sie in dieser Zeit in der App, beginnt die Zeit neu.\nAus: nur zusammen mit dem Standby.");
 const INFO_ZWEITE = tr("Eine zweite Waage wiegt vor dem Bezug den Kaffee im Siebträger. Endet dein Rezept nach „Brew Ratio“, tippst du am großen Display auf „Start“. Die Maschine schaltet diese Waage ein, sagt dir Schritt für Schritt, was zu tun ist, und schaltet sie mit dem Hebel wieder aus.\nWillst du nur kurz nachwiegen, tipp auf der Startseite auf „Dosis“.");
 const INFO_SIEBE = tr("Trag hier jeden Siebträger ein, den du benutzt, zum Beispiel mit einem Auslauf, mit zwei Ausläufen und bodenlos. Die Maschine zieht sein Gewicht ab und weiß so, wie viel Kaffee darin ist. Welcher auf der Waage steht, erkennt sie am Gewicht. Wiegen zwei fast gleich viel, leg im Rezept fest, welcher dazugehört.");
@@ -77,15 +76,6 @@ export default function seite(nr = 1) {
     const t = tr("Automatisch ausschalten");
     return regeln && stand?.eingerichtet && !platine() ? `<div class="abstand"></div><div class="liste">${regelZeile(regeln, "waage.aus_nach_min", t).replace(`>${esc(t)}<`, () => `>${mitInfo(t, INFO_AUS)}<`)}</div>` : "";
   }
-  /** Mahlempfehlung: Schalter und Schwellen. Ein älterer ESP kennt die Regeln nicht: dann nichts */
-  function empfehlung() {
-    if (!regeln || !S.rdef["shot.empfehlung"] || !da()) return "";
-    const an = (regeln["shot.empfehlung"] ?? "an") === "an", mehl = regeln["shot.dosis_doppelt_g"], p = regeln["shot.empfehlung_dosis_prozent"];
-    // In 0,1 g wie im ESP, unter 0,3 g kommt nie ein Hinweis
-    const ab = mehl && p ? tr("bei {a} g ab {b} g", { a: zahl(mehl, mehl % 1 ? 1 : 0), b: zahl(Math.max(3, Math.ceil(Math.round(mehl * 10) * p / 100)) / 10, 1) }) : "";
-    return `${kopfInfo(tr("Nach dem Bezug"), INFO_EMPFEHLUNG)}<div class="liste">${schalterZeile(regeln, "shot.empfehlung", tr("Mahlempfehlung"))}
-      ${an ? regelZeile(regeln, "shot.empfehlung_dosis_prozent", tr("Kaffeemehl ab"), ab) + regelZeile(regeln, "shot.empfehlung_zeit_prozent", tr("Mahlgrad ab")) : ""}</div>`;
-  }
   function feinInnen() {
     const n = waageJetzt()?.gelernt_aus || 0, ersetzt = regeln["shot.ende_ab"] === "tropfen" && !regeln["shot.ende_notgrenze_s"];
     return `<div class="liste">${wahlZeile(regeln, "shot.ende_ab", tr("Zeit zählt ab"), ersetzt ? tr("Braucht eine Notgrenze") : "", { hebel: tr("Hebel"), tropfen: tr("Erster Tropfen") })}
@@ -97,7 +87,7 @@ export default function seite(nr = 1) {
     if (!el) return;
     regeln = S.regeln || regeln;   // auch, was gerade am Display geändert wurde
     if (!regelDa()) { el.innerHTML = fehltHier(regelDa); el.gebaut = false; return; }
-    if (!el.gebaut) { el.innerHTML = `<div class="eng">${(nr === 2 ? ["zweite", "siebe"] : ["stand", "suche", "aus", "fein", "empf", "weg"]).map(t => `<div data-teil="${t}"></div>`).join("")}</div>`; el.gebaut = true; }
+    if (!el.gebaut) { el.innerHTML = `<div class="eng">${(nr === 2 ? ["zweite", "siebe"] : ["stand", "suche", "aus", "fein", "weg"]).map(t => `<div data-teil="${t}"></div>`).join("")}</div>`; el.gebaut = true; }
     const teil = n => el.querySelector(`[data-teil="${n}"]`);
     if (nr === 2) {
       setHTML(teil("zweite"), zweite ? zweiteTeil() : gefragt ? KEINE : "");
@@ -109,7 +99,6 @@ export default function seite(nr = 1) {
     setHTML(teil("suche"), suche());
     setHTML(teil("aus"), ausNach());
     setHTML(teil("fein"), feinZeile());
-    setHTML(teil("empf"), empfehlung());
     setHTML(teil("weg"), da() && !platine() ? `<div class="wlan-knoepfe"><button type="button" class="wlan-textknopf" data-entfernen>${tr("Waage entfernen")}</button></div>` : "");
     if (fein?.isConnected && regeln) setHTML(fein.querySelector("[data-innen]"), feinInnen());
   }

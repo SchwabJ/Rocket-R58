@@ -431,7 +431,7 @@ class Maschine {
     if ([S.GERAETE, S.GROSS, S.KLEIN, S.LED].includes(seite) && c >= 115 && c <= 141) { this.anzeigenTaste(seite, c); return; }
     if (seite === S.REGION && (c === 142 || c === 143)) { this.fahrenheit = c === 143; return; }
     if (seite === S.GROSS && c === 197) { e.shots_taste = !e.shots_taste; return; }
-    if (seite === S.GROSS && c === 200) { e.empfehlung = !e.empfehlung; return; }
+    if (seite === S.MUEHLE && c === 200) { e.empfehlung = !e.empfehlung; return; }
     if ((c === 160 || (c >= 176 && c <= 199)) && this.shotsTaste(seite, c)) return;
     if (c >= 228 && c <= 241 && seite === S.ZIEL) { this.wertTaste((c - 228) >> 1, c % 2 ? 1 : -1); return; }
     if (seite === S.ENDE && (c === 161 || (c >= 219 && c <= 226))) { this.endeTaste(c); return; }

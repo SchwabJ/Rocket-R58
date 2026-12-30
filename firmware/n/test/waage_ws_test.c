@@ -74,6 +74,23 @@ static void name(void)
     PRUEFE(N("0123456789abc", "0123456789a") && N("0123456789\u00fc", "0123456789"));   // nie mitten im Zeichen
 }
 
+// Der in der App vergebene Name geht an die Waage: höchstens 24 Byte. Daraus macht sie ihre Adresse (nameLaden in waage_wlan.ino)
+static void geraetename(void)
+{
+    static const struct {
+        const char *name, *geraet, *netz;
+    } F[] = {{"Waage groß", "Waage groß", "waage-gross"}, {"Waage klein", "Waage klein", "waage-klein"}, {"Küche", "Küche", "kueche"},
+             {"  Öl & Übung  ", "Öl & Übung", "oel-uebung"}, {"ÄÖÜäöüß", "ÄÖÜäöüß", "aeoeueaeoeuess"}, {"-- 2 --", "-- 2 --", "2"},
+             {"☕", "☕", "waage"}, {"é1", "é1", "1"}, {"", "", "waage"}, {"0123456789012345", "0123456789012345", "0123456789012345"},
+             {"ääääääääääääääää", "ääääääääääää", "aeaeaeaeaeaeaeaeaeaeaeae"}, {"12345678901234567890123 x", "12345678901234567890123", "12345678901234567890123"}};
+    for (size_t i = 0; i < sizeof F / sizeof *F; i++) {
+        char g[NWW_GERAETENAME], n[NWW_NETZNAME];
+        nww_geraetename(g, F[i].name);
+        nww_netzname(n, g);
+        PRUEFE(!strcmp(g, F[i].geraet) && !strcmp(n, F[i].netz), "„%s“: „%s“, %s", F[i].name, g, n);
+    }
+}
+
 // ------------------------------------------------------------------ Rahmen und Befehle im Speicher
 static size_t srv(uint8_t *p, uint8_t kopf, const char *t)
 {
@@ -819,6 +836,49 @@ static void abruf(const char *py)
     wtcp_abruf_ende(&a);              // zweimal schadet nicht
 }
 
+// Name an die Waage: POST /name mit dem Namen als Rumpf, 200 heißt angenommen
+static void umbenennen(const char *py)
+{
+    static const struct {
+        const char *name;
+        bool ok;
+    } F[] = {{"Waage groß", true}, {"1234567890123456789012345", false}};
+    for (size_t i = 0; i < sizeof F / sizeof *F; i++) {
+        int zu[2], von[2], port = 0;
+        if (pipe(zu) || pipe(von)) return;
+        const pid_t kind = fork();
+        if (!kind) {
+            dup2(zu[0], 0);
+            dup2(von[1], 1);
+            close(zu[1]);
+            close(von[0]);
+            execlp("python3", "python3", "-B", py, (char *)NULL);
+            _exit(127);
+        }
+        close(zu[0]);
+        close(von[1]);
+        FILE *f = fdopen(von[0], "r");
+        PRUEFE(f && fscanf(f, "port %d", &port) == 1, "%s", F[i].name);
+        static lage_t l;
+        static char puffer[4096];
+        wtcp_abruf_t a = {0};
+        PRUEFE(wtcp_name_start(&a, (const uint8_t[4]){127, 0, 0, 1}, (uint16_t)port, uhr(&l), F[i].name, puffer, sizeof puffer), "%s", F[i].name);
+        int ende = 0;
+        for (int k = 0; !ende && k < 600; k++) ende = wtcp_abruf_schritt(&a, uhr(&l)), usleep(5000);
+        PRUEFE(ende == 1 && wtcp_antwort_ok(puffer) == F[i].ok, "%s: %d %.40s", F[i].name, ende, puffer);
+        if (F[i].ok) {                // danach nennt sie den neuen Namen
+            PRUEFE(wtcp_abruf_start(&a, (const uint8_t[4]){127, 0, 0, 1}, (uint16_t)port, uhr(&l), puffer, sizeof puffer));
+            for (int k = ende = 0; !ende && k < 600; k++) ende = wtcp_abruf_schritt(&a, uhr(&l)), usleep(5000);
+            PRUEFE(ende == 1 && strstr(puffer, F[i].name), "%.200s", puffer);
+        }
+        close(zu[1]);
+        if (f) fclose(f);
+        kill(kind, SIGTERM);
+        waitpid(kind, NULL, 0);
+    }
+    PRUEFE(!wtcp_antwort_ok("") && !wtcp_antwort_ok("HTTP/1.1 404 Not Found\r\n\r\n") && wtcp_antwort_ok("HTTP/1.1 200 OK\r\n\r\n"));
+}
+
 // Akku der Waage unter der Tasse: gefragt wird nur, wenn sie wiegt und kein Bezug läuft
 static void akku_frei(void)
 {
@@ -901,6 +961,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_DFL);                     // der Code selbst darf daran nicht sterben
     json();
     name();
+    geraetename();
     befehle();
     ohne();
     frist();
@@ -908,7 +969,7 @@ int main(int argc, char **argv)
     echt();
     pausen();
     akku_frei();
-    if (argc > 1) netz(argv[1]), abruf(argv[1]);
+    if (argc > 1) netz(argv[1]), abruf(argv[1]), umbenennen(argv[1]);
     printf("waage_ws_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler ? 1 : 0;
 }
