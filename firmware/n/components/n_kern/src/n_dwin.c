@@ -1336,6 +1336,7 @@ static int helligkeit(nd_t *d, n_kern_t *k, const nd_lage_t *lage, int seite, in
     int gedimmt = prozent(nk_regel_zahl(k, "anzeige.helligkeit_nacht", 40));
     int h = nacht(k, lage) ? gedimmt : tag;
     int64_t schoner_ms = (int64_t)(nk_regel_zahl(k, "anzeige.schoner_min", 10) * 60000);
+    if (!schoner_ms) schoner_ms = INT64_MAX;     // 0 = aus
     // Ersatzplatine im Standby oder mit Netzschalter aus: dunkel (Hintergrundlicht 0), außer auf der Fehlerseite. Eine
     // Berührung weckt für die Schonerzeit (Einschalten aus dem Standby bleibt bedienbar); die erste Berührung weckt nur.
     if (n_kern_ruhe_dunkel(k) && seite != DW_SEITE_FEHLER && ms - d->aktiv_ms >= schoner_ms) {

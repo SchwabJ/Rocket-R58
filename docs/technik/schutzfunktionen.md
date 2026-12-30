@@ -22,18 +22,19 @@ Die Werte stammen aus `firmware/original/kern/` (`or_waechter.c`, `or_kern.c`, `
 | Nummer | Bedeutung | Schwelle | Quittieren |
 |---|---|---|---|
 | F01, F02 | Temperaturfühler Kaffee bzw. Dampf offen oder kurzgeschlossen | nach 0,5 s, auch im Standby | wenn der Wert wieder stimmt |
-| F04 | Kaffeekessel zu heiß | feste Grenze 105 °C (einstellbar nur nach unten) | 5 K unter der Grenze |
-| F05 | Dampfkessel zu heiß | feste Grenze 132 °C (einstellbar nur nach unten) | 5 K unter der Grenze |
-| F06, F07 | Kessel wird nicht warm | 120 s bei mindestens 80 % Leistung unter 2 K Anstieg, dazu eine Prüfung auf einen gelösten Fühler | erst nach 30 min |
-| F08, F09 | Kessel heizt zu schnell (Trockengang) | mehr als 10 K über dem Dreifachen der erwarteten Rate, aufsummiert | ja |
-| F10, F11 | SSR schaltet nicht ab | Temperatur steigt, obwohl die Heizung aus ist (nach 30 s, Fenster 20 s). Dampfkessel zusätzlich: ab 90 °C ohne Heizung in 2 min keine 0,2 K kälter | nur nach Netz aus und ein |
+| F04 | Kaffeekessel zu heiß | feste Grenze 105 °C (einstellbar nur nach unten) | 5 °C unter der Grenze |
+| F05 | Dampfkessel zu heiß | feste Grenze 132 °C (einstellbar nur nach unten) | 5 °C unter der Grenze |
+| F06, F07 | Kessel wird nicht warm | 120 s bei mindestens 80 % Leistung unter 2 °C Anstieg, dazu eine Prüfung auf einen gelösten Fühler | erst nach 30 min |
+| F08, F09 | Kessel heizt zu schnell (Trockengang) | mehr als 10 °C über dem Dreifachen der erwarteten Rate, aufsummiert | ja |
+| F10, F11 | SSR schaltet nicht ab | Temperatur steigt, obwohl die Heizung aus ist (nach 30 s, Fenster 20 s). Dampfkessel zusätzlich: ab 90 °C ohne Heizung in 2 min keine 0,2 °C kälter | nur nach Netz aus und ein |
 | F12 | Kessel füllt nicht (Füllzeit überschritten) | Höchstfüllzeit, ab Werk 30 s, einstellbar 20 bis 180 s. Ab 1.12 gilt sie auch, wenn der heiße, volle Kessel im Betrieb auf einmal viel Wasser verliert (Servicehahn, Heißwasser), aber nur bei Dampf-Soll ab 110 °C und nur, wenn die Sonde davor 60 s am Stück nass war. Sonst und bis 1.10 höchstens 10 s je Nachfüllung. Alles Nachfüllen zusammen höchstens 60 s in jeder Stunde | Display fragt „Weiter füllen?“. Ab 1.12 wirken „Ja“ und „Nein“ am Display immer |
 | F13 | Wassersonde liefert nichts Brauchbares | 10 s | ja |
+| F14 | Wasser unter der Maschine (Lecksensor, ab Hauptplatine 1.21, ab Werk aus) | 3 s nass, alles aus. Übersteht Netz aus nicht, meldet sich nach dem Einschalten neu | wenn die Sonde trocken ist |
 | F19 | Tank leer (nur bei Wasserquelle „Tank“) | Pumpe gesperrt | verriegelt nicht |
 | F20 | Neustart durch Watchdog oder Unterspannung | sofort | ja |
 | F21 | Einrichtung nicht abgeschlossen | keine Last läuft | Einrichtung abschließen |
 | F22 | Einstellungen beschädigt, Werkswerte gelten | Prüfsumme alle 10 s | ja |
-| F25 | Pumpe macht Pause oder Hebel steht noch oben | Pumpenlaufzeit überschritten | ja |
+| F25 | Pumpe macht Pause oder Hebel steht noch oben | Pumpenlaufzeit überschritten | geht von selbst weg |
 
 F04, F05, F06 und F08 bis F11 stehen nach Netz aus und ein wieder an, bis sie quittiert sind. Gemerkt wird dabei nur der schwerste.
 

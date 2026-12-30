@@ -51,11 +51,12 @@ uint8_t hal_uart_leer(void);           // 1 = auf beiden Leitungen ist auch das 
 // ---- hal_adc.c
 void hal_adc_start(void);
 extern __xdata uint16_t hal_adc_sonde;        // Chip 26, Summe aus 16 Wandlungen; HAL_ADC_KEINER = der ADC ist nicht vertrauenswürdig
-void hal_adc_takt(void);               // füllt or_ein.adc und hal_adc_sonde
+extern __xdata uint16_t hal_adc_tank;         // ebenso Chip 25. HAL_ADC_KEINER auch, solange der Kern ihn nicht braucht (or_tank_an)
+void hal_adc_takt(void);               // füllt or_ein.adc, hal_adc_sonde und hal_adc_tank
 
 // ---- hal_sonde.c
 void hal_sonde_start(void);
-void hal_sonde_takt(void);             // füllt or_ein.sonde[0] und or_ein.sonde_roh[0], braucht hal_adc_sonde desselben Takts
+void hal_sonde_takt(void);             // füllt or_ein.sonde und or_ein.sonde_roh, braucht hal_adc_sonde und hal_adc_tank desselben Takts
 
 // ---- hal_eingang.c
 void hal_eingang_takt(void);           // füllt or_ein.hebel, or_ein.sonde, or_ein.sonde_roh

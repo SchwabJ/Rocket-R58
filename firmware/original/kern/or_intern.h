@@ -33,12 +33,15 @@
     X(BEZUG_MAX_S) X(PUMPE_MAX_LAUF_S) X(PUMPE_FENSTER_S) X(VORSTEUER_PROZENT) X(KENNLINIE_BELEGT) X(TMAX_KAFFEE)   \
     X(TMAX_DAMPF) X(RATE_K) X(RATE_D) X(TAKT_KORREKTUR) X(SPRACHE) X(HEIZ_SUMME)
 #define OR_V_LISTE(X) X(VORBRUEHEN_AN) X(VORBRUEHEN_MS) X(VORBRUEHEN_PAUSE)   // ab 1.11, im Abbild hinter der CRC
+#define OR_B_LISTE(X) X(LECK_AN)   // ab 1.21, dahinter
 #define OR_L_LISTE(X) X(K_KP) X(K_KI) X(K_KD) X(D_KP) X(D_KI) X(D_KD)
 enum {
 #define OR_X(k) OR_W_##k,
     OR_W_LISTE(OR_X)
     OR_W_CRC,                     // kein Wert: Auf diesem Platz liegt die CRC
     OR_V_LISTE(OR_X)
+    OR_W_V_PRUEF,                 // ebenso v_pruef
+    OR_B_LISTE(OR_X)
 #undef OR_X
     OR_W_ANZAHL
 };
@@ -48,7 +51,7 @@ enum {
 #undef OR_X
     OR_L_ANZAHL
 };
-typedef struct {                  // zugleich das Abbild im EEPROM (88 Byte, Bytefolge des Prozessors). Die ersten 80 sind wie bis 1.10, so liest auch 1.9 sie
+typedef struct {                  // zugleich das Abbild im EEPROM (92 Byte, Bytefolge des Prozessors). Die ersten 80 sind wie bis 1.10, die ersten 88 wie bis 1.19: Ältere Fassungen lesen sie weiter
     uint8_t magie, layout;
     uint16_t folge;               // die jüngere der beiden Kopien gilt
     int32_t l[OR_L_ANZAHL];       // vor w: so liegt jedes Feld auch auf einem 32-Bit-Rechner ohne Lücke
@@ -57,11 +60,14 @@ typedef struct {                  // zugleich das Abbild im EEPROM (88 Byte, Byt
         struct {
             int16_t vor_crc[OR_W_CRC];
             uint16_t crc;         // CRC-16 über alles davor, im RAM immer aktuell
+            int16_t v[OR_W_V_PRUEF - OR_W_CRC - 1];
+            uint16_t v_pruef;     // Summe der Werte hinter der CRC, invertiert
         };
     };
-    uint16_t v_pruef;             // Summe der Werte hinter der CRC, invertiert
+    uint16_t b_pruef;             // crc plus die Werte dahinter: Speichert eine ältere Fassung, ändert sich crc (folge), und die Summe passt nicht mehr. 1.20
+                                  // (Zweig bruehgruppe) rechnet anders und legt an dieselbe Stelle die Brühgruppe: So liest keine den Wert der anderen
 } or_einst_t;
-#define OR_EINST_BYTES 88
+#define OR_EINST_BYTES 92
 #define OR_CRC_BYTES 78           // so viele deckt die CRC
 static_assert(sizeof(or_einst_t) == OR_EINST_BYTES, "Abbild im EEPROM hat Lücken");
 #define OR_EINST_LAYOUT 3
@@ -135,11 +141,16 @@ extern uint8_t or_ausgesetzt[2];  // Heizung ausgesetzt, weil Heizen nicht wirkt
 #define OR_T_PROBE 8000              // 80 °C, K4: Darüber schaltet bei vertauschten Fühlern F04 ab, bevor der andere Kessel zu heiß wird (abgeleitet)
 extern OR_NULL uint8_t or_probe;  // Start mit kaltem Kaffeekessel: nur er heizt, bis sein Fühler steigt (or_waechter.c, K4)
 extern uint8_t or_puls;        // > 0: Kontrollpuls, so viele Sekunden heizt der Kessel nicht (or_waechter.c)
-extern int32_t or_pid_p[2], or_pid_i[2], or_pid_d[2];   // p, d in 1e-5 %, i in 1e-6 %
+typedef struct {
+    int32_t p, i, d;              // p, d in 1e-5 %, i in 1e-6 %
+} or_pid_t;
+extern or_pid_t or_pid[2];
 extern uint8_t or_pid_vor;
 extern uint16_t or_adc_f[2];      // gefilterter ADC-Wert
 uint32_t or_ohm(uint16_t adc) OR_STAPEL;
-int32_t or_klemmen(int32_t x, int32_t g);   // auf ±g
+extern int32_t or_x;              // Rechenwert der beiden folgenden
+void or_laden(const int32_t *p);
+void or_klemmen(int32_t g);       // auf ±g
 void or_regler_init(void);
 void or_fuehler_10ms(void);
 void or_fuehler_100ms(void) OR_STAPEL;
@@ -179,6 +190,7 @@ extern uint8_t or_anz_rx[256], or_anz_rx_l;                  // im Roh-Modus: Ri
 uint8_t or_anzeige_seite(int32_t s) OR_STAPEL;                            // RR_B_ANZEIGE_SEITE
 uint8_t or_anzeige_kalender(int32_t an);                                  // RR_B_ANZEIGE_KALENDER
 uint8_t or_anzeige_licht(int32_t arg) OR_STAPEL;                          // RR_B_ANZEIGE_LICHT
+uint8_t or_anzeige_schoner(int32_t arg) OR_STAPEL;                        // RR_B_ANZEIGE_SCHONER
 extern uint8_t or_led;                                                    // Status-LED, RR_LED_*
 extern uint8_t or_anzeige_einst; // 1 = eine Einstellung hat sich geändert (or_einst.c), das Display bekommt sie im nächsten Takt
 void or_anzeige_esp_neu(void);    // ESP neu gestartet oder wieder da: alles neu melden
@@ -220,7 +232,6 @@ extern uint8_t or_test_sprung;     // 1 = ein Abschnitt des Takts wird überspru
 enum {
     OR_P_SERVICE = 0,    // alle Sperren und Fristen im Service
     OR_P_LIVE = 3,       // Quittieren prüft die Ursache im selben Augenblick
-    OR_P_STOP = 14,      // BEZUG_STOP beendet den Zustand BEZUG
     OR_P_DOPPEL = 15,    // Wiederholung nur bei gleichem Befehl, Argument und im Zeitfenster
     OR_P_ZEIT = 16,      // stehende Zeit
     OR_P_AUSGANG = 17,   // verfälschter Ausgang im RAM
@@ -246,5 +257,6 @@ enum {
     OR_P_STUNDE = 42,    // Füllzeit je Stunde
     OR_P_STEHT = 43,     // Fühlerwert steht knapp unter dem Soll
     OR_P_ROH = 44,       // Roh-Modus am Display: keine Bedienung, keine Last
-    OR_P_PULS = 45       // Kontrollpuls vor der Pause
+    OR_P_PULS = 45,      // Kontrollpuls vor der Pause
+    OR_P_STOP = 46       // BEZUG_STOP beendet den Zustand BEZUG
 };

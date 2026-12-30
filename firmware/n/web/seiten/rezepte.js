@@ -61,9 +61,9 @@ function zeileHTML(k, w) {
 }
 
 function formularHTML(gruppen, w) {
-  return gruppen.map(([titel, keys, zusatz]) => {
+  return gruppen.map(([titel, keys, zusatz, hinweis]) => {
     const kopf = !titel ? '<div class="abstand"></div>' : zusatz && zusatz !== "verhaeltnis" ? `<h2>${mitInfo(titel, kernText(zusatz))}</h2>` : `<h2>${esc(titel)}</h2>`;
-    return `${kopf}<div class="liste">${keys.map(k => zeileHTML(k, w)).join("")}</div>${zusatz === "verhaeltnis" ? '<p class="liste-wert" id="f-verhaeltnis" aria-live="polite"></p>' : ""}`;
+    return `${kopf}<div class="liste">${keys.map(k => zeileHTML(k, w)).join("")}</div>${zusatz === "verhaeltnis" ? '<p class="liste-wert" id="f-verhaeltnis" aria-live="polite"></p>' : ""}${hinweis ? `<p class="kartenunter" style="margin:0 0 8px">${esc(hinweis)}</p>` : ""}`;
   }).join("");
 }
 
@@ -378,19 +378,36 @@ function einlesenBlatt(fertig) {
   });
 }
 
+/** Vorausfüllen für das Blatt „Bezug ergänzen“ (Version A): gespeichert > gemessen > Rezept.
+ *  Was aus dem Rezept kommt, wird als Rezeptwert gekennzeichnet und nie als gemessen. Liefert die Werte für die
+ *  Felder und, pro Feld, woher sie kommen ("eigen", "gewogen", "rezept" oder null). Beim Speichern gilt, was im Feld steht. */
+function vorausfuellen(e, rezepte) {
+  const wg = e.waage ?? null;
+  const geloescht = e.rezept_id != null && !rezepte.some(r => r.id === e.rezept_id);
+  const rz = geloescht ? null : rezepte.find(r => r.id === e.rezept_id) ?? null;
+  const quelle = (eig, mess, rezeptWert) => eig != null ? "eigen" : mess != null ? "gewogen" : rezeptWert != null ? "rezept" : null;
+  const qDosis = quelle(e.dosis_g, wg?.dosis_g, rz?.dosis_g);
+  const qAusbeute = quelle(e.ausbeute_g, wg?.gewicht_g, rz?.ausbeute_g);
+  const wert = (eig, mess, rezeptWert) => eig ?? mess ?? rezeptWert ?? null;
+  return { feld: { ...e, dosis_g: wert(e.dosis_g, wg?.dosis_g, rz?.dosis_g), ausbeute_g: wert(e.ausbeute_g, wg?.gewicht_g, rz?.ausbeute_g) }, qDosis, qAusbeute };
+}
+
 /** Blatt „Bezug ergänzen“: Dosis, Ausbeute, Mahlgrad, Notiz, Bewertung 1–5, Rezept; „Als bestes übernehmen“.
  *  e: Logbuch-Eintrag, rezepte: Liste aus GET rezepte; fertig(): nach dem Speichern. */
 export function eintragBlatt(e, rezepte, fertig) {
   let bewertung = e.bewertung, rezept = e.rezept_id;
   const felder = [F.dosis_g, F.ausbeute_g, F.mahlgrad, F.notiz];
   const geloescht = rezept != null && !rezepte.some(r => r.id === rezept);
+  const { feld: eFeld, qDosis, qAusbeute } = vorausfuellen(e, rezepte);
+  const kennZeich = q => q === "gewogen" ? tr("gewogen") : q === "rezept" ? tr("aus dem Rezept, nicht gewogen") : null;
+  const hinweis = [[tr("Dosis"), kennZeich(qDosis)], [tr("Ausbeute"), kennZeich(qAusbeute)]].filter(x => x[1]).map(x => `${x[0]}: ${x[1]}`).join(" · ");
   const inhalt = () => `<div class="blatt-kopf"><button data-b="zu">${tr("Abbrechen")}</button><span>${tr("Bezug {a}", { a: e.start_ms != null ? uhr(e.start_ms) : "" })} · ${zahl(e.dauer_s)} s</span><button data-b="sichern" style="font-weight:600">${tr("Sichern")}</button></div>
     <p class="kartenunter" style="margin:0 0 8px">${e.start_ms != null ? datumKurz(e.start_ms) : tr("Uhrzeit unbekannt")} · ${e.kaffee_soll != null ? tr("Kaffee-Soll {a}", { a: tText(e.kaffee_soll) }) : tr("Kaffee-Soll unbekannt")}</p>
-    <h2>${tr("Rezept")}</h2><div class="liste"><div class="zeile"><span class="r" style="margin-left:0;flex:1"><select id="f-rezept" class="textfeld" style="flex:1" aria-label="${tr("Rezept")}">
+    <h2>${tr("Rezept")}</h2><div class="liste"><div class="zeile"><span class="r" style="margin-left:0;flex:1;max-width:none"><select id="f-rezept" class="textfeld" style="flex:1" aria-label="${tr("Rezept")}">
       <option value="">${tr("kein Rezept")}</option>${geloescht ? `<option value="${rezept}" selected>${tr("Rezept gelöscht")}</option>` : ""}
       ${rezepte.map(r => `<option value="${r.id}" ${r.id === rezept ? "selected" : ""}>${esc(rezeptName(r))}</option>`).join("")}</select></span></div></div>
     <h2>${tr("Bewertung")}</h2><div class="tage" id="f-bewertung">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-wert="${n}" class="${n === bewertung ? "an" : ""}" aria-pressed="${n === bewertung}">${n}</button>`).join("")}</div>
-    ${formularHTML([[tr("Bezug"), ["dosis_g", "ausbeute_g", "mahlgrad"], "verhaeltnis"], [tr("Notiz"), ["notiz"]]], e)}
+    ${formularHTML([[tr("Bezug"), ["dosis_g", "ausbeute_g", "mahlgrad"], "verhaeltnis", hinweis], [tr("Notiz"), ["notiz"]]], eFeld)}
     <p class="hinweis"></p>
     ${rezept != null && !geloescht ? `<div class="knopf-info"><button class="knopf" data-b="bestes">${tr("Als bestes übernehmen")}</button>${info(tr("Übernimmt Dosis, Ausbeute, Mahlgrad und Kaffee-Soll ins Rezept, soweit gesetzt. Das Shot-Ziel bleibt."), tr("Als bestes übernehmen"))}</div>` : ""}
     <div class="knopf-info"><button class="knopf" data-b="speichern">${tr("Als Rezept speichern")}</button>${info(tr("Neues Rezept mit Dosis, Ausbeute, Mahlgrad, Kaffee-Soll und Vorbrühen dieses Bezugs. Shot-Ziel ist das des aktiven Rezepts, wenn die Zeit hineinpasst, sonst die Zeit ±2 s."), tr("Als Rezept speichern"))}</div>`;

@@ -245,6 +245,7 @@ struct nanz_kern {
     void (*zwei_stand)(void *ctx, nwz_stand_t *s);
     uint8_t (*zwei_wunsch)(void *ctx, uint8_t was);
     void (*zwei_siebe)(void *ctx, nbr_siebe_t *l);
+    void (*zwei_merken)(void *ctx, int32_t leer_cg);
     nbr_t br;                          // geführter Kaffee nach Brew Ratio
     nbr_siebe_t siebe;
     int64_t br_ms, br_eben_ms, br_da_ms;   // zuletzt gerechnet, zuletzt um das Gewicht gebeten, Maschine zuletzt gehört
@@ -313,7 +314,7 @@ static bool cb_kopplung_starten(void *ctx)
 static const char *const REGEL_ID[NANZ_R_ANZAHL] = {
     "anzeige.nacht_von", "anzeige.nacht_bis", "anzeige.helligkeit_tag", "anzeige.helligkeit_nacht", "anzeige.helligkeit_standby",
     "mini.an", "mini.timer", "mini.heizen", "mini.pumpe", "mini.bereit", "mini.halten_s", "mini.helligkeit_tag", "mini.helligkeit_nacht",
-    "led.an", "led.standby", "led.aufheizen", "led.fehler", "anzeige.temperatur", "anzeige.shots_taste"};
+    "led.an", "led.standby", "led.aufheizen", "led.fehler", "anzeige.temperatur", "anzeige.shots_taste", "shot.empfehlung"};
 static const char *const LED_STANDBY[] = {"aus", "an", "blinkt"};
 
 typedef enum { RA_UHR, RA_ZAHL, RA_SCHALTER, RA_WAHL, RA_EINHEIT } regel_art_t;
@@ -383,6 +384,16 @@ static int32_t licht_arg(const nanz_kern_t *a)
     const bool nacht = nk_nacht(k, k->ms > UHR_GESTELLT);
     return licht_stufe(k, nacht ? NANZ_R_HELL_NACHT : NANZ_R_HELL_TAG) | licht_stufe(k, NANZ_R_HELL_STANDBY) << 8 |
            (int32_t)led_von(a) << 16 | (int32_t)(fahrenheit(k) ? RR_EINHEIT_F : RR_EINHEIT_C) << 24;
+}
+
+// Abdunkeln der Hauptseite auf die Nacht-Helligkeit. Gezählt wird auf der Hauptplatine, sie sieht jede Bedienung. Was der ESP Schritt für
+// Schritt führt, kennt sie nicht: solange aus
+static int32_t schoner_arg(const nanz_kern_t *a)
+{
+    const n_kern_t *k = a->k;
+    const int32_t s = (int32_t)(nk_regel_zahl(k, "anzeige.schoner_min", 0) * 60);
+    if (s < RR_SCHONER_MIN || s > RR_SCHONER_MAX || a->br.stand || k->l.reinigung_an) return RR_SCHONER_AUS;
+    return s | (int32_t)licht_stufe(k, NANZ_R_HELL_NACHT) << 16;
 }
 
 // ------------------------------------------------------------------ Wartung (Seiten 35 und 36)
@@ -480,6 +491,7 @@ static void cb_lage(void *ctx, nanz_lage_t *l)
     dosis_lage(a, &l->shots.dosis);
     brauen_lage(a, l, &l->shots.brauen);
     stellen_lage(a, &l->shots.stellen);
+    snprintf(l->shots.waage_name, sizeof l->shots.waage_name, "%s", n_waage_eigener_name(a->k));
     n_uhr_lage_t uhr;
     n_uhr_lage(a->k, a->k->ms, &uhr);
     l->uhr.manuell = uhr.manuell;
@@ -565,6 +577,7 @@ static void regeln_setzen(nanz_kern_t *a, const char *koerper)
     nj_frei(&j);
 }
 
+static void cb_aus(void *ctx) { (void)n_regel_befehl(((nanz_kern_t *)ctx)->r, RR_B_STANDBY, 0, 0); }
 static void cb_beruehrt(void *ctx) { nau_beruehrt(((nanz_kern_t *)ctx)->k); }
 
 static void cb_waage(void *ctx)
@@ -1035,6 +1048,7 @@ static void waage_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_waage_t *
     l->weg = w.null_weg || spuelen;
     l->misst = w.misst && !spuelen;
     l->hand = w.von_hand;
+    l->hinweis = spuelen ? 0 : w.hinweis;
     l->tasten = n->fw_platine >= NSH_FW_BEZUG_TASTEN;
     l->art = w.art;
     l->zeit_s = (uint16_t)(a->r->status.bezug_ds / 10);
@@ -1128,6 +1142,7 @@ static void brauen_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_brauen_t
     n_kern_t *k = a->k;
     memset(x, 0, sizeof *x);
     if (!a->zwei_stand || !a->zwei_wunsch || !ratio(k)) return;
+    x->akku = n_waage_akku_warnung(k);
     nwz_stand_t s = {0};
     a->zwei_stand(a->zwei_ctx, &s);
     // Aufgeheizt und durchgewärmt: Sonst steht an der Stelle die Restzeit
@@ -1142,7 +1157,9 @@ static void brauen_lage(const nanz_kern_t *a, const nanz_lage_t *n, nsh_brauen_t
     nwk_sieb(k, &x->soll_dg);
     x->raus_dg = rz && rz->ausbeute ? (uint16_t)rz->ausbeute : dg(nk_regel_zahl(k, "shot.ausbeute_g", NAN));
     if (b->stand == NBR_WIEGEN) x->netto_dg = dg(b->netto_cg / 100.0), x->passt = nbr_passt(b->netto_cg, x->soll_dg);
-    if (x->gewogen) x->dosis_dg = dg(w.dosis_g), x->ziel_dg = dg(w.ziel_cg / 100.0);
+    x->frei = nbr_frei(b);
+    x->hand = b->hand && w.dosis_gewogen;
+    if (x->gewogen || x->hand) x->dosis_dg = dg(w.dosis_g), x->ziel_dg = dg(w.ziel_cg / 100.0);
     if (b->sieb >= 0 && b->sieb < a->siebe.n) n_kopieren(x->name, sizeof x->name, a->siebe.s[b->sieb].name);
 }
 
@@ -1150,21 +1167,35 @@ static void brauen_tun(nanz_kern_t *a, int tun)
 {
     if (tun & NBR_T_AN) a->zwei_wunsch(a->zwei_ctx, NWZ_W_AN);
     if (tun & NBR_T_DOSIS) nwk_dosis(a->k, a->br.dosis_cg / 100.0);
+    if (tun & NBR_T_MERKEN && a->zwei_merken) a->zwei_merken(a->zwei_ctx, a->br.leer_cg);
     if (tun & NBR_T_AUS) a->zwei_wunsch(a->zwei_ctx, NWZ_W_AUS);
-    if (tun & NBR_T_MUEHLE && a->muehle_stand && a->muehle_schalten && a->muehle_stand(a->muehle_ctx) == 1) a->muehle_schalten(a->muehle_ctx);
+    // „Nur zum Mahlen“ schaltet die Automatik selbst, sie muss die Mühle danach auch wieder ausschalten (n_muehle.h)
+    a->k->mahlen = nbr_mahlt(&a->br, a->k->mahlen, a->jetzt_ms, (int32_t)lround(1000 * nk_regel_zahl(a->k, "muehle.nachlauf_s", 60)));
+    if (tun & NBR_T_MUEHLE && a->muehle_stand && a->muehle_schalten && a->muehle_stand(a->muehle_ctx) == 1) {
+        nmu_regeln_t r;
+        nmu_kern_regeln(a->k, &r);
+        if (r.einschalten != NMU_EIN_BEDARF) a->muehle_schalten(a->muehle_ctx);
+    }
 }
 
 static void cb_brauen(void *ctx, nanz_brauen_t tat)
 {
     nanz_kern_t *a = ctx;
     if (!a->zwei_wunsch) return;
+    int tun = 0;
     if (tat == NANZ_BR_START) {
         nwk_dosis(a->k, NAN);          // die vorige gilt nicht mehr
         nbr_start(&a->br, a->jetzt_ms);
         a->br_ms = a->br_eben_ms = INT64_MIN / 2;
         a->br_da_ms = a->jetzt_ms;
     } else if (tat == NANZ_BR_WEITER) nbr_weiter(&a->br, a->jetzt_ms);
-    else brauen_tun(a, nbr_ende(&a->br));
+    else if (tat == NANZ_BR_MINUS || tat == NANZ_BR_PLUS) {
+        uint16_t soll;
+        nwk_sieb(a->k, &soll);
+        tun = nbr_hand(&a->br, soll, tat == NANZ_BR_PLUS ? 1 : -1, a->jetzt_ms);
+    }
+    else tun = nbr_ende(&a->br);
+    brauen_tun(a, tun);
 }
 
 static void brauen_takt(nanz_kern_t *a)
@@ -1260,7 +1291,7 @@ nanz_kern_t *nanz_kern_neu(n_kern_t *k, n_regel_t *r)
                                         {NULL, cb_sh_liste, cb_sh_rezept, cb_sh_shot, cb_sh_verwenden, cb_sh_standard,
                                          cb_sh_bewerten, cb_sh_speichern, cb_sh_wert, cb_sh_von_hand, cb_sh_gramm, cb_sh_ende_art, cb_sh_ende_ziel, cb_sh_neu, cb_sh_loeschen,
                                          cb_sh_dosis, cb_sh_dosis_nehmen, cb_sh_dosis_leer, cb_sh_dosis_an},
-                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt, cb_brauen};
+                                        cb_uhr_quelle, cb_uhr_aendern, cb_waage, cb_beruehrt, cb_aus, cb_brauen};
     nanz_kern_t *a = calloc(1, sizeof *a);
     if (!a) return NULL;
     a->k = k;
@@ -1296,6 +1327,7 @@ void nanz_kern_takt(nanz_kern_t *a, int64_t ms)
     if (eigene_software(a) && ms - a->licht_ms >= NANZ_LAGE_MS) {
         a->licht_ms = ms;
         n_regel_licht(a->r, licht_arg(a));
+        n_regel_schoner(a->r, schoner_arg(a));
     }
     stellen_takt(a);
     vorbr_takt(a);
@@ -1325,13 +1357,14 @@ void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool
 }
 
 void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was),
-                     void (*siebe)(void *ctx, nbr_siebe_t *l))
+                     void (*siebe)(void *ctx, nbr_siebe_t *l), void (*merken)(void *ctx, int32_t leer_cg))
 {
     if (!a) return;
     a->zwei_ctx = ctx;
     a->zwei_stand = stand;
     a->zwei_wunsch = wunsch;
     a->zwei_siebe = siebe;
+    a->zwei_merken = merken;
 }
 
 void nanz_kern_frei(nanz_kern_t *a) { free(a); }

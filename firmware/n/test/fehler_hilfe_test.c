@@ -202,7 +202,7 @@ int main(int argc, char **argv)
         if (h) PRUEFE(!strcmp(h->name, rr_fehler_text(nr)));
     }
     // Welche der Kern der Originalplatine meldet: or_waechter.c und or_kern.c (Aufrufe von or_fehler und or_ursachen)
-    static const uint8_t gibt_es[] = {1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 19, 20, 21, 22, 25};
+    static const uint8_t gibt_es[] = {1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 19, 20, 21, 22, 25};
     for (int nr = 1; nr < RR_F_ANZAHL; nr++) {
         const n_fehler_hilfe_t *h = n_fehler_hilfe(nr);
         bool da = memchr(gibt_es, nr, sizeof gibt_es) != NULL;

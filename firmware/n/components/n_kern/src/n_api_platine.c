@@ -1197,6 +1197,7 @@ static int get_diagnose(const n_kern_t *k, n_json_t *j)
     nj_obj_ende(j);
     jn_bool(j, "hebel", s, s && (s->eingaenge >> RR_I_HEBEL & 1u));
     nj_ks(j, "tank", s ? TANK[s->sonde_tank & 3] : NULL);
+    nj_ks(j, "leck", s ? SONDE[s->leck & 3] : NULL);             // dieselbe Sonde bei Festwasser, ab 1.21
     nj_key(j, "ausgaenge");
     nj_obj(j);
     for (int i = 0; i < NPL_AUSGAENGE; i++) jn_bool(j, AUSGANG[i].name, s, s && (s->ausgaenge >> AUSGANG[i].nr & 1u));

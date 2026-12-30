@@ -1,4 +1,4 @@
-// Einstellungen der Ersatzplatine unter Einstellungen (An der Maschine, Erinnerungen, Shot-Ziel): Unterbodenlicht, Summer, Mini-Display, Pflege nach Litern.
+// Einstellungen der Ersatzplatine unter Einstellungen (Geräte, Erinnerungen, Shot-Ziel): Unterbodenlicht, Summer, Mini-Display, Pflege nach Litern.
 // Alles sind Regeln (PUT /api/v1/regeln); Texte, Einheiten und Grenzen kommen aus dem Vertrag (S.rdef).
 import { S, esc, api, toast, zahl } from "./app.js";
 import { regelZeile } from "./komma.js";

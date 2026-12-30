@@ -240,12 +240,33 @@ static void mainboard(const rahmen_t *r)
     }
 }
 
+// Die Hauptplatine schreibt in Stücken zu 16 Worten, dazwischen zeichnet das Display. Ein Ausschnitt mit halb alten, halb neuen Koordinaten
+// wäre dann als Strich zu sehen: Nach jedem Stück ist jeder ganz der alte oder ganz der neue. Bei der großen Zahl steht das Komma fest
+static void stuecke(uint16_t vp, const uint16_t *w, int n)
+{
+    uint16_t alt[31], neu[31];
+    const uint16_t ab = vp >= NSH_VP_BRAU_ZAHL ? NSH_VP_BRAU_ZAHL : NANZ_VP_SP_BILD;
+    const bool kopien = vp >= ab && vp + n <= ab + 31;
+    if (kopien) memcpy(alt, &M.vp[ab], sizeof alt), memcpy(neu, alt, sizeof neu), memcpy(&neu[vp - ab], w, 2u * (unsigned)n);
+    for (int i = 0; i < n; i += 16) {
+        memcpy(&M.vp[vp + i], w + i, 2u * (unsigned)(n - i < 16 ? n - i : 16));
+        if (!kopien) continue;
+        const uint16_t *b = &M.vp[ab];
+        for (int k = 0; k < 4; k++) {
+            const int q = 2 + 7 * k;
+            PRUEFE(!memcmp(b + q, alt + q, 14) || !memcmp(b + q, neu + q, 14), "%04X × %d: Ausschnitt %d zerrissen, %d–%d nach %d", vp, n, k, b[q + 1], b[q + 3], b[q + 5]);
+        }
+        if (ab == NSH_VP_BRAU_ZAHL && alt[0] && neu[0] && alt[2] == NSH_BRAU_ZAHL && neu[2] == NSH_BRAU_ZAHL)
+            PRUEFE(b[1] == 4 && !memcmp(b + 23, alt + 23, 14), "das Komma springt von %d nach %d", alt[28], b[28]);
+    }
+}
+
 static void mainboard_takt(void)
 {
     if (M.schreibt_bis && T >= M.schreibt_bis) {
         uint16_t vp, w[RR_ANZ_WORTE];
         uint8_t n;
-        if (M.da && rr_unpack_anz_schreiben(M.auftrag.nutz, M.auftrag.n, &vp, w, &n)) memcpy(&M.vp[vp], w, 2u * n);
+        if (M.da && rr_unpack_anz_schreiben(M.auftrag.nutz, M.auftrag.n, &vp, w, &n)) stuecke(vp, w, n);
         M.schreibt_bis = 0;
     }
     if (M.wechsel_ms && T - M.wechsel_ms >= WECHSEL_MS && T % 100 == 0) M.wechsel_ms = 0;
@@ -336,6 +357,7 @@ static void muehle_regel(void *ctx, nanz_muehle_regel_t regel, int wert)
     else L.muehle_standby = wert != 0;
 }
 static int g_r_n;
+#define REGEL_VP(i) (0x3047 + (i) + ((i) >= NANZ_R_EMPFEHLUNG))   // 0x305A dazwischen gehört der Waage
 static void regel_setzen(void *ctx, nanz_regel_t regel, int wert)
 {
     (void)ctx;
@@ -377,9 +399,9 @@ static void beruehrt(void *ctx)
     g_beruehrt++;
 }
 static const nanz_anbindung_t ANB = {NULL, senden, lage, woche_lesen, woche_schreiben, kalender_setzen, muehle_schalten, muehle_regel,
-                                     regel_setzen, wlan_oeffnen, kopplung_starten, wartung_erledigt, reinigung, NULL, {0}, NULL, NULL, NULL, beruehrt, NULL};
+                                     regel_setzen, wlan_oeffnen, kopplung_starten, wartung_erledigt, reinigung, NULL, {0}, NULL, NULL, NULL, beruehrt, NULL, NULL};
 // Ab Werk: Nacht 22:00–06:00, Helligkeit 100/40/15, kleines Display alles an, 20 s, 100/30, LED aus, Standby aus, blinkt an/an
-static const uint16_t WERK[NANZ_R_ANZAHL] = {1320, 360, 100, 40, 15, 1, 1, 1, 1, 1, 20, 100, 30, 0, 1, 1, 1, 1, 1};
+static const uint16_t WERK[NANZ_R_ANZAHL] = {1320, 360, 100, 40, 15, 1, 1, 1, 1, 1, 20, 100, 30, 0, 1, 1, 1, 1, 1, 1};
 
 static void warte(int ms)
 {
@@ -400,7 +422,7 @@ static void warte(int ms)
                 if (r.typ == RR_ANZEIGE) {
                     if (M.gemeldet != r.nutz[1]) M.taste_100 = false;
                     M.gemeldet = r.nutz[1];
-                    if (r.nutz[0] == RR_ANZ_TASTE && (r.nutz[2] == 100 || r.nutz[2] == 101 || r.nutz[2] == NSH_T_LEISTE || r.nutz[2] == NSH_T_MENUE)) M.taste_100 = true;
+                    if (r.nutz[0] == RR_ANZ_TASTE && (r.nutz[2] == 100 || r.nutz[2] == 101 || r.nutz[2] == NSH_T_LEISTE || r.nutz[2] == NSH_T_MENUE || r.nutz[2] == NANZ_T_MUEHLE_SEITE)) M.taste_100 = true;
                 }
                 nanz_empfang(&N, r.typ, r.nutz, r.n, T);
             }
@@ -483,7 +505,7 @@ static bool kal_zeigt(int tag, int feld, const nanz_zeit_t *a, const nanz_zeit_t
 static void test_tabelle(void)
 {
     g_fall = "Feldertabelle";
-    PRUEFE(NANZ_FELD_N == 64, "%d Felder", (int)NANZ_FELD_N);
+    PRUEFE(NANZ_FELD_N == 65, "%d Felder", (int)NANZ_FELD_N);
     for (size_t i = 0; i < NANZ_FELD_N; i++) {
         const nanz_feld_t *f = &NANZ_FELD[i];
         PRUEFE(rr_anz_vp_erlaubt(f->vp, f->worte), "%s nicht erlaubt", f->name);
@@ -574,7 +596,7 @@ static int erwartet(int seite, int code)
     if (seite == 4 && (code == 181 || code == 178)) return 26;      // Menüzeilen „Shots“ und „Rezepte“
     if (seite == 4 && code == 26) return 10;
     if (seite == 4 && code == 44) return 24;
-    if (seite == 4 && code == 104) return 30;                       // „Aufheizen“: nur das Durchwärmen
+    if ((seite == 4 || seite == 2) && code == 104) return 30;       // „Aufheizen“: Menüzeile und Restzeit auf der Hauptseite
     if (seite == 24 && code == 27) return 4;
     if (seite == 9 && code == 46) return 8;
     if (seite == 9 && code == 43) return 10;
@@ -659,7 +681,7 @@ static void test_jede_taste(void)
             PRUEFE(M.seite == (soll ? soll : s), "Seite %d, Taste %d: jetzt %d statt %d", s, code, M.seite, soll ? soll : s);
             if (!soll && fremd) PRUEFE(M.gesendet_n == vorher, "Seite %d, Taste %d: %d Rahmen %d %d %d", s, code, M.gesendet_n - vorher, N.u_block, N.u_von, N.u_n);
             PRUEFE(g_gespeichert == 0, "Seite %d, Taste %d: gespeichert", s, code);
-            const int seite_der_taste = code >= 115 && code <= 118 ? 55 : code == 197 || (code >= 119 && code <= 124) ? 32 :
+            const int seite_der_taste = code >= 115 && code <= 118 ? 55 : code == 197 || code == 200 || (code >= 119 && code <= 124) ? 32 :
                                         code >= 125 && code <= 135 ? 52 : code >= 136 && code <= 141 ? 51 : code == 142 || code == 143 ? 34 : 0;
             // Was schon so steht (hellste Stufe plus, LED-Standby „aus“), wird nicht noch einmal geschrieben
             const bool steht = code == 120 || code == 133 || code == 137 || code == 142;
@@ -1085,10 +1107,10 @@ static void test_zustand(void)
 // Seiten 31–34: Wort für Wort aus den Regeln
 static void anzeigen_pruefen(const char *was)
 {
-    static const char KOD[NANZ_R_ANZAHL + 1] = "HHFFFSSSSSFFFSDSSD";   // Halbe, Fünftel, Schalter, Drei
+    static const char KOD[NANZ_R_ANZAHL + 1] = "HHFFFSSSSSFFFSDSSDSS";   // Halbe, Fünftel, Schalter, Drei
     for (int i = 0; i < NANZ_R_ANZAHL; i++) {
         const int v = L.regel[i], soll = KOD[i] == 'H' ? 100 + v / 30 : KOD[i] == 'F' ? 100 + (v + 2) / 5 : v;
-        PRUEFE(M.vp[0x3047 + i] == soll, "%s: Seite %d, Wort %d ist %d statt %d", was, M.seite, i, M.vp[0x3047 + i], soll);
+        PRUEFE(M.vp[REGEL_VP(i)] == soll, "%s: Seite %d, Wort %d ist %d statt %d", was, M.seite, i, M.vp[REGEL_VP(i)], soll);
     }
 }
 static void stimmt(const char *was)   // Display zeigt, was der Automat meint
@@ -1484,12 +1506,12 @@ static void test_anzeigen(void)
     start("Anzeigen: Schalter");
     static const uint8_t SCHALT[][3] = {{125, NANZ_R_MINI_AN, 52}, {126, NANZ_R_MINI_TIMER, 52}, {127, NANZ_R_MINI_HEIZEN, 52},
                                         {128, NANZ_R_MINI_PUMPE, 52}, {129, NANZ_R_MINI_BEREIT, 52}, {136, NANZ_R_LED_AN, 51},
-                                        {140, NANZ_R_LED_AUFHEIZEN, 51}, {141, NANZ_R_LED_FEHLER, 51}};
+                                        {140, NANZ_R_LED_AUFHEIZEN, 51}, {141, NANZ_R_LED_FEHLER, 51}, {197, NANZ_R_SHOTS_TASTE, 32}, {200, NANZ_R_EMPFEHLUNG, 32}};
     for (size_t i = 0; i < sizeof SCHALT / sizeof *SCHALT; i++) {
         anzeigen_oeffnen(SCHALT[i][2]);
         const int vorher = L.regel[SCHALT[i][1]];
         druecke(SCHALT[i][0]);
-        PRUEFE(L.regel[SCHALT[i][1]] == !vorher && M.vp[0x3047 + SCHALT[i][1]] == !vorher, "Taste %d: %d", SCHALT[i][0], L.regel[SCHALT[i][1]]);
+        PRUEFE(L.regel[SCHALT[i][1]] == !vorher && M.vp[REGEL_VP(SCHALT[i][1])] == !vorher, "Taste %d: %d", SCHALT[i][0], L.regel[SCHALT[i][1]]);
         druecke(SCHALT[i][0]);
         PRUEFE(L.regel[SCHALT[i][1]] == vorher, "Taste %d zurück", SCHALT[i][0]);
     }
@@ -2228,7 +2250,9 @@ static struct {
     int anz_schreiben, seite, kalender, kalender_arg;   // was zum Mainboard ging
     int licht;
     int32_t licht_arg;
-    int stopp;
+    int schoner;
+    int32_t schoner_arg;
+    int stopp, standby;
 } c;
 static uint16_t g_fw = 0x0100;         // meldet das Mainboard in HALLO_ANTWORT
 static n_system_info_t g_si;
@@ -2278,11 +2302,13 @@ static void c_stm(uint8_t typ, uint8_t folge, const uint8_t *nutz, size_t nn)
             rr_unpack_befehl(nutz, nn, &befehl, &arg);
             if (befehl == RR_B_ANZEIGE_SEITE) c.seite++;
             if (befehl == RR_B_BEZUG_STOP) c.stopp++;
+            if (befehl == RR_B_STANDBY) c.standby++;
             if (befehl == RR_B_ANZEIGE_KALENDER) c.kalender++, c.kalender_arg = arg;
             if (befehl == RR_B_ANZEIGE_LICHT) {
                 c.licht++, c.licht_arg = arg;
                 PRUEFE(N_LED_FREI || (arg >> 16 & 255) == RR_LED_AUS, "LED %d, obwohl sie gesperrt ist", (int)(arg >> 16));
             }
+            if (befehl == RR_B_ANZEIGE_SCHONER) c.schoner++, c.schoner_arg = arg;
             c_vom_stm(RR_ANTWORT, folge, b, rr_pack_antwort(&ok, b));
         } else c.anz_schreiben++;
         mainboard(&r);
@@ -2517,6 +2543,12 @@ static void kern_kalender(void)
     PRUEFE(im_journal("nicht gespeichert: höchstens"), "Journal: %s", g_t);
 }
 
+static bool c_aufwaermen(void)
+{
+    for (int i = 0; i < M.vp[0x3D01] && i < 4; i++) if (M.vp[0x3D02 + 7 * i] == NSH_GESENKT_SEITE) return true;
+    return false;
+}
+
 // Abgesenkt (90/117): Ein Tipp auf das Display holt die volle Temperatur zurück, ohne Hebel
 static void kern_wecken(void)
 {
@@ -2533,25 +2565,24 @@ static void kern_wecken(void)
     PRUEFE(!strcmp(K->ll_phase, "bereit"), "Phase %s", K->ll_phase);
     c_warte(4 * 60000);
     PRUEFE(g_einst[RR_E_SOLL_KAFFEE] == 9600, "gleich wieder abgesenkt");
-    // „Aufwärmen“ links unten erscheint von selbst und reicht über zwei Tastflächen: Auch rechts, wo sonst „Shots“ liegt, weckt es nur
-    static const int FLAECHE[] = {NANZ_T_WECKEN, NSH_T_LEISTE};
-    for (int i = 0; i < 2; i++) {
-        c_start("Aufwärmen", RR_G_ORIGINALPLATINE, NULL);
-        g_einst[RR_E_SOLL_KAFFEE] = 9600, g_einst[RR_E_SOLL_DAMPF] = 12400;
-        g_st.t_kaffee = 9600;
-        PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"leerlauf.absenken_nach_min\":5}", g_t, sizeof g_t) == 200, "PUT /regeln: %s", g_t);
-        c_warte(2000);
-        PRUEFE(M.seite == 2 && M.vp[0x3D02] != NSH_GESENKT_SEITE, "warm: Leiste von Seite %d", M.vp[0x3D02]);
-        c_warte(7 * 60000);
-        g_st.t_kaffee = 9000;
-        PRUEFE(M.seite == 2 && g_einst[RR_E_SOLL_KAFFEE] == 9000 && M.vp[0x3D02] == NSH_GESENKT_SEITE, "abgesenkt: Seite %d, Leiste von %d", M.seite, M.vp[0x3D02]);
-        c_druecke(FLAECHE[i]);
-        c_warte(3000);
-        PRUEFE(M.seite == 2 && g_einst[RR_E_SOLL_KAFFEE] == 9600 && g_einst[RR_E_SOLL_DAMPF] == 12400, "Taste %d: Seite %d, %d/%d", FLAECHE[i], M.seite,
-               (int)g_einst[RR_E_SOLL_KAFFEE], (int)g_einst[RR_E_SOLL_DAMPF]);
-        PRUEFE(M.vp[0x3D02] != NSH_GESENKT_SEITE, "warm: „Aufwärmen“ steht noch");
-        if (getenv("ZEIG")) printf("Taste %d: 3041 = %d, Leiste %d\n", FLAECHE[i], M.vp[0x3041], M.vp[0x3D02]);
-    }
+    // Abgesenkt stehen „Ein/Aus“ und „Aufwärmen“ nebeneinander. „Aufwärmen“ (242, sonst „Start“) weckt nur. Bis 30.12.2026 schaltete der
+    // rechte Teil des breiten „Ein/Aus“ aus und sofort wieder ein: Standby ging von dort nicht
+    c_start("Aufwärmen", RR_G_ORIGINALPLATINE, NULL);
+    g_einst[RR_E_SOLL_KAFFEE] = 9600, g_einst[RR_E_SOLL_DAMPF] = 12400;
+    g_st.t_kaffee = 9600;
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"leerlauf.absenken_nach_min\":5}", g_t, sizeof g_t) == 200, "PUT /regeln: %s", g_t);
+    c_warte(2000);
+    PRUEFE(M.seite == 2 && !c_aufwaermen(), "warm steht „Aufwärmen“ da");
+    c_warte(7 * 60000);
+    g_st.t_kaffee = 9000;
+    PRUEFE(M.seite == 2 && g_einst[RR_E_SOLL_KAFFEE] == 9000 && c_aufwaermen(), "abgesenkt: Seite %d ohne „Aufwärmen“", M.seite);
+    const int aus = c.standby;
+    c_druecke(NSH_T_START);
+    c_druecke(NSH_T_START);                 // zweimal getippt: schaltet nicht aus
+    c_warte(3000);
+    PRUEFE(M.seite == 2 && c.standby == aus && g_einst[RR_E_SOLL_KAFFEE] == 9600 && g_einst[RR_E_SOLL_DAMPF] == 12400, "Seite %d, Standby %d ×, %d/%d", M.seite,
+           c.standby - aus, (int)g_einst[RR_E_SOLL_KAFFEE], (int)g_einst[RR_E_SOLL_DAMPF]);
+    PRUEFE(!c_aufwaermen(), "warm: „Aufwärmen“ steht noch");
 }
 
 static void kern_schalter(void)
@@ -2806,6 +2837,12 @@ static void c_zwei_siebe(void *ctx, nbr_siebe_t *l)
     PRUEFE(ctx == &g_zwei, "Zeiger");
     *l = (nbr_siebe_t){2, {{1, "Doppelauslauf", 41000}, {2, "Bodenlos", 60000}}};
 }
+static int32_t g_zwei_gemerkt;
+static void c_zwei_merken(void *ctx, int32_t leer_cg)
+{
+    PRUEFE(ctx == &g_zwei, "Zeiger");
+    g_zwei_gemerkt = leer_cg;
+}
 static void zwei_wiegt(double brutto, double leer)
 {
     const int32_t b = (int32_t)lround(brutto * 100), l = (int32_t)lround(leer * 100);
@@ -2825,7 +2862,7 @@ static void kern_dosis(void)
     PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":1}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
     g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS, .leer_cg = 41000};
     g_zwei_halten = g_zwei_an = g_zwei_leer = g_zwei_antwort = 0;
-    nanz_kern_dosis(A, &g_zwei, c_zwei_stand, c_zwei_wunsch, c_zwei_siebe);
+    nanz_kern_dosis(A, &g_zwei, c_zwei_stand, c_zwei_wunsch, c_zwei_siebe, c_zwei_merken);
     c_warte(5000);
     c_druecke(NSH_T_LEISTE);
     nsh_zeile_t z[4];
@@ -2886,27 +2923,92 @@ static int br_schritt(void)
     const uint16_t *b = &M.vp[NANZ_VP_SP_BILD];
     if (M.seite != 26 || !b[0]) return 0;
     PRUEFE(b[0] == NSH_G_KOPIE && b[2] == NSH_BRAU_SEITE, "Grund %d", b[2]);
-    if (M.vp[NSH_VP_BRAU_ZAHL]) return 4;
-    if (b[1] == 4) return 6;
+    if (M.vp[NSH_VP_BRAU_ZAHL + 2] == NSH_BRAU_ZAHL) return 4;
+    static const uint16_t TEXTE[] = NSH_BRAU_TEXTE;
+    const int fehlt = NSH_BR_N * 2 + NSH_BR_FEHLT;
+    if (b[16] == TEXTE[fehlt / NSH_BRAU_JE] && b[18] == fehlt % NSH_BRAU_JE * NSH_BRAU_H) return 6;
     return b[9] == NSH_BRAU_BILD ? b[11] ? 3 : 1 : b[11] ? 2 : 5;
 }
 static bool br_taste(void)            // „Start“ auf der Hauptseite
 {
     const uint16_t *b = &M.vp[NSH_VP_LEISTE];
-    return b[1] && b[2 + 7 * (b[1] - 1)] == NSH_BRAU_BILD;
+    if (!b[1]) return false;
+    const uint16_t *k = b + 2 + 7 * (b[1] - 1);          // die ganze Reihe, damit darunter kein zweites „Ein/Aus“ hervorschaut
+    return k[5] == NSH_HAUPT_X && k[6] == NSH_HAUPT_Y && k[3] - k[1] == NSH_HAUPT_B - 1 && k[4] - k[2] == NSH_HAUPT_H - 1;
 }
 static void br_auf(double g, bool ruhig)
 {
     g_zwei = (nwz_stand_t){.lage = NWZ_S_DA, .wert = true, .ruhig = ruhig, .brutto_cg = (int32_t)lround(g * 100)};
     c_warte(1200);
 }
+// Zeichen ganz unten auf der Ansicht des geführten Kaffees (Schriftlinie 452)
+static bool br_akku(void)
+{
+    for (int i = 0; i < 10 * NSH_BL_BRAU; i++) {
+        const uint16_t *w = &M.vp[NSH_VP_LISTE + 2 + 3 * i];
+        if (w[2] && w[1] > 430 && w[1] < 465) return true;
+    }
+    return false;
+}
+static bool hat_akku_meldung(void)
+{
+    n_json_t j;
+    nj_init(&j, 16384);
+    n_kern_zustand(K, "web", &j);
+    const bool da = j.p && strstr(j.p, "waage_akku");
+    nj_frei(&j);
+    return da;
+}
 static void br_hauptseite(void)
 {
     seite_setzen(2);
     c_warte(1500);
 }
+static bool br_mahlt(void)
+{
+    nmu_lage_t l;
+    nmu_regeln_t r;
+    nmu_kern_lage(K, &l, &r);
+    return l.mahlen;
+}
+
+// RR_B_ANZEIGE_SCHONER: arg = Sekunden | Stufe << 16. Während eines geführten Ablaufs aus, auch wenn die Hauptseite steht
+static void schoner_ist(int32_t soll, const char *wo)
+{
+    c_warte(1500);
+    PRUEFE(c.schoner_arg == soll, "%s: %d s bis Stufe %d statt %d s bis %d", wo, (int)(c.schoner_arg & 0xFFFF), (int)(c.schoner_arg >> 16),
+           (int)(soll & 0xFFFF), (int)(soll >> 16));
+}
+
+// Eigener Name der Waage unter der Tasse auf „Geräte“: vorab schon im Menü, ohne Namen oder ohne Waage bleibt alles Null
+static void kern_geraet(void)
+{
+    c_start("Geräte, Name der Waage", RR_G_ORIGINALPLATINE, NULL);
+    nwk_netz_t netz = {.eingerichtet = true};
+    snprintf(netz.eigen, sizeof netz.eigen, "%s", "Küche");
+    seite_setzen(NANZ_S_MENUE);
+    c_warte(1000);
+    n_waage_netz(K, &netz), c_warte(2000);
+    PRUEFE(M.vp[NSH_VP_GERAET] == NSH_G_KOPIE && M.vp[NSH_VP_GERAET_TEXT] == 0x1707 && M.vp[NSH_VP_GERAET_TEXT + 4], "im Menü vorab: %04x %04x", M.vp[NSH_VP_GERAET], M.vp[NSH_VP_GERAET_TEXT]);
+    const uint16_t erstes = M.vp[NSH_VP_GERAET_TEXT + 4];
+    seite_setzen(NANZ_S_ANZEIGEN);
+    snprintf(netz.eigen, sizeof netz.eigen, "%s", "Tasse");
+    n_waage_netz(K, &netz), c_warte(1000);
+    PRUEFE(M.vp[NSH_VP_GERAET_TEXT + 4] != erstes, "auf 55 umbenannt");
+    netz.eigen[0] = 0;
+    n_waage_netz(K, &netz), c_warte(1000);
+    PRUEFE(!M.vp[NSH_VP_GERAET] && !M.vp[NSH_VP_GERAET_TEXT] && !M.vp[NSH_VP_GERAET_TEXT + 4], "ohne eigenen Namen");
+    snprintf(netz.eigen, sizeof netz.eigen, "%s", "Tasse");
+    n_waage_netz(K, &netz), c_warte(1000);
+    netz.eingerichtet = false;
+    n_waage_netz(K, &netz), c_warte(1000);
+    PRUEFE(!M.vp[NSH_VP_GERAET] && !M.vp[NSH_VP_GERAET_TEXT + 4], "Waage entfernt");
+}
+
 static void kern_brauen(void)
 {
+    const uint16_t fw = g_fw;
+    g_fw = 0x0115;
     c_start("Geführter Kaffee", RR_G_ORIGINALPLATINE, NULL);
     PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Crema\",\"dosis_g\":18,\"ausbeute_g\":36,\"ende_art\":\"verhaeltnis\",\"siebtraeger\":2}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
     PRUEFE(c_rest("POST", "/api/v1/rezepte", "{\"kurzname\":\"Zeit\",\"dosis_g\":18,\"ausbeute_g\":36,\"ende_art\":\"zeit\"}", g_t, sizeof g_t) < 300, "POST: %s", g_t);
@@ -2917,16 +3019,26 @@ static void kern_brauen(void)
     nanz_kern_muehle(A, &g_stand, c_muehle_stand, c_muehle_taste);
     c_warte(3000);
     PRUEFE(!br_taste(), "ohne zweite Waage kein Start");
-    c_druecke(NSH_T_START);
-    PRUEFE(M.seite == 30, "dann führt die Stelle zu „Aufheizen“: %d", M.seite);
+    // Ohne „Start“ steht „Ein/Aus“ in der Mitte, seine rechte Hälfte liegt unter dieser Taste
+    c_druecke(NSH_T_START), c_warte(600);
+    PRUEFE(M.seite == 2 && c.standby == 1, "dann schaltet sie aus: Seite %d", M.seite);
+    c_druecke(NANZ_T_MUEHLE_SEITE);
+    PRUEFE(M.seite == 30, "Restzeit und Bohne führen zu „Aufheizen“: %d", M.seite);
+    br_hauptseite();
     g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS};
     g_zwei_halten = g_zwei_an = g_zwei_aus = 0;
-    nanz_kern_dosis(A, &g_zwei, c_zwei_stand, c_zwei_wunsch, c_zwei_siebe);
+    nanz_kern_dosis(A, &g_zwei, c_zwei_stand, c_zwei_wunsch, c_zwei_siebe, c_zwei_merken);
     br_hauptseite();
     PRUEFE(br_taste() && !g_zwei_an && !g_zwei_halten, "Start steht da, die Waage bleibt in Ruhe");
     // Beim Aufheizen und Durchwärmen steht dort die Restzeit
     K->l.phase = "aufheizen", c_warte(1000);
     PRUEFE(!br_taste(), "beim Aufheizen");
+    // Sie verschwindet unter dem Finger: Der Tipp galt ihr und schaltet nicht aus
+    K->l.phase = "bereit", c_warte(1000);
+    PRUEFE(br_taste(), "wieder da");
+    K->l.phase = "aufheizen", c_warte(500);
+    c_druecke(NSH_T_START), c_warte(600);
+    PRUEFE(M.seite == 2 && c.standby == 1, "eben noch Start: nicht aus");
     K->l.phase = "bereit", c_warte(1000);
     PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":2}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
     c_warte(1000);
@@ -2940,20 +3052,45 @@ static void kern_brauen(void)
     PRUEFE(br_schritt() == 1 && g_zwei_an == 1 && g_zwei_halten, "Schritt %d, an %d", br_schritt(), g_zwei_an);
     br_auf(0, true);
     PRUEFE(br_schritt() == 2 && !g_taste_n, "Schritt %d", br_schritt());
+    // Akku der zweiten Waage: erst zwei gleiche Meldungen, dann Hinweis der App und Zeile am Display, wo kein „Weiter“ steht. Die Regel schaltet beides ab
+    nwz_akku_t akku = {0};
+    nwz_akku_merken(&akku, T, 1, false);
+    n_waage_akku_setzen(K, &akku), c_warte(600);
+    PRUEFE(!br_akku() && !hat_akku_meldung(), "eine Meldung genügt nicht");
+    nwz_akku_merken(&akku, T, 1, false);
+    n_waage_akku_setzen(K, &akku), c_warte(1000);
+    PRUEFE(!br_akku() && hat_akku_meldung() && br_schritt() == 2, "neben „Weiter“ steht sie nur in der App: Schritt %d", br_schritt());
     br_auf(601.5, true);
     PRUEFE(br_schritt() == 3 && g_taste_n == 1 && g_stand == 2, "Schritt %d, Mühle %d", br_schritt(), g_stand);
+    PRUEFE(c.schoner_arg == RR_SCHONER_AUS, "beim geführten Kaffee dunkelt es nie ab: %d", (int)c.schoner_arg);
     br_auf(0, true);
     c_warte(90000);                   // länger, als das Display eine Seite ohne Taste stehen lässt
     PRUEFE(br_schritt() == 3 && g_taste_n == 1, "gemahlen wird in Ruhe: Schritt %d auf Seite %d", br_schritt(), M.seite);
-    c_druecke(NSH_T_NEU), c_druecke(NSH_T_ZEILE);
+    c_druecke(NSH_T_VERLAUF), c_druecke(NSH_T_ZEILE);
     PRUEFE(br_schritt() == 3 && K->rz.n_r == 2, "die Tasten von „Shots“ darunter gelten nicht");
     br_auf(613, true);
     PRUEFE(br_schritt() == 4 && !naechster().dosis_gewogen, "zu wenig: Schritt %d", br_schritt());
     br_auf(619, false);
     PRUEFE(br_schritt() == 4 && !naechster().dosis_gewogen, "noch unruhig");
+    for (int i = 0; i < 24; i++) br_auf(603.7 + 0.73 * i, false);          // über 9,9 hinweg, alle Ziffern
     br_auf(619, true);
     nwk_anzeige_t n = naechster();
+    PRUEFE(br_schritt() == 4 && n.dosis_gewogen && fabs(n.dosis_g - 17.5) < 0.01, "sie gilt und bleibt groß da: Schritt %d, %g g", br_schritt(), n.dosis_g);
+    c_warte(20000);
+    PRUEFE(br_schritt() == 4, "solange er steht: Schritt %d", br_schritt());
+    br_auf(0, true);
+    n = naechster();
     PRUEFE(br_schritt() == 5 && n.dosis_gewogen && fabs(n.dosis_g - 17.5) < 0.01 && n.ziel_cg == 3500, "Schritt %d, %g g, Ziel %d", br_schritt(), n.dosis_g, (int)n.ziel_cg);
+    PRUEFE(br_akku() && br_schritt() == 5, "Akkuwarnung, der Ablauf läuft weiter: Schritt %d", br_schritt());
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.akku_warnung\":\"aus\"}", g_t, sizeof g_t) == 200, "%s", g_t);
+    c_warte(1000);
+    PRUEFE(!br_akku() && !hat_akku_meldung(), "abgeschaltet");
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"waage.akku_warnung\":\"an\"}", g_t, sizeof g_t) == 200, "%s", g_t);
+    c_warte(1000);
+    PRUEFE(br_akku() && hat_akku_meldung(), "wieder an");
+    nwz_akku_merken(&akku, T, 1, true);
+    n_waage_akku_setzen(K, &akku), c_warte(1000);
+    PRUEFE(!br_akku() && !hat_akku_meldung(), "lädt");
     PRUEFE(!g_zwei_aus && g_zwei_an == 1, "die Waage bleibt bis zum Hebel an: aus %d", g_zwei_aus);
     g_st.zustand = RR_Z_BEZUG, g_st.eingaenge |= 1u << RR_I_HEBEL;
     seite_setzen(3);
@@ -2966,23 +3103,45 @@ static void kern_brauen(void)
     br_hauptseite();
     PRUEFE(br_taste(), "Start steht wieder da");
     c_druecke(NSH_T_LEISTE), c_warte(1500);
+    PRUEFE(c.schoner_arg == (600 | 25 << 16), "danach dunkelt es wieder ab: %d", (int)c.schoner_arg);
     PRUEFE(M.seite == 26 && !M.vp[NANZ_VP_SP_BILD] && !M.vp[NSH_VP_BRAU_ZAHL] && M.vp[NSH_VP_LISTE + 1] == 10 * NSH_BL_LISTE, "danach ist „Shots“ wieder die Liste");
     br_hauptseite();
 
-    // Gleich gefüllt aufgestellt: Der Siebträger des Rezepts ist bekannt, es geht direkt zum Hebel
+    // Gleich gefüllt aufgestellt: Der Siebträger des Rezepts ist bekannt, er ist gleich gewogen
     g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS};
     c_druecke(NSH_T_START), c_warte(600);
     PRUEFE(!naechster().dosis_gewogen && br_schritt() == 1, "von vorn: Schritt %d", br_schritt());
     br_auf(618.2, true), br_auf(618.2, true);
+    PRUEFE(br_schritt() == 4 && fabs(naechster().dosis_g - 18.2) < 0.01, "Schritt %d, %g g", br_schritt(), naechster().dosis_g);
+    br_auf(0, true);
     PRUEFE(br_schritt() == 5 && fabs(naechster().dosis_g - 18.2) < 0.01, "Schritt %d, %g g", br_schritt(), naechster().dosis_g);
     // Der Pfeil bricht ab. Was gewogen ist, gilt für den nächsten Kaffee
     seite_setzen(2), c_warte(5000);
     PRUEFE(M.seite == 2 && g_zwei_aus == 2 && naechster().dosis_gewogen, "Pfeil: Seite %d, aus %d", M.seite, g_zwei_aus);
 
-    // Ohne Waage: „Weiter“ mit der Menge des Rezepts. Vorher tut die Taste nichts
+    // Unbekannt und schon gefüllt: Kaffee mit − und + einstellen, „Weiter“ führt zum Hebel, die Ausbeute folgt
+    g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS};
+    c_druecke(NSH_T_START), c_warte(600);
+    br_auf(0, true), br_auf(533.9, true);
+    PRUEFE(br_schritt() == 3 && !naechster().dosis_gewogen, "gilt als leer: Schritt %d", br_schritt());
+    c_druecke(NSH_T_WEITER_BLATT), c_druecke(NSH_T_WEITER_BLATT), c_druecke(NSH_T_ZURUECK_BLATT);
+    PRUEFE(br_schritt() == 3 && naechster().dosis_gewogen && fabs(naechster().dosis_g - 18.1) < 0.01 && naechster().ziel_cg == 3620, "%g g, Ziel %d", naechster().dosis_g, (int)naechster().ziel_cg);
+    c_druecke(NSH_T_NEU), c_warte(500);
+    PRUEFE(br_schritt() == 5 && fabs(naechster().dosis_g - 18.1) < 0.01 && K->rz.n_r == 2, "Schritt %d, %g g", br_schritt(), naechster().dosis_g);
+    c_druecke(NSH_T_WEITER_BLATT);
+    PRUEFE(fabs(naechster().dosis_g - 18.1) < 0.01 && !g_zwei_gemerkt, "am Hebel tun − und + nichts, gemerkt %d", (int)g_zwei_gemerkt);
+    seite_setzen(2), c_warte(5000);
+    // Unbekannt, leer gewogen und danach passt der Kaffee: Der Siebträger wird gemerkt
+    g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS};
+    c_druecke(NSH_T_START), c_warte(600);
+    br_auf(0, true), br_auf(533.9, true), br_auf(0, true), br_auf(551.9, true);
+    PRUEFE(br_schritt() == 4 && g_zwei_gemerkt == 53390 && fabs(naechster().dosis_g - 18) < 0.01, "Schritt %d, gemerkt %d", br_schritt(), (int)g_zwei_gemerkt);
+    seite_setzen(2), c_warte(5000);
+    g_zwei_aus = 2;
+
+    // Ohne Waage: „Weiter“ mit der Menge des Rezepts
     g_zwei = (nwz_stand_t){.lage = NWZ_S_WEG};
     c_druecke(NSH_T_START), c_warte(600);
-    c_druecke(NSH_T_NEU);
     PRUEFE(br_schritt() == 1, "Schritt %d", br_schritt());
     c_warte(NBR_FEHLT_MS);
     PRUEFE(br_schritt() == 6, "Schritt %d", br_schritt());
@@ -3009,7 +3168,33 @@ static void kern_brauen(void)
     PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":2}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
     c_warte(1000);
     PRUEFE(g_zwei_aus == 5, "kein Brew Ratio mehr: %d", g_zwei_aus);
+    // „Nur zum Mahlen“: Der Ablauf sagt der Automatik, wann. Selbst schaltet er dann nicht (sonst gälte es als Handbefehl)
+    PRUEFE(c_rest("PUT", "/api/v1/rezepte/aktiv", "{\"id\":1}", g_t, sizeof g_t) == 200, "aktiv: %s", g_t);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"muehle.einschalten\":\"bedarf\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    br_hauptseite();
+    const int tasten = g_taste_n;
+    g_stand = 1;
+    g_zwei = (nwz_stand_t){.lage = NWZ_S_AUS};
+    c_druecke(NSH_T_START);
+    br_auf(0, true);
+    PRUEFE(br_schritt() == 2 && !br_mahlt(), "Schritt %d", br_schritt());
+    br_auf(601.5, true);
+    PRUEFE(br_schritt() == 3 && br_mahlt() && g_taste_n == tasten, "Schritt %d, Tasten %d", br_schritt(), g_taste_n - tasten);
+    br_auf(0, true), br_auf(619.5, true);
+    PRUEFE(br_schritt() == 4 && br_mahlt(), "Schritt %d", br_schritt());
+    // Die Zeit nach dem Abnehmen kommt aus der Regel muehle.nachlauf_s
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"muehle.nachlauf_s\":20}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+    br_auf(0, true);
+    PRUEFE(br_schritt() == 5 && br_mahlt(), "Nachlauf: Schritt %d", br_schritt());
+    c_warte(20000);
+    PRUEFE(br_schritt() == 5 && !br_mahlt(), "nach 20 s aus: Schritt %d", br_schritt());
+    seite_setzen(2), c_warte(5000);
+    c_druecke(NSH_T_START), br_auf(0, true), br_auf(601.5, true);
+    PRUEFE(br_schritt() == 3 && br_mahlt(), "noch einmal: Schritt %d", br_schritt());
+    seite_setzen(2), c_warte(5000);
+    PRUEFE(!br_mahlt(), "Pfeil: abgebrochen");
     g_ohne_kern = false;
+    g_fw = fw;
 }
 
 static void kern_muehle(void)
@@ -3049,6 +3234,11 @@ static void kern_muehle(void)
     c_warte(1500);
     PRUEFE(M.vp[0x303E] == 1 && M.vp[0x303F] == 125, "App → Display: %d %d", M.vp[0x303E], M.vp[0x303F]);
 
+    c_druecke(NANZ_T_MUEHLE_BEDARF);
+    nmu_kern_regeln(K, &r);
+    PRUEFE(r.einschalten == NMU_EIN_BEDARF && M.vp[0x303E] == 4, "nur zum Mahlen: %d %d", r.einschalten, M.vp[0x303E]);
+    PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"muehle.einschalten\":\"hand\"}", g_t, sizeof g_t) == 200, "PUT: %s", g_t);
+
     // Was die Mühlensteuerung aus dem Kern liest
     nmu_lage_t l;
     g_st.zustand = RR_Z_STANDBY;
@@ -3062,6 +3252,7 @@ static void kern_muehle(void)
         g_st.zustand = Z[i].z;
         c_warte(5000);
         nmu_kern_lage(K, &l, &r);
+        PRUEFE(!l.mahlen && l.bezug == (Z[i].z == RR_Z_BEZUG), "Zustand %d: Bezug %d", Z[i].z, l.bezug);
         PRUEFE(l.betrieb == NMU_B_JA && l.heizt == Z[i].heizt && l.eco == (Z[i].z == RR_Z_ECO), "Zustand %d: heizt %d eco %d", Z[i].z,
                l.heizt, l.eco);
         PRUEFE(nmu_kern_ruhig(K) == (Z[i].z != RR_Z_BEZUG), "Zustand %d: Anlernen nur ohne Bezug", Z[i].z);
@@ -3765,8 +3956,8 @@ static void kern_anzeigen(void)
     seite_setzen(55);
     c_warte(900);
     PRUEFE(M.seite == 55 && M.vp[0x3047] == 144 && M.vp[0x3048] == 112, "Seite %d, Nacht %d %d", M.seite, M.vp[0x3047], M.vp[0x3048]);
-    static const uint16_t AB_WERK[NANZ_R_ANZAHL] = {144, 112, 120, 108, 103, 1, 1, 1, 1, 1, 104, 120, 106, 0, 1, 1, 1, 1, 1};
-    for (int i = 0; i < NANZ_R_ANZAHL; i++) PRUEFE(M.vp[0x3047 + i] == AB_WERK[i], "ab Werk Wort %d: %d", i, M.vp[0x3047 + i]);
+    static const uint16_t AB_WERK[NANZ_R_ANZAHL] = {144, 112, 120, 108, 103, 1, 1, 1, 1, 1, 104, 120, 106, 0, 1, 1, 1, 1, 1, 1};
+    for (int i = 0; i < NANZ_R_ANZAHL; i++) PRUEFE(M.vp[REGEL_VP(i)] == AB_WERK[i], "ab Werk Wort %d: %d", i, M.vp[REGEL_VP(i)]);
     c_druecke(NANZ_T_NACHT_VON_PLUS);
     c_druecke(NANZ_T_NACHT_BIS_MINUS);
     PRUEFE(!strcmp(nk_regel_text(K, "anzeige.nacht_von", ""), "22:30") && !strcmp(nk_regel_text(K, "anzeige.nacht_bis", ""), "05:30"), "%s %s",
@@ -3779,6 +3970,10 @@ static void kern_anzeigen(void)
     PRUEFE(nk_regel_zahl(K, "anzeige.helligkeit_tag", 0) == 90 && nk_regel_zahl(K, "anzeige.helligkeit_nacht", 0) == 50 &&
            nk_regel_zahl(K, "anzeige.helligkeit_standby", 0) == 20, "Helligkeit %g %g %g", nk_regel_zahl(K, "anzeige.helligkeit_tag", 0),
            nk_regel_zahl(K, "anzeige.helligkeit_nacht", 0), nk_regel_zahl(K, "anzeige.helligkeit_standby", 0));
+    c_druecke(NSH_T_EMPFEHLUNG);
+    PRUEFE(!strcmp(nk_regel_text(K, "shot.empfehlung", ""), "aus") && M.vp[0x305B] == 0, "Mahlempfehlung aus: %s, %d", nk_regel_text(K, "shot.empfehlung", ""), M.vp[0x305B]);
+    c_druecke(NSH_T_EMPFEHLUNG);
+    PRUEFE(!strcmp(nk_regel_text(K, "shot.empfehlung", ""), "an") && M.vp[0x305B] == 1, "Mahlempfehlung an: %s, %d", nk_regel_text(K, "shot.empfehlung", ""), M.vp[0x305B]);
     seite_setzen(55);
     c_warte(900);
     seite_setzen(52);
@@ -3863,6 +4058,41 @@ static void kern_einheiten(void)
     }
     PRUEFE(g_json && strstr(g_json, "\"anzeige.temperatur\":\"C\""), "nicht gespeichert");
     PRUEFE(c_rest("PUT", "/api/v1/regeln", "{\"anzeige.temperatur\":\"K\"}", g_t, sizeof g_t) != 200, "K angenommen");
+}
+
+static void kern_schoner(void)
+{
+    g_fw = 0x0114;
+    c_start("Abdunkeln: ältere Software", RR_G_ORIGINALPLATINE, NULL);
+    regeln_put("{\"anzeige.schoner_min\":5}");
+    c_warte(3000);
+    PRUEFE(c.schoner == 0, "%d Befehle", c.schoner);
+    g_fw = 0x0115;
+    c_start("Abdunkeln: Ersatzplatine", RR_G_ERSATZPLATINE, NULL);
+    PRUEFE(c.schoner == 0, "%d Befehle", c.schoner);
+    c_start("Abdunkeln", RR_G_ORIGINALPLATINE, NULL);
+    schoner_ist(600 | 25 << 16, "ab Werk");
+    const int n = c.schoner;
+    c_warte(10000);
+    PRUEFE(c.schoner == n, "ohne Änderung %d weitere", c.schoner - n);
+    regeln_put("{\"anzeige.schoner_min\":1,\"anzeige.helligkeit_nacht\":5}");
+    schoner_ist(60 | 3 << 16, "1 min, 5 %");
+    regeln_put("{\"anzeige.schoner_min\":60}");
+    schoner_ist(3600 | 3 << 16, "60 min");
+    regeln_put("{\"anzeige.schoner_min\":0}");
+    schoner_ist(RR_SCHONER_AUS, "aus");
+    regeln_put("{\"anzeige.schoner_min\":10}");
+    schoner_ist(600 | 3 << 16, "wieder an");
+    int vor = c.schoner;
+    melden(RR_ANZ_DA, 0);
+    c_warte(1500);
+    PRUEFE(c.schoner == vor + 1, "nach ANZ_DA %d", c.schoner - vor);
+    g_stumm = true;
+    c_warte(8000);
+    vor = c.schoner;
+    g_stumm = false;
+    c_warte(5000);
+    PRUEFE(c.schoner == vor + 1, "nach dem Verbinden %d", c.schoner - vor);
 }
 
 static void kern_licht(void)
@@ -4257,6 +4487,15 @@ static void vb_wechsel(int an) { vb_wunsch(an), g_wunsch = an, g_wunsch_ms = T; 
 
 static void kern_spuelen_vorbr(void)
 {
+    const uint16_t fw = g_fw;
+    g_fw = 0x0115;
+    vb_start("Abdunkeln beim Rückspülen", 0);
+    schoner_ist(600 | 25 << 16, "davor");
+    taste(NANZ_T_SP_START);
+    schoner_ist(RR_SCHONER_AUS, "geführt");
+    c_druecke(NANZ_T_W_ZURUECK);
+    schoner_ist(600 | 25 << 16, "danach");
+    g_fw = fw;
     // Ganze Anleitung. Unterwegs wird jeder Stand aufgehoben
     vb_start("Vorbrühen beim Rückspülen: ganze Anleitung", 1);
     g_mitschnitt = true;
@@ -4575,6 +4814,7 @@ static void teil_c(const char *pfad)
     kern_waage_taste();
     kern_dosis();
     kern_brauen();
+    kern_geraet();
     kern_durchwaermen();
     kern_anzeigen();
     kern_bearbeiten();
@@ -4585,6 +4825,7 @@ static void teil_c(const char *pfad)
     kern_spuelen_vorbr();
     kern_spuelen_waage();
     kern_licht();
+    kern_schoner();
     kern_einheiten();
     kern_ersatz();
     kern_vorbruehen();
@@ -4659,6 +4900,8 @@ static void test_muehle(void)
         druecke(105 + i);
         PRUEFE(L.muehle_einschalten == i + 1 && M.vp[0x303E] == i + 1, "Wahl %d: %d %d", 105 + i, L.muehle_einschalten, M.vp[0x303E]);
     }
+    druecke(NANZ_T_MUEHLE_BEDARF);
+    PRUEFE(L.muehle_einschalten == 4 && M.vp[0x303E] == 4, "nur zum Mahlen: %d %d", L.muehle_einschalten, M.vp[0x303E]);
     static const uint8_t SCHRITT[][3] = {{7, 109, 10}, {7, 108, 5}, {10, 108, 5}, {0, 108, 0}, {0, 109, 5},
                                          {58, 109, 60}, {60, 109, 60}, {3, 108, 0}, {60, 108, 55}};
     for (size_t i = 0; i < sizeof SCHRITT / sizeof *SCHRITT; i++) {

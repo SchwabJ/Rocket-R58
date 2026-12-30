@@ -20,6 +20,7 @@
 | Heizung | heater | resistenza | résistance | värmare |
 | Aufheizen | warm-up | riscaldamento | chauffe | uppvärmning |
 | Durchwärmen | heat soak | assestamento | stabilisation | värmetid |
+| Nachlaufen der Mühle | run-on | ritardo | prolongement | eftergång |
 | Bereit | ready | pronto | prêt | redo |
 | Standby | standby | standby | veille | viloläge |
 | Eco | eco | eco | éco | eco |

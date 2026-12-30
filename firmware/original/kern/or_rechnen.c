@@ -4,6 +4,7 @@
 // kommt X:A, dazu ret2 und ret3. Ergebnisse wie die Bibliothek, auch bei Überlauf (-32768 / -1 = -32768) und bei Division durch 0: alle
 // Bits 1, mit Vorzeichen bei negativem Dividenden 1. Nur der Rest bei Divisor 0 weicht ab: Hier kommt der Dividend, die Bibliothek käme
 // nie zurück. Nur für die Hauptschleife. Interrupts rechnen nicht. Der Host-Test übersetzt diese Datei leer.
+// Dazu or_crc16(): Sie läuft für jedes Byte in beide Richtungen und füllt den längsten Takt. Rechnung wie die C-Fassung in or_protokoll.c.
 #ifdef __SDCC
 #pragma codeseg CSEG   // wie die Bibliothek: Der Bereich heißt in beiden Bauten gleich, so darf der Assembler ihn verlassen und zurückkehren
 void or_rechnen(void) __naked
@@ -16,6 +17,7 @@ void or_rechnen(void) __naked
     .globl __divslong, __divslong_PARM_1, __divslong_PARM_2
     .globl __divuint, __divuint_PARM_2, __moduint, __moduint_PARM_2
     .globl __divsint, __divsint_PARM_2
+    .globl _or_crc16, _or_crc16_PARM_2
 
     .area DSEG (PAG)
 rq:                             ; Ergebnis, höchstes Byte zuerst
@@ -39,7 +41,35 @@ __moduint_PARM_2:
 __divsint_PARM_2:
 __mulint_PARM_2:
 rb: .ds 4
+_or_crc16_PARM_2: .ds 1
     .area CSEG (CODE)
+
+; X:A = CRC. x = oberes Byte ^ b, x ^= x >> 4. Zurück: X = unteres Byte ^ x << 4 ^ x >> 3, A = x << 5 ^ x
+_or_crc16:
+    sta *rm
+    txa
+    eor _or_crc16_PARM_2
+    sta *rn
+    nsa
+    and #0x0f
+    eor *rn
+    sta *rn
+    lsra
+    lsra
+    lsra
+    eor *rm
+    sta *rm
+    lda *rn
+    nsa
+    and #0xf0
+    tax
+    eor *rm
+    sta *rm
+    txa
+    lsla
+    eor *rn
+    ldx *rm
+    rts
 
 ; Produkt = Summe aus a mal Byte von b, höchstes zuerst, dazwischen je 8 Bit nach links
 __mullong:

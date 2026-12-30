@@ -3,11 +3,11 @@
 //
 // Welche Fehler (rr_fehler_t) es auf der Originalplatine gibt:
 //   verriegelnd   F01/F02 Fühler, F04/F05 Übertemperatur, F06/F07 kein Anstieg, F08/F09 trocken, F10/F11 SSR klebt, F12 Füllzeit
-//                 (Seite 54, or_kern.c), F13 Kesselsonde (nur im Betrieb), F20 Neustart durch Watchdog oder Unterspannung (or_init),
+//                 (Seite 54, or_kern.c), F13 Kesselsonde (nur im Betrieb), F14 Leck (nur mit Lecksensor bei Festwasser, auch im Standby), F20 Neustart durch Watchdog oder Unterspannung (or_init),
 //                 F22 Einstellungen (or_einst.c). Quittieren geht erst, wenn die Ursache weg ist, danach bleibt die Maschine in Standby.
 //   nur Hinweis   F19 Tank leer (Pumpe gesperrt), F25 Pumpenpause oder hängender Hebel: Kaffee heizt weiter.
 //   F21           Einrichtung offen: keine Last, Seite 60, nichts zu quittieren.
-// Unmöglich, weil die Platine nichts dafür misst (docs/originalplatine): F03 kein dritter Fühler, F14 kein Lecksensor, F15 keine
+// Unmöglich, weil die Platine nichts dafür misst (docs/originalplatine): F03 kein dritter Fühler, F15 keine
 // zentrale Lastfreigabe, F16 kein Fühler auf der Platine, F17/F18/F23 keine Strommessung und keine eFuse, F26/F27 kein Hauptrelais.
 // F24 Selbsttest: Das Programm prüfen Lader und HAL. Stimmt die Prüfsumme nicht, läuft dieser Kern gar nicht oder die HAL startet den
 // Chip neu; danach steht F20 an und der Grund in RR_DIAG (or_hd.grund).
@@ -25,6 +25,7 @@
 #define KLEBT_TOT_S 30            // F10/F11 abgeleitet: Nachlaufen der Heizung nach dem Abschalten abwarten
 #define KLEBT_S 20                // F10/F11 (F_KLEBT_MS)
 #define SONDE_DS 100              // F13: 10 s unbekannt (F_SONDE_MS)
+#define LECK_DS 30                // F14: 3 s nass, ein Spritzer zählt nicht (abgeleitet)
 // K3, N10: Heizen wirkt nicht. Maß ist die Wärme (Summe der Stellgrößen), denn davon hängt ab, wie heiß ein Kessel wird, dessen Fühler
 // sich gelöst hat. 100 % × s sind am Kaffeekessel 0,33 bis 0,66 K, am Dampfkessel 0,16 bis 0,32 K: Gemessen ist nur der Wechsel
 // beider Heizungen (test/sim.h). Kaffee: 15 s volle Leistung. Dampf: 9 K vom Soll 122 °C aus, bei doppelter Leistung 18 K; dann hält ihn
@@ -137,7 +138,7 @@ static int16_t erreicht;          // Kaffee-Soll, an das er zuletzt herankam: We
 static OR_NULL uint8_t haelt_s;
 static int16_t haelt_t0;
 uint8_t or_klebt[2];
-static uint8_t sonde_ds;
+static uint8_t sonde_ds, leck_ds;
 static uint8_t crc_s;
 
 // Wirksame Grenze: feste Grenze der Firmware oder die kleinere aus der Einstellung. Die feste gilt für den Kessel ohne negativen
@@ -168,7 +169,7 @@ void or_waechter_init(void) OR_STAPEL
     haelt_s = 0;
     puls_s = kalt = frisch = 0;
     zapf = steig = zulauf = 0;
-    sonde_ds = 0;
+    sonde_ds = leck_ds = 0;
     crc_s = 0;
     heiss_s = HEISS_S;
     gehalten = HALTEN_K;
@@ -203,6 +204,8 @@ uint32_t or_ursachen(void) OR_STAPEL
         // F13 Sonde ohne gültige Messung
         if (or_sonde[0] == RR_S_UNBEKANNT && (or_betrieb() || (or_verriegelt & OR_BIT32(RR_F_SONDE)))) u |= OR_BIT32(RR_F_SONDE);
     }
+    // F14 bleibt, bis die Sonde sicher trocken ist: Ausgefallen heißt nicht trocken
+    if ((or_verriegelt & OR_BIT32(RR_F_LECK)) && or_tank_an == OR_TANK_LECK && or_sonde[1] != RR_S_TROCKEN) u |= OR_BIT32(RR_F_LECK);
     if (or_tank_leer() && or_start_fertig) u |= OR_BIT32(RR_F_WASSERMANGEL);   // F19: Pumpe gesperrt, solange es so ist
     if (OR_W(KENNLINIE_BELEGT) != 1) u |= OR_BIT32(RR_F_KEINE_KENNLINIE);
     if (or_pumpe_pause || (or_haengt && OR_WACHT(OR_P_HEBEL))) u |= OR_BIT32(RR_F_PUMPE_PAUSE);
@@ -228,6 +231,9 @@ void or_waechter_100ms(void) OR_STAPEL
         if (sonde_ds < 255) sonde_ds++;
         if (sonde_ds >= SONDE_DS) or_fehler(RR_F_SONDE, or_ein.sonde_roh[0]);
     } else sonde_ds = 0;
+    if (or_tank_an == OR_TANK_LECK && or_sonde[1] == RR_S_NASS) {
+        if (++leck_ds >= LECK_DS && OR_WACHT(RR_F_LECK)) melde(RR_F_LECK, 0, (int16_t)or_ein.sonde_roh[1]);
+    } else leck_ds = 0;
     // F22 EEPROM defekt: gemeldet und verriegelt. Nach dem Quittieren versucht der Kern das Schreiben erneut.
     if (or_ee_fehler) {
         or_ee_fehler = 0;
@@ -391,7 +397,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
                 k->steht_w = 0;
                 k->steht_n = 1;
                 gehalten = puls_stell + PULS_MEHR;
-                if (!k->ruhe) or_pid_i[KAFFEE] = puls_i;    // im Bezug braucht der Regler, was er gerade aufbaut
+                if (!k->ruhe) or_pid[KAFFEE].i = puls_i;    // im Bezug braucht der Regler, was er gerade aufbaut
             }
         } else if (k->steht_w <= PULS_AB) puls_s = 0;    // 1 = keine Antwort: kein zweiter Puls, bis die Pause kam oder der Wert sich bewegt hat
         // Nicht im Bezug und in den 15 s danach: Dort springt die Stellgröße, und das kalte Wasser beweist den Fühler ohnehin
@@ -400,7 +406,7 @@ static void wirkung(void)     // ohne OR_STAPEL: Variablen in der Zero Page, spa
             puls_t = -32767;
             puls_s = PULS_S;
             puls_stell = stell;
-            puls_i = or_pid_i[KAFFEE];
+            puls_i = or_pid[KAFFEE].i;
             or_puls = stell < 8 ? PULS_H / 8 : (stell < 16 ? PULS_H / 2 : PULS_W / 2) / (stell >> 1);
         }
         d = temp - FOLGT_K - 2 * k->fiel16;       // vom höchsten Punkt im Fenster an: Er kann am Anfang noch gestiegen sein. Doppelt so langes Fenster

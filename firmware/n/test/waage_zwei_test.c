@@ -225,8 +225,59 @@ static void wiederfinden(void)
     PRUEFE(n == 10 && nwz_name_fragen(true, 10));                          // sie kann eine neue Adresse bekommen haben
 }
 
+// Akku der Waage (GET /stand): voll, 1 Balken, lädt, unbekannt, Feld fehlt, springender Wert
+#define ANTWORT(koerper) "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" koerper
+static void akku(void)
+{
+    int8_t b = 9;
+    bool l = true;
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"fassung\":\"1.20\",\"akku\":{\"zeichen\":\"7F\",\"balken\":3,\"laedt\":false},\"netze\":[]}"), &b, &l) == 1 && b == 3 && !l, "%d", b);
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"akku\":{\"zeichen\":\"03\",\"balken\":1,\"laedt\":true}}"), &b, &l) == 1 && b == 1 && l);
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"akku\":{\"zeichen\":\"00\",\"balken\":-1,\"laedt\":false}}"), &b, &l) == 1 && b == -1 && !l);
+    // Feld fehlt (ältere Waage): gelesen, aber ohne Wert. Ein Text, in dem „akku“ nur vorkommt, zählt nicht
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"fassung\":\"1.15\",\"netze\":[\"\\\"akku\\\":{\"]}"), &b, &l) == 0);
+    // Abgeschnitten hinter dem Feld: gilt. Mitten darin, Fehlerseite oder Unsinn: nichts
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"akku\":{\"balken\":2,\"laedt\":false},\"netze\":[\"a"), &b, &l) == 1 && b == 2);
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"akku\":{\"balken\":2,\"lae"), &b, &l) == -1);
+    PRUEFE(nwz_akku_lesen("HTTP/1.1 404 Not Found\r\n\r\n{\"akku\":{\"balken\":0,\"laedt\":false}}", &b, &l) == -1);
+    PRUEFE(nwz_akku_lesen("", &b, &l) == -1);
+    PRUEFE(nwz_akku_lesen(ANTWORT("{\"akku\":{\"balken\":99,\"laedt\":false}}"), &b, &l) == 1 && b == -1);
+
+    nwz_akku_t a = {0};
+    PRUEFE(!nwz_akku_warnung(&a) && nwz_akku_faellig(&a, 1000));
+    nwz_akku_gefragt(&a, 1000);
+    PRUEFE(!nwz_akku_faellig(&a, 2000) && nwz_akku_faellig(&a, 1000 + NWZ_AKKU_ABSTAND_MS));
+    nwz_akku_merken(&a, 1500, 1, false);
+    PRUEFE(!nwz_akku_warnung(&a), "erst nach zwei gleichen Meldungen");
+    PRUEFE(!nwz_akku_faellig(&a, 1000 + NWZ_AKKU_NOCHMAL_MS - 1) && nwz_akku_faellig(&a, 1000 + NWZ_AKKU_NOCHMAL_MS), "bald bestätigen");
+    nwz_akku_merken(&a, 30000, 1, false);
+    PRUEFE(nwz_akku_warnung(&a) && a.ms == 30000);
+    nwz_akku_gefragt(&a, 30000);
+    PRUEFE(!nwz_akku_faellig(&a, 30000 + NWZ_AKKU_NOCHMAL_MS), "bestätigt: wieder selten");
+    nwz_akku_merken(&a, 40000, 0, false);
+    PRUEFE(nwz_akku_warnung(&a));
+    nwz_akku_merken(&a, 50000, 2, false);
+    PRUEFE(!nwz_akku_warnung(&a), "2 Balken löschen");
+    nwz_akku_merken(&a, 60000, 1, false);
+    nwz_akku_merken(&a, 70000, 3, false);
+    nwz_akku_merken(&a, 80000, 1, false);
+    PRUEFE(!nwz_akku_warnung(&a), "springender Wert");
+    nwz_akku_merken(&a, 90000, 1, false);
+    PRUEFE(nwz_akku_warnung(&a));
+    nwz_akku_merken(&a, 95000, 1, true);
+    PRUEFE(!nwz_akku_warnung(&a), "lädt löscht");
+    nwz_akku_merken(&a, 96000, 1, false);
+    PRUEFE(!nwz_akku_warnung(&a));
+    nwz_akku_merken(&a, 97000, 1, false);
+    nwz_akku_merken(&a, 98000, -1, false);
+    PRUEFE(!nwz_akku_warnung(&a), "unbekannt: nie");
+    nwz_akku_merken(&a, 99000, -1, false);
+    PRUEFE(!nwz_akku_warnung(&a));
+}
+
 int main(void)
 {
+    akku();
     wann();
     werte();
     netto();

@@ -32,6 +32,7 @@
 #define T_FUELL_SICHER 10700      // 107 °C: über dem Fehlerbereich 100–105 °C. Bei Soll unter 110 °C zählt Soll − 3 K (dampf_heiss())
 
 or_eingang_t or_ein;
+uint8_t or_tank_an;
 or_hal_daten_t or_hd;             // füllt die HAL schon vor or_init(), das sie deshalb stehen lässt
 uint8_t or_rahmen_esp, or_rahmen_anz;
 OR_NULL uint8_t or_zustand;
@@ -293,8 +294,11 @@ static void sonden_100ms(void)
             sonde_alter[s] = 0;
         }
         if (sonde_alter[s] > SONDE_ALTER_DS) or_sonde[s] = RR_S_UNBEKANNT;
-        if (s && OR_W(WASSERQUELLE) == 0) or_sonde[1] = RR_S_AUS;   // trotzdem mitgelesen: Beim Umstellen steht der Stand sofort fest
     }
+    or_tank_an = 0;
+    if (OR_W(LECK_AN)) or_tank_an = OR_TANK_LECK;
+    if (OR_W(WASSERQUELLE)) or_tank_an = OR_TANK_WASSER;   // im Tankbetrieb steht die Sonde im Wasser
+    if (!or_tank_an) or_sonde[1] = RR_S_AUS;
     if (or_sonde[0] == RR_S_NASS) {
         trocken_ds = 0;
         if (nass_ds < 255) nass_ds++;
@@ -765,6 +769,7 @@ uint8_t or_befehl(uint8_t befehl, int32_t arg)
     case RR_B_ANZEIGE_SEITE: return or_anzeige_seite(arg);
     case RR_B_ANZEIGE_KALENDER: return or_anzeige_kalender(arg);
     case RR_B_ANZEIGE_LICHT: return or_anzeige_licht(arg);
+    case RR_B_ANZEIGE_SCHONER: return or_anzeige_schoner(arg);
     default: return RR_UNBEKANNT;                 // Spülen, Entkalken, Einrichtung, Waage, Abstimmen
     }
 }

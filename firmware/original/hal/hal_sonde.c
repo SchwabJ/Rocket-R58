@@ -5,6 +5,10 @@
 //   TIEF  Pin 13 dauernd low:  Chip 26 muss fallen. Die Dauer zeigt, wie träge C6 ist (nicht gemessen), und gibt MESS die Zeit vor.
 //   MESS  Impulse 100/100 us:  steigt Chip 26 über U_TROCKEN, ist die Sonde trocken; bleibt er unter U_NASS, ist sie nass; dazwischen unbekannt.
 //   HOCH  Pin 13 dauernd high: Chip 26 muss steigen, auch mit Wasser, denn C5 sperrt Gleichstrom.
+//
+// Die Tanksonde (zugleich Lecksensor) an Chip 25 hat dieselbe Stufe an derselben Speisung und fährt in denselben Phasen mit. Den Ablauf führt
+// allein der Kessel: Sein Ergebnis steht fest, sobald er besteht, und nur sein Fehler beginnt von vorn. Dem Tank gibt jede Phase eine begrenzte
+// Zugabe, falls C8 größer ist als C6. Reicht sie nicht, ist er „unbekannt“, sonst nichts.
 #include "or_hal.h"
 
 #define TIEF 0
@@ -22,12 +26,15 @@
 
 static const uint8_t wert_h[3] = {0, HAL_FTM_HALB >> 8, HAL_FTM_VOLL >> 8};
 static const uint8_t wert_l[3] = {0, HAL_FTM_HALB & 0xFF, HAL_FTM_VOLL & 0xFF};
-static __xdata uint8_t phase, dauer, warten, gemessen;   // nicht in die Zero Page, die ist fast voll
+#define OFFEN 3                                      // Messung läuft noch, sonst rr_sonde_t
+static __xdata uint8_t phase, dauer, warten;         // nicht in die Zero Page, die ist fast voll
+static __xdata uint8_t gemessen, tank;               // Ergebnis von MESS
+static __xdata uint8_t kessel_gut;                   // Dauer, nach der der Kessel die laufende Prüfung bestanden hat, 0 = noch nicht
 
 static void beginne(uint8_t p)
 {
     phase = p;
-    dauer = 0;
+    dauer = kessel_gut = 0;
     HAL_X(FTM2_C4VH) = wert_h[p];                    // gilt ab der nächsten Periode (RM S. 355)
     HAL_X(FTM2_C4VL) = wert_l[p];
 }
@@ -43,9 +50,9 @@ void hal_sonde_start(void)
     HAL_X(FTM2_C4SC) = HAL_FTM_C4SC;
     beginne(HOCH);
     HAL_X(FTM2_SC) = HAL_FTM_SC;
-    gemessen = RR_S_UNBEKANNT;
-    or_ein.sonde[0] = RR_S_UNBEKANNT;
-    or_ein.sonde_roh[0] = RR_U16_UNGUELTIG;
+    warten = 0;
+    gemessen = tank = or_ein.sonde[0] = or_ein.sonde[1] = RR_S_UNBEKANNT;
+    or_ein.sonde_roh[0] = or_ein.sonde_roh[1] = RR_U16_UNGUELTIG;
 }
 
 // Läuft der Zeitgeber, und steht in seinen Registern noch, was hineingehört?
@@ -65,9 +72,17 @@ static uint8_t speisung_gut(void)
     return 1;
 }
 
+static uint8_t messe(uint16_t u, uint8_t i)
+{
+    if (u < U_TROCKEN && dauer < warten) return OFFEN;
+    or_ein.sonde_roh[i] = (u >> 3) + (u >> 6) + (u >> 7) + (u >> 8);   // Vollausschlag = 9980 statt 10000, nur Anzeige; 32 Bit kosten Zero Page
+    if (u >= U_TROCKEN) return RR_S_TROCKEN;
+    return u <= U_NASS ? RR_S_NASS : RR_S_UNBEKANNT;
+}
+
 void hal_sonde_takt(void)
 {
-    uint16_t u = hal_adc_sonde;
+    uint16_t u = hal_adc_sonde, t = hal_adc_tank;
     if (!speisung_gut()
 #ifndef GEGENPROBE_SONDE_ADC
         || u == HAL_ADC_KEINER
@@ -77,29 +92,63 @@ void hal_sonde_takt(void)
         return;
     }
     dauer++;
+    if (t == HAL_ADC_KEINER) tank = RR_S_UNBEKANNT;
     if (phase == MESS) {
-        if (u >= U_TROCKEN) gemessen = RR_S_TROCKEN;
-        else if (dauer >= warten) gemessen = u <= U_NASS ? RR_S_NASS : RR_S_UNBEKANNT;
-        else return;
-        or_ein.sonde_roh[0] = (u >> 3) + (u >> 6) + (u >> 7) + (u >> 8);   // Vollausschlag = 9980 statt 10000, nur Anzeige; 32 Bit kosten Zero Page
-        beginne(HOCH);
-    } else if (phase == HOCH) {
+        if (gemessen == OFFEN) gemessen = messe(u, 0);
+        if (tank == OFFEN) tank = messe(t, 1);
+        if (gemessen != OFFEN && tank != OFFEN) beginne(HOCH);
+        return;
+    }
+    if (phase == HOCH) {
 #ifdef GEGENPROBE_SONDE_HOCH
         if (u >= U_HOCH || dauer >= GRENZE) {
 #else
         if (u >= U_HOCH) {
 #endif
             or_ein.sonde[0] = gemessen;
+            kessel_gut = 1;
+        }
+        if (kessel_gut) {
+            if (t < U_HOCH) {
+                // Länger laden heißt länger entladen: Ist der Kessel dabei nah an der Frist, gibt es keine Zugabe
+                if (tank != RR_S_UNBEKANNT && dauer < warten
+#ifndef GEGENPROBE_TANK_FRIST
+                    && warten < GRENZE - 6
+#endif
+                ) return;
+#ifndef GEGENPROBE_TANK_HOCH
+                tank = RR_S_UNBEKANNT;
+#endif
+            }
+            or_ein.sonde[1] = tank;
             beginne(TIEF);
-        } else if (dauer >= GRENZE) hal_sonde_start();
+            return;
+        }
     } else {
 #ifdef GEGENPROBE_SONDE_TIEF
-        if (u <= U_TIEF || dauer >= GRENZE) {
+        if ((u <= U_TIEF || dauer >= GRENZE) && !kessel_gut) kessel_gut = dauer;
 #else
-        if (u <= U_TIEF) {
+        if (u <= U_TIEF && !kessel_gut) kessel_gut = dauer;
 #endif
+        if (kessel_gut) {
+            tank = OFFEN;
+            if (t > U_TIEF) {
+                if (t != HAL_ADC_KEINER && dauer < GRENZE && dauer < (uint8_t)(kessel_gut + (kessel_gut >> 1) + 2)) return;
+#ifdef GEGENPROBE_TANK_START
+                if (t != HAL_ADC_KEINER) {
+                    hal_sonde_start();
+                    return;
+                }
+#endif
+#ifndef GEGENPROBE_TANK_TIEF
+                tank = RR_S_UNBEKANNT;
+#endif
+            }
+            gemessen = OFFEN;
             warten = (uint8_t)(dauer + 3);           // trocken steigt Chip 26 in dieser Zeit sicher über U_NASS
             beginne(MESS);
-        } else if (dauer >= GRENZE) hal_sonde_start();
+            return;
+        }
     }
+    if (dauer >= GRENZE) hal_sonde_start();
 }

@@ -26,6 +26,12 @@ extern "C" {
 #define NWG_FRISCH_MS 1000           // längere Lücke: aus diesem Bezug nicht lernen, das Gewicht danach auf Sprünge prüfen
 #define NWG_WEG_MS 2000              // älter: „Waage weg“
 
+// Empfehlung nach dem Bezug (empfehlung() in n_waage.c). Ein Hinweis zur Dosis kommt erst, wenn beide Grenzen erreicht sind,
+// bei 18 g also ab 0,6 g: Das Leergewicht des Siebträgers schwankt um ±0,2 g, kleine Abweichungen bleiben ohne Hinweis
+#define DOSIS_ABWEICH_DG 3           // 0,3 g in Zehntelgramm
+#define DOSIS_ABWEICH_PROZENT 3      // 3 % der eingestellten Menge (ganzzahlig: 180*3/100 = 5 → 0,5 g)
+#define ZEIT_ZU_LANGSAM_PROZENT 15   // Nach Gewicht beendet und so viel Prozent über der eingestellten Zeit
+
 typedef enum { NWG_G_KEINER, NWG_G_LESEFEHLER, NWG_G_UEBERLAST, NWG_G_AUS } nwg_grund_t;   // warum ein Wert ungültig ist
 typedef struct {
     uint32_t start;                  // ändert sich mit jedem Neustart der Waage
@@ -42,13 +48,23 @@ typedef struct {                     // Einstellungen, allgemein oder je Rezept
     uint8_t art;                     // nwg_art_t
     int32_t ziel_cg;                 // was in die Tasse soll
     uint32_t ziel_ms;                // Bezugszeit
+    bool zeit_ersatz;                // Brew Ratio: Die Bezugszeit beendet nur, wenn das Gewicht ausgefallen ist
     bool ab_tropfen;                 // Zeit zählt ab dem ersten Tropfen statt wie auf den Displays
     uint32_t grenze_ms;              // spätestens so lange nach dem Hebel, bei jeder Art außer AUS; 0 = keine
     uint32_t schnell_ms;             // Zielgewicht vor dieser Bezugszeit erreicht: „zu schnell“; 0 = kein Hinweis
+    // Für die Empfehlung nach dem Bezug (empfehlung() in n_waage.c) werden beide nur getragen, zum Beenden
+    // brauchen sie niemand. 0 heißt „unbekannt": Dann gibt es keine Dosis-Empfehlung.
+    uint16_t dosis_ist_dg;           // gewogenes Kaffeemehl in 0,1 g; 0 = nicht gewogen
+    uint16_t dosis_soll_dg;          // Kaffeemehl laut Rezept oder Regel in 0,1 g; 0 = unbekannt
+    bool ohne_empfehlung;            // abgeschaltet: nach dem Bezug kommt kein Hinweis
+    uint8_t empf_dosis_prozent;      // Schwellen für Kaffeemehl und Mahlgrad, 0 = DOSIS_ABWEICH_PROZENT und ZEIT_ZU_LANGSAM_PROZENT
+    uint8_t empf_zeit_prozent;
 } nwg_wahl_t;
 
 typedef enum { NWG_S_KEINER, NWG_S_GEWICHT, NWG_S_ZEIT, NWG_S_GRENZE } nwg_stopp_t;      // wodurch beendet
-typedef enum { NWG_H_KEINER, NWG_H_ZU_SCHNELL, NWG_H_ZU_LANGSAM } nwg_hinweis_t;         // feiner oder gröber mahlen
+typedef enum { NWG_H_KEINER, NWG_H_ZU_SCHNELL, NWG_H_ZU_LANGSAM, NWG_H_MEHR_KAFFEE, NWG_H_WENIG_KAFFEE, NWG_H_ANZAHL }
+    nwg_hinweis_t;   // ZU_SCHNELL: der Bezug lief zu schnell, also feiner mahlen. ZU_LANGSAM: er lief zu langsam, also gröber.
+                     // MEHR/WENIG_KAFFEE ist die Dosis. NWG_H_ANZAHL ist die Zahl der Einträge
 // Warum das Gewicht diesen Bezug nicht (mehr) beendet
 typedef enum {
     NWG_AUS_KEINER, NWG_AUS_WAAGE_WEG, NWG_AUS_TASSE_WEG, NWG_AUS_STOSS, NWG_AUS_NEUSTART, NWG_AUS_ABGELEHNT,
@@ -130,6 +146,13 @@ typedef struct {
     float fluss, stopp_g, stopp_fluss;
     uint32_t rezept, rest_ms;        // rest_ms: geschätzt bis zum Stopp, 0 = unbekannt
     int32_t ziel_cg;
+    uint16_t dosis_ist_dg, dosis_soll_dg;   // Kaffeemehl auf der Waage und das aus dem Rezept in 0,1 g, 0 = unbekannt
+    // Wahl, die zum Stopp gehörte. abschluss() und empfehlung() laufen erst nach dem Stopp, und bis dahin
+    // liest nwk_schritt() die Wahl bei jedem Schritt neu. Zielzeit, kürzeste Zeit und "ab Tropfen" müssen
+    // die sein, mit denen der Bezug endete — nicht die des nächsten Bezugs
+    uint32_t ziel_ms, schnell_ms;
+    bool ab_tropfen, ohne_empfehlung;
+    uint8_t empf_dosis_prozent, empf_zeit_prozent;
     nwg_erg_t erg;
 } nwg_t;
 

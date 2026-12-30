@@ -129,18 +129,17 @@ class Leiste(unittest.TestCase):
             for brett in range(len(gl.LEISTE_SPRACHEN)):             # auch, solange die Sprachen kurz auseinander sind
                 self.assertLess(hoechstens(self.seite(s, self.worte[s], brett).crop((0, 416, 320, 480)), soll), 9, (name, brett))
 
-    def test_abgesenkt_steht_links_aufwaermen(self):
-        """Gefüllte Taste links, Soll und Menü bleiben. Der Text passt in jeder Sprache hinein, die Tastflächen darunter wecken beide"""
+    def test_abgesenkt_stehen_power_und_aufwaermen_nebeneinander(self):
+        """Links „Ein/Aus“ (10, macht die Hauptplatine), rechts golden „Aufwärmen“ (242), die Leiste bleibt. Der Text passt in jeder Sprache"""
         n = len(gl.LEISTE_SPRACHEN)
         for s, name in enumerate(gl.LEISTE_SPRACHEN):
-            a = self.seite(s, self.worte[2 * n + s]).crop((0, 416, 320, 480))
-            self.assertLess(hoechstens(a, gl._gesenkt_malen(CFG, name)), 9, name)
-            self.assertLess(hoechstens(a.crop((146, 0, 320, 64)), self.seite(s, self.worte[s]).crop((146, 416, 320, 480))), 9, name)
-            gold = a.getpixel((20, 32))
-            self.assertTrue(gold[0] > 200 and gold[2] < 120, (name, gold))
-            self.assertLessEqual(gl.gesenkt_breite(CFG, name), 116, name)
-        tasten = {t["code"]: t["rechteck"] for t in self.satz["tasten"] if t["seite"] == 2 and t["code"] in (145, 180)}
-        self.assertEqual({c: tuple(r) for c, r in tasten.items()}, {145: (0, 416, 89, 479), 180: (90, 416, 143, 479)})
+            a = self.seite(s, self.worte[2 * n + s])
+            self.assertLess(hoechstens(a.crop((20, 348, 300, 404)), gl._haupt_reihe(CFG, name, "Aufwärmen")), 9, name)
+            self.assertLess(hoechstens(a.crop((0, 416, 320, 480)), self.seite(s, self.worte[s]).crop((0, 416, 320, 480))), 9, name)
+            gold, power = a.getpixel((130, 376)), a.getpixel((32, 376))
+            self.assertTrue(gold[0] > 200 and gold[2] < 120 and power[0] < 120, (name, gold, power))
+        tasten = {t["code"]: t["rechteck"] for t in self.satz["tasten"] if t["seite"] == 2 and t["code"] in (10, 242)}
+        self.assertEqual({c: tuple(r) for c, r in tasten.items()}, {10: (16, 342, 109, 411), 242: (110, 342, 303, 411)})
 
     def test_darueber_aendert_sich_nichts(self):
         for s, name in enumerate(gl.LEISTE_SPRACHEN):
@@ -415,10 +414,10 @@ class Tafel(unittest.TestCase):
         import re
         quelle = (HIER.parents[1] / "n/components/n_kern/src/n_shots.c").read_text()
         for name in ("GESPEICHERT", "ZIEL", "OHNE_REZEPT", "VON_HAND", "GEWICHT", "ZEIT", "BEIDES", "VOLL", "LAUT_REZEPT", "KEINE_ZWEITE", "VERBINDET", "NICHT_DA", "WAAGE_AUS",
-                     "AUFSTELLEN", "FUELLEN", "ERST_LEER", "PASST_NICHT", "UNRUHIG", "ERST_VERWENDEN", "LEER_LASSEN", "LEEREN", "WIEDER_AUF", "NACHMAHLEN", "WENIGER", "MENGE_REZEPT", "TAMPERN"):
+                     "AUFSTELLEN", "FUELLEN", "ERST_LEER", "PASST_NICHT", "UNRUHIG", "ERST_VERWENDEN", "LEER_LASSEN", "LEEREN", "WIEDER_AUF", "NACHMAHLEN", "WENIGER", "MENGE_REZEPT", "TAMPERN", "KAFFEE"):
             woerter = re.search(r"\[W_%s\] = \{(.*?)\}" % name, quelle).group(1)
             self.assertLessEqual(set(re.sub(r'[", ]', "", woerter)), {gl.zeichen(c) for c in gl.NUR_GRAU}, name)
-        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 18, "neue graue Texte: NUR_GRAU prüfen")
+        self.assertEqual(len(re.findall(r"NSH_GRAU", quelle)), 19, "neue graue Texte: NUR_GRAU prüfen")
 
     def test_tafel_im_esp_ist_aktuell(self):
         e = subprocess.run([sys.executable, "-B", str(HIER.parent / "glyphen.py"), "--pruefen"], capture_output=True, text=True, check=False)

@@ -48,7 +48,7 @@ ORTE = {
 GRUPPEN = {"an-der-maschine", "verbindungen", "technik-service", "entwickler", "sichern-handbuch"}
 # Seiten, die nach dem Umbau neu dazukamen (keine frühere Seite): Einstellungen › Aussehen
 # Vorbrühen im Reiter „Kaffee“ und die Hauptplatine mit eigener Software (Gesamtpaket), die Mühle an der Steckdose
-NEU = {"aussehen", "platine-software", "platine-aufspielen", "platine-einrichtung", "fehler", "platine-diagnose", "platine-service", "muehle", "mqtt", "zugang", "strom", "vorbruehen", "region", "waage", "ende"}
+NEU = {"aussehen", "platine-software", "platine-aufspielen", "platine-einrichtung", "fehler", "platine-diagnose", "platine-service", "muehle", "mqtt", "zugang", "strom", "vorbruehen", "region", "waage", "waage-siebtraeger", "ende"}
 
 
 def seiten():
@@ -58,8 +58,10 @@ def seiten():
     for z in re.finditer(r"\{ id: \"([^\"]+)\", titel: \"([^\"]+)\"(.*?)modul: ([^\n]+?) \},?\n", block):
         rest = z.group(3)
         el = re.search(r'eltern: "([^"]+)"', rest)
+        au = re.search(r'auch: "([^"]+)"', rest)
         re_ = re.search(r'reiter: "([^"]+)"', rest)
-        s[z.group(1)] = {"titel": z.group(2), "eltern": el and el.group(1), "reiter": re_ and re_.group(1), "modul": z.group(4)}
+        s[z.group(1)] = {"titel": z.group(2), "eltern": el and el.group(1), "auch": au and au.group(1),
+                         "reiter": re_ and re_.group(1), "modul": z.group(4)}
     return s
 
 
@@ -130,6 +132,49 @@ class Struktur(unittest.TestCase):
                 if datei == "seiten/gruppe.js":   # nur im Abschnitt der eigenen Gruppe
                     text = gruppenAbschnitte(text)[d["eltern"]]
                 self.assertIn(f'zeile("{id_}"' if d["eltern"] == "rezepte" else f'"#/{id_}"', text, f"{id_} fehlt in {datei} ({d['eltern']})")
+
+    def test_geraete_liegen_zusammen(self):
+        """Displays, Mühle und beide Waagen stehen unter einem Punkt „Geräte“, wie am großen Display"""
+        self.assertEqual("Geräte", self.s["an-der-maschine"]["titel"])
+        self.assertEqual({"anzeige", "licht", "toene", "mini", "muehle", "waage", "waage-siebtraeger"},
+                         {i for i, d in self.s.items() if d["eltern"] == "an-der-maschine"})
+        self.assertEqual(["Großes Display", "Kleines Display", "Waage unter der Tasse", "Waage für den Siebträger"],
+                         [self.s[i]["titel"] for i in ("anzeige", "mini", "waage", "waage-siebtraeger")])
+        haupt = ohne_t((WEB / "seiten/einstellungen.js").read_text(encoding="utf-8"))
+        for weg in ("#/muehle", "#/waage", "#/anzeige"):
+            self.assertNotIn(weg, haupt)
+
+    def test_wege_im_handbuch_passen(self):
+        """Wege wie „Einstellungen › Geräte › Mühle“ in Handbuch und Anleitung müssen in der App genau so zu finden sein.
+        Ein Weg endet, sobald nach dem Seitennamen kein „›“ folgt; tiefere Glieder werden nicht geprüft."""
+        ober = {d["titel"]: i for i, d in self.s.items() if d["eltern"] == "einstellungen" or d.get("auch") == "einstellungen"}
+        # Schalter und Zeilen auf einer Seite selbst, die hinter dem Seitennamen stehen dürfen
+        seitenzeilen = ("Handbuch", "Einstellungen sichern")
+        root = pathlib.Path(__file__).resolve().parents[3]
+        fehler = []
+        for rel in ("docs/handbuch.md", "docs/anleitung/bedienung.md", "docs/anleitung/updates.md", "docs/anleitung/aufsetzen.md"):
+            for nr, zeile in enumerate((root / rel).read_text(encoding="utf-8").splitlines(), 1):
+                text = zeile.replace("**", "")
+                for m in re.finditer(r"Einstellungen › ", text):
+                    rest = text[m.end():]
+                    seite = max((t for t in ober if rest.startswith(t)), key=len, default=None)
+                    if seite is None:
+                        el1 = re.split(r"[.›]", rest)[0].strip()[:60]
+                        fehler.append(f"{rel}:{nr}: Weg „Einstellungen › {el1}“ – „{el1}“ ist keine Seite unter Einstellungen")
+                        continue
+                    rest = rest[len(seite):].lstrip()
+                    if not rest.startswith("›"):
+                        continue
+                    rest = rest[1:].lstrip()
+                    unter = [d["titel"] for d in self.s.values() if d["eltern"] == ober[seite]]
+                    if not unter:
+                        continue
+                    zweite = max((t for t in unter + list(seitenzeilen) if rest.startswith(t)), key=len, default=None)
+                    if zweite is None:
+                        el2 = re.split(r"[.›]", rest)[0].strip()[:60]
+                        fehler.append(f"{rel}:{nr}: Weg „Einstellungen › {seite} › {el2}“ – „{el2}“ steht nicht unter „{seite}“")
+        self.maxDiff = None
+        self.assertEqual([], fehler, "Wege, die in der App so nicht zu finden sind")
 
     def test_reiter_und_segmente(self):
         self.assertEqual({i for i, d in self.s.items() if d["reiter"]}, {"maschine", "rezepte", "logbuch", "heizung", "einstellungen"})

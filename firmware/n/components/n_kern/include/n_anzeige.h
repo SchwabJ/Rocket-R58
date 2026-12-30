@@ -85,7 +85,8 @@ extern "C" {
 #define NANZ_T_MUEHLE_MINUS 108        // Seiten 29 und 30: Durchwärmen (bereitschaft.n_min) in Schritten von NANZ_MUEHLE_SCHRITT
 #define NANZ_T_MUEHLE_PLUS 109
 #define NANZ_T_MUEHLE_STANDBY 110      // „Mit Standby aus“ umschalten
-// 111–114 sind frei: „Geräte“ und seine Unterseiten wechselt das Display selbst
+#define NANZ_T_MUEHLE_BEDARF 111       // Seite 29: nur zum Mahlen
+// 112–114 sind frei: „Geräte“ und seine Unterseiten wechselt das Display selbst
 #define NANZ_T_NACHT_VON_MINUS 115     // Seite 31, in halben Stunden, läuft über Mitternacht. Die geraden Codes daneben sind Plus
 #define NANZ_T_NACHT_VON_PLUS 116
 #define NANZ_T_NACHT_BIS_MINUS 117
@@ -112,7 +113,8 @@ extern "C" {
 #define NANZ_T_LED_AUFHEIZEN 140       // Schalter: blinkt beim Aufheizen
 #define NANZ_T_LED_FEHLER 141          // Schalter: blinkt bei Fehlern
 #define NANZ_T_WAAGE 144               // Seite 2: Waage ein/aus
-#define NANZ_T_WECKEN 145              // Seite 2, links unten: „Aufwärmen“, wenn die Kessel abgesenkt sind. Tut selbst nichts, jede Taste weckt (beruehrt)
+#define NANZ_START_NACH_MS 1500        // so lange nach dem Verschwinden gilt ein Tipp noch „Start“ und schaltet nicht aus
+#define NANZ_T_WECKEN 145              // Seite 2, links unten („Maschine“). Tut selbst nichts, weckt abgesenkte Kessel wie jede Taste (beruehrt)
 #define NANZ_T_EINHEIT_C 142           // Seite 34: setzen °C bzw. °F (anzeige.temperatur), nicht umschalten wie RR_TASTE_EINHEIT
 #define NANZ_T_EINHEIT_F 143
 #define NANZ_T_UHR_QUELLE 204          // Seite 57: 204 Internet, 205 manuell
@@ -189,7 +191,7 @@ typedef enum {            // Bildersatz
 #define NANZ_MUEHLE_WORTE 10
 #define NANZ_VP_WAAGE 0x305A           // Seiten 2 und 55: ein Wort
 #define NANZ_VP_ANZEIGEN 0x3047        // Seiten 55, 32, 52, 34 in einem Block
-#define NANZ_ANZEIGEN_WORTE 19
+#define NANZ_ANZEIGEN_WORTE 21          // das vorletzte ist NANZ_VP_WAAGE und steht hier noch einmal
 // Obere Hälfte des VP-Bereichs des ESP: Info, Tastensperre und WLAN einrichten (ab 0x3800)
 #define NANZ_VP_QRWLAN 0x3800          // Seite 27: „WIFI:T:…“, höchstens 45 Zeichen und ein 0-Byte
 #define NANZ_QRWLAN_WORTE 24
@@ -278,6 +280,7 @@ typedef enum {            // Bildersatz
     X(EINHEIT,      0x3058,  1, NANZ_K_DREI,     NANZ_B_ANZEIGEN,  "34")          /* 1 °C, 2 °F */                                \
     X(WAAGE,        0x305A,  1, NANZ_K_MUEHLE,   NANZ_B_MUEHLE,    "2, 55")       /* Taste der Waage, Stand wie die Mühle */       \
     X(SHOTS_TASTE,  0x3059,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "32")          /* Taste „Shots“ auf der Hauptseite */            \
+    X(EMPFEHLUNG,   0x305B,  1, NANZ_K_SCHALTER, NANZ_B_ROCKET,    "32")          /* Mahlempfehlung nach dem Bezug */               \
     X(QR_WLAN,      0x3800, 24, NANZ_K_ASCII,    NANZ_B_QR,        "27")                                                           \
     X(SCHLUESSEL,   0x3818, 12, NANZ_K_HEX,      NANZ_B_HEX,       "27")          /* drei Gruppen zu vier */                       \
     X(QR_APP,       0x3830, 13, NANZ_K_ASCII,    NANZ_B_QR,        "37")          /* „http://<IP>/“ */                             \
@@ -293,12 +296,14 @@ enum {   // NANZ_F_IP = 0x3000 usw.
 
 typedef enum { NANZ_M_EINSCHALTEN = 0, NANZ_M_DURCHWAERMEN, NANZ_M_STANDBY } nanz_muehle_regel_t;   // Wert: NANZ_K_WAHL, Minuten, 0/1
 
-// Regeln der Seiten 55, 32, 52, 34 und 51, je ein Wort ab NANZ_VP_ANZEIGEN in dieser Reihenfolge. Wert in lage.regel[] und beim Schreiben:
+// Regeln der Seiten 55, 32, 52, 34 und 51, je ein Wort ab NANZ_VP_ANZEIGEN in dieser Reihenfolge (ab EMPFEHLUNG eins weiter, dazwischen
+// liegt die Waage). Wert in lage.regel[] und beim Schreiben:
 // Nacht in Minuten seit 00:00, Helligkeit in Prozent, letzte Zeit in Sekunden, Schalter 0/1, LED im Standby 1 aus, 2 an, 3 blinkt, Temperatur 1 °C, 2 °F
 typedef enum {
     NANZ_R_NACHT_VON = 0, NANZ_R_NACHT_BIS, NANZ_R_HELL_TAG, NANZ_R_HELL_NACHT, NANZ_R_HELL_STANDBY, NANZ_R_MINI_AN, NANZ_R_MINI_TIMER,
     NANZ_R_MINI_HEIZEN, NANZ_R_MINI_PUMPE, NANZ_R_MINI_BEREIT, NANZ_R_MINI_HALTEN, NANZ_R_MINI_TAG, NANZ_R_MINI_NACHT, NANZ_R_LED_AN,
-    NANZ_R_LED_STANDBY, NANZ_R_LED_AUFHEIZEN, NANZ_R_LED_FEHLER, NANZ_R_TEMPERATUR, NANZ_R_SHOTS_TASTE, NANZ_R_ANZAHL
+    NANZ_R_LED_STANDBY, NANZ_R_LED_AUFHEIZEN, NANZ_R_LED_FEHLER, NANZ_R_TEMPERATUR, NANZ_R_SHOTS_TASTE,
+    NANZ_R_EMPFEHLUNG, NANZ_R_ANZAHL
 } nanz_regel_t;
 
 typedef struct {
@@ -384,7 +389,7 @@ typedef struct {
 } nanz_lage_t;
 
 // ------------------------------------------------------------------ Automat
-typedef enum { NANZ_BR_START = 0, NANZ_BR_WEITER, NANZ_BR_ABBRUCH } nanz_brauen_t;
+typedef enum { NANZ_BR_START = 0, NANZ_BR_WEITER, NANZ_BR_ABBRUCH, NANZ_BR_MINUS, NANZ_BR_PLUS } nanz_brauen_t;
 typedef struct {
     void *ctx;
     // wie n_regel_roh: falsch = nicht gesendet, im nächsten Takt noch einmal
@@ -394,7 +399,7 @@ typedef struct {
     bool (*woche_schreiben)(void *ctx, const nanz_woche_t *w);   // falsch = nicht gespeichert, nichts geändert
     void (*kalender_setzen)(void *ctx, bool an);
     void (*muehle_schalten)(void *ctx);                          // Taste 103; NULL = keine Mühle
-    void (*muehle_regel)(void *ctx, nanz_muehle_regel_t regel, int wert);   // Tasten 105–110
+    void (*muehle_regel)(void *ctx, nanz_muehle_regel_t regel, int wert);   // Tasten 105–111
     void (*regel)(void *ctx, nanz_regel_t regel, int wert);                 // Tasten 115–143
     void (*wlan_oeffnen)(void *ctx);                             // Taste 172: eigenes WLAN für 15 Minuten
     bool (*kopplung_starten)(void *ctx);                         // Taste 173: Apple-Home-Kopplung für 15 Minuten
@@ -406,7 +411,8 @@ typedef struct {
     void (*uhr_aendern)(void *ctx, int feld, int delta);                    // Tasten 206–215
     void (*waage_schalten)(void *ctx);                                      // Taste 144; NULL = keine Funkwaage
     void (*beruehrt)(void *ctx);                                            // jemand bedient das Display, nicht im Bezug
-    void (*brauen)(void *ctx, nanz_brauen_t tat);                           // geführter Kaffee: Taste 242, „Weiter“, Seite verlassen
+    void (*aus)(void *ctx);                                                 // „Ein/Aus“ auf der Hauptseite, rechte Hälfte (Taste 242 ohne „Start“)
+    void (*brauen)(void *ctx, nanz_brauen_t tat);                           // geführter Kaffee: Taste 242, „Weiter“, Seite verlassen, − und +
 } nanz_anbindung_t;
 
 typedef enum { NANZ_BL_KAL = 0, NANZ_BL_WLAN, NANZ_BL_ZUSTAND, NANZ_BL_MUEHLE, NANZ_BL_ANZEIGEN, NANZ_BL_QRWLAN, NANZ_BL_SCHLUESSEL,
@@ -472,6 +478,7 @@ typedef struct {
     nsh_t sh;                          // „Shots“ (n_shots.c)
     bool vorbr_lief;                   // Vorbrühen läuft seit vorbr_ab_ms
     int64_t vorbr_ab_ms;
+    int64_t start_ms;                  // zuletzt stand „Start“ auf der Hauptseite
 } nanz_t;
 
 // ------------------------------------------------------------------ Wartung (n_anzeige_wartung.c), nur für n_anzeige.c
@@ -515,7 +522,7 @@ void nanz_kern_muehle(nanz_kern_t *a, void *ctx, uint8_t (*stand)(void *ctx), vo
 void nanz_kern_waage(nanz_kern_t *a, void *ctx, void (*schalten)(void *ctx, bool an));
 // Zweite Waage für die Seite „Dosis“ und den geführten Kaffee (main/waage_zwei.c), siebe: die Siebträger. Alle warten nie auf Netz oder Flash; wunsch: nwz_wunsch_t, Rückgabe nwz_grund_t
 void nanz_kern_dosis(nanz_kern_t *a, void *ctx, void (*stand)(void *ctx, nwz_stand_t *s), uint8_t (*wunsch)(void *ctx, uint8_t was),
-                     void (*siebe)(void *ctx, nbr_siebe_t *l));
+                     void (*siebe)(void *ctx, nbr_siebe_t *l), void (*merken)(void *ctx, int32_t leer_cg));
 void nanz_kern_frei(nanz_kern_t *a);   // nur für Tests: r und k dürfen danach nicht weiterlaufen
 
 #ifdef __cplusplus

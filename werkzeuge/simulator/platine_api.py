@@ -701,6 +701,8 @@ class PlatineApi:
         return "unbekannt" if self.regel.fehler_aktiv >> 13 & 1 else "trocken" if self.regel.fehler_aktiv >> 12 & 1 else "nass"
 
     def _tank(self) -> str:
+        if self.regel.einst["wasserquelle"] != 1 and not self.regel.fehler_aktiv >> 19 & 1:
+            return "Festwasser"
         return "leer" if self.regel.fehler_aktiv >> 19 & 1 else "voll"
 
     def _diagnose(self) -> dict:
@@ -708,7 +710,7 @@ class PlatineApi:
         esp = {"verbunden": da and 104 not in self.masken[0], "rahmen": int(r.t * 10), "fehler": 2, "crc": 0}
         if not da:
             return {"laufzeit_s": None, "reset": None, "takt": None, "esp": esp, "display": None, "fuehler": None, "sonde": None,
-                    "hebel": None, "tank": None, "ausgaenge": None, "speicher": None}
+                    "hebel": None, "tank": None, "leck": None, "ausgaenge": None, "speicher": None}
         g = self.reset["grund"]
         return {"laufzeit_s": int(r.t),
                 "reset": {"ursache": self.reset["ursache"], "text": URSACHE[self.reset["ursache"]], "grund": g, "grund_text": self.gruende.get(g) if g else None,
@@ -718,7 +720,7 @@ class PlatineApi:
                             "seite": self._seite() if self.display_da else None},
                 "fuehler": self._fuehler_json(),
                 "sonde": {"zustand": self._sonde(), "roh": [812, 790]},
-                "hebel": bool(r.hebel_oben_sim), "tank": self._tank(),
+                "hebel": bool(r.hebel_oben_sim), "tank": self._tank(), "leck": self.regel.json()["sonden"]["leck"],
                 "ausgaenge": {n: bool(r.aus >> b & 1) for n, b in AUSGANG.items()},
                 "speicher": {"stapel_frei": 420, "takt_max_us": 5200}}
 
@@ -1022,8 +1024,8 @@ class PlatineApi:
                 return False, "fehler", " und ".join(kaputt) + " ohne Wert"
             return True, "offen", f"Kaffee {_zahl(f[0]['grad'])} °C, Dampf {_zahl(f[1]['grad'])} °C"
         if s == "wasser":
-            gut = self._sonde() == "nass" and self._tank() == "voll"
-            return gut, "offen" if gut else "fehler", f"Tank {self._tank()}, Sonde {self._sonde()}, Hebel {'oben' if r.hebel_oben_sim else 'unten'}"
+            gut = self._sonde() == "nass" and self._tank() != "leer"
+            return gut, "offen" if gut else "fehler", f"{t if (t := self._tank()) == 'Festwasser' else 'Tank ' + t}, Sonde {self._sonde()}, Hebel {'oben' if r.hebel_oben_sim else 'unten'}"
         if s == "ausgaenge":
             da = [x for x in self._geprueft().values() if x]
             n = len(da) - da.count("offen")

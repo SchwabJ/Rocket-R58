@@ -21,7 +21,11 @@ static const char *TAG = "abbild";
 static n_flash_t s_fl;
 static nfa_flash_t s_ablage;
 
-#ifdef N_ORIGINAL_ABBILD
+#ifdef N_ORIGINAL_IM_CNP                // steht im Abbild für CNP nach dessen Kopf (CMakeLists.txt)
+extern const uint8_t cnp_bild[] asm("_binary_cnp_abbild_bin_start");
+#define original_start (cnp_bild + 64)
+#define original_ende (original_start + N_ORIGINAL_IM_CNP)
+#elif defined N_ORIGINAL_ABBILD
 extern const uint8_t original_start[] asm("_binary_rocket_app_bin_start");
 extern const uint8_t original_ende[] asm("_binary_rocket_app_bin_end");
 #endif

@@ -37,7 +37,7 @@ static const nsh_glyphe_t NSH_GLYPHE[224] = {
 
 // Leiste der Hauptseite mit „Shots“: je Sprache ein Streifen über die ganze Breite, untereinander auf dieser Seite
 #define NSH_LEISTE_SEITE 40
-#define NSH_GESENKT_SEITE 44          // ebenso, mit „Aufwärmen“ statt „Maschine“ und „Shots“
+#define NSH_GESENKT_SEITE 44          // je Sprache „Ein/Aus“ und „Aufwärmen“, wie NSH_HAUPT_ORT
 #define NSH_LEISTE_Y 416              // Ort auf der Hauptseite
 #define NSH_LEISTE_H 64
 
@@ -94,9 +94,11 @@ typedef enum { NSH_BR_WAAGE, NSH_BR_AUFLEGEN, NSH_BR_MAHLEN, NSH_BR_WIEGEN, NSH_
 #define NSH_BRAU_TEXTE {50, 89, 90}
 #define NSH_BRAU_H 40
 #define NSH_BRAU_JE 12
-#define NSH_BRAU_START_B 96
-#define NSH_BRAU_START_H 40
-#define NSH_BRAU_START_AB 320
+#define NSH_HAUPT_X 20
+#define NSH_HAUPT_Y 348
+#define NSH_HAUPT_B 280
+#define NSH_HAUPT_H 56
+#define NSH_HAUPT_ORT {{49, 320}, {49, 376}, {91, 288}, {91, 344}, {91, 400}}      // je Sprache Seite und y
 #define NSH_BRAU_ZAHL 91
 #define NSH_BRAU_ZAHL_B 64
 #define NSH_BRAU_ZAHL_H 96

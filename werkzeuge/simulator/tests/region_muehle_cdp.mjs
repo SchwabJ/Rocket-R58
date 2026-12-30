@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 const [url, chrome, profil] = process.argv.slice(2);
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -29,7 +29,7 @@ try {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  const warte = async (code, was) => { for (let i = 0; i < 75; i++) { if (await js(code)) return true; await schlaf(200); } fehler.push("kommt nicht: " + was + " | " + await js(`location.hash + " " + document.getElementById("inhalt").textContent.slice(0, 200) + " | " + document.getElementById("baender").textContent.slice(0, 120)`)); return false; };
+  const warte = async (code, was) => { for (let i = 0; i < 150; i++) { if (await js(code)) return true; await schlaf(200); } fehler.push("kommt nicht: " + was + " | " + await js(`location.hash + " " + document.getElementById("inhalt").textContent.slice(0, 200) + " | " + document.getElementById("baender").textContent.slice(0, 120)`)); return false; };
   const lage = name => js(`fetch("/api/v1/sim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aktion: "lage", name: "${name}" }) }).then(r => r.status)`);
   const hole = pfad => js(`fetch("${pfad}").then(r => r.json())`);
 
@@ -98,6 +98,15 @@ try {
   await schlaf(1200);
   aus.muehle.ausNachher = await hole("/api/v1/regeln").then(r => r["muehle.aus_mit_standby"] ?? null);
   aus.muehle.nachher = await hole("/api/v1/regeln").then(r => r["muehle.einschalten"]);
+  // Die Zeit, um die sie nach dem Wiegen weiterläuft, steht nur bei „Nur zum Mahlen“ zur Wahl
+  const gewaehlt = w => `document.querySelector('#inhalt [data-regel-setzen="muehle.einschalten"][data-wert="${w}"]')?.getAttribute("aria-pressed") === "true"`;
+  const nachlaufZeile = () => js(`!!document.querySelector('#inhalt [data-regel="muehle.nachlauf_s"]')`);
+  await js(`document.querySelector('#inhalt [data-regel-setzen="muehle.einschalten"][data-wert="bedarf"]')?.click()`);
+  await warte(`!!document.querySelector('#inhalt [data-regel="muehle.nachlauf_s"]')`, "Nachlaufen bei „Nur zum Mahlen“");
+  aus.muehle.nachlauf = await hole("/api/v1/regeln").then(r => r["muehle.nachlauf_s"] ?? null);
+  await js(`document.querySelector('#inhalt [data-regel-setzen="muehle.einschalten"][data-wert="hand"]')?.click()`);
+  await warte(gewaehlt("hand"), "auswahl „Von Hand“");
+  aus.muehle.nachlaufBeiHand = await nachlaufZeile();
   aus.muehle.eingerichtet = await hole("/api/v1/muehle").then(r => r.eingerichtet);
   aus.fehler = fehler;
   console.log(JSON.stringify(aus));

@@ -947,6 +947,11 @@ static void helligkeit_schoner(const char *demo)
     regeln("{\"anzeige.schoner_min\":10}");
     takt(300);
     PRUEFE(hell() == STUFE(100), "Schoner-Regel 10 min: wieder hell, ist %d", hell());
+    regeln("{\"anzeige.schoner_min\":0}");
+    takt(120000);
+    PRUEFE(hell() == STUFE(100), "0 = aus: bleibt hell, ist %d", hell());
+    regeln("{\"anzeige.schoner_min\":10}");
+    takt(300);
 
     // Nacht ab der nächsten Minute (ohne Mitternacht); nachts dunkelt der Schoner nicht weiter, Tasten wirken sofort
     nachtfenster(1, 30);

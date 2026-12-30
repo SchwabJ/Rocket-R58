@@ -27,6 +27,9 @@ export const SYMBOL = {
   kiste: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg>`,
   palette: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.1-.9-1.4-.9-2.4 0-.9.7-1.6 1.7-1.6h2.1a3.8 3.8 0 0 0 3.8-3.8C20.5 7 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11.5" r="1.1"/><circle cx="10.5" cy="7.6" r="1.1"/><circle cx="15" cy="7.8" r="1.1"/></svg>`,
   muehle: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M11.5 7.5V3h6M7.5 11.5a4.5 4.5 0 0 1 9 0M4 11.5h16M5.5 11.5v10h13v-10M10 16.5h4"/></svg>`,
+  klein: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><rect x="5" y="8" width="14" height="8" rx="1.8"/><path d="M8 12h4"/></svg>`,
+  licht: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M5 7h14M8 11l-2 6M12 11v7M16 11l2 6"/></svg>`,
+  ton: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>`,
   waage: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><path d="M4 5h16M12 5v4M6.2 9h11.6l2 11.5H4.2zM12 16.2l1.8-2.4M8.3 16.2a3.7 3.7 0 0 1 7.4 0"/></svg>`,
   kalender: `<svg viewBox="0 0 24 24" ${P} aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>`,
 };
@@ -317,14 +320,15 @@ document.addEventListener("keydown", e => {
 
 // ------------------------------------------------------------------ Regeln (PUT /api/v1/regeln) als Zeilen mit Stepper
 const SCHRITT = { "shot.ende_notgrenze_s": 5, "heizung.kaffee_w": 50, "heizung.dampf_w": 50, "leerlauf.absenken_nach_min": 5, "leerlauf.standby_nach_min": 5, "anzeige.helligkeit_tag": 5, "anzeige.helligkeit_nacht": 5, "anzeige.helligkeit_standby": 5,
-  "wartung.rueckspuelen_bezuege": 10, "anzeige.bezug_rueckkehr_s": 5,
+  "wartung.rueckspuelen_bezuege": 10, "anzeige.bezug_rueckkehr_s": 5, "muehle.nachlauf_s": 5,
   "licht.helligkeit_tag": 5, "licht.helligkeit_nacht": 5, "licht.bezug_plus": 5, "summer.lautstaerke": 5, "summer.lautstaerke_nacht": 5,
   "mini.halten_s": 5, "bereitschaft.n_min": 5, "mini.helligkeit_tag": 5, "mini.helligkeit_nacht": 5, "wartung.entkalken_liter": 50, "wartung.filter_liter": 50,
   "diagnose.warn_heizstrom_prozent": 5, "diagnose.warn_nullpunkt_mv": 10, "diagnose.warn_neustarts_stunden": 6, "diagnose.warn_fehler_stunden": 6, "diagnose.warn_nachfuellen_ml": 50 };
 export function regelText(id, v) {
   const d = S.rdef[id] || {};
   if (v == null) return d.bereich && d.standard == null ? tr("nicht gesetzt") : "–";
-  if (v === 0 && /^wartung\.|absenken|(standby|aus)_nach|^licht\.helligkeit_nacht$|notgrenze/.test(id)) return tr("aus");
+  if (v === 0 && id === "wartung.haerte_dh") return tr("nicht gesetzt");
+  if (v === 0 && /^wartung\.|absenken|(standby|aus)_nach|^licht\.helligkeit_nacht$|notgrenze|schoner/.test(id)) return tr("aus");
   const a = anzeigeVon(d);
   const e = d.einheit === "Liter" ? tr("Liter") : d.einheit === "Bezüge" ? (v === 1 ? tr("Bezug") : tr("Bezüge")) : d.einheit === "Monate" ? (v === 1 ? tr("Monat") : tr("Monate")) : a.einheit;
   return `${zahl(a.zu(v))}${e ? " " + e : ""}`;

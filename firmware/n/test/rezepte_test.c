@@ -1164,7 +1164,7 @@ static void wiegung_neben_dem_eintrag(void)
     nsh_shot_t shot;
     memset(z, 0, sizeof z), memset(&shot, 0, sizeof shot);
     PRUEFE(nrz_shots_liste(k, true, 0, z) == 3 && z[1].id == 2 && z[1].dg == 361, "Verlauf: %u dg", z[1].dg);
-    PRUEFE(nrz_shots_shot(k, 2, &shot) && shot.dg == 361 && shot.dosis_dg == 180, "Shot: %u dg, Dosis %u", shot.dg, shot.dosis_dg);
+    PRUEFE(nrz_shots_shot(k, 2, &shot) && shot.dg == 361 && shot.dosis_dg == 180 && shot.hinweis == NWG_H_ZU_SCHNELL, "Shot: %u dg, Dosis %u, Hinweis %u", shot.dg, shot.dosis_dg, shot.hinweis);
     cJSON *o;
     PRUEFE(api(k, "PUT", "logbuch/2", NULL, "{\"dosis_g\":20,\"notiz\":\"x\"}", &o) == 200, "ergänzen");
     PRUEFE(zahl(cJSON_GetObjectItem(o, "waage"), "verhaeltnis") == 1.81 && zahl(cJSON_GetObjectItem(o, "waage"), "dosis_g") == 20 && kurve_da(k, 2, 60), "nach dem Ergänzen");

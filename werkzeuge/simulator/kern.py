@@ -145,6 +145,7 @@ class N:
         self.modell = None if replay else self._modell_neu(random.Random(seed))
         self.muehle = Muehle()
         self.waage, self.waage_dosis = WaageRest(), WaageDosis(self)
+        self.akku_seit_ms = None
         self.waage_live = None         # regel.waage, sobald eigene Software auf der Platine läuft
         self.mqtt = Mqtt()
         self.logik = n_logik.NLogik({f["nummer"]: f for f in vertrag.daten.get("fehler", [])})
@@ -771,6 +772,12 @@ class N:
                 self.sperre_seit_ms = self.ms
             m.append({"id": "sperre", "stufe": "hinweis", "text": "Bedienung aus der Ferne gesperrt",
                       "seit_ms": self.sperre_seit_ms})
+        if (self.waage_dosis.akku_stand() or {}).get("warnung"):
+            if self.akku_seit_ms is None:
+                self.akku_seit_ms = self.ms
+            m.append({"id": "waage_akku", "stufe": "hinweis", "text": "Akku der Waage fast leer", "seit_ms": self.akku_seit_ms})
+        else:
+            self.akku_seit_ms = None
         bs = self.bootschutz
         if bs.aktiv:
             m.append({"id": "bootschutz", "stufe": "warnung", "seit_ms": bs.seit_ms,
@@ -1774,7 +1781,7 @@ class N:
         elif akt == "waage":
             text = self.waage_live.sim(k) if self.waage_live is not None else None
             if text is None:
-                fehler(400, "lage oder grund unbekannt, oder keine eigene Software", "ungueltig")
+                fehler(400, "lage, grund oder platine unbekannt, oder keine eigene Software", "ungueltig")
             text = "Simulator: " + text
         elif akt == "naechste_absicht_scheitert":
             self.scheitern = True

@@ -84,7 +84,9 @@ static OR_NULL uint8_t seite;             // laut Display bzw. zuletzt befohlen
 static OR_NULL uint8_t soll_alt;          // Seite, die zum Zustand gehört
 static uint8_t herkunft;          // wohin „Zurück“ von den Sollwerten führt
 static uint8_t ziel;              // zuletzt gewählter Sollwert, S_KAFFEE oder S_DAMPF: dorthin geht es, sobald der Dampfkessel an ist
-static uint8_t ruhe;              // Sekunden ohne Taste
+static uint16_t ruhe;             // Sekunden ohne Taste
+static uint16_t schoner_s;        // so lange, dann dunkelt die Hauptseite ab (RR_B_ANZEIGE_SCHONER)
+static uint8_t schoner_stufe, dunkel;   // Ziel, Stufe jetzt. 0 = hell
 static uint8_t tipp, tipp_n;      // letzte Taste + oder − am Sollwert und wie oft sie in Folge kam
 static uint8_t nach_bezug;        // Sekunden, die der Shot-Timer noch steht
 static uint32_t gesehen;          // ausgeblendete Hinweise
@@ -285,13 +287,25 @@ static uint8_t seite_zum_zustand(void) OR_STAPEL
     return S_HAUPT;
 }
 
+static void hell(void)
+{
+    if (dunkel) offen |= A_HELL;
+    dunkel = 0;
+}
+
+static void bedient(void)
+{
+    ruhe = 0;
+    hell();
+}
+
 static void gehe(uint8_t s)
 {
     if ((s == S_STANDBY) != (seite == S_STANDBY)) offen |= A_HELL;
     if (seite == S_SPRACHE) lese_vp = VP_SPRACHE;
     if (seite == S_WASSER) lese_vp = VP_WASSER;
     seite = s;
-    ruhe = 0;
+    bedient();
     offen |= A_SEITE | A_WECHSEL;
 }
 
@@ -417,7 +431,7 @@ static void taste_esp(uint16_t t) OR_STAPEL
 static void taste_erledigen(uint16_t t16) OR_STAPEL
 {
     uint8_t n, t = (uint8_t)t16;
-    ruhe = 0;
+    bedient();
     if (or_ende || or_zustand == RR_Z_SERVICE) {     // Neustart läuft: keine Tasten mehr. Service: jede Taste beendet ihn
         (void)or_befehl(RR_B_STANDBY, 0);
         offen |= A_TASTE;
@@ -427,6 +441,8 @@ static void taste_erledigen(uint16_t t16) OR_STAPEL
         zurueck();
         return;
     }
+    // „Ein/Aus“ in der Mitte liegt halb auf der Fläche von „Start“ (242). Ohne ESP gibt es kein „Start“, sie schaltet dort genauso aus
+    if (t16 == 242 && !or_verbunden) t16 = t = 10;
     if (rr_anz_taste_esp(t16)) {
         taste_esp(t16);
         return;
@@ -521,7 +537,7 @@ static void bauen(uint8_t a) OR_STAPEL
         a16(seite);
     } else if (a == A_HELL) {
         rahmen(0x82, 0x0082);
-        a8(seite == S_STANDBY ? hell_standby : hell_betrieb);
+        a8(seite == S_STANDBY ? hell_standby : dunkel ? dunkel : hell_betrieb);
         a8(0);
         a16(0);
     } else if (a == A_EINST) {
@@ -586,7 +602,7 @@ uint8_t or_anzeige_seite(int32_t arg) OR_STAPEL
     if (!or_anzeige_lebt || !esp_darf() || !esp_seite_frei || (offen & (A_SEITE | A_WECHSEL)) ||
         (seite != soll_alt && seite != RR_SEITE_OHNE_ESP && !rr_anz_seite_esp(seite)))
         return RR_FALSCHER_ZUSTAND;
-    ruhe = 0;
+    bedient();
     if (s != seite) {
         if (s == S_MENUE) zurueck();
         else gehe(s);
@@ -614,8 +630,20 @@ uint8_t or_anzeige_licht(int32_t arg) OR_STAPEL
     }
     hell_betrieb = an;
     hell_standby = aus;
+    if (dunkel >= an) dunkel = 0;                 // nachts: schon so dunkel, also nichts zu wecken
     or_led = (uint8_t)(arg >> 16);
     offen |= A_HELL;
+    return RR_OK;
+}
+
+// Ebenso im RAM. Ohne ESP bleibt es beim Letzten. Bedient hat damit niemand: Die Frist läuft weiter, auch die für die Fehlerseite (sekunde())
+uint8_t or_anzeige_schoner(int32_t arg) OR_STAPEL
+{
+    uint16_t s = (uint16_t)arg, stufe = (uint16_t)(arg >> 16);
+    if ((uint16_t)(stufe - 1) >= RR_LICHT_VOLL || s < RR_SCHONER_MIN || s > RR_SCHONER_MAX) return RR_GRENZE;
+    schoner_s = s;
+    if (schoner_stufe != (uint8_t)stufe) hell();
+    schoner_stufe = (uint8_t)stufe;
     return RR_OK;
 }
 
@@ -692,7 +720,7 @@ void or_anzeige_init(void) OR_STAPEL
     esp_vp = 0;
     esp_n = esp_pos = esp_versuch = esp_taste_seite = esp_seite_frei = kalender = or_led = 0;
     rx_n = tx_n = tx_l = 0;
-    hell_betrieb = RR_LICHT_VOLL;
+    hell_betrieb = schoner_stufe = RR_LICHT_VOLL;    // nichts ist heller: nie dunkler, bis der ESP es will
     hell_standby = 10;                               // so hell war das Display ab Werk
     offen = A_START;
     laeuft = A_ABFRAGE;
@@ -703,7 +731,8 @@ void or_anzeige_init(void) OR_STAPEL
     seite = soll_alt = S_STANDBY;
     herkunft = S_HAUPT;
     ziel = S_KAFFEE;
-    ruhe = nach_bezug = tipp = 0;
+    ruhe = schoner_s = 0;
+    nach_bezug = tipp = dunkel = 0;
     gesehen = 0;
     fahrenheit = heizt = 0;
     for (i = 0; i < 2; i++) anzeige_t[i] = RR_T_UNGUELTIG;
@@ -717,14 +746,26 @@ void or_anzeige_init(void) OR_STAPEL
 
 static void sekunde(void)
 {
+    static uint8_t h;
     if (OR_ROH_AN && --or_ende == 2) or_ende = rx_n = 0;     // der ESP schweigt
     uhr_sekunde();
     or_uhr_sekunde();
     if (nach_bezug) nach_bezug--;
-    if (ruhe < 255) ruhe++;
+    if (ruhe < RR_SCHONER_MAX) ruhe++;
     if (ruhe > 1) tipp = 0;                           // 1 bis 2 s Pause: wieder einzelne Grad
     // Zurück zur Seite des Zustands: Menüs nach 60 s, ein verlassener Fehler meldet sich wieder
-    if (ruhe >= RUHE_S && seite != soll_alt && !or_ende && !(seite == S_STANDBY && soll_alt == S_FUELLZEIT)) gehe(soll_alt);   // nach „Nein“ bleibt Standby
+    if (ruhe >= RUHE_S && seite != soll_alt && !or_ende && !(seite == S_STANDBY && soll_alt == S_FUELLZEIT)) {   // nach „Nein“ bleibt Standby
+        gehe(soll_alt);
+        ruhe = RUHE_S;                                // bedient hat niemand
+    }
+    // Abdunkeln nur auf der Hauptseite, solange sie zum Zustand gehört: nie im Bezug, im Standby, auf Seiten des ESP oder bei einem Fehler
+    if (ruhe >= schoner_s && seite == S_HAUPT && soll_alt == S_HAUPT && !or_aktiv) {
+        h = dunkel ? dunkel : hell_betrieb;
+        if (h > schoner_stufe) {
+            dunkel = h - 1;
+            offen |= A_HELL;
+        }
+    } else hell();
 }
 
 static void zustand_folgen(void)
@@ -758,10 +799,14 @@ static void abfrage_auswerten(void)
     }
     esp_seite_frei = 1;
     if (offen & (A_SEITE | A_WECHSEL)) return;    // der Kern schaltet gerade selbst um, die Taste kommt mit der nächsten Abfrage
+    if (dunkel == schoner_stufe && (gelesen_taste || gelesen_seite != seite)) {   // ganz dunkel: Die erste Berührung weckt nur
+        gehe(seite);
+        return;
+    }
     if (gelesen_seite != seite && gelesen_seite != 0xFF) {   // vom Display selbst gewechselt
         if ((gelesen_seite == S_STANDBY) != (seite == S_STANDBY)) offen |= A_HELL;
         seite = gelesen_seite;
-        ruhe = 0;
+        bedient();
         if (or_zustand == RR_Z_ECO) (void)or_befehl(RR_B_EIN, 0);
     }
     if (gelesen_taste) taste_erledigen(gelesen_taste);

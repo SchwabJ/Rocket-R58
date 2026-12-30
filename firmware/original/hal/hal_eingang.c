@@ -9,6 +9,4 @@ void hal_eingang_takt(void)
     or_ein.hebel = 0;                                // Pegel unbekannt (H2): kein Bezug
 #endif
     hal_sonde_takt();
-    or_ein.sonde[1] = RR_S_UNBEKANNT;                // Tanksonde: nicht angeschlossen (Festwasser), Pin 25 bleibt hochohmig
-    or_ein.sonde_roh[1] = RR_U16_UNGUELTIG;
 }

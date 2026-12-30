@@ -29,7 +29,6 @@ ERG = {0: "ok", 1: "abgelehnt", 2: "unbekannt", 3: "falscher Zustand", 4: "auße
        6: "Ursache besteht noch", 7: "keine Kennlinie", 8: "Speichern fehlgeschlagen", 9: "Netzschalter der Maschine ist aus",
        99: "keine Antwort vom Regelrechner"}
 HTTP = {0: 200, 4: 422, 2: 400, 8: 500, 99: 503}
-NUR_ERSATZPLATINE_FEHLER = {14}   # F14 Lecksensor: den Fühler gibt es nur auf der Ersatzplatine
 ALLES_AUS = {4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 26, 27}
 RUHE = {2, 3, 11, 12}
 HINWEIS = {19, 21, 25}            # Originalplatine: verriegeln nicht, nichts geht aus (or_waechter.c)
@@ -67,11 +66,11 @@ def _einstellungen():
 
 
 def _originalplatine_kennt():
-    """Einstellungen, die der Kern der Originalplatine führt (OR_W_LISTE und OR_L_LISTE in or_intern.h), auf alle anderen antwortet
+    """Einstellungen, die der Kern der Originalplatine führt (OR_W_LISTE, OR_L_LISTE und OR_B_LISTE in or_intern.h), auf alle anderen antwortet
     er mit RR_UNBEKANNT. takt_korrektur gehört dazu (Gesamtplan, „Takt bei 5 V“), ebenso das Vorbrühen (ab Hauptplatine 1.12)."""
     h = (WURZEL / "firmware/gemeinsam/rr_einst.h").read_text(encoding="utf-8")
     k = (WURZEL / "firmware/original/kern/or_intern.h").read_text(encoding="utf-8")
-    listen = "".join(re.search(rf"#define {n}\(X\)((?:.*\\\n)*.*)", k).group(1) for n in ("OR_W_LISTE", "OR_L_LISTE"))
+    listen = "".join(re.search(rf"#define {n}\(X\)((?:.*\\\n)*.*)", k).group(1) for n in ("OR_W_LISTE", "OR_L_LISTE", "OR_B_LISTE"))
     kurz = set(re.findall(r"X\((\w+)\)", listen))
     namen = dict(re.findall(r'X\(RR_E_(\w+),\s*"(\w+)"', h))
     fehlt = {x for x in kurz if x not in namen}
@@ -418,11 +417,14 @@ class Regel:
 
     def json(self):
         d = self._json()
-        if self.geraet != "ersatzplatine":   # Originalplatine: ohne Strommessung, Drücke, Lecksensor, Platinenfühler, Signale der Netzseite
+        if self.geraet != "ersatzplatine":   # Originalplatine: ohne Strommessung, Drücke, Platinenfühler, Signale der Netzseite
             d["strom_ma"] = {"maschine": None}
             d["druck_mbar"] = [None, None, None]
             d["temperatur"]["platine"] = None
-            d["sonden"]["leck"] = "aus"
+            tank = self.einst["wasserquelle"] == 1   # eine Sonde: im Tank oder als Lecksensor (or_kern.c, sonden_100ms)
+            leck = self.einst["leck_an"] and not tank
+            d["sonden"].update(tank=d["sonden"]["tank"] if tank else "aus",
+                               leck="aus" if not leck else "nass" if self.fehler_aktiv >> 14 & 1 else "trocken")
             d["netz"] = {x: False for x in d["netz"]}
         if not self.senden:   # ohne HALLO: nur, was STATUS und EREIGNIS von selbst liefern
             d.update(stufe="verbindet", einstellungen_komplett=False, einstellungen_gelesen=0)
@@ -788,7 +790,7 @@ class Regel:
                 if p == "diagnose" and self.geraet != "ersatzplatine":   # ohne Strommessung gibt es die Warnungen dazu nicht
                     d = {**d, "warnungen": [{**w, "text": w["text"].replace(", Handbuch und Diagnose zeigen den Weg", "")}
                                             for w in d["warnungen"] if w["id"] in ("diag_neustarts", "diag_fehler", "diag_fuellventil", "diag_nachfuellen", "diag_zulauf")],
-                         "fehler": [f for f in d["fehler"] if f["nr"] not in NUR_ERSATZPLATINE_FEHLER]}
+                         "fehler": [f for f in d["fehler"] if f["nr"] != 14 or self.einst["leck_an"]]}
                 return 200, d
             raise Fehler(404, "unbekannter Pfad", "pfad")
         if not self.senden and (m == "PUT" or p == "befehl"):

@@ -125,6 +125,14 @@ class Ampel(unittest.TestCase):
         self.assertEqual("offen oder Kurzschluss", p["kaffee"]["text"])
         self.assertEqual("rot", punkte(diag(sonde={"zustand": "unbekannt", "roh": None}))["sonde"]["stand"])
 
+    def test_lecksensor(self):
+        """Eine Zeile gibt es nur mit eingeschaltetem Lecksensor. Nass ist rot, ohne Messwert gelb."""
+        for leck in ("aus", None):
+            self.assertNotIn("leck", punkte(diag(leck=leck)))
+        for leck, stand in (("trocken", "gut"), ("nass", "rot"), ("kein Wert", "gelb")):
+            p = punkte(diag(leck=leck))["leck"]
+            self.assertEqual([stand, leck], [p["stand"], p["text"]])
+
     def test_null_in_jedem_feld(self):
         """Fehlt die Verbindung, steht überall null. Nichts darf umfallen, nichts darf grün oder rot werden."""
         ganz = {k: None for k in DIAG} | {"esp": {"verbunden": False, "rahmen": 5, "fehler": 0, "crc": 0}}

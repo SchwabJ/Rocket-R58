@@ -2,7 +2,7 @@
 import {spawn} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 export async function browser(w,h,scale=2){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cdp-'));
-  const p=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--hide-scrollbars','--no-first-run','--allow-file-access-from-files','about:blank'],{stdio:['ignore','ignore','pipe']});
+  const p=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new', '--use-mock-keychain','--remote-debugging-port=0','--user-data-dir='+dir,'--hide-scrollbars','--no-first-run','--allow-file-access-from-files','about:blank'],{stdio:['ignore','ignore','pipe']});
   const url=await new Promise(r=>p.stderr.on('data',d=>{const m=/ws:\/\/\S+/.exec(d);if(m)r(m[0])}));
   const port=new URL(url).port;
   const t=(await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x=>x.type==='page');

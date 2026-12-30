@@ -54,3 +54,14 @@ werkzeuge/display_update/stand.json
 
 # Eigene ESP-Boards (werkzeuge/boards.beispiel)
 werkzeuge/boards.eigen
+
+# Persönliche Build-/Flash-Hilfen auf dem Rechner (erklärt in docs/anleitung/aufsetzen.md)
+esp_bauen_fix.sh
+xiao_bauen.sh
+xiao_flashen.sh
+ota_flash.py
+.py312bin/
+/Library/
+firmware/n/sdkconfig.traeger
+firmware/n/sdkconfig.xiao
+werkzeuge/sprache/texte/offen_*.json

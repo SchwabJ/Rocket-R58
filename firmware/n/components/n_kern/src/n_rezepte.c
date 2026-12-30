@@ -2337,13 +2337,14 @@ uint32_t nrz_shots_stand(const n_kern_t *k)     // jede Änderung hängt etwas a
 }
 
 // Was die Waage zu einem Eintrag gemessen hat, in 0,1 g; 0 = nicht gewogen bzw. unbekannt
-static void gewogen(n_kern_t *k, const lb_idx_t *x, uint16_t *dg, uint16_t *dosis)
+static void gewogen(n_kern_t *k, const lb_idx_t *x, uint16_t *dg, uint16_t *dosis, uint8_t *hinweis)
 {
     nrz_wiegung_t *g = x->w_off ? (nrz_wiegung_t *)malloc(sizeof *g) : NULL;
-    *dg = *dosis = 0;
+    *dg = *dosis = 0, *hinweis = 0;
     if (g && wiegung_lesen(k, x->w_off, 4u * x->w_n, wiegung_aus, g) && g->end_cg > 0) {
         *dg = (uint16_t)(g->end_cg < 600000 ? (g->end_cg + 5) / 10 : 60000);
         *dosis = g->dosis_dg;
+        *hinweis = g->hinweis;
     }
     free(g);
 }
@@ -2390,7 +2391,8 @@ int nrz_shots_liste(n_kern_t *k, bool verlauf, int ab, nsh_zeile_t out[NSH_ZEILE
         out[i].dauer_s = (uint16_t)nl_sekunden(e->dauer_s);
         out[i].sterne = e->bewertung;
         uint16_t dosis;
-        gewogen(k, q, &out[i].dg, &dosis);
+        uint8_t hinweis;
+        gewogen(k, q, &out[i].dg, &dosis, &hinweis);
     }
     free(e);
     free(x);
@@ -2448,7 +2450,7 @@ bool nrz_shots_shot(n_kern_t *k, uint32_t nr, nsh_shot_t *aus)
     lb_idx_t x;
     const bool ok = e && eintrag_suchen(k, nr, e, &x);
     if (ok) {
-        gewogen(k, &x, &aus->dg, &aus->dosis_dg);
+        gewogen(k, &x, &aus->dg, &aus->dosis_dg, &aus->hinweis);
         if (e->dosis) aus->dosis_dg = e->dosis;       // von Hand Eingetragenes geht vor
         aus->uhr = e->uhr;
         if (e->uhr) zeit_in_zeile(e->start_ms, &aus->tag, &aus->monat, &aus->stunde, &aus->minute);

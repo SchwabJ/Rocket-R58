@@ -1,14 +1,16 @@
 // Gruppenseiten der Einstellungen (Konzept §3.1/§3.2), eine Datei für alle: Zeilen, die auf Unterseiten führen.
-//   an-der-maschine   Display, Unterbodenlicht, Töne, Mini-Display (Trägerplatine an CN4: nichts davon)
+//   an-der-maschine   „Geräte“: Displays, Unterbodenlicht, Töne, Mühle, beide Waagen (wie am großen Display unter Menü › Geräte)
 //   verbindungen      Apple Home, WLAN, MQTT, Kennwort, System
 //   technik-service   Strom und Fühler, Regler, Sicherheitsgrenzen, Anschlüsse, Diagnose, Service, Inbetriebnahme, Einrichtung, Entwickler;
 //                     auf der Originalplatine stattdessen „Hauptplatine“ mit Fehler, Diagnose und Service
 //   entwickler        Analyse, Werte und Journal, Alle Regeln, Admin
 //   sichern-handbuch  Einstellungen sichern, Handbuch
 // Es erscheinen nur Zeilen, die es auf dieser Maschine gibt (Ersatzplatine, eigene Software der Originalplatine, Apple Home).
-import { S, esc, setHTML, zahl, api, darfSenden, ohneDisplay } from "../app.js";
+import { S, esc, setHTML, zahl, api, darfSenden, ohneDisplay, abfrageTakt } from "../app.js";
 import { regelDa, ersatzDa, originalDa, lichtDa, regel, SCHRITT, fehltHier } from "../regel.js";
-import { I, schalter, mitInfo } from "../ui.js";
+import { I, schalter, mitInfo, SYMBOL } from "../ui.js";
+import { muehleLaden } from "../muehle.js";
+import { STAND, ENDE, waageLaden, waageDosisLaden, waageJetzt, waageAus, waagenName } from "../waage.js";
 import { geraeteBinden } from "../geraete.js";
 import { zugang } from "../zugang.js";
 import { platineSeiten } from "../platine_fehlerstand.js";
@@ -36,6 +38,13 @@ function bluetooth(regeln) {
     <span class="r">${schalter(an, tr("Bluetooth"), `data-regel-setzen="funk.bluetooth" data-wert="${an ? "aus" : "bedarf"}"`)}</span></div>`;
 }
 
+const muehleText = m => !m ? "" : !m.eingerichtet ? tr("nicht eingerichtet") : m.anzeige === 3 ? tr("antwortet nicht") : m.anzeige === 2 ? tr("An") : tr("Aus");
+/** „eingebaut“ ist die fest eingebaute Waage der Ersatzplatine, dann steht kein Name: der gilt nur für Funk */
+function waageText(w) {
+  if (waageJetzt()?.quelle === "platine") return tr("eingebaut");
+  return [w?.eingerichtet && (waagenName(w) || tr("unbekannt")), w?.verbunden && waageAus() ? ENDE.aus : w && STAND[w.zustand]].filter(Boolean).join(" · ");
+}
+
 const INHALT = {
   "an-der-maschine": d => {
     const v = id => d.regeln?.[id], pz = id => v(id) == null ? null : `${zahl(v(id))} %`;
@@ -43,11 +52,15 @@ const INHALT = {
     const anz = [pz("anzeige.helligkeit_tag") && tr("Helligkeit {a}", { a: pz("anzeige.helligkeit_tag") }), pz("anzeige.helligkeit_nacht") && tr("nachts {a}", { a: pz("anzeige.helligkeit_nacht") })].filter(Boolean).join(", ");
     const modus = { aus: "aus", fest: tr("feste Farbe"), zustand: tr("nach Zustand") }[v("licht.modus")];
     return liste([
-      (!ohneDisplay() || lichtDa()) && link("#/anzeige", tr("Display"), anz || tr("Helligkeit, Nachtzeit, Sperre")),
-      da && S.rdef["licht.modus"] && link("#/licht", tr("Unterbodenlicht"), modus || ""),
-      da && S.rdef["summer.modus"] && link("#/toene", tr("Töne"), v("summer.modus") === "aus" ? "aus" : pz("summer.lautstaerke") ? tr("Lautstärke {a}", { a: pz("summer.lautstaerke") }) : ""),
-      originalDa() && S.rdef["mini.an"] && link("#/mini", tr("Kleines Display"), v("mini.an") === "aus" ? "aus" : tr("Shot-Timer, Heizen, Pumpe")),
-      da && S.rdef["mini.protokoll"] && link("#/mini", tr("Mini-Display"), v("mini.protokoll") === "keins" ? tr("kein Protokoll gewählt") : String(v("mini.protokoll") ?? "")),
+      (!ohneDisplay() || lichtDa()) && link("#/anzeige", tr("Großes Display"), anz || tr("Helligkeit, Nachtzeit, Sperre"), SYMBOL.display),
+      da && S.rdef["licht.modus"] && link("#/licht", tr("Unterbodenlicht"), modus || "", SYMBOL.licht),
+      da && S.rdef["summer.modus"] && link("#/toene", tr("Töne"), v("summer.modus") === "aus" ? "aus" : pz("summer.lautstaerke") ? tr("Lautstärke {a}", { a: pz("summer.lautstaerke") }) : "", SYMBOL.ton),
+      originalDa() && S.rdef["mini.an"] && link("#/mini", tr("Kleines Display"), v("mini.an") === "aus" ? "aus" : tr("Shot-Timer, Heizen, Pumpe"), SYMBOL.klein),
+      da && S.rdef["mini.protokoll"] && link("#/mini", tr("Mini-Display"), v("mini.protokoll") === "keins" ? tr("kein Protokoll gewählt") : String(v("mini.protokoll") ?? ""), SYMBOL.klein),
+      link("#/muehle", tr("Mühle"), muehleText(d.muehle), SYMBOL.muehle),
+      regelDa() && link("#/waage", tr("Waage unter der Tasse"), waageText(d.waage), SYMBOL.waage),
+      // Ein ESP ohne zweite Waage antwortet nicht: dann fehlt die Zeile
+      regelDa() && d.zweite && link("#/waage-siebtraeger", tr("Waage für den Siebträger"), d.zweite.eingerichtet ? waagenName(d.zweite) || tr("unbekannt") : STAND.aus, SYMBOL.waage),
     ]);
   },
   verbindungen: d => {
@@ -94,13 +107,19 @@ const INHALT = {
   ]) : fehltHier(regelDa),
 };
 // Welche Daten eine Gruppe für ihre Untertitel braucht
-const BRAUCHT = { "an-der-maschine": ["regeln"], verbindungen: ["regeln", "matter", "mqtt", "zugang"], "technik-service": ["platine"] };
+const BRAUCHT = { "an-der-maschine": ["regeln", "geraete"], verbindungen: ["regeln", "matter", "mqtt", "zugang"], "technik-service": ["platine"] };
 
 export function seite(art) {
-  let el;
+  let el, timer;
   const d = {};
   function zeichnen() { if (el) setHTML(el, INHALT[art](d)); }
   async function system() { try { S.system = await api("/api/v1/system"); zeichnen(); } catch { /* letzter Stand bleibt */ } }
+  /** Mühle und Waagen ändern ihren Stand von selbst */
+  async function geraete() {
+    const [m, w, z] = await Promise.all([muehleLaden(), regelDa() && waageLaden(), regelDa() && waageDosisLaden()]);
+    d.muehle = m || d.muehle; d.waage = w || d.waage; d.zweite = z || d.zweite;
+    zeichnen();
+  }
   return {
     async aufbauen(e) {
       el = e;
@@ -108,6 +127,7 @@ export function seite(art) {
       zeichnen();
       const b = BRAUCHT[art] || [];
       if (b.includes("regeln")) { try { d.regeln = await api("/api/v1/regeln"); } catch { /* bleibt */ } }
+      if (b.includes("geraete")) { zeichnen(); await geraete(); timer = abfrageTakt(geraete, 5000); }
       if (b.includes("matter")) { try { d.matter = await api("/api/v1/matter", { still: true }); } catch (e) { d.matter = e.status === 401 ? {} : null; } }
       if (b.includes("mqtt")) { try { d.mqtt = await api("/api/v1/mqtt"); } catch { d.mqtt = null; } }
       if (b.includes("zugang")) { try { d.zugang = await zugang(); } catch { /* bleibt */ } }
@@ -116,5 +136,6 @@ export function seite(art) {
       zeichnen();
     },
     zustand() { zeichnen(); },
+    abbauen() { clearInterval(timer); },
   };
 }

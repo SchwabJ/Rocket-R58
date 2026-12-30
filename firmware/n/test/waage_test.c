@@ -499,11 +499,34 @@ static void zeit(void)
     FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 30000);
     PRUEFE(R.stopps == 1 && R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_KEINER, "zuerst Gewicht: %d", R.e.stopp);
     FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 30000, C.fluss = 0.8);
-    PRUEFE(R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 30) < 0.3 && R.e.hinweis == NWG_H_ZU_LANGSAM && R.e.gelernt, "zu fein: %d %.1f %d", R.e.stopp, R.stopp_s, R.e.hinweis);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 30) < 0.3 && R.e.hinweis == NWG_H_ZU_LANGSAM && R.e.gelernt, "zu langsam, Ziel verfehlt, Empfehlung „gröber“: %d %.1f %d", R.e.stopp, R.stopp_s, R.e.hinweis);
     FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 30000, C.wahl.schnell_ms = 20000, C.fluss = 2.9);
-    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_SCHNELL, "zu grob: %d %d %.1f", R.e.stopp, R.e.hinweis, R.stopp_s);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_SCHNELL, "zu schnell, Empfehlung „feiner“: %d %d %.1f", R.e.stopp, R.e.hinweis, R.stopp_s);
     FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 28000, C.luecke_ab = 10000, C.luecke_ms = 60000);
     PRUEFE(R.e.stopp == NWG_S_ZEIT && !R.e.gelernt && R.grund == NWG_AUS_WAAGE_WEG && R.e.hinweis == NWG_H_KEINER, "Waage weg, die Zeit greift: %d", R.e.stopp);
+    // Brew Ratio: Die Zeit springt nur ein, wenn das Gewicht ausfällt
+#define ERSATZ C.wahl.zeit_ersatz = true, C.wahl.ziel_ms
+    FALL(ERSATZ = 15000);
+    PRUEFE(NAH(4) && R.e.stopp == NWG_S_GEWICHT && R.stopp_s > 20, "Waage da: Die Zeit darf nicht stoppen: %d %.1f", R.e.stopp, R.stopp_s);
+    FALL(ERSATZ = 15000, C.fluss = 0.3);
+    PRUEFE(!R.stopps, "Waage da, Ziel nie erreicht: %.1f", R.stopp_s);
+    FALL(ERSATZ = 28000, C.luecke_ab = 10000, C.luecke_ms = 90000);
+    PRUEFE(R.stopps == 1 && R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 28) < 0.3 && !R.e.gelernt && R.e.hinweis == NWG_H_KEINER, "Waage weg, Zeit springt ein: %d %.1f", R.e.stopp, R.stopp_s);
+    FALL(ERSATZ = 28000, C.an_bei = 200000);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 28) < 0.3, "nie eine Waage: %d %.1f", R.e.stopp, R.stopp_s);
+    FALL(ERSATZ = 28000, C.an_bei = 200000, C.wahl.ab_tropfen = true);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 28) < 0.3, "ohne Waage kein erster Tropfen, es zählt der Hebel: %d %.1f", R.e.stopp, R.stopp_s);
+    FALL(ERSATZ = 18000, C.neustart_bei = 12000, C.neustart_ms = 2000);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 18) < 0.3, "Waage startet neu, Nullwert verloren: %d %.1f", R.e.stopp, R.stopp_s);
+    // Funkpause nach der Zeit: Kommt die Waage wieder, zählt das Gewicht. Bleibt sie weg, ist nach 5 s Schluss
+    FALL(ERSATZ = 15000, C.luecke_ab = 16000, C.luecke_ms = 4000);
+    PRUEFE(NAH(4) && R.e.stopp == NWG_S_GEWICHT, "Funkpause bricht den Bezug nicht ab: %d %.1f", R.e.stopp, R.stopp_s);
+    FALL(ERSATZ = 15000, C.luecke_ab = 18000, C.luecke_ms = 90000);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && fabs(R.stopp_s - 23) < 0.6, "nach der Zeit ausgefallen: %d %.1f", R.e.stopp, R.stopp_s);
+    FALL(ERSATZ = 15000, C.luecke_ab = 10000, C.luecke_ms = 90000, C.automatik = false);
+    PRUEFE(!R.stopps, "ohne Automatik stoppt nichts");
+    FALL(ERSATZ = 0, C.luecke_ab = 10000, C.luecke_ms = 90000);
+    PRUEFE(!R.stopps, "ohne Zeit im Rezept bleibt es beim Hebel");
     FALL(C.wahl.grenze_ms = 40000, C.fluss = 0.3);
     PRUEFE(R.e.stopp == NWG_S_GRENZE && fabs(R.stopp_s - 40) < 0.3, "Notgrenze: %d %.1f", R.e.stopp, R.stopp_s);
     FALL(C.wahl.art = NWG_ART_ZEIT, C.wahl.ziel_ms = 25000, C.ziel = 60);
@@ -531,6 +554,106 @@ static void zeit(void)
     PRUEFE(R.fertig >= 1 && R.e.stopp == NWG_S_GEWICHT && R.stopps == 1, "zweiter Bezug sofort: fertig %d, Stopp %d", R.fertig, R.e.stopp);
     FALL(C.hebel_nach = 9000);
     PRUEFE(R.fertig == 1 && W.erg.hebel_ms > 8500 && W.erg.hebel_ms < 9500, "Hebel lange nach dem Stopp: %u ms", (unsigned)W.erg.hebel_ms);
+}
+
+// Empfehlung nach dem Bezug (Paket 02). dosis_ist_dg/dosis_soll_dg trägt, was n_waage_kern.c aus der gewogenen
+// Menge und dem Rezept füllt, 0 = unbekannt. Der Normallauf endet nach Gewicht bei rund 26 s; Zielzeit 28 s heißt
+// für die neue Grenze 32,2 s. Bewusst langsamere Bezüge laufen bei 1,2 g/s rund 36 s.
+static void empfehlungen(void)
+{
+    FALL(C.wahl.dosis_ist_dg = 180, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_KEINER, "genau passend: Stopp %d, %.1f s, Hinweis %d", R.e.stopp, R.stopp_s, R.e.hinweis);
+    // Bezug des Betreibers: 18,4 g gegen 18 g sind unter 3 %, es gibt keinen Hinweis
+    FALL(C.wahl.dosis_ist_dg = 184, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.hinweis == NWG_H_KEINER, "0,4 g sind Messrauschen: %d", R.e.hinweis);
+    // 2 g unter dem Rezept, und der Bezug läuft dabei zu langsam: zuerst die Dosis
+    FALL(C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_MEHR_KAFFEE, "zu wenig Kaffee schlägt den Mahlgrad: Stopp %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    FALL(C.wahl.dosis_ist_dg = 195, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.hinweis == NWG_H_WENIG_KAFFEE, "zu viel Kaffee: %d", R.e.hinweis);
+    // Nur die Zeit abweichend, Dosis passt
+    FALL(C.wahl.dosis_ist_dg = 180, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_LANGSAM, "nur die Zeit: Stopp %d, %.1f s, Hinweis %d", R.e.stopp, R.stopp_s, R.e.hinweis);
+    // Bestandsregel bleibt: Nach Zeit beendet und mehr als 10 % Ziel verfehlt
+    FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 30000, C.fluss = 0.8);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && R.e.hinweis == NWG_H_ZU_LANGSAM, "Bestandsregel Zeit: %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 30000, C.wahl.schnell_ms = 20000, C.fluss = 2.9);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_SCHNELL, "Bestandsregel schnell: %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    // Bezüge, die nicht zählen
+    FALL(C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000, C.an_bei = 200000);
+    PRUEFE(!R.e.gewogen && R.e.hinweis == NWG_H_KEINER, "ohne gültiges Gewicht: gewogen %d, Hinweis %d", R.e.gewogen, R.e.hinweis);
+    FALL(C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.ablehnen = 1);
+    PRUEFE(R.grund == NWG_AUS_ABGELEHNT && R.e.hinweis == NWG_H_KEINER, "Stopp abgelehnt: %d, Hinweis %d", R.grund, R.e.hinweis);
+    // Automatik aus (Rueckspuelen, "von Hand"): kein Stopp, und damit auch keine Empfehlung. Das ist die
+    // Stopp-Sperre (Zeile 520), nicht die Spuel-Ausnahme: die steht in n_waage_kern.c:259 (dosis_ist_dg = 0)
+    FALL(C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.automatik = false);
+    PRUEFE(!R.stopps && R.e.hinweis == NWG_H_KEINER, "Automatik aus: %d Stopps, Hinweis %d", R.stopps, R.e.hinweis);
+    // Brew Ratio: n_waage_kern.c bildet VERHAELTNIS auf GEWICHT ab (n_waage.h), hier kommt es also als GEWICHT an.
+    // Ohne Menge im Rezept gibt es keine Dosis-Empfehlung, nur den Mahlgrad
+    FALL(C.wahl.art = NWG_ART_GEWICHT, C.wahl.ziel_ms = 28000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_LANGSAM, "Brew Ratio ohne Rezeptdosis: Stopp %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    // M1: Ohne Stopp gibt es keine Empfehlung, auch keine zur Dosis (n_waage.c:520). Paritaet zum Simulator
+    FALL(C.wahl.art = NWG_ART_AUS, C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.stopp == NWG_S_KEINER && R.e.hinweis == NWG_H_KEINER, "ohne Stopp: Stopp %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    // M2: 3 % von 18,0 g sind 0,54 g. In 0,1 g ist die erste Stufe 0,6 g, 0,5 g waeren 2,8 %
+    FALL(C.wahl.dosis_ist_dg = 185, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.hinweis == NWG_H_KEINER, "0,5 g sind unter 3 %%: %d", R.e.hinweis);
+    FALL(C.wahl.dosis_ist_dg = 186, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.hinweis == NWG_H_WENIG_KAFFEE, "0,6 g sind 3,3 %%: %d", R.e.hinweis);
+    // Kleines Sieb: 0,2 g sind bei 6 g schon 3,3 %, aber Messrauschen
+    FALL(C.wahl.dosis_ist_dg = 62, C.wahl.dosis_soll_dg = 60, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.hinweis == NWG_H_KEINER, "0,2 g sind Messrauschen: %d", R.e.hinweis);
+    // M5: Beim Spuelen setzt n_waage_kern.c dosis_ist_dg = 0 (Zeile 259). Ohne Dosis bleibt der Mahlgrad
+    FALL(C.wahl.dosis_ist_dg = 0, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000, C.fluss = 1.2);
+    PRUEFE(R.e.hinweis == NWG_H_ZU_LANGSAM, "Spuelen, 0 g vorgemerkt: keine Dosis, der Mahlgrad bleibt: %d", R.e.hinweis);
+    // H1: Bei "ab Tropfen" rechnet der Stopp ab dem ersten Tropfen (takt_bezug(): um). Der Hinweis nimmt
+    // denselben Massstab. Zielzeit so gewaehlt, dass die Hebelzeit ueber Ziel + 15 % liegt, die Zeit ab dem
+    // Tropfen aber noch darin: mit der alten Vergleichsregel hiesse dieser Bezug "grober".
+    // grenze_ms ist die Notgrenze und muss DEUTLICH ueber dem Stopp liegen, sonst endet der Bezug an ihr
+    FALL(C.wahl.ab_tropfen = true, C.wahl.grenze_ms = 60000, C.wahl.dosis_ist_dg = 180, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 20000);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.tropf_ms > 0 && R.e.hinweis == NWG_H_KEINER,
+           "ab Tropfen im Fenster: Tropfen %u ms, Bezug %u ms, Ziel %u ms, Stopp %d, Hinweis %d",
+           R.e.tropf_ms, R.e.shot_ms, C.wahl.ziel_ms, R.e.stopp, R.e.hinweis);
+    // dasselbe, ausgeschrieben: der Bezug liegt ueber Ziel + 15 %, ab dem ersten Tropfen nicht
+    PRUEFE(R.e.shot_ms * 100 > C.wahl.ziel_ms * (100 + ZEIT_ZU_LANGSAM_PROZENT) &&
+               (uint64_t)(R.e.shot_ms - R.e.tropf_ms) * 100 <= (uint64_t)C.wahl.ziel_ms * (100 + ZEIT_ZU_LANGSAM_PROZENT),
+           "Massstab: Bezug %u ms, Tropfen %u ms, Ziel %u ms", R.e.shot_ms, R.e.tropf_ms, C.wahl.ziel_ms);
+    // Dieselbe Regel, aber deutlich zu langsam: "grober" muss auch bei "ab Tropfen" noch kommen.
+    // fluss 1.2 mit ziel_ms 28000 ergab schon "grober", hiess: dieser Bezug laeuft laenger als 32,2 s
+    FALL(C.wahl.ab_tropfen = true, C.wahl.grenze_ms = 60000, C.wahl.dosis_ist_dg = 180, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 19000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_LANGSAM,
+           "ab Tropfen, zu langsam: Bezug %u ms, Tropfen %u ms, Ziel %u ms, Stopp %d, Hinweis %d",
+           R.e.shot_ms, R.e.tropf_ms, C.wahl.ziel_ms, R.e.stopp, R.e.hinweis);
+    // M1/N2: Ohne Automatik entsteht kein Stopp (n_waage.c: Zeitstopp und auto_an brauchen l->automatik),
+    // und ohne Stopp gibt es keine Empfehlung - auch keine zur Dosis. Das belegt die Stopp-Sperre,
+    // nicht die Spuel-Ausnahme (die steht in n_waage_kern.c:259, dosis_ist_dg = 0)
+    FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 20000, C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.automatik = false);
+    PRUEFE(!R.stopps && R.e.stopp == NWG_S_KEINER && R.e.hinweis == NWG_H_KEINER,
+           "ohne Automatik: %d Stopps, Stopp %d, 2 g fehlend, Hinweis %d", R.stopps, R.e.stopp, R.e.hinweis);
+    // Abgeschaltet kommt gar nichts: weder Kaffeemehl noch Mahlgrad, auch nicht nach Zeit mit zu wenig in der Tasse
+    FALL(C.wahl.ohne_empfehlung = true, C.wahl.dosis_ist_dg = 160, C.wahl.dosis_soll_dg = 180, C.wahl.ziel_ms = 28000);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.gewogen && R.e.hinweis == NWG_H_KEINER, "abgeschaltet, 2 g fehlen: %d", R.e.hinweis);
+    FALL(C.wahl.ohne_empfehlung = true, C.wahl.ziel_ms = 28000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_KEINER, "abgeschaltet, zu langsam: %d", R.e.hinweis);
+    FALL(C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 20000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && R.e.hinweis == NWG_H_ZU_LANGSAM, "nach Zeit, zu wenig in der Tasse: Stopp %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    FALL(C.wahl.ohne_empfehlung = true, C.wahl.art = NWG_ART_ZUERST, C.wahl.ziel_ms = 20000, C.fluss = 1.2);
+    PRUEFE(R.e.stopp == NWG_S_ZEIT && R.e.hinweis == NWG_H_KEINER, "abgeschaltet, nach Zeit: Stopp %d, Hinweis %d", R.e.stopp, R.e.hinweis);
+    // Eigene Schwellen in Prozent. Unter 0,3 g bleibt es Messrauschen, egal wie klein die Schwelle ist
+    static const struct { uint8_t prozent; uint16_t ist; nwg_hinweis_t soll; } D[] = {
+        {10, 163, NWG_H_KEINER}, {10, 162, NWG_H_MEHR_KAFFEE}, {10, 197, NWG_H_KEINER}, {10, 198, NWG_H_WENIG_KAFFEE},
+        {2, 183, NWG_H_KEINER}, {2, 184, NWG_H_WENIG_KAFFEE}, {1, 182, NWG_H_KEINER}, {1, 183, NWG_H_WENIG_KAFFEE}, {0, 185, NWG_H_KEINER}, {0, 186, NWG_H_WENIG_KAFFEE}};
+    for (size_t i = 0; i < sizeof D / sizeof *D; i++) {
+        FALL(C.wahl.empf_dosis_prozent = D[i].prozent, C.wahl.dosis_ist_dg = D[i].ist, C.wahl.dosis_soll_dg = 180);
+        PRUEFE(R.e.hinweis == D[i].soll, "Kaffeemehl %u statt 180, Schwelle %u %%: %d", D[i].ist, D[i].prozent, R.e.hinweis);
+    }
+    FALL(C.wahl.ziel_ms = 28000, C.fluss = 1.2);
+    const uint32_t ueber = (R.e.shot_ms - 28000) * 100 / 28000;      // so viel Prozent über der Zeit, je Lauf etwas anders
+    PRUEFE(ueber > 10 && ueber < 90, "Vorlage: %u %% über der Zeit", ueber);
+    FALL(C.wahl.ziel_ms = 28000, C.fluss = 1.2, C.wahl.empf_zeit_prozent = (uint8_t)(ueber + 5));
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_KEINER, "Schwelle über der Abweichung: %d", R.e.hinweis);
+    FALL(C.wahl.ziel_ms = 28000, C.fluss = 1.2, C.wahl.empf_zeit_prozent = (uint8_t)(ueber - 5));
+    PRUEFE(R.e.stopp == NWG_S_GEWICHT && R.e.hinweis == NWG_H_ZU_LANGSAM, "Schwelle unter der Abweichung: %d", R.e.hinweis);
 }
 
 static void werte(void)
@@ -579,6 +702,7 @@ int main(void)
     nullwert();
     unsinn();
     zeit();
+    empfehlungen();
     werte();
     c = NORMAL;
     c.stau = 0.05;                   // am Standplatz gemessen: Pausen bis 1,5 s, dabei geht nichts verloren

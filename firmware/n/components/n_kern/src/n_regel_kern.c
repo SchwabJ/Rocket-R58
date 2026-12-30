@@ -47,8 +47,8 @@ static const int ABGEBILDET[] = {
 };
 _Static_assert(sizeof ABGEBILDET / sizeof ABGEBILDET[0] == NRK_ABGEBILDET, "NRK_ABGEBILDET in n_intern.h nachziehen");
 
-// Lecksensor und Strommessung sitzen auf der Ersatzplatine. Die Originalplatine hat beides nicht: Dort bleiben diese Werte
-// so, wie der Vertrag sie kennt (Weboberfläche und Matter zeigen sie dann nicht als vorhanden).
+// Strommessung und immer angeschlossener Lecksensor: nur die Ersatzplatine. Auf der Originalplatine bleiben diese Werte so, wie der Vertrag
+// sie kennt (die Weboberfläche zeigt sie dann nicht als vorhanden). Der Lecksensor kommt dazu, sobald sie ihn meldet (ab 1.21).
 static bool nur_ersatz(int w) { return w == RP_W_MASCHINE_LECK || w == RP_W_NETZ_LEISTUNG_W; }
 
 bool nrk_ersatz(const n_kern_t *k) { return k->rg && n_regel_geraet(k->rg) == RR_G_ERSATZPLATINE; }
@@ -103,6 +103,15 @@ static void ortszeit_neu(n_kern_t *k)
     k->regel_oz_stumm = false;
 }
 
+// Die Werte kommen gemessen vom Regelrechner. Was am Original offen war (Quelle fehlte), ist hier belegt.
+static void wert_binden(n_kern_t *k, int w)
+{
+    nv_wert_t *def = &k->v.werte[w];
+    k->regel_wert[w] = true;
+    if (def->status == RP_ST_OFFEN || def->status == RP_ST_HYPOTHESE || def->status == RP_ST_GEPLANT) def->status = RP_ST_BELEGT;
+    def->herkunft = "gemessen";
+}
+
 void n_kern_regel_anbinden(n_kern_t *k, n_regel_t *r)
 {
     if (k->rg) loesen(k);
@@ -121,13 +130,7 @@ void n_kern_regel_anbinden(n_kern_t *k, n_regel_t *r)
         const int w = ABGEBILDET[i];
         k->regel_alt[i].status = k->v.werte[w].status;
         k->regel_alt[i].herkunft = k->v.werte[w].herkunft;
-        if (!ersatz && nur_ersatz(w)) continue;
-        k->regel_wert[w] = true;
-        // Die Werte kommen gemessen vom STM32. Was am Original offen war (Quelle fehlte), ist hier belegt.
-        nv_wert_t *def = &k->v.werte[w];
-        if (def->status == RP_ST_OFFEN || def->status == RP_ST_HYPOTHESE || def->status == RP_ST_GEPLANT)
-            def->status = RP_ST_BELEGT;
-        def->herkunft = "gemessen";
+        if (ersatz || !nur_ersatz(w)) wert_binden(k, w);
     }
     // Leistung: Gesamtstrom × Nennspannung 230 V (die Netzspannung wird nicht gemessen), darum „abgeleitet“, nicht „gemessen“
     if (ersatz) k->v.werte[RP_W_NETZ_LEISTUNG_W].herkunft = "abgeleitet";
@@ -239,6 +242,7 @@ void nrk_messwerte(n_kern_t *k)
     // Wasser im Gerät: nass oder F14; trocken nur mit scharfem Sensor, sonst unbekannt (Matter meldet dann nichts)
     const uint32_t gefahr = 1u << RR_F_UEBERTEMP_KAFFEE | 1u << RR_F_UEBERTEMP_DAMPF | 1u << RR_F_SSR_KLEBT_KAFFEE | 1u << RR_F_SSR_KLEBT_DAMPF;
     SETZE(RP_W_MASCHINE_GEFAHR, nw_bool(((s->fehler_aktiv | s->fehler_verriegelt) & gefahr) != 0), ms);
+    if (s->leck == RR_S_NASS || s->leck == RR_S_TROCKEN) wert_binden(k, RP_W_MASCHINE_LECK);
     if (s->leck == RR_S_NASS || ((s->fehler_aktiv | s->fehler_verriegelt) >> RR_F_LECK & 1)) SETZE(RP_W_MASCHINE_LECK, nw_bool(true), ms);
     else if (s->leck == RR_S_TROCKEN) SETZE(RP_W_MASCHINE_LECK, nw_bool(false), ms);
     // Leistung aus dem Gesamtstrom (nur Anzeige und Energie; ungültiger Sensor: der Kern schätzt wie bisher aus „heizt“)

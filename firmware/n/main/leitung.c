@@ -615,7 +615,7 @@ void leitung_start(void)
         s_anzeige = nanz_kern_neu(g_kern, s_regel);
         nanz_kern_muehle(s_anzeige, NULL, muehle_anzeige_stand, muehle_anzeige_taste);
         nanz_kern_waage(s_anzeige, NULL, waage_anzeige_schalten);
-        nanz_kern_dosis(s_anzeige, NULL, waage_zwei_stand, waage_zwei_wunsch, waage_zwei_siebe);
+        nanz_kern_dosis(s_anzeige, NULL, waage_zwei_stand, waage_zwei_wunsch, waage_zwei_siebe, waage_zwei_merken);
         s_mini = nmi_neu(g_kern, s_regel);
         s_display_roh = ndp_neu(g_kern, s_regel);
         s_sprache = sprache_starten(g_kern, s_regel, s_display_roh);

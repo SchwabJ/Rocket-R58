@@ -3,19 +3,20 @@ set(N_WEB "${CMAKE_CURRENT_LIST_DIR}/../web")
 set(N_PROTOKOLL "${CMAKE_CURRENT_LIST_DIR}/../../../protokoll/erzeugt")
 set(N_WEB_C "${CMAKE_CURRENT_BINARY_DIR}/web_daten.c")
 
-# Eingebettet ohne Einrückung: spart rund 15 KB, der Programmspeicher ist fast voll. Gleicher Inhalt, lesbar bleibt protokoll/erzeugt
-set(N_PROTOKOLL_KURZ "${CMAKE_CURRENT_BINARY_DIR}/protokoll.json")
+# Eingebettet ohne Einrückung und gepackt (Länge als 4 Byte, dann zlib): 14 statt 76 KB, der Programmspeicher ist fast voll.
+# main.cpp entpackt es beim Start in den PSRAM. Lesbar bleibt protokoll/erzeugt
+set(N_PROTOKOLL_KURZ "${CMAKE_CURRENT_BINARY_DIR}/protokoll.z")
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${N_PROTOKOLL}/protokoll.json")
     idf_build_get_property(N_PYTHON PYTHON)
-    execute_process(COMMAND ${N_PYTHON} -c "import json,sys; a,b=sys.argv[1:]; open(b,'w',encoding='utf-8').write(json.dumps(json.load(open(a,encoding='utf-8')),ensure_ascii=False,separators=(',',':')))"
+    execute_process(COMMAND ${N_PYTHON} -c "import json,sys,zlib; a,b=sys.argv[1:]; d=json.dumps(json.load(open(a,encoding='utf-8')),ensure_ascii=False,separators=(',',':')).encode(); open(b,'wb').write(len(d).to_bytes(4,'little')+zlib.compress(d,9))"
         "${N_PROTOKOLL}/protokoll.json" "${N_PROTOKOLL_KURZ}" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
 idf_component_register(
     SRCS "main.cpp" "matter_n.cpp" "leitung.c" "dwin.c" "web.c" "geraet.c" "geraete_hw.c" "daten_flash.c" "regel.c" "abbild_original.c" "anzeige_roh.c" "sprache.c" "cnp.c" "cnp_funk.cpp" "wache.c" "absturz.c" "muehle.c" "muehle_http.c" "muehle_anlernen.c" "muehle_ecdh.c" "anlern_funk.cpp" "matter_dose.cpp" "waage_ws.c" "waage_tcp.c" "waage_now.c" "waage_zwei.c" "mqtt_n.c" "zugang.c" "${N_WEB_C}"
     INCLUDE_DIRS "."
-    EMBED_TXTFILES "${N_PROTOKOLL_KURZ}")
+    EMBED_FILES "${N_PROTOKOLL_KURZ}")
 
 # Absturz merken (absturz.c)
 target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
@@ -52,13 +53,36 @@ else()
     message(STATUS "STM32-Abbild fehlt (${N_STM32_BIN}): Update des Regelrechners nicht möglich")
 endif()
 
+# Software der Originalplatine für das erste Aufspielen über CNP (cnp.c): alle drei Dateien des Freigabe-Baus, beim Konfigurieren geprüft und
+# gepackt. Ohne sie kann das Webinterface den Chip nur ansehen.
+set(N_CNP_BIN "${CMAKE_CURRENT_BINARY_DIR}/cnp_abbild.bin")
+execute_process(COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/../../../werkzeuge/bdm_loescher/abbild_esp.py" "${N_CNP_BIN}" ERROR_VARIABLE N_CNP_GRUND)
+if(EXISTS "${N_CNP_BIN}")
+    target_add_binary_data(${COMPONENT_LIB} "${N_CNP_BIN}" BINARY)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_CNP_ABBILD=1)
+    message(STATUS "Software für CNP eingebettet")
+else()
+    message(STATUS "Keine Software für CNP: ${N_CNP_GRUND}")
+endif()
+
 # Software der Originalplatine: Liegt ihr Freigabe-Abbild beim Konfigurieren vor, wird es eingebettet (abbild_original.c)
 if(NOT N_ORIGINAL_APP)   # mit -D N_ORIGINAL_APP=<Datei> überschreibbar, der Name muss rocket_app.bin bleiben
     set(N_ORIGINAL_APP "${CMAKE_CURRENT_LIST_DIR}/../../original/bau/freigabe/rocket_app.bin")
 endif()
 if(EXISTS "${N_ORIGINAL_APP}")
-    target_add_binary_data(${COMPONENT_LIB} "${N_ORIGINAL_APP}" BINARY)
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_ORIGINAL_ABBILD=1)
+    # Im Abbild für CNP steht sie nach 64 Byte Kopf schon ganz drin: nicht zweimal einbetten, das spart 30 KB
+    file(SIZE "${N_ORIGINAL_APP}" N_ORIGINAL_N)
+    file(READ "${N_ORIGINAL_APP}" N_ORIGINAL_HEX HEX)
+    set(N_CNP_HEX "")
+    if(EXISTS "${N_CNP_BIN}")
+        file(READ "${N_CNP_BIN}" N_CNP_HEX OFFSET 64 LIMIT ${N_ORIGINAL_N} HEX)
+    endif()
+    if(N_CNP_HEX STREQUAL N_ORIGINAL_HEX)
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE N_ORIGINAL_ABBILD=1 N_ORIGINAL_IM_CNP=${N_ORIGINAL_N})
+    else()
+        target_add_binary_data(${COMPONENT_LIB} "${N_ORIGINAL_APP}" BINARY)
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE N_ORIGINAL_ABBILD=1)
+    endif()
     message(STATUS "Abbild der Originalplatine eingebettet: ${N_ORIGINAL_APP}")
 else()
     message(STATUS "Abbild der Originalplatine fehlt (${N_ORIGINAL_APP}): mitgeliefert = null")
@@ -85,18 +109,6 @@ if(EXISTS "${N_SEITENBILDER}")
     message(STATUS "Seitenbilder des großen Displays eingebettet: ${N_SEITENBILDER}")
 else()
     message(STATUS "Seitenbilder fehlen (${N_SEITENBILDER}): feste Seiten bleiben deutsch")
-endif()
-
-# Dieselbe Software für das erste Aufspielen über CNP (cnp.c): alle drei Dateien des Freigabe-Baus, beim Konfigurieren geprüft und
-# gepackt. Ohne sie kann das Webinterface den Chip nur ansehen.
-set(N_CNP_BIN "${CMAKE_CURRENT_BINARY_DIR}/cnp_abbild.bin")
-execute_process(COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/../../../werkzeuge/bdm_loescher/abbild_esp.py" "${N_CNP_BIN}" ERROR_VARIABLE N_CNP_GRUND)
-if(EXISTS "${N_CNP_BIN}")
-    target_add_binary_data(${COMPONENT_LIB} "${N_CNP_BIN}" BINARY)
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE N_CNP_ABBILD=1)
-    message(STATUS "Software für CNP eingebettet")
-else()
-    message(STATUS "Keine Software für CNP: ${N_CNP_GRUND}")
 endif()
 
 target_compile_options(${COMPONENT_LIB} PRIVATE "-DCHIP_HAVE_CONFIG_H")

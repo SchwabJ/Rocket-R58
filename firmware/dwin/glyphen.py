@@ -51,7 +51,7 @@ LEISTE_Y, LEISTE_H = 416, 64
 LEISTE_SEITE = 40
 # Dieselbe Leiste, solange die Kessel abgesenkt sind: links statt „Maschine“ und „Shots“ die gefüllte Taste „Aufwärmen“ (
 # „es sieht alles aus wie normal“)
-GESENKT_SEITE, GESENKT_X, GESENKT_B = 44, 8, 132
+GESENKT_SEITE = 44
 # Tasten von „Rezept“ (31), auf denen steht, was gilt: Zustand → (Symbol, Text, Reihe, Füllung). Je Zustand eine Auffangseite wie oben, ab
 # KNOPF_SEITE. Der Streifen reicht über die ganze Breite und deckt die Taste des Seitenbilds samt Rand
 KNOEPFE = {"aktiv": ("check", "Aktiv", 0, "grund"), "wartet": ("uhr", "Nach dem Bezug", 0, "grund"), "standard": ("check", "Standard", 1, "grund")}
@@ -79,13 +79,16 @@ SPUEL_ZIFFERN = ((260, 309), (260, 357))        # „Mit Reiniger“ und „Klar
 SPUEL_B, SPUEL_H, SPUEL_G, SPUEL_BREIT = 160, 48, 34, 288       # Höhe Bild und Streifen, Schriftgröße und größte Breite
 SPUEL_KNOEPFE = ("Start", "Weiter")
 # Geführter Kaffee nach Brew Ratio (n_shots.c, liegt über Seite 26). BRAU_SEITE: Grund mit Pfeil, Titel und Linie. BRAU_BILD: Waage und Mühle
-# untereinander wie SPUEL_SEITE, darunter je Sprache „Start“ für die Hauptseite. BRAU_TEXTE: je Sprache und Anweisung ein Streifen, zwölf je
+# untereinander wie SPUEL_SEITE. BRAU_TEXTE: je Sprache und Anweisung ein Streifen, zwölf je
 # Seite. BRAU_ZAHL: Ziffern und Komma für das Gewicht; der ESP kopiert von jeder nur so viel, wie sie breit ist
 BRAU = {"waage": "Waage startet", "auflegen": "Auflegen", "mahlen": "Mahlen", "wiegen": "Kaffee wiegen", "wenig": "Zu wenig", "viel": "Zu viel",
         "fehlt": "Waage fehlt"}
 BRAU_SEITE, BRAU_BILD, BRAU_TEXTE, BRAU_ZAHL = 45, 49, (50, 89, 90), 91
 BRAU_H, BRAU_JE = 40, 12                        # Höhe eines Streifens, Streifen je Seite
-BRAU_START_B, BRAU_START_H, BRAU_START_AB = 96, 40, 320        # drei nebeneinander
+# Hauptseite mit „Start“: je Sprache (wie LEISTE_SPRACHEN) die Reihe aus „Ein/Aus“ und „Start“, (Seite, y) unter den Bildern und Ziffern. Sie
+# deckt „Ein/Aus“ in der Mitte ganz zu. HAUPT_ORT im Raster der 8 × 8 Punkte
+HAUPT_X, HAUPT_Y, HAUPT_B, HAUPT_H, HAUPT_AUS_B, HAUPT_START_X = 20, 348, 280, 56, 84, 114
+HAUPT_ORT = ((BRAU_BILD, 320), (BRAU_BILD, 376), (BRAU_ZAHL, 288), (BRAU_ZAHL, 344), (BRAU_ZAHL, 400))
 BRAU_ZEICHEN, BRAU_STIL = "0123456789,.", {"g": 92, "f": "kaffee", "fett": True}
 BRAU_ZAHL_B, BRAU_ZAHL_H, BRAU_ZAHL_JE, BRAU_ZAHL_LINIE = 64, 96, 5, 72    # Zelle, Zellen je Reihe, Schriftlinie darin
 QUELLSEITEN = (LEISTE_SEITE, GESENKT_SEITE, *range(KNOPF_SEITE, KNOPF_SEITE + len(KNOEPFE)), *range(WAAGE_SEITE, WAAGE_SEITE + 3),
@@ -169,27 +172,11 @@ def leisten_seite(cfg: dict, seite: Image.Image) -> Image.Image:
     return im
 
 
-def _gesenkt_lauf(cfg: dict, sprache: str) -> list[dict]:
-    return [{"t": wort(cfg, "Aufwärmen", sprache), "g": 17, "f": "dunkel", "fett": True}]
-
-
-def gesenkt_breite(cfg: dict, sprache: str) -> float:
-    return db.Leinwand(cfg, 320, 480, "grund").lauf_breite(_gesenkt_lauf(cfg, sprache))
-
-
-def _gesenkt_malen(cfg: dict, sprache: str) -> Image.Image:
-    lw = db.Leinwand(cfg, GESENKT_B, LEISTE_H, "leiste_grund")
-    lw.rechteck(0, 9, GESENKT_B, 46, 23, "kaffee", None, 0)
-    lw.laeufe(_gesenkt_lauf(cfg, sprache), GESENKT_B / 2, 38, "m")
-    im = _leiste_malen(cfg, sprache, list(zip(LEISTE, LEISTE_MITTEN))[2:])
-    im.paste(lw.bild().crop((0, 5, GESENKT_B, 60)), (GESENKT_X, 5))
-    return im
-
-
 def gesenkt_seite(cfg: dict, seite: Image.Image) -> Image.Image:
+    """Das Bild der Seite GESENKT_SEITE: je Sprache „Ein/Aus“ und „Aufwärmen“, untereinander ab y 0"""
     im = seite.copy()
     for i, s in enumerate(LEISTE_SPRACHEN):
-        im.paste(_gesenkt_malen(cfg, s), (0, LEISTE_H * i))
+        im.paste(_haupt_reihe(cfg, s, "Aufwärmen"), (HAUPT_X, HAUPT_H * i))
     return im
 
 
@@ -338,13 +325,16 @@ def _brau_grund(cfg: dict) -> Image.Image:
     return lw.bild()
 
 
-def _brau_start(cfg: dict, sprache: str) -> Image.Image:
-    lw, lauf = db.Leinwand(cfg, 320, 480, "grund"), {"t": wort(cfg, "Start", sprache), "g": 17, "f": "dunkel", "fett": True}
-    lw.rechteck(0, 2, BRAU_START_B, 36, 18, "kaffee")
-    while lw.lauf_breite([lauf]) > BRAU_START_B - 20:
+def _haupt_reihe(cfg: dict, sprache: str, text: str = "Start") -> Image.Image:
+    lw, lauf = db.Leinwand(cfg, 320, 480, "grund"), {"t": wort(cfg, text, sprache), "g": 22, "f": "dunkel", "fett": True}
+    x, y, h, breit = HAUPT_X, HAUPT_Y, HAUPT_H, HAUPT_X + HAUPT_B - HAUPT_START_X
+    lw.rechteck(x, y, HAUPT_AUS_B, h, h // 2, "kachel", "knopfrand", 2)       # wie auf Seite 2 (dwin_rocket_eigen.yaml), nur schmaler
+    lw.symbol("power", x + HAUPT_AUS_B // 2 - 15, y + h // 2 - 15, 30, "text", 2.2)
+    lw.rechteck(HAUPT_START_X, y, breit, h, h // 2, "kaffee")
+    while lw.lauf_breite([lauf]) > breit - 32:
         lauf["g"] -= .5
-    lw.laeufe([lauf], BRAU_START_B / 2, 26, "m")
-    return lw.bild().crop((0, 0, BRAU_START_B, BRAU_START_H))
+    lw.laeufe([lauf], HAUPT_START_X + breit / 2, y + 36, "m")
+    return lw.bild().crop((x, y, x + HAUPT_B, y + h))
 
 
 def brau_ziffer(cfg: dict, z: str) -> tuple[Image.Image, int, int]:
@@ -363,7 +353,7 @@ def brau_seiten(cfg: dict) -> dict[int, Image.Image]:
     for i, symbol in enumerate(("waage", "muehle")):
         seiten[BRAU_BILD].paste(_spuel_bild(cfg, symbol), (0, SPUEL_B * i))
     for i, s in enumerate(LEISTE_SPRACHEN):
-        seiten[BRAU_BILD].paste(_brau_start(cfg, s), (BRAU_START_B * (i % 3), BRAU_START_AB + BRAU_START_H * (i // 3)))
+        seiten[HAUPT_ORT[i][0]].paste(_haupt_reihe(cfg, s), (HAUPT_X, HAUPT_ORT[i][1]))
         for j, text in enumerate(BRAU.values()):
             n = len(BRAU) * i + j
             seiten[BRAU_TEXTE[n // BRAU_JE]].paste(_spuel_text(cfg, text, s).crop((0, 6, 320, 6 + BRAU_H)), (0, BRAU_H * (n % BRAU_JE)))
@@ -462,7 +452,7 @@ def masse(cfg: dict) -> str:
             "typedef struct { uint8_t b; int8_t dx, dy; uint16_t vor8; } nsh_glyphe_t;    // Breite, Lage zur Schreibmarke, Vorschub in 1/8 px\n"
             f"static const nsh_glyphe_t NSH_GLYPHE[{JE_STIL}] = {{\n{reihen}\n}};\n\n"
             "// Leiste der Hauptseite mit „Shots“: je Sprache ein Streifen über die ganze Breite, untereinander auf dieser Seite\n"
-            f"#define NSH_LEISTE_SEITE {LEISTE_SEITE}\n#define NSH_GESENKT_SEITE {GESENKT_SEITE}          // ebenso, mit „Aufwärmen“ statt „Maschine“ und „Shots“\n#define NSH_LEISTE_Y {LEISTE_Y}              // Ort auf der Hauptseite\n#define NSH_LEISTE_H {LEISTE_H}\n\n"
+            f"#define NSH_LEISTE_SEITE {LEISTE_SEITE}\n#define NSH_GESENKT_SEITE {GESENKT_SEITE}          // je Sprache „Ein/Aus“ und „Aufwärmen“, wie NSH_HAUPT_ORT\n#define NSH_LEISTE_Y {LEISTE_Y}              // Ort auf der Hauptseite\n#define NSH_LEISTE_H {LEISTE_H}\n\n"
             "// Tasten von „Rezept“ in ihren Zuständen: je Zustand eine Seite, je Sprache ein Streifen, untereinander\n"
             f"#define NSH_KNOPF_SEITE {KNOPF_SEITE}\n#define NSH_KNOPF_H {KNOPF_H}\n"
             f"typedef enum {{ {', '.join('NSH_K_' + z.upper() for z in KNOEPFE)} }} nsh_knopf_t;\n"
@@ -485,7 +475,8 @@ def masse(cfg: dict) -> str:
             f"typedef enum {{ {', '.join('NSH_BR_' + z.upper() for z in BRAU)}, NSH_BR_N }} nsh_brau_t;\n"
             f"#define NSH_BRAU_SEITE {BRAU_SEITE}\n#define NSH_BRAU_BILD {BRAU_BILD}\n#define NSH_BRAU_TEXTE {{{', '.join(map(str, BRAU_TEXTE))}}}\n"
             f"#define NSH_BRAU_H {BRAU_H}\n#define NSH_BRAU_JE {BRAU_JE}\n"
-            f"#define NSH_BRAU_START_B {BRAU_START_B}\n#define NSH_BRAU_START_H {BRAU_START_H}\n#define NSH_BRAU_START_AB {BRAU_START_AB}\n"
+            f"#define NSH_HAUPT_X {HAUPT_X}\n#define NSH_HAUPT_Y {HAUPT_Y}\n#define NSH_HAUPT_B {HAUPT_B}\n#define NSH_HAUPT_H {HAUPT_H}\n"
+            f"#define NSH_HAUPT_ORT {{{', '.join(f'{{{a}, {b}}}' for a, b in HAUPT_ORT)}}}      // je Sprache Seite und y\n"
             f"#define NSH_BRAU_ZAHL {BRAU_ZAHL}\n#define NSH_BRAU_ZAHL_B {BRAU_ZAHL_B}\n#define NSH_BRAU_ZAHL_H {BRAU_ZAHL_H}\n"
             f"#define NSH_BRAU_ZAHL_JE {BRAU_ZAHL_JE}\n#define NSH_BRAU_ZAHL_LINIE {BRAU_ZAHL_LINIE}\n#define NSH_BRAU_ZEICHEN \"{BRAU_ZEICHEN}\"\n"
             f"static const nsh_glyphe_t NSH_BRAU_ZIFFER[{len(BRAU_ZEICHEN)}] = {{"

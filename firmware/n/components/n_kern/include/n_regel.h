@@ -169,6 +169,9 @@ typedef struct n_regel {
     bool licht_offen;              // ebenso für RR_B_ANZEIGE_LICHT
     uint32_t licht_job;
     int64_t licht_ab_ms;
+    bool schoner_offen;            // ebenso für RR_B_ANZEIGE_SCHONER
+    uint32_t schoner_job;
+    int64_t schoner_ab_ms;
     int64_t anz_roh_ms;            // letzte RR_ANZ_ROH mit Daten, 0 = kein Roh-Modus: Solange lehnt der Chip Befehle ab
     bool befehle_halten;           // n_sprache.c hat den Roh-Modus: Befehle warten auf dessen Ende, statt abgelehnt zu werden
     // ---- Ab hier lässt n_regel_neu_beginnen alles stehen (senden ist das erste Feld davon): was von außen gesetzt wird und was
@@ -185,6 +188,7 @@ typedef struct n_regel {
     struct { nrg_zusatz_fn f; void *ctx; } zusatz[NRG_ZUSATZ];
     int8_t kalender_soll;          // -1 = nicht gesetzt
     int32_t licht_soll;            // arg von RR_B_ANZEIGE_LICHT, -1 = nicht gesetzt
+    int32_t schoner_soll;          // arg von RR_B_ANZEIGE_SCHONER, -1 = nicht gesetzt
     bool abbild_da;                // ein STM32-Abbild ist in die Firmware eingebettet
     uint32_t abbild_groesse, abbild_crc;   // Größe und CRC32 (IEEE) des eingebetteten Abbilds
     // Vorbrühen beim geführten Rückspülen (n_spuelen.c): an der Platine aus, nach außen gilt der Wunsch
@@ -271,6 +275,8 @@ void n_regel_kalender(n_regel_t *r, bool an);
 // Helligkeit des Displays und Status-LED (RR_B_ANZEIGE_LICHT, arg wie in rr_protokoll.h). n_regel schickt ihn bei jeder Änderung,
 // nach jedem Verbinden und wenn das Display neu da ist, nur an die Originalplatine ab fw_version RR_ANZ_LICHT_AB.
 void n_regel_licht(n_regel_t *r, int32_t arg);
+// Abdunkeln des großen Displays (RR_B_ANZEIGE_SCHONER), ebenso, ab fw_version RR_SCHONER_AB
+void n_regel_schoner(n_regel_t *r, int32_t arg);
 // Gemessene Taktabweichung ausgleichen: schreibt den Vorschlag (ntk_ergebnis) nach takt_korrektur. Nur auf Befehl des
 // Benutzers rufen. Rückgabe wie n_regel_einst_schreiben, 0 auch, wenn nichts Verlässliches gemessen oder nichts nötig ist. Wirkt nach RR_B_NEUSTART.
 uint32_t n_regel_takt_uebernehmen(n_regel_t *r, uint32_t absicht);

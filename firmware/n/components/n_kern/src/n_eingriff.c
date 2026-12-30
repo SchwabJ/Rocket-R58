@@ -235,7 +235,8 @@ void nei_abgelehnt(n_kern_t *k, const nrg_job_t *j)
     // Uhr, Kalender, Licht und Seiten lehnt die Platine im gewöhnlichen Ablauf ab, der ESP wiederholt sie selbst. Den Stopp bei
     // Zielgewicht meldet n_diag
     if (j->art == NRG_A_BEFEHL && (j->befehl == RR_B_ZEIT || j->befehl == RR_B_ORTSZEIT || j->befehl == RR_B_ANZEIGE_SEITE ||
-                                   j->befehl == RR_B_ANZEIGE_KALENDER || j->befehl == RR_B_ANZEIGE_LICHT || j->befehl == RR_B_BEZUG_STOP))
+                                   j->befehl == RR_B_ANZEIGE_KALENDER || j->befehl == RR_B_ANZEIGE_LICHT ||
+                                   j->befehl == RR_B_ANZEIGE_SCHONER || j->befehl == RR_B_BEZUG_STOP))
         return;
     const bool befehl = j->art == NRG_A_BEFEHL;
     char was[48], t[160];

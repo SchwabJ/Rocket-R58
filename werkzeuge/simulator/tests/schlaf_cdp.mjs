@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 const [url, chrome, profil, seiten] = process.argv.slice(2);
 const SCHLAF = 1200;
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "about:blank"], { stdio: "ignore" });
 let ws;
 try {

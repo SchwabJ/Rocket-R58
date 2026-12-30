@@ -23,7 +23,7 @@ _SOFTWARE = {"geraet": int, "laeuft": dict, "laeuft.version": str, "laeuft.crc":
              "lauf.prozent": int, "lauf.text": str, "lauf.fehler": str, "lauf.seit_s": int, "letztes": dict, "update.grund": str, "cnp.grund": str}
 _CNP = {"chip": str, "sdid": str, "gesperrt": bool, "software": str, "schutz": dict, "text": str, "zeit": int}
 _DIAGNOSE = {"laufzeit_s": int, "reset": dict, "reset.grund_text": str, "takt": dict, "takt.abweichung_promille": int, "takt.vorschlag": int,
-             "display": dict, "display.seite": int, "fuehler": list, "fuehler.grad": float, "sonde": dict, "hebel": bool, "tank": str,
+             "display": dict, "display.seite": int, "fuehler": list, "fuehler.grad": float, "sonde": dict, "hebel": bool, "tank": str, "leck": str,
              "ausgaenge": dict, "speicher": dict}
 _LERNEN = {"laeuft": dict, "kessel.grund": str, "kessel.modell": dict, "kessel.alt": list, "kessel.wartet": list}
 NULL = {"GET platine/software": _SOFTWARE, "GET platine/cnp": _CNP, "GET platine/diagnose": _DIAGNOSE,
@@ -381,7 +381,7 @@ class Cnp(Basis):
 
 class FehlerUndService(Basis):
     def test_jeder_fehler(self):
-        alle = [n for n in range(1, 28) if n not in (3, 14, 15, 16, 17, 18, 23, 24, 26, 27)] + list(range(101, 108))
+        alle = [n for n in range(1, 28) if n not in (3, 15, 16, 17, 18, 23, 24, 26, 27)] + list(range(101, 108))
         for nr in alle:
             if nr in HINWEIS or nr > 100:
                 continue

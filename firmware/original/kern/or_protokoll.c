@@ -44,14 +44,15 @@ static uint8_t befehl_gemerkt, befehl_folge, befehl_nr, befehl_ergebnis;   // zu
 static int32_t befehl_arg;
 static uint16_t befehl_ms;
 
+#ifndef __SDCC                                // für den Chip in or_rechnen.c
 uint16_t or_crc16(uint16_t crc, uint8_t b)   // CRC-16/CCITT-FALSE, ein Byte ohne Tabelle und ohne Bitschleife
 {
-    // In einzelnen Bytes: halb so viele Takte wie mit 16 Bit, und das läuft für jedes Byte in beide Richtungen
     uint8_t x = (uint8_t)((uint8_t)(crc >> 8) ^ b), h;
     x ^= (uint8_t)(x >> 4);
     h = (uint8_t)((uint8_t)crc ^ (uint8_t)(x << 4) ^ (uint8_t)(x >> 3));
     return (uint16_t)((uint16_t)h << 8) | (uint8_t)((uint8_t)(x << 5) ^ x);
 }
+#endif
 
 void or_protokoll_init(uint8_t reset_ursache)
 {
@@ -241,8 +242,8 @@ static uint8_t status_senden(void)            // 58 Byte, Reihenfolge wie rr_pac
     w8(or_hebel ? 1u << RR_I_HEBEL : 0);
     w8(0);                                    // Netzseite: gibt es hier nicht
     w8(or_sonde[0]);
-    w8(or_sonde[1]);
-    w8(RR_S_AUS);                             // Lecksensor
+    w8(or_tank_an == OR_TANK_WASSER ? or_sonde[1] : RR_S_AUS);
+    w8(or_tank_an == OR_TANK_LECK ? or_sonde[1] : RR_S_AUS);   // Lecksensor: dieselbe Sonde bei Festwasser
     w16_ungueltig(3);                         // Drücke
     w16(RR_U16_UNGUELTIG);                    // Gesamtstrom
     w16(or_shot_ds);
@@ -288,17 +289,21 @@ static void anz_roh_senden(void)              // Roh-Modus: alles, was seit dem 
     ende();
 }
 
-static void pd_senden(int32_t x) { w16((uint16_t)(or_klemmen(x, 30000000L) / 10000)); }   // 0,1 %, auf ±300 % begrenzt
+static void pd_senden(const int32_t *p)       // 0,1 %, auf ±300 % begrenzt
+{
+    or_laden(p);
+    or_klemmen(30000000L);
+    w16((uint16_t)(or_x / 10000));
+}
 static void ohm_senden(uint8_t k)
 {
     w32(or_ohm(or_t_ok[k] ? or_adc_f[k] : or_ein.adc[k]));
 }
-static void pid_senden(uint8_t k) OR_STAPEL
+static void pid_senden(const or_pid_t *p) OR_STAPEL
 {
-    pd_senden(or_pid_p[k]);
-    w16((uint16_t)(or_pid_i[k] / 100000L));
-    pd_senden(or_pid_d[k]);
-    w16(k == KAFFEE ? (uint16_t)or_pid_vor * 10u : 0);
+    pd_senden(&p->p);
+    w16((uint16_t)(p->i / 100000L));
+    pd_senden(&p->d);
 }
 
 static uint8_t roh_senden(void)               // 70 Byte, Reihenfolge wie rr_pack_roh()
@@ -316,9 +321,10 @@ static uint8_t roh_senden(void)               // 70 Byte, Reihenfolge wie rr_pac
     w8(0x80);
     w8(or_ein.hebel ? 1 : 0);
     w0(2);                                    // Leck
-    pid_senden(KAFFEE);
-    pid_senden(DAMPF);
-    w0(9);                                    // Selbstabstimmung und Einrichtung: gibt es hier nicht
+    pid_senden(&or_pid[KAFFEE]);
+    w16((uint16_t)or_pid_vor * 10u);
+    pid_senden(&or_pid[DAMPF]);
+    w0(2 + 9);                                   // Selbstabstimmung und Einrichtung: gibt es hier nicht
     ende();
     return 1;
 }

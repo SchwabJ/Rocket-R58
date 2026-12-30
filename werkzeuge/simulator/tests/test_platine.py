@@ -8,7 +8,7 @@ import unittest
 
 import hilfe
 from kern import N, NUR_ORIGINALSOFTWARE, PLATINE_LEER
-from regel import Regel
+from regel import Regel, Z
 
 START = 1796805720000
 WURZEL = hilfe.SIM.parent.parent
@@ -116,9 +116,24 @@ class Platine(unittest.TestCase):
             self.assertIn(i, o.werte)
             self.assertIsNone(e.werte[i]["wert"], i)
 
+    def test_lecksensor_ab_1_21(self):
+        """Die Tanksonde als Lecksensor: nur bei Festwasser und eingeschaltet (or_kern.c, sonden_100ms)."""
+        for quelle, an, aktiv, leck in ((0, 0, False, "aus"), (0, 1, False, "trocken"), (0, 1, True, "nass"), (1, 1, False, "aus")):
+            r = Regel("bereit", 1.0, geraet="originalplatine")
+            self.assertIn("leck_an", r.kennt)
+            self.assertNotIn("leck_trocken", r.kennt)
+            r.einst.update(wasserquelle=quelle, leck_an=an)
+            if aktiv:
+                r._sim({"fehler": 14})
+                self.assertEqual(r.zustand, Z["fehler"])
+            self.assertEqual(r.json()["sonden"]["leck"], leck, (quelle, an, aktiv))
+            self.assertEqual(r.json()["sonden"]["tank"], "nass" if quelle else "aus")
+
     def test_fehlerzaehler_ohne_lecksensor(self):
-        for art, da in (("originalplatine", False), ("ersatzplatine", True)):
-            d = Regel("bereit", 1.0, geraet=art).api("GET", "regel/diagnose", {}, None, "web", None)[1]
+        for art, an, da in (("originalplatine", 0, False), ("originalplatine", 1, True), ("ersatzplatine", 0, True)):
+            r = Regel("bereit", 1.0, geraet=art)
+            r.einst["leck_an"] = an
+            d = r.api("GET", "regel/diagnose", {}, None, "web", None)[1]
             self.assertEqual(da, 14 in [f["nr"] for f in d["fehler"]], art)
             self.assertIn(5, [f["nr"] for f in d["fehler"]])
 

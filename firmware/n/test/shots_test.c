@@ -23,6 +23,7 @@ static int n_rez, n_shot, speichern_st = 201, speichern_n, verwendet, standard_i
 static bool liste_kaputt, ist_aktiv = true, ist_standard = true, geht = true, ohne_rezept;
 static uint8_t rez_ende = 1;
 static uint16_t shot_dg = 361, shot_dosis = 180;
+static uint8_t shot_hinweis;
 static const char *name_1 = "Äthiopien";
 
 static nsh_lage_t L;
@@ -76,7 +77,7 @@ static bool shot(void *c, uint32_t nr, nsh_shot_t *s)
 {
     (void)c;
     memset(s, 0, sizeof *s);
-    s->uhr = true, s->tag = 1, s->monat = 2, s->stunde = 3, s->minute = 4, s->dauer_s = 27, s->kaffee = 93, s->sterne = 3, s->dg = shot_dg, s->dosis_dg = shot_dosis;
+    s->uhr = true, s->tag = 1, s->monat = 2, s->stunde = 3, s->minute = 4, s->dauer_s = 27, s->kaffee = 93, s->sterne = 3, s->dg = shot_dg, s->dosis_dg = shot_dosis, s->hinweis = shot_hinweis;
     if (speichern_n) snprintf(s->gespeichert, sizeof s->gespeichert, "Shot 01.02 03:04");
     (void)nr;
     return true;
@@ -336,6 +337,71 @@ static const char *d_status(void)
     if (!t[0]) snprintf(t, sizeof t, "%s", D_LIES(NSH_GOLD, 226));
     return t;
 }
+// ------------------------------------------------------------------ Eigener Name der Waage unter der Tasse auf „Geräte“ (55)
+// Zeichen beider Blöcke in der Reihenfolge der Pakete, ohne Leerzeichen (die haben keines)
+static const char *geraet_name(void)
+{
+    static char t[24];
+    uint16_t w[2 + 30 * NSH_BL_GERAET] = {0};
+    for (int i = 0; i < NSH_BL_GERAET; i++) nsh_werte(&S, &L, (nsh_block_t)(NSH_B_GERAET_TEXT + i), i ? &w[2 + 30 * i] : w);
+    int n = 0, ende = 0;
+    for (int i = 0; i < 10 * NSH_BL_GERAET; i++) {
+        const int x = w[2 + 3 * i], y = w[3 + 3 * i], k = w[4 + 3 * i];
+        if (!k) continue;
+        const nsh_glyphe_t *g = &NSH_GLYPHE[(k - 1) % 224];
+        PRUEFE(w[0] == 0x1707 && w[1] == 10 * NSH_BL_GERAET && (k - 1) / 224 == NSH_TEXT && y - g->dy == 238 && x >= ende && x + g->b <= 243,
+               "Zeichen %d bei %d, %d", (k - 1) % 224 + 0x20, x, y);
+        ende = x + g->b;
+        t[n++] = (char)((k - 1) % 224 + 0x20);
+    }
+    t[n] = 0;
+    return t;
+}
+static bool geraet_leer(void)
+{
+    uint16_t w[2 + 30 * NSH_BL_GERAET] = {0}, deck[NSH_WORTE_NEU] = {0};
+    for (int i = 0; i < NSH_BL_GERAET; i++) nsh_werte(&S, &L, (nsh_block_t)(NSH_B_GERAET_TEXT + i), i ? &w[2 + 30 * i] : w);
+    nsh_werte(&S, &L, NSH_B_GERAET, deck);
+    for (size_t i = 0; i < sizeof w / sizeof *w; i++) if (w[i]) return false;
+    for (int i = 0; i < NSH_WORTE_NEU; i++) if (deck[i]) return false;
+    return true;
+}
+static void test_geraet(void)
+{
+    const nsh_lage_t l_vorher = L;
+    const uint8_t seite = U.seite;
+    U.seite = 55;
+    L.waage_name[0] = 0;
+    nsh_takt(&S, &U);
+    PRUEFE(geraet_leer(), "ohne eigenen Namen gilt der Text des Seitenbilds");
+    snprintf(L.waage_name, sizeof L.waage_name, "%s", "Küchen Ösi");
+    for (int sprache = 0; sprache < 5; sprache++) {
+        L.sprache = (uint8_t)sprache;
+        nsh_takt(&S, &U);
+        PRUEFE(!strcmp(geraet_name(), "K\xfc" "chen\xd6si"), "Sprache %d: „%s“", sprache, geraet_name());
+    }
+    // Deckend: der feste Text darunter ist weg, der Schalter rechts und die Linie darunter bleiben
+    const uint16_t soll[NSH_WORTE_NEU] = {0x0006, 1, NSH_WAAGE_SEITE + 1, 0, 0, 227, 27, 16, 219, 0xFF00};
+    uint16_t deck[NSH_WORTE_NEU] = {0};
+    nsh_werte(&S, &L, NSH_B_GERAET, deck);
+    PRUEFE(!memcmp(deck, soll, sizeof soll), "Deckfläche %u %u %u", deck[0], deck[1], deck[2]);
+    snprintf(L.waage_name, sizeof L.waage_name, "%s", "WWWWWWWWWWWWWWWW");
+    nsh_takt(&S, &U);
+    const char *t = geraet_name();
+    PRUEFE(strlen(t) > 6 && !strcmp(t + strlen(t) - 3, "..."), "zu breit endet mit Punkten: „%s“", t);
+    snprintf(L.waage_name, sizeof L.waage_name, "%s", "iiiiiiiiiiiiiiii");
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(geraet_name(), "iiiiiiiiiiiiiiii"), "16 schmale Zeichen ganz: „%s“", geraet_name());
+    snprintf(L.waage_name, sizeof L.waage_name, "%s", "Ei");
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(geraet_name(), "Ei"), "kein Rest vom längeren: „%s“", geraet_name());
+    L.waage_name[0] = 0;
+    nsh_takt(&S, &U);
+    PRUEFE(geraet_leer(), "gelöscht: wieder der Text des Seitenbilds");
+    L = l_vorher;
+    U.seite = seite;
+}
+
 static void test_dosis(void)
 {
     const nsh_lage_t l_vorher = L;
@@ -439,23 +505,33 @@ static void test_dosis(void)
 
 // Geführter Kaffee: immer eine Anweisung, darunter was gilt. Die Bilder und großen Ziffern sind Ausschnitte der Quellseiten
 static uint16_t br_bild(int i) { return S.br_bild[i]; }
+// Immer vier Ausschnitte: Zehntel, Einer, Zehner (unter 10 g die leere Zelle), Komma. Jede Stelle bleibt an ihrem Platz
 static const char *br_zahl(void)
 {
     static char t[8];
-    int n = 0, frei = 0;
+    static const int PLATZ[4][2] = {{179, 241}, {96, 158}, {34, 96}, {158, 179}}, STELLE[4] = {3, 1, 0, 2};
     const int k = wort(NSH_B_BRAU_ZAHL, 1);
-    PRUEFE(k <= 4 && wort(NSH_B_BRAU_ZAHL, 0) == (k ? NSH_G_KOPIE : 0) && wort(NSH_B_BRAU_ZAHL, 2 + 7 * k) == (k ? 0xFF00 : 0), "%d Ziffern", k);
+    if (wort(NSH_B_BRAU_ZAHL, 2) == NSH_WAAGE_SEITE + 2) return "";       // dort stehen − und +
+    PRUEFE((!k || k == 4) && wort(NSH_B_BRAU_ZAHL, 0) == (k ? NSH_G_KOPIE : 0) && wort(NSH_B_BRAU_ZAHL, 2 + 7 * k) == (k ? 0xFF00 : 0), "%d Ziffern", k);
+    char u[5] = "";
     for (int i = 0; i < k; i++) {
         uint16_t p[7];
         for (int j = 0; j < 7; j++) p[j] = wort(NSH_B_BRAU_ZAHL, 2 + 7 * i + j);
         const int z = p[1] / NSH_BRAU_ZAHL_B + NSH_BRAU_ZAHL_JE * (p[2] / NSH_BRAU_ZAHL_H);
-        PRUEFE(p[0] == NSH_BRAU_ZAHL && z < 12 && p[3] - p[1] + 1 == NSH_BRAU_ZIFFER[z].b && p[5] >= frei && p[5] + p[3] - p[1] < 300 && p[6] >= 64 && p[6] + p[4] - p[2] < 210,
-               "Ziffer %d: %d–%d nach %d, %d", z, p[1], p[3], p[5], p[6]);
-        frei = p[5] + p[3] - p[1] + 1;
-        t[n++] = NSH_BRAU_ZEICHEN[z];
+        PRUEFE(p[0] == NSH_BRAU_ZAHL && z < 13 && p[3] - p[1] + 1 == (z < 12 ? NSH_BRAU_ZIFFER[z].b : 62) && p[5] >= PLATZ[i][0] && p[5] + p[3] - p[1] < PLATZ[i][1] &&
+               p[6] >= 64 && p[6] + p[4] - p[2] < 210, "Ziffer %d: %d–%d nach %d, %d", z, p[1], p[3], p[5], p[6]);
+        PRUEFE(z < 12 || i == 2, "leer ist nur der Zehner");
+        u[STELLE[i]] = (NSH_BRAU_ZEICHEN " ")[z];
     }
-    t[n] = 0;
+    strcpy(t, u[0] == ' ' ? u + 1 : u);
     return t;
+}
+// − und + mittig über „Weiter“, unter ihnen die Tasten 187 (x 20–127) und 188 (192–299) der Liste, y 380–427
+static bool br_wahl(bool zahl)
+{
+    uint16_t p[7];
+    for (int j = 0; j < 7; j++) p[j] = zahl ? br_bild(16 + j) : wort(NSH_B_BRAU_ZAHL, 2 + j);
+    return p[0] == NSH_WAAGE_SEITE + 2 && p[1] == 156 && p[2] == 0 && p[3] == 299 && p[4] == 43 && p[5] == 88 && p[6] == 374;
 }
 #define BR(stil, y) x_lies(NSH_B_LISTE, NSH_BL_BRAU, stil, y)
 static void test_brauen(void)
@@ -475,12 +551,12 @@ static void test_brauen(void)
     for (int sp = 0; sp < 5; sp++) {
         L.sprache = (uint8_t)sp;
         for (int i = 0; i < 8; i++) {
-            *x = (nsh_brauen_t){.stand = F[i].stand, .zu = F[i].zu, .soll_dg = 180, .raus_dg = 360, .netto_dg = 121, .name = "Doppelauslauf 58"};
+            *x = (nsh_brauen_t){.stand = F[i].stand, .zu = F[i].zu, .soll_dg = 180, .raus_dg = 360, .netto_dg = 121, .name = "Doppelauslauf 58", .frei = F[i].stand != NBR_HEBEL && (F[i].stand != NBR_WIEGEN || F[i].zu)};
             nsh_brauen(&S, &L, true);
             const char *k = BR(NSH_GRAU, 224);
             PRUEFE(!strcmp(k, sp == 2 ? F[i].klein : k) && !k[0] == !F[i].klein[0] && !strstr(k, "...") && (!k[0] || (w_links >= 20 && w_rechts <= 300 && abs(w_links + w_rechts - 320) <= 5)), "%d, %d: „%s“", sp, i, k);
-            const bool zahl = F[i].stand == NBR_WIEGEN, knopf = F[i].stand == NBR_FEHLT;
-            PRUEFE(br_bild(0) == NSH_G_KOPIE && br_bild(1) == (zahl ? 2 : knopf ? 4 : 3) && br_bild(2) == NSH_BRAU_SEITE && br_bild(6) == 479, "%d, %d: %d Kopien", sp, i, br_bild(1));
+            const bool zahl = F[i].stand == NBR_WIEGEN, knopf = x->frei;
+            PRUEFE(br_bild(0) == NSH_G_KOPIE && br_bild(1) == (zahl ? 2 + 2 * knopf : 3 + knopf) && br_bild(2) == NSH_BRAU_SEITE && br_bild(6) == 479, "%d, %d: %d Kopien", sp, i, br_bild(1));
             PRUEFE(zahl || (br_bild(9) == F[i].seite && br_bild(11) == F[i].oben && br_bild(15) == 56), "Bild %d", i);
             const int t = zahl ? 9 : 16;
             PRUEFE(br_bild(t + 4) - br_bild(t + 2) == 39 && br_bild(t + 6) == 239, "Streifen %d", i);
@@ -488,35 +564,65 @@ static void test_brauen(void)
             for (int j = 0; j < sp * 8 + i; j++) PRUEFE(texte[j / 8][j % 8] != texte[sp][i], "Streifen %d wie %d", sp * 8 + i, j);
             PRUEFE(!knopf || (br_bild(23) == NSH_SPUEL_KNOPF && br_bild(25) == 48 * (2 * sp + 1) && br_bild(29) == 424), "„Weiter“");
             PRUEFE(!strcmp(br_zahl(), zahl ? sp == 1 ? "12.1" : "12,1" : "") && !strcmp(BR(4, 176), zahl ? "g" : ""), "Zahl „%s“", br_zahl());
-            PRUEFE(!strcmp(BR(NSH_GRAU, 326), "18 g") && w_rechts <= 300 && !strcmp(BR(NSH_GRAU, 374), "36 g"), "Rezept „%s“", BR(NSH_GRAU, 326));
-            PRUEFE(strstr(BR(NSH_TEXT, 326), "Doppel") && w_links >= 19 && w_rechts < 255 && BR(NSH_TEXT, 374)[0], "„%s“ bis %d", BR(NSH_TEXT, 326), w_rechts);
+            PRUEFE(!strcmp(BR(NSH_GRAU, 330), "18 g") && w_rechts <= 300 && !strcmp(BR(NSH_GRAU, 368), "36 g"), "Rezept „%s“", BR(NSH_GRAU, 330));
+            PRUEFE(!strstr(BR(NSH_TEXT, 330), "Doppel") == zahl && (!zahl || !strstr(BR(NSH_TEXT, 330), "...")) && w_links >= 19 && w_rechts < 255 && BR(NSH_TEXT, 368)[0], "„%s“ bis %d", BR(NSH_TEXT, 330), w_rechts);
             PRUEFE(w_pakete < 10 * NSH_BL_BRAU, "%d Zeichen", w_pakete);
+            const char *m = BR(NSH_GRAU, 404);        // zwischen − (88–123) und + (196–231)
+            PRUEFE(!m[0] == !knopf && !strstr(m, "...") && (!knopf || (w_links > 125 && w_rechts < 195)), "Mitte „%s“ %d–%d", m, w_links, w_rechts);
+            PRUEFE(!knopf || br_wahl(zahl), "− und +");
+            // Akku der Waage fast leer: eine Zeile ganz unten, die Anweisung bleibt. Wo „Weiter“ steht, gibt es sie nicht
+            PRUEFE(!BR(NSH_GOLD, 452)[0], "ohne Warnung nichts");
+            char vorher[64];
+            strcpy(vorher, BR(NSH_GRAU, 224));
+            x->akku = true, strcpy(x->name, "iiiiiiiiiiiiiiii");
+            nsh_brauen(&S, &L, true);
+            const char *a = BR(NSH_GOLD, 452);
+            PRUEFE(!a[0] == knopf && !strstr(a, "...") && (knopf || (w_links >= 20 && w_rechts <= 300 && abs(w_links + w_rechts - 320) <= 5)), "%d, %d: „%s“ %d–%d", sp, i, a, w_links, w_rechts);
+            PRUEFE(sp != 2 || knopf || !strcmp(a, "Akku der Waage fast leer"), "„%s“", a);
+            PRUEFE(!strcmp(BR(NSH_GRAU, 224), vorher) && w_pakete < 10 * NSH_BL_BRAU, "%d Zeichen", w_pakete);
         }
     }
-    // Es läuft mit, sobald es passen kann, und steht dann fest
+    // Oben die Menge des Rezepts, das Ziel läuft mit, sobald es passen kann. Gewogen kommt der nächste Schritt dazu, die Zahl bleibt
     L.sprache = 2;
     *x = (nsh_brauen_t){.stand = NBR_WIEGEN, .soll_dg = 180, .raus_dg = 360, .netto_dg = 175, .passt = true};
     nsh_brauen(&S, &L, true);
-    PRUEFE(!strcmp(br_zahl(), "17,5") && !strcmp(BR(NSH_GOLD, 326), "17,5 g") && !strcmp(BR(NSH_GOLD, 374), "35 g") && !strcmp(BR(NSH_TEXT, 326), "Kaffee"), "„%s“", BR(NSH_GOLD, 374));
-    x->stand = NBR_HEBEL, x->gewogen = true, x->dosis_dg = 175, x->ziel_dg = 350, x->netto_dg = 0, strcpy(x->name, "Bodenlos");
+    PRUEFE(!strcmp(br_zahl(), "17,5") && !strcmp(BR(NSH_GRAU, 330), "18 g") && !strcmp(BR(NSH_GOLD, 368), "35 g") && !strcmp(BR(NSH_TEXT, 330), "Kaffee laut Rezept") && !BR(NSH_GRAU, 224)[0], "„%s“", BR(NSH_GOLD, 368));
+    x->gewogen = true, x->dosis_dg = 175, x->ziel_dg = 350;
     nsh_brauen(&S, &L, true);
-    PRUEFE(!strcmp(BR(NSH_GOLD, 326), "17,5 g") && !strcmp(BR(NSH_GOLD, 374), "35 g") && !strcmp(BR(NSH_TEXT, 326), "Kaffee \xB7 Bodenlos"), "„%s“", BR(NSH_TEXT, 326));
+    PRUEFE(!strcmp(br_zahl(), "17,5") && !strcmp(BR(NSH_GOLD, 368), "35 g") && !strcmp(BR(NSH_GRAU, 224), "Tampern und einspannen"), "„%s“", BR(NSH_GRAU, 224));
+    x->zu = 1, x->passt = false, x->netto_dg = 250;
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(BR(NSH_GRAU, 224), "Etwas herausnehmen"), "„%s“", BR(NSH_GRAU, 224));
+    x->zu = 0, x->netto_dg = 98;
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(br_zahl(), "9,8"), "„%s“", br_zahl());
+    x->stand = NBR_HEBEL, x->netto_dg = 0, strcpy(x->name, "Bodenlos");
+    nsh_brauen(&S, &L, true);
+    PRUEFE(!strcmp(BR(NSH_GOLD, 330), "17,5 g") && !strcmp(BR(NSH_GOLD, 368), "35 g") && !strcmp(BR(NSH_TEXT, 330), "Kaffee \xB7 Bodenlos"), "„%s“", BR(NSH_TEXT, 330));
     x->stand = NBR_WIEGEN, x->gewogen = false, x->netto_dg = 1234;
     nsh_brauen(&S, &L, true);
     PRUEFE(!strcmp(br_zahl(), "99,9"), "„%s“", br_zahl());
+    // Von Hand eingestellt: golden wie gewogen, auch wenn daneben ein unpassendes Gewicht steht
+    for (int zahl = 0; zahl < 2; zahl++) {
+        *x = (nsh_brauen_t){.stand = zahl ? NBR_WIEGEN : NBR_MAHLEN, .zu = zahl ? -1 : 0, .frei = true, .hand = true, .soll_dg = 180, .raus_dg = 360, .netto_dg = 98, .dosis_dg = 175, .ziel_dg = 350};
+        nsh_brauen(&S, &L, true);
+        PRUEFE(!strcmp(BR(NSH_GOLD, 330), "17,5 g") && !strcmp(BR(NSH_GOLD, 368), "35 g") && !strcmp(BR(NSH_TEXT, 330), "Kaffee"), "%d „%s“", zahl, BR(NSH_TEXT, 330));
+    }
+    *x = (nsh_brauen_t){.stand = NBR_WIEGEN, .soll_dg = 180, .raus_dg = 360, .netto_dg = 1234};
+    nsh_brauen(&S, &L, true);
     // Zu Ende: Das Letzte bleibt, bis die Seite wechselt. Danach ist alles wie vorher
     *x = (nsh_brauen_t){0};
     nsh_brauen(&S, &L, true);
     PRUEFE(!strcmp(br_zahl(), "99,9"), "bleibt stehen");
     nsh_brauen(&S, &L, false);
     PRUEFE(!wort(NSH_B_BRAU_ZAHL, 0) && !wort(NSH_B_BRAU_ZAHL, 1) && ZEILE(0)[0], "die Liste steht wieder da");
-    // „Start“ neben KAFFEE, mit und ohne „Shots“ in der Leiste
+    // „Ein/Aus“ und „Start“ unten auf der Hauptseite, mit und ohne „Shots“ in der Leiste
     for (int sp = 0; sp < 5; sp++) {
         for (int mit = 0; mit < 2; mit++) {
             L.sprache = (uint8_t)sp, L.taste = mit, L.gesenkt = false, x->start = true;
             const int p = 2 + 7 * mit;
-            PRUEFE(wort(NSH_B_LEISTE, 0) == NSH_G_KOPIE && wort(NSH_B_LEISTE, 1) == 1 + mit && wort(NSH_B_LEISTE, p) == NSH_BRAU_BILD && wort(NSH_B_LEISTE, p + 1) == sp % 3 * 96 &&
-                       wort(NSH_B_LEISTE, p + 2) == 320 + sp / 3 * 40 && wort(NSH_B_LEISTE, p + 5) == 204 && wort(NSH_B_LEISTE, p + 7) == 0xFF00, "Start, Sprache %d", sp);
+            PRUEFE(wort(NSH_B_LEISTE, 0) == NSH_G_KOPIE && wort(NSH_B_LEISTE, 1) == 1 + mit && wort(NSH_B_LEISTE, p) == (sp < 2 ? NSH_BRAU_BILD : NSH_BRAU_ZAHL) && wort(NSH_B_LEISTE, p + 1) == 20 &&
+                       wort(NSH_B_LEISTE, p + 2) == (sp < 2 ? 320 + 56 * sp : 288 + 56 * (sp - 2)) && wort(NSH_B_LEISTE, p + 5) == 20 && wort(NSH_B_LEISTE, p + 6) == 348 && wort(NSH_B_LEISTE, p + 7) == 0xFF00, "Start, Sprache %d", sp);
             x->start = false;
             PRUEFE(wort(NSH_B_LEISTE, 1) == mit, "noch nicht");
         }
@@ -677,6 +783,25 @@ static void test_waage(void)
     nsh_takt(&S, &U);
     w_taste(NSH_T_AUTOMATIK);
     PRUEFE(hand_n == 1, "nach dem Bezug schaltet nichts mehr");
+    // Was beim nächsten Kaffee zu ändern ist, steht danach an der Stelle des Zeitziels. Ganz, in jeder Sprache, und nie im Bezug
+    static const char *const H[4][5] = {{"Macina pi\xF9 fine", "Grind finer", "Feiner mahlen", "Moudre plus fin", "Mal finare"},
+                                        {"Macina pi\xF9 grosso", "Grind coarser", "Gr\xF6" "ber mahlen", "Moudre plus gros", "Mal gr\xF6vre"},
+                                        {"Pi\xF9 caff\xE8", "More coffee", "Mehr Kaffeemehl", "Plus de caf\xE9", "Mer kaffe"},
+                                        {"Meno caff\xE8", "Less coffee", "Weniger Kaffeemehl", "Moins de caf\xE9", "Mindre kaffe"}};
+    for (uint8_t h = 1; h <= 4; h++) {
+        for (uint8_t sp = 0; sp < 5; sp++) {
+            L.sprache = sp, w->hinweis = h, w->ziel_dg = 385, w->netto_dg = 391;
+            nsh_takt(&S, &U);
+            PRUEFE(!strcmp(w_lies(NSH_GOLD, 173), H[h - 1][sp]), "Hinweis %u, Sprache %u „%s“", h, sp, w_lies(NSH_GOLD, 173));
+            PRUEFE(strlen(w_lies(NSH_GRAU, 173)) == 7, "nur das Verhältnis daneben „%s“", w_lies(NSH_GRAU, 173));
+        }
+    }
+    w->bezug = true, L.sprache = 2;
+    nsh_takt(&S, &U);
+    PRUEFE(!w_lies(NSH_GOLD, 173)[0] && strstr(w_lies(NSH_GRAU, 173), "Ziel"), "im Bezug gilt der alte Hinweis nicht");
+    w->bezug = false, w->hinweis = 0;
+    nsh_takt(&S, &U);
+    PRUEFE(!w_lies(NSH_GOLD, 173)[0] && strstr(w_lies(NSH_GRAU, 173), "Ziel"), "nichts zu ändern");
     test_waage_kommt_spaet(w);
     *w = (nsh_waage_t){.da = true, .bereit = true, .misst = true, .bezug = true, .art = 3, .ziel_dg = 285, .dosis_dg = 150, .zeit_s = 24, .netto_dg = 291, .tasten = true, .ende_s = 35};
     for (uint8_t sp = 0; sp < 7; sp++) {
@@ -738,14 +863,16 @@ int main(void)
         const unsigned oben = s < 5 ? 64u * s : 128u;
         PRUEFE(wort(NSH_B_LEISTE, 4) == oben && wort(NSH_B_LEISTE, 6) == oben + 63, "Leiste, Sprache %u", s);
     }
-    // Abgesenkt steht links unten „Aufwärmen“, auch ohne die Taste „Shots“. Ein Tipp weckt nur und öffnet nichts
+    // Abgesenkt stehen „Ein/Aus“ und „Aufwärmen“ nebeneinander wie sonst „Ein/Aus“ und „Start“, die Leiste bleibt
     L.gesenkt = true;
     for (uint8_t s = 0; s < 5; s++) {
         L.sprache = s, L.taste = s & 1;
-        PRUEFE(wort(NSH_B_LEISTE, 0) == 6 && wort(NSH_B_LEISTE, 2) == NSH_GESENKT_SEITE && wort(NSH_B_LEISTE, 4) == 64u * s, "abgesenkt, Sprache %u", s);
+        const int p = 2 + 7 * L.taste;
+        PRUEFE(wort(NSH_B_LEISTE, 0) == 6 && wort(NSH_B_LEISTE, 1) == 1 + L.taste && wort(NSH_B_LEISTE, p) == NSH_GESENKT_SEITE && wort(NSH_B_LEISTE, p + 1) == 20 &&
+                   wort(NSH_B_LEISTE, p + 2) == 56u * s && wort(NSH_B_LEISTE, p + 5) == 20 && wort(NSH_B_LEISTE, p + 6) == 348 && wort(NSH_B_LEISTE, p + 7) == 0xFF00, "abgesenkt, Sprache %u", s);
+        PRUEFE(!L.taste || wort(NSH_B_LEISTE, 2) == NSH_LEISTE_SEITE, "abgesenkt: Leiste, Sprache %u", s);
     }
     L.taste = true;
-    PRUEFE(taste(NSH_T_LEISTE) == 0, "abgesenkt öffnet „Aufwärmen“ den Verlauf");
     L.gesenkt = false;
     L.sprache = 2;
     // nach neuem Shot: Verlauf
@@ -934,6 +1061,14 @@ int main(void)
     nsh_takt(&S, &U);
     PRUEFE(!strcmp(SHOT(76, 115), "01.02. 03:04") && !strcmp(SHOT(116, 165), "27 s \xB7 93 \xB0" "C 36,1 g"), "ohne Dosis „%s“", SHOT(76, 115));
     shot_dosis = 180, L.stand++;
+    // Der gespeicherte Name geht vor, sonst steht unter den Sternen, was beim nächsten Kaffee zu ändern ist
+    shot_hinweis = 4, speichern_n = 0, L.stand++;
+    nsh_takt(&S, &U);
+    PRUEFE(!strcmp(SHOT(270, 290), "Weniger Kaffeemehl") && stil_zuletzt == NSH_GOLD && pakete_zuletzt <= 60, "Hinweis „%s“", SHOT(270, 290));
+    PRUEFE(abs(links_zuletzt + rechts_zuletzt - 320) <= 2 && !strcmp(SHOT(76, 115), "01.02. 03:04 1 : 2,0"), "mittig %d bis %d", links_zuletzt, rechts_zuletzt);
+    shot_hinweis = 0, L.stand++;
+    nsh_takt(&S, &U);
+    PRUEFE(!SHOT(270, 290)[0], "kein Hinweis");
     test_waage();
     speichern_st = 409, speichern_n = 0;
     taste(NSH_T_SPEICHERN);
@@ -1083,6 +1218,7 @@ int main(void)
 
     test_neu();
     test_dosis();
+    test_geraet();
     test_brauen();
 
     // Was nicht mehr da ist, steht als Null im Speicher: Icon 0 ist unsichtbar

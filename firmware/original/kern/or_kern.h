@@ -9,7 +9,7 @@
 
 #include "rr_protokoll.h"   // nur Konstanten; die Umsetzung für den S08 steht in or_protokoll.c
 
-#define OR_FW_VERSION 0x0112   // Major << 8 | Minor, geht in HALLO_ANTWORT
+#define OR_FW_VERSION 0x0115   // Major << 8 | Minor, geht in HALLO_ANTWORT
 #define OR_TAKT_MS 10          // or_takt() alle 10 ms
 
 // ------------------------------------------------------------------ Eingänge: die HAL füllt or_ein vor jedem or_takt()
@@ -21,6 +21,8 @@ typedef struct {
     uint8_t hebel;            // 1 = Bezugshebel oben. Polarität löst die HAL auf, entprellt wird im Kern.
 } or_eingang_t;
 extern or_eingang_t or_ein;
+extern uint8_t or_tank_an;    // OR_TANK_*: wozu der Kern sonde[1] braucht. Bei 0 misst die HAL dort nicht
+enum { OR_TANK_WASSER = 1, OR_TANK_LECK = 2 };
 
 // ------------------------------------------------------------------ Ausgänge: Rückgabe von or_takt(), 1 = Last an
 // Bits 0 bis 5 wie rr_ausgang_t. Pegel (LED low-aktiv) sind Sache der HAL.

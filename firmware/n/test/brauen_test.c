@@ -101,6 +101,30 @@ static void deuten(void)
     PRUEFE(d.art == NBR_D_LEER && d.i == 0, "der nächste");
     PRUEFE(nbr_passt(1750, 180) && !nbr_passt(1250, 180) && !nbr_passt(2350, 180) && nbr_passt(1260, 180) && nbr_passt(2340, 180));
     PRUEFE(nbr_passt(1800, 0) && !nbr_passt(200, 0) && !nbr_passt(9000, 0), "keine Menge eingestellt");
+    // Drei gewogene Siebträger: Bodenlos mit 17,9 g wiegt nur 1,5 g weniger als der leere Einer. Was genauer passt, gilt
+    nbr_siebe_t j = {0};
+    nbr_sieb_setzen(&j, 0, "Siebträger", 60000);
+    nbr_sieb_setzen(&j, 0, "Einer-Auslauf", 54060);
+    nbr_sieb_setzen(&j, 0, "Bodenlos", 52120);
+    static const struct { int32_t cg; uint8_t art; int8_t i; } J[] = {{52120, NBR_D_LEER, 2}, {54060, NBR_D_LEER, 1}, {54120, NBR_D_LEER, 1}, {54020, NBR_D_LEER, 1},
+                                                                     {53910, NBR_D_VOLL, 2}, {53860, NBR_D_VOLL, 2}, {53960, NBR_D_VOLL, 2}, {55850, NBR_D_VOLL, 1}, {61790, NBR_D_VOLL, 0}};
+    for (int k = 0; k < 9; k++)
+        for (uint8_t w = 0; w <= 3; w += 3) {
+            d = nbr_deuten(&j, w, J[k].cg, 179);
+            PRUEFE(d.art == J[k].art && d.i == J[k].i, "%d,%d g, Rezept %d: %d/%d", (int)J[k].cg / 100, (int)J[k].cg % 100, w, d.art, d.i);
+        }
+    // Zwei bodenlose, 5 g auseinander: beim Lernen zwei, leer und gefüllt der richtige. Erst wenn beide etwa gleich gut passen, bleibt es offen
+    nbr_siebe_t zwei = {0};
+    PRUEFE(nbr_leer_merken(&zwei, 0, 52000, "Siebträger") && nbr_leer_merken(&zwei, 0, 52500, "Siebträger") && zwei.n == 2, "%d", zwei.n);
+    static const struct { int32_t cg; uint8_t art; int8_t i; } Z[] = {{52000, NBR_D_LEER, 0}, {52500, NBR_D_LEER, 1}, {52150, NBR_D_LEER, 0}, {52680, NBR_D_LEER, 1},
+                                                                     {53790, NBR_D_VOLL, 0}, {54290, NBR_D_VOLL, 1}, {53700, NBR_D_VOLL, 0}, {54380, NBR_D_VOLL, 1}, {54040, NBR_D_OFFEN, 0}};
+    for (int k = 0; k < 9; k++) {
+        d = nbr_deuten(&zwei, 0, Z[k].cg, 179);
+        PRUEFE(d.art == Z[k].art && d.i == Z[k].i, "zwei bodenlose, %d,%02d g: %d/%d", (int)Z[k].cg / 100, (int)Z[k].cg % 100, d.art, d.i);
+    }
+    memset(&zwei, 0, sizeof zwei);
+    nbr_sieb_setzen(&zwei, 0, "A", 52000);
+    PRUEFE(nbr_deuten(&zwei, 0, 52500, 179).art == NBR_D_UNBEKANNT, "5 g mehr ist ein neuer");
     // Leergewicht für die Seite „Dosis“
     PRUEFE(nbr_leer(&l, 0, 61750, 180) == 60000 && nbr_leer(&l, 0, 49800, 180) == 48000);
     PRUEFE(nbr_leer(&l, 0, 0, 180) == 57000 && nbr_leer(&l, 3, 0, 180) == 48000, "nichts darauf: der des Rezepts, sonst der erste");
@@ -140,6 +164,14 @@ static void drauf(int32_t cg)
     lauf(400);
     e.w.brutto_cg = cg, e.w.ruhig = true;
     lauf(400);
+}
+
+// Gewogen ist er, solange er steht. Erst abgenommen geht es zum Hebel
+static bool steht_gewogen(int dosis) { return b.stand == NBR_WIEGEN && b.gewogen && b.dosis_cg == dosis; }
+static bool ab_zum_hebel(int dosis)
+{
+    drauf(0);
+    return b.stand == NBR_HEBEL && b.gewogen && b.dosis_cg == dosis;
 }
 
 static void los(void)
@@ -185,9 +217,9 @@ static void ganz(void)
     lauf(400);
     PRUEFE(b.stand == NBR_WIEGEN && b.netto_cg == 1080 && !b.zu && !b.gewogen, "live, noch nichts übernommen: %d", (int)b.netto_cg);
     drauf(61870);
-    PRUEFE(b.stand == NBR_HEBEL && b.gewogen && b.dosis_cg == 1750 && tat() == NBR_T_DOSIS, "gegen das frische Leergewicht, nicht das gespeicherte: %d", (int)b.dosis_cg);
-    lauf(3000);
-    PRUEFE(!tat(), "nur einmal");
+    PRUEFE(steht_gewogen(1750) && tat() == NBR_T_DOSIS, "gegen das frische Leergewicht, nicht das gespeicherte: %d", (int)b.dosis_cg);
+    lauf(30000);
+    PRUEFE(steht_gewogen(1750) && b.netto_cg == 1750 && !tat(), "die Zahl bleibt, solange er steht: Stand %d", b.stand);
     drauf(0);
     lauf(60000);
     PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1750 && !tat(), "tampern");
@@ -214,14 +246,57 @@ static void zu_viel(void)
     lauf(200);
     PRUEFE(b.zu == 0);
     drauf(61800);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800 && tat() == NBR_T_DOSIS);
+    PRUEFE(steht_gewogen(1800) && tat() == NBR_T_DOSIS);
     drauf(61700);
-    PRUEFE(b.dosis_cg == 1700 && tat() == NBR_T_DOSIS, "etwas herausgenommen");
+    PRUEFE(steht_gewogen(1700) && tat() == NBR_T_DOSIS, "etwas herausgenommen");
     e.w.brutto_cg = 61710;
     lauf(1000);
     PRUEFE(b.dosis_cg == 1700 && !tat(), "Zappeln");
     drauf(63500);
-    PRUEFE(b.dosis_cg == 1700 && !tat() && b.stand == NBR_HEBEL, "die Hand oder der Tamper drückt darauf");
+    PRUEFE(steht_gewogen(1700) && !tat(), "die Hand oder der Tamper drückt darauf");
+    PRUEFE(ab_zum_hebel(1700) && !tat());
+}
+
+// Abgenommen, etwas dazu oder weg, wieder aufgelegt: Die große Zahl ist wieder da
+static void korrigieren(void)
+{
+    bis_leer();
+    drauf(60000);
+    drauf(0);
+    drauf(61600);
+    PRUEFE(steht_gewogen(1600));
+    PRUEFE(ab_zum_hebel(1600));
+    tat();
+    e.w.brutto_cg = 61750, e.w.ruhig = false;
+    lauf(200);
+    PRUEFE(b.stand == NBR_WIEGEN && b.netto_cg == 1750 && b.dosis_cg == 1600 && !tat(), "noch unruhig: Stand %d, %d", b.stand, (int)b.netto_cg);
+    drauf(61800);
+    PRUEFE(steht_gewogen(1800) && tat() == NBR_T_DOSIS);
+    PRUEFE(ab_zum_hebel(1800));
+    // Leer zurückgestellt: Es fehlt wieder Kaffee
+    tat(), drauf(60000);
+    PRUEFE(b.stand == NBR_MAHLEN && !b.gewogen && !tat(), "Stand %d", b.stand);
+    // Im Stehen ausgeleert: noch einmal mahlen
+    drauf(61800);
+    PRUEFE(steht_gewogen(1800));
+    drauf(60050);
+    PRUEFE(b.stand == NBR_MAHLEN && !b.gewogen, "Stand %d", b.stand);
+    drauf(0), drauf(61700);
+    PRUEFE(steht_gewogen(1700));
+}
+
+// Gewogen und stehen gelassen: Schaltet sich die Waage ab, bleibt sie aus. Sie läuft auf Akku
+static void waage_schlaeft_ein(void)
+{
+    bis_leer();
+    drauf(60000);
+    drauf(0);
+    drauf(61800);
+    PRUEFE(steht_gewogen(1800));
+    tat(), an_n = 0;
+    lage(NWZ_S_AUS);
+    lauf(20000);
+    PRUEFE(b.stand == NBR_HEBEL && b.gewogen && b.dosis_cg == 1800 && !an_n && !tat(), "Stand %d, %d-mal an", b.stand, an_n);
 }
 
 static void auf_der_waage_gemahlen(void)
@@ -231,20 +306,21 @@ static void auf_der_waage_gemahlen(void)
     drauf(60100);
     PRUEFE(b.stand == NBR_MAHLEN, "1 g ist noch kein Kaffee");
     drauf(61800);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800, "er stand die ganze Zeit darauf");
+    PRUEFE(steht_gewogen(1800), "er stand die ganze Zeit darauf");
 }
 
 static void gefuellt(void)
 {
     bis_leer();
     drauf(61750);
-    PRUEFE(b.stand == NBR_HEBEL && b.sieb == 1 && b.dosis_cg == 1750 && b.gewogen && tat() == NBR_T_DOSIS, "gleich gefüllt aufgestellt");
+    PRUEFE(steht_gewogen(1750) && b.netto_cg == 1750 && b.sieb == 1 && tat() == NBR_T_DOSIS, "gleich gefüllt aufgestellt");
+    PRUEFE(ab_zum_hebel(1750) && !tat());
     // Er stand schon darauf, bevor die Waage da war, und sie lief schon
     los();
     lauf(200);
     drauf(49800);
     lauf(400);
-    PRUEFE(b.stand == NBR_HEBEL && b.sieb == 2 && b.dosis_cg == 1800);
+    PRUEFE(steht_gewogen(1800) && b.sieb == 2);
     // Mehrere passen: Die Waage fragt nach dem leeren. Kommt er unverändert zurück, war er gefüllt
     bis_leer();
     nbr_sieb_setzen(&siebe, 0, "Fast gleich", 60300);
@@ -252,14 +328,14 @@ static void gefuellt(void)
     PRUEFE(b.stand == NBR_MAHLEN && !(tat() & NBR_T_DOSIS));
     drauf(0);
     drauf(62040);
-    PRUEFE(b.stand == NBR_HEBEL && b.sieb == 3 && b.dosis_cg == 1740, "%d %d %d", b.stand, b.sieb, (int)b.dosis_cg);
+    PRUEFE(steht_gewogen(1740) && b.netto_cg == 1740 && b.sieb == 3, "%d %d %d", b.stand, b.sieb, (int)b.dosis_cg);
     // … und anders zurück, war er leer
     bis_leer();
     nbr_sieb_setzen(&siebe, 0, "Fast gleich", 60300);
     drauf(62050);
     drauf(0);
     drauf(63850);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800 && b.sieb == -1);
+    PRUEFE(steht_gewogen(1800) && b.sieb == -1);
 }
 
 static void unbekannt(void)
@@ -269,7 +345,7 @@ static void unbekannt(void)
     PRUEFE(b.stand == NBR_MAHLEN && b.sieb == -1, "nicht angelegt geht auch");
     drauf(0);
     drauf(71800);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800);
+    PRUEFE(steht_gewogen(1800));
     bis_leer();
     drauf(2000);
     PRUEFE(b.stand == NBR_LEER, "ein Löffel ist kein Siebträger");
@@ -287,7 +363,7 @@ static void genullt_mit_siebtraeger(void)
     PRUEFE(b.stand == NBR_MAHLEN && b.sieb == 1, "%d", b.stand);
     drauf(-60000);
     drauf(1800);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800, "%d", (int)b.dosis_cg);
+    PRUEFE(steht_gewogen(1800), "%d", (int)b.dosis_cg);
 }
 
 static void waage_weg(void)
@@ -311,9 +387,6 @@ static void waage_weg(void)
     tat();
     lauf(NBR_FEHLT_MS + 5000);
     PRUEFE(b.stand == NBR_HEBEL && !(tat() & NBR_T_DOSIS), "die Menge des Rezepts bleibt");
-    los();
-    nbr_weiter(&b, e.ms);
-    PRUEFE(b.stand == NBR_WAAGE, "nur wenn sie fehlt");
     // Keine eingerichtet
     los();
     lage(NWZ_S_KEINE);
@@ -329,7 +402,7 @@ static void waage_weg(void)
     PRUEFE(b.stand == NBR_MAHLEN && tat() == NBR_T_AN && an_n >= 1 && an_n <= 3, "%d", an_n);
     drauf(0);
     drauf(61800);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800);
+    PRUEFE(steht_gewogen(1800));
     // … und mit dem Siebträger darauf genullt
     bis_leer();
     drauf(60000);
@@ -339,7 +412,142 @@ static void waage_weg(void)
     drauf(0);
     drauf(-61800);
     drauf(0);
-    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800, "%d %d", b.stand, (int)b.dosis_cg);
+    PRUEFE(steht_gewogen(1800), "%d %d", b.stand, (int)b.dosis_cg);
+}
+
+// Der Fall: vor dem Start gemahlen, der volle Siebträger galt als leerer, und „Mahlen“ ließ sich nicht verlassen
+static void von_hand(void)
+{
+    bis_leer();
+    drauf(63390);
+    PRUEFE(b.stand == NBR_MAHLEN && b.sieb == -1 && nbr_frei(&b), "unbekannt, gilt als leer");
+    drauf(0);
+    drauf(63390);
+    PRUEFE(b.stand == NBR_MAHLEN, "ohne ein Gramm mehr geht es nicht weiter");
+    tat();
+    PRUEFE(nbr_hand(&b, 179, 1, e.ms) == NBR_T_DOSIS && b.dosis_cg == 1800 && nbr_hand(&b, 179, 1, e.ms) == NBR_T_DOSIS && b.dosis_cg == 1810, "%d", (int)b.dosis_cg);
+    PRUEFE(nbr_hand(&b, 179, -1, e.ms) == NBR_T_DOSIS && b.dosis_cg == 1800 && b.hand && !b.gewogen);
+    nbr_weiter(&b, e.ms);
+    PRUEFE(b.stand == NBR_HEBEL && !nbr_frei(&b) && !nbr_mahlt(&b, true, e.ms, 60000));
+    lauf(3000);
+    drauf(0);
+    drauf(63390);
+    PRUEFE(b.stand == NBR_HEBEL && b.dosis_cg == 1800 && !tat(), "die Waage redet nicht mehr hinein: %d", b.stand);
+    PRUEFE(!nbr_hand(&b, 179, 1, e.ms) && b.dosis_cg == 1800, "danach nicht mehr");
+    e.hebel = true;
+    lauf(200);
+    PRUEFE(b.stand == NBR_AUS && tat() == NBR_T_AUS);
+    // Weiter ohne − und +: die Menge des Rezepts, bei jedem Schritt vor dem Wiegen
+    los();
+    nbr_weiter(&b, e.ms);
+    PRUEFE(b.stand == NBR_HEBEL && !b.hand && !b.gewogen, "auch solange die Waage startet");
+    bis_leer();
+    nbr_weiter(&b, e.ms);
+    PRUEFE(b.stand == NBR_HEBEL && !tat());
+    // Zu viel oder zu wenig auf der Waage: ebenso
+    bis_leer();
+    drauf(60000);
+    drauf(0);
+    drauf(61000);
+    PRUEFE(b.stand == NBR_WIEGEN && b.zu == -1 && nbr_frei(&b));
+    nbr_weiter(&b, e.ms);
+    PRUEFE(b.stand == NBR_HEBEL && !b.gewogen);
+    lauf(2000);
+    PRUEFE(b.stand == NBR_HEBEL);
+    // Wiegt sie danach doch, gilt das Gewicht. Gewogen gibt es nichts mehr einzustellen
+    bis_leer();
+    drauf(60000);
+    nbr_hand(&b, 180, 1, e.ms);
+    drauf(0);
+    drauf(61750);
+    PRUEFE(steht_gewogen(1750) && !b.hand && !nbr_frei(&b));
+    nbr_weiter(&b, e.ms);
+    PRUEFE(steht_gewogen(1750) && !nbr_hand(&b, 180, 1, e.ms));
+    // Grenzen wie beim Wiegen, ohne Menge im Rezept ab 18 g
+    bis_leer();
+    int n = 0;
+    while (nbr_hand(&b, 180, 1, e.ms) && n < 200) n++;
+    PRUEFE(b.dosis_cg == 2340 && n == 54, "%d nach %d", (int)b.dosis_cg, n);
+    bis_leer();
+    PRUEFE(nbr_hand(&b, 0, -1, e.ms) && b.dosis_cg == 1790);
+    PRUEFE(!nbr_hand(&(nbr_t){0}, 180, 1, e.ms), "läuft nicht");
+    // Wer einstellt, ist noch da
+    bis_leer();
+    lauf(NBR_ENDE_MS - 2000);
+    nbr_hand(&b, 180, 1, e.ms);
+    lauf(NBR_ENDE_MS - 2000);
+    PRUEFE(b.stand == NBR_LEER);
+}
+
+// Ein neuer Siebträger wird mit dem ersten normalen Kaffee gemerkt, danach wird er auch gefüllt erkannt
+static void lernen(void)
+{
+    bis_leer();
+    drauf(63390);
+    drauf(0);
+    PRUEFE(!(tat() & NBR_T_MERKEN), "leer allein reicht nicht, er kann gefüllt gewesen sein");
+    drauf(65180);
+    PRUEFE(steht_gewogen(1790) && tat() == (NBR_T_DOSIS | NBR_T_MERKEN) && b.leer_cg == 63390);
+    drauf(65150);
+    PRUEFE(b.dosis_cg == 1760 && tat() == NBR_T_DOSIS, "nur einmal");
+    nbr_siebe_t neu = siebe;
+    PRUEFE(nbr_leer_merken(&neu, 0, b.leer_cg, "Siebträger") && neu.n == siebe.n + 1);
+    bis_leer();
+    siebe = neu;
+    drauf(65200);
+    PRUEFE(steht_gewogen(1810) && b.sieb == neu.n - 1 && tat() == NBR_T_DOSIS, "jetzt auch gefüllt");
+}
+
+// Wann die Mühle laufen soll
+static void mahlen(void)
+{
+    bool m = false;
+    int32_t nachlauf_ms = 120000;
+    bis_leer();
+    PRUEFE(!(m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "erst der leere Siebträger");
+    drauf(60000);
+    PRUEFE((m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "leer gewogen: jetzt");
+    drauf(0);
+    drauf(61200);
+    PRUEFE(b.stand == NBR_WIEGEN && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "zu wenig: noch mehr");
+    drauf(0);
+    drauf(61800);
+    PRUEFE(steht_gewogen(1800) && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "solange er steht, lässt sich nachlegen");
+    drauf(0);
+    PRUEFE(b.stand == NBR_HEBEL && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "abgenommen: vielleicht fehlen noch 0,2 g, sie läuft nach");
+    lauf(110000);
+    PRUEFE((m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "nach 110 s ist noch Zeit zum Nachmahlen");
+    drauf(62000);
+    PRUEFE(steht_gewogen(2000) && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "nachgemahlen und wieder aufgelegt");
+    drauf(0);
+    lauf(110000);
+    PRUEFE(b.stand == NBR_HEBEL && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "die Zeit beginnt mit jedem Abnehmen neu");
+    lauf(10000);
+    PRUEFE(!(m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "nach 120 s geht sie aus");
+    drauf(61800);
+    PRUEFE(b.stand == NBR_WIEGEN && !(m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "nur noch einmal nachgesehen");
+    drauf(0);
+    PRUEFE(b.stand == NBR_HEBEL && !(m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "und bleibt aus");
+    // 0: Beim Abnehmen geht sie sofort aus
+    nachlauf_ms = 0;
+    drauf(61800);
+    drauf(60000);
+    PRUEFE(b.stand == NBR_MAHLEN && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "ausgeleert: von vorn");
+    drauf(61800);
+    PRUEFE(steht_gewogen(1800) && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "solange er steht, läuft sie");
+    drauf(0);
+    PRUEFE(b.stand == NBR_HEBEL && !(m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "0: abgenommen, sofort aus");
+    nachlauf_ms = 120000;
+    drauf(61800);
+    drauf(60000);
+    PRUEFE(b.stand == NBR_MAHLEN && (m = nbr_mahlt(&b, m, e.ms, nachlauf_ms)), "ausgeleert: von vorn");
+    lage(NWZ_S_WEG);
+    lauf(NBR_FEHLT_MS + 1000);
+    PRUEFE(b.stand == NBR_FEHLT && nbr_mahlt(&b, false, e.ms, nachlauf_ms), "ohne Waage wird trotzdem gemahlen");
+    nbr_weiter(&b, e.ms);
+    PRUEFE(!nbr_mahlt(&b, true, e.ms, nachlauf_ms), "Weiter: fertig gemahlen, ohne Nachlauf");
+    nbr_ende(&b);
+    PRUEFE(!nbr_mahlt(&b, true, e.ms, nachlauf_ms), "abgebrochen");
 }
 
 static void ende(void)
@@ -370,11 +578,16 @@ int main(void)
     deuten();
     ganz();
     zu_viel();
+    korrigieren();
+    waage_schlaeft_ein();
     auf_der_waage_gemahlen();
     gefuellt();
     unbekannt();
     genullt_mit_siebtraeger();
     waage_weg();
+    von_hand();
+    lernen();
+    mahlen();
     ende();
     printf("brauen_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler != 0;

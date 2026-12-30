@@ -10,6 +10,9 @@ ihre Datei hinten neue Einträge im Index, die auf die vorhandenen Pixel zeigen:
 Nummer der Icons. So überträgt das Update über den ESP (werkzeuge/display_update) nur das Neue, und bis die kleinen Tabellen 13 und 14 am
 Schluss umgeschaltet sind, zeigt das Display den alten Satz: Vorhandene Einträge und Pixel bleiben, auch in neu geschriebenen Indexblöcken.
 
+Nach vielen Updates ist so der ganze Speicher belegt, zum großen Teil mit Icons, die kein Element mehr zeigt. Dann wird die Datei mit dem
+wenigsten Gebrauchten freigeräumt und neu beschrieben (raeumen). Bis das Update fertig ist, fehlen dem alten Satz dann einzelne Icons.
+
 Das Ziel ist ein vollständiger Satz, auch für die SD-Karte. Geprüft wird hier jedes Element mit jedem Wert: gleiche Größe, gleiche Pixel."""
 from __future__ import annotations
 
@@ -110,10 +113,35 @@ class Ablage:
         return next(((d, i) for d, i in self.wo.get(folge[0], ()) if self.icons[d][i:i + len(folge)] == folge), None)
 
 
+class KeinPlatz(ValueError):
+    pass
+
+
 def umpacken(alt: Path, neu: Path) -> dict[str, bytes]:
-    ico_alt, ico_neu = dateien_lesen(alt), {d: ico_lesen(b) for d, b in dateien_lesen(neu).items()}
+    ico_alt = dateien_lesen(alt)
+    try:
+        return _umpacken(alt, neu, ico_alt)
+    except KeinPlatz:
+        for d in raeumen(ico_alt, neu):
+            try:
+                return _umpacken(alt, neu, {**ico_alt, d: b"\xff" * KOPF})
+            except KeinPlatz:
+                continue
+        raise
+
+
+def raeumen(ico_alt: dict[int, bytes], neu: Path) -> list[int]:
+    """Die Dateien des Displays, zuerst die, von der der neue Satz am wenigsten braucht"""
+    ico_neu, show = {d: ico_lesen(b) for d, b in dateien_lesen(neu).items()}, (neu / "14ShowFile.bin").read_bytes()
+    gebraucht = {k for d, i, n in (element(show, a) for a in element_stellen(show)) for k in ico_neu[d][i:i + n]}
+    return sorted(ico_alt, key=lambda d: sum(len(k[2]) for k in set(ico_lesen(ico_alt[d])) & gebraucht))
+
+
+def _umpacken(alt: Path, neu: Path, ico_alt: dict[int, bytes]) -> dict[str, bytes]:
+    ico_neu = {d: ico_lesen(b) for d, b in dateien_lesen(neu).items()}
     ablage = Ablage()
     for d, b in ico_alt.items():
+        ablage.icons[d] = []           # auch die freigeräumte
         for k in ico_lesen(b):
             ablage.dazu(d, k)
     bestand = {d: set(liste) for d, liste in ablage.icons.items()}
@@ -152,7 +180,7 @@ def umpacken(alt: Path, neu: Path) -> dict[str, bytes]:
                         frei += 16
                     break
             else:
-                raise ValueError("Für die neuen Icons ist auf dem Display kein Platz mehr")
+                raise KeinPlatz("Für die neuen Icons ist auf dem Display kein Platz mehr")
             belegt[d] = (byte + mehr, da | set(folge))
             ort = (d, len(ablage.icons.get(d, [])))
             for k in folge:
@@ -164,7 +192,7 @@ def umpacken(alt: Path, neu: Path) -> dict[str, bytes]:
         show[a + 16:a + 21] = struct.pack(">HHB", i2, i2 + n - 1, d2)
     muster = next(f.name for f in neu.glob("*.ICO")).split("_", 1)[1]
     erg = {f.name: f.read_bytes() for f in neu.iterdir() if f.is_file() and f.suffix.upper() != ".ICO" and not f.name.startswith(".")}
-    erg |= {f.name: f.read_bytes() for f in alt.glob("*.ICO")}
+    erg |= {f.name: ico_alt[int(f.name.split("_")[0])] for f in alt.glob("*.ICO")}
     erg |= {f"{d}_{muster}": ico_bauen(ablage.icons[d]) for d in sorted(belegt) if d not in ico_alt}
     for f in alt.glob("*.ICO"):
         d = int(f.name.split("_")[0])

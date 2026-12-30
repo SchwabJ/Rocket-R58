@@ -164,6 +164,7 @@
    },
    "hebel": false,
    "tank": "voll",
+   "leck": "aus",
    "ausgaenge": {
     "ssr_kaffee": false,
     "ssr_dampf": true,

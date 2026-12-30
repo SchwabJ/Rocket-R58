@@ -38,12 +38,13 @@ nmu_einschalten_t nmu_einschalten_aus_text(const char *t)
 {
     if (t && strcmp(t, "hand") == 0) return NMU_EIN_HAND;
     if (t && strcmp(t, "maschine") == 0) return NMU_EIN_MASCHINE;
+    if (t && strcmp(t, "bedarf") == 0) return NMU_EIN_BEDARF;
     return NMU_EIN_AUFGEHEIZT;
 }
 
 const char *nmu_einschalten_text(nmu_einschalten_t e)
 {
-    return e == NMU_EIN_HAND ? "hand" : e == NMU_EIN_MASCHINE ? "maschine" : "aufgeheizt";
+    return e == NMU_EIN_HAND ? "hand" : e == NMU_EIN_MASCHINE ? "maschine" : e == NMU_EIN_BEDARF ? "bedarf" : "aufgeheizt";
 }
 
 nmu_phase_t nmu_phase(const char *p)
@@ -115,6 +116,23 @@ static void durchgewaermt(nmu_t *m, int64_t ms, const nmu_lage_t *l, const nmu_r
     if (r->einschalten == NMU_EIN_AUFGEHEIZT) wuenschen(m, ms, true, NMU_Q_BEREIT);
 }
 
+// „bedarf“: Es zählen nur Wechsel im Betrieb. Beim Bezug ist sicher gemahlen, dann geht auch eine von Hand eingeschaltete aus
+static void bedarf(nmu_t *m, int64_t ms, const nmu_lage_t *l, const nmu_regeln_t *r)
+{
+    const bool mahlen = l->mahlen && !m->mahlen, fertig = !l->mahlen && m->mahlen, bezug = l->bezug && !m->bezug;
+    m->mahlen = l->mahlen;
+    m->bezug = l->bezug;
+    if (r->einschalten != NMU_EIN_BEDARF || m->betrieb != NMU_B_JA) {
+        m->mahlen_an = false;
+    } else if (mahlen) {
+        wuenschen(m, ms, true, NMU_Q_MAHLEN);
+        m->mahlen_an = true;
+    } else if ((fertig && m->mahlen_an) || (bezug && (m->offen ? m->wunsch : m->ist != 0))) {
+        wuenschen(m, ms, false, NMU_Q_MAHLEN);
+        m->mahlen_an = false;
+    }
+}
+
 void nmu_maschine(nmu_t *m, int64_t ms, const nmu_lage_t *l, const nmu_regeln_t *r)
 {
     if (m->offen && m->quelle >= NMU_Q_EIN &&
@@ -135,9 +153,14 @@ void nmu_maschine(nmu_t *m, int64_t ms, const nmu_lage_t *l, const nmu_regeln_t 
     }
     if (m->betrieb == NMU_B_JA && b == NMU_B_JA) durchgewaermt(m, ms, l, r, regel_neu);
     else m->stabil_ms = -1;
+    bedarf(m, ms, l, r);
 }
 
-void nmu_hand(nmu_t *m, int64_t ms, bool an, nmu_quelle_t q) { wuenschen(m, ms, an, q); }
+void nmu_hand(nmu_t *m, int64_t ms, bool an, nmu_quelle_t q)
+{
+    m->mahlen_an = false;
+    wuenschen(m, ms, an, q);
+}
 
 nmu_auftrag_t nmu_schritt(nmu_t *m, int64_t ms)
 {
@@ -227,6 +250,7 @@ const char *nmu_quelle_text(nmu_quelle_t q)
     case NMU_Q_MATTER: return "von Hand über Matter";
     case NMU_Q_EIN: return "Automatik: Maschine eingeschaltet";
     case NMU_Q_BEREIT: return "Automatik: aufgeheizt";
+    case NMU_Q_MAHLEN: return "Automatik: nur zum Mahlen";
     case NMU_Q_STANDBY: return "Automatik: Standby";
     default: return "";
     }

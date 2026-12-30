@@ -12,6 +12,7 @@
 #include "n_shots.h"
 #include "n_regel.h"
 #include "n_vertrag.h"
+#include "n_waage_akku.h"
 
 #ifndef FW_N                 // auf dem ESP setzt CMakeLists.txt die echte Version
 #define FW_N "n-0.0.0"
@@ -563,6 +564,7 @@ void nei_json(const n_kern_t *k, n_json_t *j);
 #define NRK_ABGEBILDET 17           // Werte, die vom Regelrechner kommen (n_regel_kern.c, ABGEBILDET)
 
 struct n_kern {
+    bool mahlen;                    // geführter Ablauf am Display: Jetzt wird gemahlen (n_brauen.h), für die Mühle
     n_vertrag_t v;
     nei_t eingriff;
     n_plattform_t pf;
@@ -642,6 +644,8 @@ struct n_kern {
     int64_t w_meldung_ms;
     int64_t einst_fehler_ms;        // letzter gescheiterter Versuch, die Einstellungen zu speichern, N_KEINE = gesichert
     int64_t einst_offen_ms;          // erste noch nicht gespeicherte Änderung (n_absichten.c), N_KEINE = keine
+    nwz_akku_t akku_zwei;           // Akku der zweiten Waage (n_waage_kern.h)
+    int64_t akku_seit_ms;           // Beginn der Warnung, für ihre Meldung
     int64_t sperre_seit_ms;         // Beginn der Meldung „aus der Ferne gesperrt“, N_KEINE = nicht gesperrt
     int32_t bs_zaehler;
     bool bs_aktiv, bs_geaendert, bs_seit_jetzt;
@@ -772,6 +776,7 @@ typedef struct {                                     // für die Displays, zum l
     bool dosis_gewogen;                              // sonst die des Rezepts bzw. der Regel
     uint8_t art;                                     // nwg_art_t
     bool von_hand;                                   // dieser Bezug endet von Hand
+    uint8_t hinweis;                                 // nwg_hinweis_t zum beendeten Bezug
 } nwk_anzeige_t;
 void nwk_anzeige(const n_kern_t *k, nwk_anzeige_t *a);
 void nwk_von_hand(n_kern_t *k);                      // umschalten, nur im laufenden Bezug

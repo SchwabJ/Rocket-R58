@@ -317,22 +317,23 @@ static void kalender_schritt(n_regel_t *r)
     if (r->kalender_job) r->kalender_offen = false;
 }
 
-static void licht_schritt(n_regel_t *r)
+// Licht und Abdunkeln: Der Chip hält beides nur im RAM
+static void licht_schritt(n_regel_t *r, uint16_t ab, uint8_t befehl, int32_t soll, bool *offen, uint32_t *job, int64_t *ab_ms)
 {
-    if (!r->hallo_da || r->hallo.fw_version < RR_ANZ_LICHT_AB) return;   // ältere Software bekommt ihn nie
+    if (!r->hallo_da || r->hallo.fw_version < ab) return;   // ältere Software bekommt ihn nie
     if (r->anz_roh_ms && r->jetzt_ms - r->anz_roh_ms < RR_ANZ_ROH_S * 1000) return;
-    if (r->licht_job) {
-        const nrg_job_t *j = n_regel_job(r, r->licht_job);
+    if (*job) {
+        const nrg_job_t *j = n_regel_job(r, *job);
         if (j && j->stand != NRG_J_FERTIG) return;
-        r->licht_job = 0;
+        *job = 0;
         if (!j || (j->ergebnis != RR_OK && j->ergebnis != RR_UNBEKANNT)) {
-            r->licht_offen = true;
-            r->licht_ab_ms = r->jetzt_ms + NRG_NOCHMAL_MS;
+            *offen = true;
+            *ab_ms = r->jetzt_ms + NRG_NOCHMAL_MS;
         }
     }
-    if (!r->licht_offen || r->licht_soll < 0 || r->jetzt_ms < r->licht_ab_ms) return;
-    r->licht_job = n_regel_befehl(r, RR_B_ANZEIGE_LICHT, r->licht_soll, 0);
-    if (r->licht_job) r->licht_offen = false;
+    if (!*offen || soll < 0 || r->jetzt_ms < *ab_ms) return;
+    *job = n_regel_befehl(r, befehl, soll, 0);
+    if (*job) *offen = false;
 }
 
 // Mit takt_korrektur geschrieben oder gelesen
@@ -393,7 +394,8 @@ static void rahmen(n_regel_t *r)
         if (r->kalender_soll >= 0) r->kalender_offen = true;
         r->kalender_ab_ms = r->jetzt_ms;
         if (r->licht_soll >= 0) r->licht_offen = true;   // der Chip hält ihn nur im RAM
-        r->licht_ab_ms = r->jetzt_ms;
+        if (r->schoner_soll >= 0) r->schoner_offen = true;
+        r->licht_ab_ms = r->schoner_ab_ms = r->jetzt_ms;
         break;
     }
     case RR_STATUS: {
@@ -497,6 +499,11 @@ static void rahmen(n_regel_t *r)
             r->licht_offen = true;
             r->licht_ab_ms = r->jetzt_ms;
             r->anz_roh_ms = 0;          // nach dem Roh-Modus meldet der Kern das Display neu
+        }
+        if (a.art == RR_ANZ_DA && r->schoner_soll >= 0) {
+            r->schoner_offen = true;
+            r->schoner_ab_ms = r->jetzt_ms;
+            r->anz_roh_ms = 0;
         }
         zusatz_geben(r, e->typ, e->nutz, e->nutz_n);
         break;
@@ -610,7 +617,8 @@ void n_regel_schritt(n_regel_t *r, int64_t ms)
             senden(r, RR_DIAG_LESEN, neue_folge(r), NULL, 0);
         }
         kalender_schritt(r);
-        licht_schritt(r);
+        licht_schritt(r, RR_ANZ_LICHT_AB, RR_B_ANZEIGE_LICHT, r->licht_soll, &r->licht_offen, &r->licht_job, &r->licht_ab_ms);
+        licht_schritt(r, RR_SCHONER_AB, RR_B_ANZEIGE_SCHONER, r->schoner_soll, &r->schoner_offen, &r->schoner_job, &r->schoner_ab_ms);
     }
 
     // Lebenszeichen, wenn sonst nichts ging
@@ -706,6 +714,14 @@ void n_regel_licht(n_regel_t *r, int32_t arg)
     r->licht_ab_ms = r->jetzt_ms;
 }
 
+void n_regel_schoner(n_regel_t *r, int32_t arg)
+{
+    if (r->schoner_soll == arg) return;
+    r->schoner_soll = arg;
+    r->schoner_offen = true;
+    r->schoner_ab_ms = r->jetzt_ms;
+}
+
 uint32_t n_regel_takt_uebernehmen(n_regel_t *r, uint32_t absicht)
 {
     ntk_ergebnis_t e;
@@ -741,7 +757,7 @@ void n_regel_init(n_regel_t *r, nrg_senden_fn sende, void *ctx, uint16_t s3_vers
     r->s3_version = s3_version;
     r->folge = folge_start;
     r->kalender_soll = -1;
-    r->licht_soll = -1;
+    r->licht_soll = r->schoner_soll = -1;
     ntk_init(&r->takt);
     n_regel_neu_beginnen(r);
 }

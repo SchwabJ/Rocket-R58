@@ -38,6 +38,7 @@ static const struct {
                           [NANZ_BL_SHOTS + NSH_B_NEU] = {NSH_VP_NEU, NSH_WORTE_NEU},
                           [NANZ_BL_SHOTS + NSH_B_DOSIS_KNOPF] = {NSH_VP_DOSIS_KNOPF, NSH_WORTE_DOSIS_KNOPF},
                           [NANZ_BL_SHOTS + NSH_B_ENDE_WORT] = {NSH_VP_ENDE_WORT, NSH_WORTE_ENDE_WORT},
+                          [NANZ_BL_SHOTS + NSH_B_GERAET] = {NSH_VP_GERAET, NSH_WORTE_NEU},
                           [NANZ_BL_SHOTS + NSH_B_WAAGE] = {NSH_VP_WAAGE, NSH_WORTE_WAAGE},
                           [NANZ_BL_SHOTS + NSH_B_BRAU_ZAHL] = {NSH_VP_BRAU_ZAHL, NSH_WORTE_BRAU},
                           [NANZ_BL_SHOTS + NSH_B_ENDE] = {NSH_VP_ENDE, NSH_WORTE_ENDE}};
@@ -47,6 +48,7 @@ _Static_assert(NANZ_BL_ANZAHL <= 64, "die Blöcke stehen als Bits in uint64_t");
 static uint16_t block_vp(uint8_t b)
 {
     const int i = b - NANZ_BL_SHOTS;
+    if (i >= NSH_B_GERAET_TEXT && i < NSH_B_WAAGE) return (uint16_t)NSH_G_VP(NSH_VP_GERAET_TEXT, i - NSH_B_GERAET_TEXT);
     if (i >= NSH_B_WAAGE_TEXT && i < NSH_B_ENDE) return (uint16_t)NSH_G_VP(NSH_VP_WAAGE_TEXT, i - NSH_B_WAAGE_TEXT);
     if (i >= NSH_B_WERTE && i < NSH_B_BRAU_ZAHL) return (uint16_t)NSH_G_VP(NSH_VP_WERTE, i - NSH_B_WERTE);
     if (i < 0 || i >= NSH_B_SCHALTER) return BLOCK[b].vp;
@@ -57,6 +59,7 @@ static uint16_t block_vp(uint8_t b)
 static uint8_t block_worte(uint8_t b)
 {
     const int i = b - NANZ_BL_SHOTS;
+    if (i >= NSH_B_GERAET_TEXT && i < NSH_B_WAAGE) return i == NSH_B_GERAET_TEXT ? 32 : 30;
     if (i >= NSH_B_WAAGE_TEXT && i < NSH_B_ENDE) return i == NSH_B_WAAGE_TEXT ? 32 : 30;
     if (i >= NSH_B_WERTE && i < NSH_B_BRAU_ZAHL) return i == NSH_B_WERTE ? 32 : 30;
     return i < 0 || i >= NSH_B_SCHALTER ? BLOCK[b].worte : i == NSH_B_LISTE || i == NSH_B_REZEPT || i == NSH_B_SHOT ? 32 : 30;
@@ -102,6 +105,7 @@ static uint8_t block_von(const nanz_t *n, uint8_t seite)
 #define SHOTS_REZEPT (SHOTS_REIHE(NSH_B_REZEPT, NSH_BL_REZEPT) | SHOTS_BIT(NSH_B_KNOEPFE))
 #define SHOTS_DOSIS (SHOTS_REIHE(NSH_B_SHOT, NSH_BL_SHOT) | SHOTS_BIT(NSH_B_DOSIS_KNOPF))    // in den Paketen von „Shot“
 #define SHOTS_ENDE (SHOTS_BIT(NSH_B_ENDE) | SHOTS_BIT(NSH_B_ENDE_WORT))
+#define SHOTS_GERAET (SHOTS_BIT(NSH_B_GERAET) | SHOTS_REIHE(NSH_B_GERAET_TEXT, NSH_BL_GERAET))
 #define SHOTS_WAAGE (SHOTS_BIT(NSH_B_WAAGE) | SHOTS_REIHE(NSH_B_WAAGE_TEXT, NSH_BL_WAAGE))
 // Was eine Seite selbst zeigt. Das steht am Display, bevor der ESP sie verlangt
 static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
@@ -115,7 +119,7 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
                            : seite == NSH_S_BEZUG ? SHOTS_WAAGE : seite == NSH_S_ENDE ? SHOTS_ENDE
                            : seite == NSH_S_ZIEL ? SHOTS_WERTE : 0;
     return (b == NANZ_BL_KEINER ? 0 : NANZ_BIT(b)) | (seite == NANZ_S_HAUPT ? NANZ_BIT(NANZ_BL_WAAGE) : 0) |
-           (seite == NANZ_S_ANZEIGEN ? NANZ_BIT(NANZ_BL_MUEHLE) | NANZ_BIT(NANZ_BL_WAAGE) : 0) | shots |
+           (seite == NANZ_S_ANZEIGEN ? NANZ_BIT(NANZ_BL_MUEHLE) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_GERAET : 0) | shots |
            (seite == NANZ_S_UHR ? UHR_BLOECKE : 0) | (seite == NANZ_S_SPUELEN ? NANZ_BIT(NANZ_BL_SP_BILD) : 0) | nanz_info_bloecke(seite);
 }
 
@@ -127,7 +131,7 @@ static uint64_t bloecke_von(const nanz_t *n, uint8_t seite)
 static uint64_t bloecke_vorab(const nanz_t *n, uint8_t seite)
 {
     if (seite == NANZ_S_HAUPT) return SHOTS_BIT(NSH_B_LEISTE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_LISTE | SHOTS_WAAGE;
-    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_ENDE | SHOTS_LISTE | SHOTS_WERTE;
+    if (seite == NANZ_S_MENUE) return NANZ_BIT(NANZ_BL_ANZEIGEN) | NANZ_BIT(NANZ_BL_WAAGE) | SHOTS_BIT(NSH_B_ZIEL) | SHOTS_ENDE | SHOTS_LISTE | SHOTS_WERTE | SHOTS_GERAET;
     if (seite == NANZ_S_INFO) return NANZ_BIT(NANZ_BL_ZUSTAND);
     if (seite == NANZ_S_SPUELEN || seite == NANZ_S_WARTUNG) return SHOTS_WAAGE | SHOTS_BIT(NSH_B_LEISTE);    // 35: nach „Zurück“ gleich wieder frei
     if (seite == NANZ_S_REGION) return UHR_BLOECKE;
@@ -208,7 +212,8 @@ static void soll_werte(const nanz_t *n, uint8_t b, uint16_t *w)
             w[NANZ_VP_UHR_WAHL - NANZ_VP_UHR2 + 1] = l->uhr.manuell;
         }
     } else if (b == NANZ_BL_ANZEIGEN) {
-        for (int r = 0; r < NANZ_R_ANZAHL; r++) w[r] = regel_wort(r, l->regel[r]);
+        for (int r = 0; r < NANZ_R_ANZAHL; r++) w[r + (r >= NANZ_R_EMPFEHLUNG)] = regel_wort(r, l->regel[r]);
+        w[NANZ_VP_WAAGE - NANZ_VP_ANZEIGEN] = l->waage;      // liegt mitten im Block, gleicher Wert wie in NANZ_BL_WAAGE
     } else if (b == NANZ_BL_WAAGE) {
         w[0] = l->waage;
     } else if (b == NANZ_BL_MUEHLE) {
@@ -450,7 +455,7 @@ static void muehle_taste(nanz_t *n, uint16_t code)
         if (neu > NANZ_MUEHLE_MIN_MAX) neu = NANZ_MUEHLE_MIN_MAX;
         if (neu != min) n->a.muehle_regel(n->a.ctx, NANZ_M_DURCHWAERMEN, neu);
     } else {
-        n->a.muehle_regel(n->a.ctx, NANZ_M_EINSCHALTEN, code - NANZ_T_MUEHLE_EIN + 1);
+        n->a.muehle_regel(n->a.ctx, NANZ_M_EINSCHALTEN, code == NANZ_T_MUEHLE_BEDARF ? 4 : code - NANZ_T_MUEHLE_EIN + 1);
     }
     lage_holen(n);
 }
@@ -477,7 +482,7 @@ static const struct {
     {NANZ_T_MINI_HEIZEN, NANZ_R_MINI_HEIZEN, NANZ_S_KLEIN},   {NANZ_T_MINI_PUMPE, NANZ_R_MINI_PUMPE, NANZ_S_KLEIN},
     {NANZ_T_MINI_BEREIT, NANZ_R_MINI_BEREIT, NANZ_S_KLEIN},   {NANZ_T_LED_AN, NANZ_R_LED_AN, NANZ_S_LED},
     {NANZ_T_LED_AUFHEIZEN, NANZ_R_LED_AUFHEIZEN, NANZ_S_LED}, {NANZ_T_LED_FEHLER, NANZ_R_LED_FEHLER, NANZ_S_LED},
-    {NSH_T_TASTE_AN, NANZ_R_SHOTS_TASTE, NANZ_S_GROSS},
+    {NSH_T_TASTE_AN, NANZ_R_SHOTS_TASTE, NANZ_S_GROSS},       {NSH_T_EMPFEHLUNG, NANZ_R_EMPFEHLUNG, NANZ_S_GROSS},
 };
 
 static int stufe(uint8_t regel, int v, bool plus, int min)
@@ -561,8 +566,9 @@ static bool brauen_taste(nanz_t *n, uint8_t seite, uint16_t code)
 {
     brauen_takt(n);
     if (seite == NSH_S_LISTE && n->sh.br_an) {             // darunter liegen die Tasten von „Shots“
-        if (code == NSH_T_NEU && n->lage.shots.brauen.stand == NBR_FEHLT && n->a.brauen) {
-            n->a.brauen(n->a.ctx, NANZ_BR_WEITER);
+        const nanz_brauen_t tat = code == NSH_T_NEU ? NANZ_BR_WEITER : code == NSH_T_ZURUECK_BLATT ? NANZ_BR_MINUS : code == NSH_T_WEITER_BLATT ? NANZ_BR_PLUS : NANZ_BR_START;
+        if (tat != NANZ_BR_START && n->lage.shots.brauen.frei && n->a.brauen) {
+            n->a.brauen(n->a.ctx, tat);
             lage_holen(n);
         }
         return true;
@@ -570,6 +576,7 @@ static bool brauen_taste(nanz_t *n, uint8_t seite, uint16_t code)
     if (code != NSH_T_START) return false;
     if (seite != NANZ_S_HAUPT || n->sh.br_an) return true;  // ein zweiter Tipp, bevor die Seite kommt
     schliessen(n);
+    if (n->lage.shots.gesenkt) return true;                 // „Aufwärmen“: Geweckt wird nach jeder Taste (beruehrt)
     if (n->lage.shots.brauen.start && n->a.brauen) {
         n->a.brauen(n->a.ctx, NANZ_BR_START);
         lage_holen(n);
@@ -577,7 +584,7 @@ static bool brauen_taste(nanz_t *n, uint8_t seite, uint16_t code)
     if (n->lage.shots.brauen.stand) {
         nsh_brauen(&n->sh, &n->lage.shots, true);
         nanz_wuenschen(n, NSH_S_LISTE);
-    } else nanz_wuenschen(n, NANZ_S_AUFHEIZEN);            // dort stehen Restzeit oder Bohne
+    } else if (n->jetzt_ms - n->start_ms > NANZ_START_NACH_MS && n->a.aus) n->a.aus(n->a.ctx);   // ohne „Start“ liegt hier „Ein/Aus“
     return true;
 }
 
@@ -612,10 +619,10 @@ static void taste(nanz_t *n, uint8_t seite, uint16_t code)
         if (seite >= NANZ_S_WLAN && seite <= NANZ_S_AUFHEIZEN && seite != NSH_S_LISTE) nanz_wuenschen(n, NANZ_S_MENUE);
     } else if (anzeigen_seite(seite) && code >= NANZ_T_NACHT_VON_MINUS) {
         anzeigen_taste(n, seite, code);
-    } else if (seite == NANZ_S_MENUE && code == NANZ_T_MUEHLE_SEITE) {
+    } else if ((seite == NANZ_S_MENUE || seite == NANZ_S_HAUPT) && code == NANZ_T_MUEHLE_SEITE) {
         schliessen(n);
         nanz_wuenschen(n, NANZ_S_AUFHEIZEN);
-    } else if ((seite == NANZ_S_MUEHLE || seite == NANZ_S_AUFHEIZEN) && code >= NANZ_T_MUEHLE_EIN && code <= NANZ_T_MUEHLE_STANDBY) {
+    } else if ((seite == NANZ_S_MUEHLE || seite == NANZ_S_AUFHEIZEN) && code >= NANZ_T_MUEHLE_EIN && code <= NANZ_T_MUEHLE_BEDARF) {
         muehle_taste(n, code);
     } else if (seite == NANZ_S_UHR && code >= NANZ_T_UHR_QUELLE && code < NANZ_T_UHR_STELLEN + 10) {
         uhr_taste(n, code);
@@ -639,6 +646,7 @@ static void lage_holen(nanz_t *n)
     memset(&n->lage, 0, sizeof n->lage);
     n->a.lage(n->a.ctx, &n->lage);
     n->lage_ms = n->jetzt_ms;
+    if (n->lage.shots.brauen.start || n->lage.shots.gesenkt) n->start_ms = n->jetzt_ms;
     // Auch ohne RR_ANZ_DA (verloren) steht nach einer Lücke nichts mehr fest
     if (da != (n->lage.verbunden && n->lage.display)) werte_unbekannt(n);
 }
@@ -723,6 +731,9 @@ static uint8_t abweichung(const nanz_t *n, uint8_t b, uint16_t *w, uint8_t *von)
     if (n->bekannt[b]) {
         while (a < e && w[a] == n->ist[b][a]) a++;
         while (e > a && w[e - 1] == n->ist[b][e - 1]) e--;
+        // Die Hauptplatine schreibt Stücke zu 16 Worten, dazwischen zeichnet das Display. Ab einem Vielfachen von 16 endet jedes Stück
+        // zwischen zwei Ausschnitten (2 + 7 + 7), sonst stünde kurz einer mit halb alten Koordinaten da: ein Strich
+        if (e > a && (b == NANZ_BL_SP_BILD || b == NANZ_BL_SHOTS + NSH_B_BRAU_ZAHL)) a &= 0xF0;
     }
     *von = a;
     return e - a;
@@ -809,7 +820,7 @@ void nanz_init(nanz_t *n, const nanz_anbindung_t *a)
 {
     memset(n, 0, sizeof *n);
     n->a = *a;
-    n->lage_ms = n->gesendet_ms = n->pause_bis = INT64_MIN / 2;
+    n->lage_ms = n->gesendet_ms = n->pause_bis = n->start_ms = INT64_MIN / 2;
     n->rest = 1;
 }
 

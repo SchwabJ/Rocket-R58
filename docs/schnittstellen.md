@@ -4,7 +4,7 @@
 
 Verbindlich für Simulator (`werkzeuge/simulator/`), Web-Oberfläche (`firmware/n/web/`), Display (`firmware/display/`) und später die Firmware von N.
 
-Die Bedeutung aller Werte steht in **`protokoll/protokoll.yaml`** (der Datenvertrag). Dieses Dokument beschreibt nur, **wie** die Werte transportiert werden. Kein Teil darf Labels, Einheiten, Status oder Verfügbarkeit fest einbauen. Alles kommt aus dem Vertrag (`/api/v1/vertrag`, `protokoll.h`) oder aus dem Zustand zur Laufzeit.
+Die Bedeutung aller Werte steht in **`protokoll/protokoll.yaml`** (das Datenprotokoll). Dieses Dokument beschreibt nur, **wie** die Werte transportiert werden. Kein Teil darf Labels, Einheiten, Status oder Verfügbarkeit fest einbauen. Alles kommt aus dem Protokoll (`/api/v1/vertrag`, `protokoll.h`) oder aus dem Zustand zur Laufzeit.
 
 ## 1. Rollen und Adressen
 
@@ -70,20 +70,20 @@ Ein Objekt mit allem, was eine Oberfläche zum Zeichnen braucht. N verschickt es
 
 Regeln:
 
-- **`werte` enthält jeden Wert aus dem Vertrag, immer.** Auch unbekannte stehen drin, mit `"wert": null`. Eine Oberfläche erkennt so ohne Sonderfall, was es gibt.
-- `status` und `herkunft` kommen zur Laufzeit von N aus dem geltenden Vertrag (echt oder demo). Oberflächen nehmen den Status **aus dem Zustand**, nicht aus ihrer eingebauten Kopie.
+- **`werte` enthält jeden Wert aus dem Protokoll, immer.** Auch unbekannte stehen drin, mit `"wert": null`. Eine Oberfläche erkennt so ohne Sonderfall, was es gibt.
+- `status` und `herkunft` kommen zur Laufzeit von N aus dem geltenden Protokoll (echt oder demo). Oberflächen nehmen den Status **aus dem Zustand**, nicht aus ihrer eingebauten Kopie.
 - `wert` ist `null`, wenn die Quelle fehlt (`offen`, `geplant` ohne Hardware), wenn noch nichts gemessen wurde **oder wenn der Status `hypothese` ist**. Bei `hypothese` steht der umgerechnete Rohwert zusätzlich in `roh`. Nur die Analyse zeigt ihn.
 - `ms` = Zeitpunkt der letzten Messung oder Berechnung (Unix-Millisekunden, Uhr von N). Das Alter rechnet die Oberfläche mit `zustand.ms − wert.ms`, **nie mit der eigenen Uhr**.
-- Typen: `float` → Zahl, `int` → ganze Zahl, `bool`, `enum` → Text aus `werte` des Vertrags, `datetime` → ISO-Text ohne Zone (Ortszeit der Maschine bzw. von N), `objekt` → JSON-Objekt.
+- Typen: `float` → Zahl, `int` → ganze Zahl, `bool`, `enum` → Text aus `werte` des Protokolls, `datetime` → ISO-Text ohne Zone (Ortszeit der Maschine bzw. von N), `objekt` → JSON-Objekt.
 - `verbindung.maschine`: `ok` (Rahmen kommen), `still` (N lebt, aber seit > 3 s keine Rahmen: Maschine aus oder Leitung weg), `start` (nur Startrahmen VP 1041).
 - `verbindung.senden`: `false`, wenn diese Firmware der Maschine nichts senden darf (keine Sendefreigabe). Absichten an die Maschine sind dann nicht `verfuegbar` und werden sofort mit 409 und dem Grund „Senden an die Maschine ist nicht freigegeben“ abgelehnt (§7), auch Zeitplan, Automatik und Matter. Interne Absichten (Zeitplan an/aus, Abwesend, Pflege, Sperre) gehen weiter. Fehlt das Feld (ältere Firmware), gilt `true`.
-- `absichten.<art>`: für jede Absicht aus dem Vertrag. `verfuegbar` gilt für **Fernquellen (web)**. Ist `lokal` die einzige Quelle, ist `verfuegbar` im Web immer `false` mit Grund „nur am Gerät“. Das Display bekommt über die Leitung denselben Zustand, aber mit `verfuegbar` aus Sicht von `lokal`. N rechnet beides, siehe §7. `aktuell` ist der Ist-Wert bei N-internen Schaltern.
+- `absichten.<art>`: für jede Absicht aus dem Protokoll. `verfuegbar` gilt für **Fernquellen (web)**. Ist `lokal` die einzige Quelle, ist `verfuegbar` im Web immer `false` mit Grund „nur am Gerät“. Das Display bekommt über die Leitung denselben Zustand, aber mit `verfuegbar` aus Sicht von `lokal`. N rechnet beides, siehe §7. `aktuell` ist der Ist-Wert bei N-internen Schaltern.
 - `laufend`: Absichten der letzten 60 s mit ihrem Fortschritt (§7).
 - `meldungen`: Hinweise, Warnungen, Störungen, die eine Oberfläche oben anzeigt. `stufe` ∈ `hinweis | warnung | stoerung`.
 - `shot_ziel`: das Shot-Ziel, das gilt. **Nur N rechnet es**, Web, DWIN und Display D lesen es hier und nehmen nie die Regeln selbst. `jetzt`: im Bezug das Ziel des laufenden Shots (Rezept beim Start), sonst das des aktiven Rezepts, sonst die Regeln `shot.ziel_von_s`/`shot.ziel_bis_s`. `letzter`: das Ziel, an dem der letzte Shot gemessen ist. `null` heißt kein Ziel, dann keine Wertung. `rezept_id` steht nur, wenn das Ziel aus einem Rezept kommt. `zu_lang_ab_s` ist freiwillig (`null`, auch wenn die Regel vor dem Ende des Rezept-Ziels liegt). Anzeige überall gleich: „zu kurz“ und „zu lang“ gelb, „im Ziel“ grün, ab `zu_lang_ab_s` „zu lang“ rot; solange ein Shot vor `von_s` läuft, bleibt die Zahl neutral.
 - `sprache`: die eine Sprache der Maschine, `de`, `en`, `it`, `fr` oder `sv`. Sie gilt für beide Displays und die App. `null`, solange die Hauptplatine sie nicht gemeldet hat; die App nimmt dann ihre zuletzt gezeigte. Umgestellt wird die Einstellung `sprache` der Hauptplatine (0 it, 1 en, 2 de, 3 fr, 4 sv), am großen Display ändert sich derselbe Wert.
 - `sprache_display`: wie weit das große Display ist. `fertig`, `wartet` (der ESP schreibt die Seiten mit festem Text im nächsten Standby), `laeuft` (er schreibt gerade), `satz_anders` (auf dem Display liegt ein anderer Seitensatz, diese Seiten bleiben deutsch, bis er mit `display_update.py` aufgespielt ist). Fehlt ohne die Hauptplatine mit eigener Software.
-- `matter`: Kurzblock für Statuszeilen, im Web und auf der Display-Leitung gleich. `controller` = Anzahl gekoppelter Controller (Fabrics). Der Block fehlt, wenn der Vertrag keinen Abschnitt `matter` hat; eine Oberfläche zeigt dann „–“. Alles Weitere steht in `GET /api/v1/matter` (§3, Matter).
+- `matter`: Kurzblock für Statuszeilen, im Web und auf der Display-Leitung gleich. `controller` = Anzahl gekoppelter Controller (Fabrics). Der Block fehlt, wenn das Protokoll keinen Abschnitt `matter` hat; eine Oberfläche zeigt dann „–“. Alles Weitere steht in `GET /api/v1/matter` (§3, Matter).
 
 ## 3. REST
 
@@ -92,7 +92,7 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | Methode, Pfad | Inhalt |
 |---|---|
 | `GET /api/v1/zustand` | §2 |
-| `GET /api/v1/vertrag` | `protokoll/erzeugt/protokoll.json` (oder `_demo`), der geltende Vertrag |
+| `GET /api/v1/vertrag` | `protokoll/erzeugt/protokoll.json` (oder `_demo`), das geltende Protokoll |
 | `POST /api/v1/absicht` | §7. Körper `{"art": "eco", "wert": true}`. Antwort 202 `{"id": 18, "zustand": "ausstehend"}` oder 409 `{"fehler": "ab Stufe 2 (Einspeisen)", "code": "nicht_verfuegbar"}` |
 | `GET /api/v1/absicht/<id>` | eine Absicht wie in `laufend` |
 | `GET /api/v1/verlauf?bereich=30min\|1h\|48h&werte=a,b,c` | Zeitreihen, siehe unten |
@@ -110,13 +110,13 @@ Alle Antworten sind JSON, UTF-8. Fehler: HTTP 4xx/5xx mit `{"fehler": "<Text fü
 | `GET /api/v1/system` | Versionen, Netz, Leitung, Speicher, Box, Display; an der Trägerplatine `leitung.platine`, siehe unten |
 | `GET /api/v1/uhr` | `{"quelle": "internet"\|"manuell", "zone": "Europe/Berlin", "gueltig": true, "zeit": "2026-12-24T12:00"}`. `zeit` ist die Ortszeit des ESP, ohne Uhrzeit `null`. Quelle und Zone sind die Regeln `uhr.quelle` und `uhr.zone` (IANA-Name; unbekannte Zone: 400, die bisherige bleibt) |
 | `POST /api/v1/uhr` | Zeit stellen: `{"zeit": "JJJJ-MM-TTThh:mm"}` (Ortszeit, 2026 bis 2037) bei `manuell` oder ohne gültige Zeit; `{"ms": <Epoche>}` (Zeit des Handys) nur bei `internet` ohne gültige Zeit, SNTP geht vor. Sonst 409 `quelle`. Antwort wie `GET`. Mit Kennwort nur angemeldet |
-| `GET /api/v1/rohdaten` | alle VPs mit Rohwert, gedeutetem Wert, Status, Änderungen; auch VPs, die nicht im Vertrag stehen |
+| `GET /api/v1/rohdaten` | alle VPs mit Rohwert, gedeutetem Wert, Status, Änderungen; auch VPs, die nicht im Protokoll stehen |
 | `GET /api/v1/journal?anzahl=200` | Ereignisprotokoll |
 | `POST /api/v1/marke` | `{"text": "ECO an"}` setzt eine Marke ins Journal und in die Rohdaten-Aufzeichnung |
 | `GET /api/v1/admin/sicherung`, `POST /api/v1/admin/sicherung` | Einstellungen (Regeln, Pläne) als JSON aus- und einlesen |
 | `POST /api/v1/admin/neustart` | Neustart von N (Simulator: setzt Modell zurück) |
 | `POST /api/v1/admin/ota` | Firmware-Upload. Im Simulator 501 „nicht im Simulator“ |
-| `GET /api/v1/matter` | Matter: Gerät, Kopplungscodes, Controller, Endpunkte mit aktiv/wartet. 404, wenn der Vertrag kein `matter` hat. Siehe unten |
+| `GET /api/v1/matter` | Matter: Gerät, Kopplungscodes, Controller, Endpunkte mit aktiv/wartet. 404, wenn das Protokoll kein `matter` hat. Siehe unten |
 | `POST /api/v1/matter` | `{"aktion": "zuruecksetzen"}` entfernt alle Controller. Nur Simulator: `koppeln_simulieren`, `befehl_simulieren`. Siehe unten |
 | `GET`, `POST /api/v1/muehle` | Mühle an der smarten Steckdose, `firmware/n/LIESMICH.md` „Mühle an der smarten Steckdose“ |
 | `GET`, `POST /api/v1/waage` | Funkwaage suchen, einrichten, tarieren, `firmware/n/LIESMICH.md` „Waage“ |
@@ -330,7 +330,7 @@ Im Logbuch-Eintrag:
 
 ### Matter
 
-N ist ein Matter-Gerät (ab Stufe 1a). Die Endpunkte stehen im Vertrag unter `matter.endpunkte` und verweisen auf Werte und Absichten. Der Generator prüft die Bezüge. Antwort von `GET /api/v1/matter` (gekürzt):
+N ist ein Matter-Gerät (ab Stufe 1a). Die Endpunkte stehen im Protokoll unter `matter.endpunkte` und verweisen auf Werte und Absichten. Der Generator prüft die Bezüge. Antwort von `GET /api/v1/matter` (gekürzt):
 
 ```json
 {"stand": "2026-12-08", "simulator": true, "gekoppelt": true, "kopplungsbereit": false,
@@ -363,7 +363,7 @@ N ist ein Matter-Gerät (ab Stufe 1a). Die Endpunkte stehen im Vertrag unter `ma
   Wartende Endpunkte melden nichts an Matter. Ein Wert `null` (noch nicht gemessen) lässt den Endpunkt aktiv. Die Lage im Moment (Sperre, Zustand, Fern-Ein, §7 Schritte 4–6) macht den Endpunkt nicht wartend. Sie lehnt nur den einzelnen Befehl ab und steht in `befehle`.
 - **Befehle sind Absichten** mit Quelle `matter`: Ein → `ein.absicht`, Aus → `aus.absicht` (Maschine: Ein = `ein`, Aus = `standby`, der Netzschalter bleibt an). Für `ein` gilt §7 Schritt 6 wie für jede Fernquelle: im Modus `frei` geht Ein über Matter durch, Sperre und Fehler halten es auf. Ablehnung: der Controller bekommt einen Fehler; im Simulator 409 mit `grund`.
 - Matter-Status meldet nie optimistisch: `OnOff` folgt dem beobachteten Wert (`maschine.standby`), nicht dem Befehl.
-- **Endpunkt 12 „Mühle“** steht nicht im Vertrag: Die Steckdose der Mühle als `ein_aus`, außer bei `typ` `matter`: Die hängt schon selbst in Apple Home und wäre dort doppelt. Er kommt und geht im Betrieb mit der eingerichteten Steckdose (`N_MATTER_MUEHLE`, hinter dem Sammelpunkt 11), alle anderen Nummern bleiben. Schalten geht denselben Weg wie `POST /api/v1/muehle` `schalten`. Im sicheren Modus wird der Befehl abgelehnt. Gemeldet wird, was die Steckdose bestätigt hat. Antwortet sie nicht, ist `zustand` „wartet“ mit `grund` „antwortet nicht“ und in Matter `Reachable` falsch. `wert_id` ist `muehle` und kein Wert aus dem Vertrag, `stufe` ist `null`, `befehle` fehlt.
+- **Endpunkt 12 „Mühle“** steht nicht im Protokoll: Die Steckdose der Mühle als `ein_aus`, außer bei `typ` `matter`: Die hängt schon selbst in Apple Home und wäre dort doppelt. Er kommt und geht im Betrieb mit der eingerichteten Steckdose (`N_MATTER_MUEHLE`, hinter dem Sammelpunkt 11), alle anderen Nummern bleiben. Schalten geht denselben Weg wie `POST /api/v1/muehle` `schalten`. Im sicheren Modus wird der Befehl abgelehnt. Gemeldet wird, was die Steckdose bestätigt hat. Antwortet sie nicht, ist `zustand` „wartet“ mit `grund` „antwortet nicht“ und in Matter `Reachable` falsch. `wert_id` ist `muehle` und kein Wert aus dem Protokoll, `stufe` ist `null`, `befehle` fehlt.
 - Endpunkt 7 („Wartung fällig“) und 10 („Gefahr Heizung“) gibt es nicht mehr, die Nummern werden nicht neu vergeben. Der Boot-Schutz (§7 Schritt 3a, §11.3) macht Ein/Aus-Endpunkte nicht wartend, er lehnt nur die einzelnen Befehle ab (`befehle.*.grund`).
 
 `POST /api/v1/matter`:
@@ -469,7 +469,7 @@ Der Simulator rechnet sie genau so. N übernimmt die Logik später in C++.
 - **`bezugsliste` / `bezugszaehler`**: Flanken von `bezug.laeuft` (Status ≥ wahrscheinlich). Dauer bevorzugt aus `bezug.dauer_s`, sonst aus den Flanken. Klasse nach `bezugsklassen.*`: < geste → `geste` (nicht gezählt), < spuelen → `spuelen`, ≤ bezug_bis → `bezug`, sonst `wasser`. ≥ 3 Läufe von 5–15 s innerhalb von 3 min → alle drei `reinigung`. Gezählt werden nur `bezug`. Tageswechsel um 00:00 Ortszeit von N.
 - **`aufheizungen`**: Beginn an der Ein-Flanke (`seit_ein_flanke`), Ende bei `bereit` oder Abbruch. Kurven mit 5 s Schritt. `erwartet_s` = Mittel der letzten 5 Vorgänge derselben Art (kalt/warm).
 - **`warmhalten`**: mittlere Leistung im Zustand `bereit`, ohne Bezüge und 5 min danach.
-- **`fehlertabelle`**: Text aus `fehler` im Vertrag, sonst „Fehler Nr. X (unbekannt)“. **`fehlerflanke`**: Zeitpunkt, an dem `fehler.nummer` von 0 weg wechselte.
+- **`fehlertabelle`**: Text aus `fehler` im Protokoll, sonst „Fehler Nr. X (unbekannt)“. **`fehlerflanke`**: Zeitpunkt, an dem `fehler.nummer` von 0 weg wechselte.
 - **`wartung`** (`wartung.*`), **`leerlauf`** (`leerlauf.phase`, `leerlauf.rest_s`), **`bootschutz`** (`bootschutz.*`): §11.
 
 ## 7. Absichten
@@ -480,14 +480,14 @@ Verfügbarkeit (N prüft in dieser Reihenfolge; der erste Treffer ist der `grund
 
 1. Quelle nicht in `quellen` → „nur am Gerät“ (wenn nur `lokal`) bzw. „nicht für diese Quelle“.
 2. Systemstufe < `stufe` → „ab Stufe X (Label)“.
-3. Weg unvollständig (`weg_vollstaendig = false` im Vertrag) → „Weg noch unbekannt: <luecke>“; bei Status `geplant` → „kommt mit der Box“.
+3. Weg unvollständig (`weg_vollstaendig = false` im Protokoll) → „Weg noch unbekannt: <luecke>“; bei Status `geplant` → „kommt mit der Box“.
 3s. Keine Sendefreigabe (`verbindung.senden` = `false`): jede Absicht, die etwas zur Maschine schickt → „Senden an die Maschine ist nicht freigegeben“. Interne Absichten gehen weiter.
 3a. Sicherer Modus aktiv (Boot-Schutz, §11.3): Absichten aus `web`, `matter`, `homekit`, `zeitplan` und `system` → „Sicherer Modus: nur Anzeige (unter Admin oder am Gerät beenden)“. Bei Quelle `lokal` (Tasten am DWIN) ist alles erlaubt außer `soll_kaffee` und `soll_dampf`. `bootschutz_zuruecksetzen` geht immer.
 4. `sperre` aktiv (außer für `sperre` selbst) → „gesperrt“.
 5. Zustand passt nicht: `aus` → „Maschine aus“ (außer `ein`); `fehler` → „Fehler aktiv“; `ein` bei Zustand ≠ standby/eco/aus → „läuft schon“.
-6. `ein` aus **jeder Quelle außer `lokal`** (also `web`, `homekit`, `matter`, `zeitplan`, `system` und jede künftige Quelle): `fern_ein.modus = frei` (Standard) → kein weiterer Halt, Ein geht ohne Freigabe am Gerät; Modus A (Option) ohne `box.freigabe = scharf` → „Fern-Ein nicht freigegeben (am Gerät freigeben)“; jeder andere Wert → „Fern-Ein abgeschaltet“ (ein Tippfehler im Vertrag schaltet nie frei). Die Absicht `freigabe` meldet im Modus `frei` „nicht nötig: Fern-Ein ist frei“. N prüft das als Ausschluss („nicht lokal“), nie als Liste erlaubter Fernquellen, damit eine neue Quelle die Sperre nicht umgeht.
+6. `ein` aus **jeder Quelle außer `lokal`** (also `web`, `homekit`, `matter`, `zeitplan`, `system` und jede künftige Quelle): `fern_ein.modus = frei` (Standard) → kein weiterer Halt, Ein geht ohne Freigabe am Gerät; Modus A (Option) ohne `box.freigabe = scharf` → „Fern-Ein nicht freigegeben (am Gerät freigeben)“; jeder andere Wert → „Fern-Ein abgeschaltet“ (ein Tippfehler im Protokoll schaltet nie frei). Die Absicht `freigabe` meldet im Modus `frei` „nicht nötig: Fern-Ein ist frei“. N prüft das als Ausschluss („nicht lokal“), nie als Liste erlaubter Fernquellen, damit eine neue Quelle die Sperre nicht umgeht.
 7. `int`-Wert außerhalb `bereich` → 400 `wert_ungueltig` „Wert außerhalb 40…100 °C“ (kein Eintrag in `laufend`).
-7b. Im `bereich`, aber die Maschine nimmt den Wert gerade nicht an → 400 `grenze` „Die Hauptplatine nimmt 110 bis 126 °C an“. Mit eigener Software zählen die Grenzen, die die Hauptplatine zu `soll_kaffee`/`soll_dampf` meldet (Software 1.6: Dampf ab 110 °C, Kaffee ab 85 °C), mit Rockets Software `tasten_bereich` im Vertrag („Rockets Software nimmt 117 bis 126 °C an“). Der wirksame Bereich steht je Sollwert unter `zustand.absichten.<art>.bereich`. Lehnt die Platine erst beim Schreiben ab, endet die Absicht mit `gescheitert`, Grund „außerhalb der Grenzen“.
+7b. Im `bereich`, aber die Maschine nimmt den Wert gerade nicht an → 400 `grenze` „Die Hauptplatine nimmt 110 bis 126 °C an“. Mit eigener Software zählen die Grenzen, die die Hauptplatine zu `soll_kaffee`/`soll_dampf` meldet (Software 1.6: Dampf ab 110 °C, Kaffee ab 85 °C), mit Rockets Software `tasten_bereich` im Protokoll („Rockets Software nimmt 117 bis 126 °C an“). Der wirksame Bereich steht je Sollwert unter `zustand.absichten.<art>.bereich`. Lehnt die Platine erst beim Schreiben ab, endet die Absicht mit `gescheitert`, Grund „außerhalb der Grenzen“.
 
 Ausführung und Bestätigung:
 
@@ -547,14 +547,15 @@ Umgesetzt im Simulator (`werkzeuge/simulator/wartung.py`, `leerlauf.py`, `bootsc
 
 ### 11.1 Wartungs-Erinnerungen (Stufe 1a, greifen nicht in die Maschine ein)
 
-Einträge stehen im Vertrag unter `wartung` (`art`, `label`, `grundlage`, `regel`, `seit`, `faellig`, `text`).
+Einträge stehen im Protokoll unter `wartung` (`art`, `label`, `grundlage`, `regel`, `seit`, `faellig`, `text`).
 
 | `art` | Grundlage | Regel (Standard, 0 = aus) | Werte |
 |---|---|---|---|
 | `rueckspuelen` | `bezuege`: `bezug.gesamt` − Stand beim letzten Mal | `wartung.rueckspuelen_bezuege` (50) | `wartung.rueckspuelen.seit` (Bezüge), `.faellig` |
 | `filter` | `monate`: Kalendermonate ab dem Ortsdatum des letzten Mals | `wartung.filter_monate` (6) | `wartung.filter.seit_tage`, `.faellig` |
-| `entkalken` | `monate` | `wartung.entkalken_monate` (12) | `wartung.entkalken.seit_tage`, `.faellig` |
+| `entkalken` | `monate`, verkürzt nach `wartung.haerte_dh` | `wartung.entkalken_monate` (12), `wartung.haerte_dh` (0 = nicht gesetzt) | `wartung.entkalken.seit_tage`, `.faellig` |
 
+- `intervall` in der API ist der **wirksame** Abstand: Bei `entkalken` verkürzt `wartung.haerte_dh` ihn (0 bis 8 °dH unverändert, 9 bis 14 drei Viertel, 15 bis 21 die Hälfte, ab 22 ein Drittel; kaufmännisch gerundet, mindestens 1). Die eingestellte Regel `wartung.entkalken_monate` selbst bleibt unverändert, `rueckspuelen` und `filter` bleiben, wie sie sind.
 - Gespeichert wird je Art nur `{"ms": Zeitpunkt, "gesamt": bezug.gesamt damals}`. Der erste Start setzt den Anker („seit Inbetriebnahme“; im Simulator der Beginn des Vorlaufs). Läuft `bezug.gesamt` zurück, ankert N neu, statt negativ zu zählen. `bezug.gesamt` übersteht einen Neustart (Daten über Neustarts, `firmware/n/LIESMICH.md`), der Zähler „seit Rückspülen“ läuft also weiter.
 - Monate: fällig ab Datum + n Monate; der 31. wird im kürzeren Monat zum Monatsletzten (31.08. + 6 → 28.02.).
 - Der Status von `wartung.rueckspuelen.*` folgt dem von `bezug.gesamt` (Generator prüft das). Heute `geplant`, also `null`.

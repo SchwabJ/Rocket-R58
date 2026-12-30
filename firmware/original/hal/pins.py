@@ -200,7 +200,7 @@ def kopf(liste, ordner, gegenprobe=None):
         zahlen += [('HAL_PT%s_SICHER' % p, wert[p]), ('HAL_PT%s_AUS' % p, aus_m[p]), ('HAL_PT%s_EIN' % p, ein_m[p]),
                    ('HAL_PT%s_PULL' % p, pull_m[p])]
     kanaele = 0
-    for signal, name in (('NTC_KAFFEE', 'KAFFEE'), ('NTC_DAMPF', 'DAMPF'), ('SONDE_KESSEL', 'SONDE')):
+    for signal, name in (('NTC_KAFFEE', 'KAFFEE'), ('NTC_DAMPF', 'DAMPF'), ('SONDE_KESSEL', 'SONDE'), ('SONDE_TANK', 'TANK')):
         p = liste.pin(signal)
         if p.richtung != 'ADC' or not p.benutzt or p.port not in ADP:
             raise PinFehler('%s: %s hat keinen ADC-Eingang' % (p.name, p.port))

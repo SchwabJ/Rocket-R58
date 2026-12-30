@@ -10,6 +10,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "n_waage_zwei.h"
 #include "../main/waage_tcp.h"
 
 static int fehler, pruefungen;
@@ -755,6 +756,69 @@ static int ein_fall(const char *py, const char *art, const char *stoerung, const
     return fehler != 0;
 }
 
+// GET /stand neben der Verbindung: ein Schritt je Takt, keiner wartet. Jede Antwort endet, auch eine, die hängt
+static void abruf(const char *py)
+{
+    static const struct {
+        const char *stand;
+        int ende, gelesen, balken;    // ende: 1 Antwort da, −1 gescheitert
+    } F[] = {{"normal", 1, 1, 1}, {"ohne", 1, 0, -1}, {"404", 1, -1, -1}, {"riesig", 1, 1, 1}, {"offen", 1, 1, 1}, {"haengt", -1, -1, -1}};
+    for (size_t i = 0; i < sizeof F / sizeof *F; i++) {
+        int zu[2], von[2], port = 0;
+        if (pipe(zu) || pipe(von)) return;
+        const pid_t kind = fork();
+        if (!kind) {
+            dup2(zu[0], 0);
+            dup2(von[1], 1);
+            close(zu[1]);
+            close(von[0]);
+            execlp("python3", "python3", "-B", py, "--stand", F[i].stand, "--balken", "1", (char *)NULL);
+            _exit(127);
+        }
+        close(zu[0]);
+        close(von[1]);
+        FILE *f = fdopen(von[0], "r");
+        PRUEFE(f && fscanf(f, "port %d", &port) == 1, "%s", F[i].stand);
+        static lage_t l;
+        static char puffer[4096];
+        wtcp_abruf_t a = {0};
+        PRUEFE(wtcp_abruf_start(&a, (const uint8_t[4]){127, 0, 0, 1}, (uint16_t)port, uhr(&l), puffer, sizeof puffer), "%s", F[i].stand);
+        const int64_t ab = uhr(&l);
+        int64_t laengste = 0;
+        int ende = 0;
+        while (!ende && uhr(&l) - ab < 5000) {
+            const int64_t vor = uhr(&l);
+            ende = wtcp_abruf_schritt(&a, vor);
+            if (uhr(&l) - vor > laengste) laengste = uhr(&l) - vor;
+            usleep(5000);
+        }
+        PRUEFE(ende == F[i].ende, "%s: %d", F[i].stand, ende);
+        PRUEFE(laengste < 30, "%s: ein Schritt hält %d ms auf", F[i].stand, (int)laengste);
+        PRUEFE(uhr(&l) - ab < 2600, "%s: %d ms", F[i].stand, (int)(uhr(&l) - ab));
+        PRUEFE(!a.laeuft, "%s: noch offen", F[i].stand);
+        if (ende == 1) {
+            int8_t balken = 9;
+            bool laedt = true;
+            PRUEFE(nwz_akku_lesen(puffer, &balken, &laedt) == F[i].gelesen && balken == F[i].balken && !laedt, "%s: %d Balken", F[i].stand, balken);
+        }
+        close(zu[1]);
+        if (f) fclose(f);
+        kill(kind, SIGTERM);
+        waitpid(kind, NULL, 0);
+    }
+    // Niemand da: gescheitert, nicht gewartet
+    wtcp_abruf_t a = {0};
+    static lage_t l;
+    static char puffer[64];
+    if (wtcp_abruf_start(&a, (const uint8_t[4]){127, 0, 0, 1}, 1, uhr(&l), puffer, sizeof puffer)) {
+        int ende = 0;
+        for (int i = 0; !ende && i < 600; i++) ende = wtcp_abruf_schritt(&a, uhr(&l)), usleep(5000);
+        PRUEFE(ende == -1);
+    }
+    PRUEFE(!a.laeuft);
+    wtcp_abruf_ende(&a);              // zweimal schadet nicht
+}
+
 static void netz(const char *py)
 {
     static const struct {
@@ -808,7 +872,7 @@ int main(int argc, char **argv)
     werte();
     echt();
     pausen();
-    if (argc > 1) netz(argv[1]);
+    if (argc > 1) netz(argv[1]), abruf(argv[1]);
     printf("waage_ws_test: %d Prüfungen, %d Fehler\n", pruefungen, fehler);
     return fehler ? 1 : 0;
 }

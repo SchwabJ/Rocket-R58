@@ -10,7 +10,7 @@ typedef struct {
     const char *name;
     int kaffee, vorbr, vorbr_ms, pause_ms, von, bis, dosis, ausbeute, ende;
 } rz_t;
-typedef struct { uint32_t nr; int tag, monat, stunde, minute, dauer, kaffee, sterne, dg, dosis; } sh_t;
+typedef struct { uint32_t nr; int tag, monat, stunde, minute, dauer, kaffee, sterne, dg, dosis, hinweis; } sh_t;
 typedef struct {
     int sprache, fahrenheit, taste, ziel_von, ziel_bis, verlauf, blatt, rezept, shot, meldung, anw, manuell;
     uint32_t aktiv, standard;
@@ -26,7 +26,7 @@ typedef struct {
     int gesenkt;                        // am Ende: Der Test der Demo füllt der Reihe nach
     int offen;                          // Seite 59 „Dosis“ steht: In den Worten von „Shot“ stehen ihre
     nsh_dosis_t dosis;
-    int start;                          // „Start“ neben KAFFEE
+    int start;                          // „Start“ auf der Hauptseite
 } fall_t;
 
 #include "faelle.h"
@@ -90,7 +90,7 @@ static bool shot(void *ctx, uint32_t nr, nsh_shot_t *o)
         if (x->nr != nr) continue;
         o->uhr = true, o->tag = (uint8_t)x->tag, o->monat = (uint8_t)x->monat, o->stunde = (uint8_t)x->stunde, o->minute = (uint8_t)x->minute;
         o->dauer_s = (uint16_t)x->dauer, o->kaffee = (uint8_t)x->kaffee, o->sterne = (uint8_t)x->sterne;
-        o->dg = (uint16_t)x->dg, o->dosis_dg = (uint16_t)x->dosis;
+        o->dg = (uint16_t)x->dg, o->dosis_dg = (uint16_t)x->dosis, o->hinweis = (uint8_t)x->hinweis;
         for (int k = 0; k < F->n_rz; k++)
             if (F->rz[k].bestes == nr) snprintf(o->gespeichert, sizeof o->gespeichert, "%s", F->rz[k].name);
         return true;

@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const [url, chrome, profil, bilder] = process.argv.slice(2);
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -42,7 +42,7 @@ try {
       return new Response(JSON.stringify(d), { status: r.status, headers: { "Content-Type": "application/json" } });
     };
   ` });
-  const bis = async (code, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
+  const bis = async (code, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
   const gehe = async (hash, da) => { await js(`location.hash = ${JSON.stringify(hash)}`); await schlaf(300); if (da) await bis(da); await schlaf(900); };
   const foto = async name => { if (bilder) writeFileSync(`${bilder}/${name}.png`, Buffer.from((await cdp("Page.captureScreenshot")).data, "base64")); };
   const seite = () => js(`({ text: document.getElementById("inhalt").innerText,

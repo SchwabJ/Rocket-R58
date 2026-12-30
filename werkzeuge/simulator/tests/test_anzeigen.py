@@ -43,13 +43,15 @@ class Anzeigen(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "ohne node")
     def test_licht_erst_ab_software_1_9(self):
         q = (Path(__file__).resolve().parents[3] / "firmware/n/web/regel.js").read_text(encoding="utf-8")
-        i = q.index("export const lichtDa")
-        fn = q[i:q.index("\n};\n", i) + 4].replace("export ", "")
+        i = q.index("const originalAb")
+        fn = q[i:q.index("\n", q.index("export const schonerDa")) + 1].replace("export ", "")
         code = ("let f, o = true; const originalDa = () => o, regel = () => ({ stm32: { firmware: f } });\n" + fn +
                 "const r = ['1.8', '1.9', '1.10', '2.0', '0.9', undefined].map(v => (f = v, lichtDa()));\n"
-                "o = false; f = '1.9'; r.push(lichtDa()); console.log(JSON.stringify(r));")
+                "o = false; f = '1.9'; r.push(lichtDa()); o = true;\n"
+                "for (f of ['1.19', '1.20', '1.21', '2.0']) r.push(schonerDa());\n"
+                "o = false; r.push(schonerDa()); console.log(JSON.stringify(r));")
         aus = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout
-        self.assertEqual(json.loads(aus), [False, True, True, True, False, False, False])
+        self.assertEqual(json.loads(aus), [False, True, True, True, False, False, False] + [False, False, True, True, False])
 
 
 if __name__ == "__main__":

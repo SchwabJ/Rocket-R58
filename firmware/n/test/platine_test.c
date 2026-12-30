@@ -770,6 +770,16 @@ static void original_weg(void)
     PRUEFE(rest("GET", "/api/v1/mini/status", NULL, t, sizeof t) == 404, "Mini-Display sichtbar: %s", t);
     PRUEFE(K->v.werte[RP_W_MASCHINE_LECK].status == st_leck && isnan(zahl("maschine.leck")), "Lecksensor vorgetäuscht");
     PRUEFE(!K->regel_wert[RP_W_NETZ_LEISTUNG_W], "Strommessung vorgetäuscht");
+    // Lecksensor ab 1.21 (Tanksonde bei Festwasser): Erst wenn er meldet, gibt es den Wert. Ausgeschaltet ist er wieder unbekannt
+    g_st.leck = RR_S_TROCKEN;
+    laufen(1500);
+    PRUEFE(zahl("maschine.leck") == 0, "Lecksensor trocken fehlt");
+    g_st.leck = RR_S_NASS;
+    laufen(1500);
+    PRUEFE(zahl("maschine.leck") == 1 && !K->regel_wert[RP_W_NETZ_LEISTUNG_W], "Lecksensor nass fehlt");
+    g_st.leck = RR_S_AUS;
+    laufen(20000);
+    PRUEFE(isnan(zahl("maschine.leck")), "Lecksensor aus: alter Wert bleibt stehen");
     PRUEFE(!n_kern_ruhe_dunkel(K), "ohne Netzschalter-Signal dunkel (netz = %u)", g_st.netz);
     cJSON *z = zustand();
     const cJSON *g = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(z, "regel"), "geraet");

@@ -109,10 +109,11 @@ def glyphen_masse() -> dict:
              ("GLAS_X", "GLAS_Y", "GLAS_B", "GLAS_H", "GLAS_LINIE", "REIHE_Y", "REIHE_H", "REIHE_TEILUNG")}}
     spuel = {k.lower(): zahl("SPUEL_" + k) for k in ("SEITE", "B", "TEXT", "H", "KNOPF", "ZAHL", "ZAHL_B", "ZAHL_H", "STAND_X", "STAND_Y", "STAND_B", "STAND_H", "STAND_AB")}
     spuel |= {k: i for i, k in enumerate(glyphen.SPUEL)} | {"n": len(glyphen.SPUEL)}
-    brau = {k.lower(): zahl("BRAU_" + k) for k in ("SEITE", "BILD", "H", "JE", "START_B", "START_H", "START_AB", "ZAHL", "ZAHL_B", "ZAHL_H", "ZAHL_JE", "ZAHL_LINIE")}
+    brau = {k.lower(): zahl("BRAU_" + k) for k in ("SEITE", "BILD", "H", "JE", "ZAHL", "ZAHL_B", "ZAHL_H", "ZAHL_JE", "ZAHL_LINIE")}
     brau |= {"texte": list(glyphen.BRAU_TEXTE), "zeichen": glyphen.BRAU_ZEICHEN, "n": len(glyphen.BRAU), **{k: i for i, k in enumerate(glyphen.BRAU)},
              "tafel": json.loads(re.search(r"NSH_BRAU_ZIFFER\[\d+\] = (.+);", t)[1].replace("{", "[").replace("}", "]"))}
-    return {"tafel": glyphen.tafel(), "spuel": spuel, "brau": brau, "knopf": knopf, **saetze, "waage": waage, "leiste": {k.lower(): int(re.search(rf"#define NSH_LEISTE_{k} (\d+)", t)[1]) for k in ("SEITE", "Y", "H")}}
+    haupt = {k.lower(): zahl("HAUPT_" + k) for k in "XYBH"} | {"ort": glyphen.HAUPT_ORT}
+    return {"tafel": glyphen.tafel(), "haupt": haupt, "spuel": spuel, "brau": brau, "knopf": knopf, **saetze, "waage": waage, "leiste": {k.lower(): int(re.search(rf"#define NSH_LEISTE_{k} (\d+)", t)[1]) for k in ("SEITE", "Y", "H")}}
 
 
 def grosses_display(erg: dict) -> dict:

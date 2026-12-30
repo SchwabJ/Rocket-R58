@@ -15,7 +15,7 @@ test: host s08 groesse hal lader
 
 # Alles dreimal, weil die volle Heizleistung nicht gemessen ist (test/sim.h), dazu zufällige Abläufe
 # Jeder Lauf ist ein eigenes Ziel: „make -j8 freigabe“ rechnet sie gleichzeitig
-host: host_1 host_1.5 host_2 host_zufall host_uhr host_bezug
+host: host_1 host_1.5 host_2 host_zufall host_uhr host_bezug host_leck
 host_1 host_1.5 host_2: host_%: $(BAU)/or_test
 	OR_LEISTUNG=$* $(BAU)/or_test
 host_zufall: $(BAU)/zufall_test
@@ -24,6 +24,8 @@ host_uhr: $(BAU)/uhr_test
 	$(BAU)/uhr_test
 host_bezug: $(BAU)/bezug_test
 	$(BAU)/bezug_test
+host_leck: $(BAU)/leck_test
+	$(BAU)/leck_test
 
 $(BAU)/or_test: $(KERN_C) $(KERN_H) $(R)/test/or_test.c $(R)/test/anz_test.c $(R)/test/service_test.c $(R)/test/sicher_test.c $(R)/test/roh_test.c $(R)/test/sim.c $(R)/test/sim.h $(FREMD)
 	@mkdir -p $(BAU)
@@ -35,6 +37,10 @@ $(BAU)/zufall_test: $(BAU)/or_test $(R)/test/zufall_test.c
 # Bezug und Milch zugleich, am Modell der echten Maschine (Messung vom)
 $(BAU)/bezug_test: $(BAU)/or_test $(R)/test/bezug_test.c $(R)/test/bezug_messung.h
 	$(CC) $(CFLAGS) -DOR_PRUEFSTAND $(HOST_INC) -Wno-sign-compare -o $@ $(KERN_C) $(R)/test/bezug_test.c $(R)/test/sim.c $(FREMD) -lm
+
+# Lecksensor und Tanksonde
+$(BAU)/leck_test: $(BAU)/or_test $(R)/test/leck_test.c
+	$(CC) $(CFLAGS) -DOR_PRUEFSTAND $(HOST_INC) -Wno-sign-compare -o $@ $(KERN_C) $(R)/test/leck_test.c $(R)/test/sim.c $(FREMD) -lm
 
 # Der Ablauf der Uhr (or_uhr.c) für sich, gegen einen Baustein im Test
 $(BAU)/uhr_test: $(R)/kern/or_uhr.c $(KERN_H) $(R)/test/uhr_test.c

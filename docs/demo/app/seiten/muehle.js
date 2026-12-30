@@ -1,5 +1,5 @@
-// Unterseite „Mühle“ (Einstellungen › An der Maschine › Mühle): Kaffeemühle an einer smarten Steckdose im WLAN. Oben der
-// Schalter, darunter die Automatik (Regeln muehle.*, dieselben wie am großen Display, Seite 29), darunter die Einrichtung.
+// Unterseite „Mühle“ (Einstellungen › Geräte › Mühle): Kaffeemühle an einer smarten Steckdose im WLAN. Oben der
+// Schalter, darunter die Automatik (Regeln muehle.einschalten, muehle.nachlauf_s und muehle.aus_mit_standby, dieselben wie am großen Display, Seite 29), darunter die Einrichtung.
 // Ohne eingerichtete Steckdose steht die Einrichtung oben und die Automatik darunter. Geheimnisse (Schlüssel, Passwort) kommen nie vom ESP zurück:
 // ein leeres Feld heißt „unverändert“.
 import { esc, setHTML, api, toast, abfrageTakt } from "../app.js";
@@ -10,13 +10,13 @@ import { merossAnlernen } from "../meross_anlernen.js";
 import { kopplungscode, matterFehler, matterFormular, matterVerlauf } from "../matter_koppeln.js";
 import { t as tr, kernText } from "../sprache.js";
 
-const INFO_EIN = tr("Von Hand: nur über den Schalter.\nMit der Maschine: die Mühle geht mit der Maschine an, auch beim Zurückkommen aus dem Standby.\nWenn durchgewärmt: die Mühle geht an, wenn alle Temperaturen erreicht sind und die Zeit zum Durchwärmen um ist. War die Maschine beim Einschalten noch warm, sofort.\nEin Schalten von Hand gilt, bis die Automatik das nächste Mal schaltet.");
+const INFO_EIN = tr("Von Hand: nur über den Schalter.\nMit der Maschine: die Mühle geht mit der Maschine an, auch beim Zurückkommen aus dem Standby.\nWenn durchgewärmt: die Mühle geht an, wenn alle Temperaturen erreicht sind und die Zeit zum Durchwärmen um ist. War die Maschine beim Einschalten noch warm, sofort.\nNur zum Mahlen: „Start“ am großen Display führt durch den Kaffee, beim Schritt „Mahlen“ geht die Mühle an. Nach dem Wiegen läuft sie noch so lange weiter, wie bei „Nachlaufen“ steht, falls etwas fehlt. Mit dem Hebel geht sie sofort aus. Von Hand eingeschaltet, geht sie mit dem nächsten Bezug aus.\nEin Schalten von Hand gilt, bis die Automatik das nächste Mal schaltet.");
 const INFO_AUS = tr("Geht die Maschine in den Standby, geht die Mühle aus, egal wie sie eingeschaltet wurde.");
 const INFO_DOSE = tr("Die Suche findet Steckdosen von Shelly, Meross und Tasmota in deinem WLAN. Geräte aus Apple Home zeigt sie nicht, Apple gibt sie nicht weiter. Ein Shelly in der Mühle erscheint hier von selbst, auch wenn er in Apple Home eingebunden ist.\nDie Steckdose muss im selben WLAN sein wie der ESP, die Verbindung bleibt im Haus.\nMeross wird einmal angelernt, ohne Meross-Konto. Shelly und Tasmota brauchen Benutzer und Passwort nur, wenn in der Steckdose eines gesetzt ist.\nBei Tasmota wird das erste Relais geschaltet. Eine Tasmota-Steckdose mit Passwort findet die Suche nicht: Adresse von Hand eintragen.\nEine Matter-Steckdose, auch eine aus Apple Home, koppelst du mit einem Code.");
 
 const INFO_HAND = tr("Damit bleibt die Steckdose in der Meross-App. Die Rocket braucht dafür ihren Geräteschlüssel, von Hand eingetragen.");
 
-const WAHL = [["hand", tr("Von Hand")], ["maschine", tr("Mit der Maschine")], ["aufgeheizt", tr("Wenn durchgewärmt")]];
+const WAHL = [["hand", tr("Von Hand")], ["maschine", tr("Mit der Maschine")], ["aufgeheizt", tr("Wenn durchgewärmt")], ["bedarf", tr("Nur zum Mahlen")]];
 
 export default function seite() {
   let el, stand = null, regeln = null, timer, offen = false, typ = null, formStand = "", gebaut = "", gesucht = false, vonHand = false, codeFehler = "", codeWert = "", schaut = false;
@@ -35,7 +35,8 @@ export default function seite() {
     const ein = regeln["muehle.einschalten"];
     return `${kopfInfo(tr("Einschalten"), INFO_EIN)}<div class="liste">
       ${WAHL.map(([v, name]) => wahl(v, name, ein === v)).join("")}
-      ${ein === "aufgeheizt" ? regelZeile(regeln, "bereitschaft.n_min", tr("Durchwärmen")) : ""}</div>
+      ${ein === "aufgeheizt" ? regelZeile(regeln, "bereitschaft.n_min", tr("Durchwärmen")) : ""}
+      ${ein === "bedarf" ? regelZeile(regeln, "muehle.nachlauf_s", tr("Nachlaufen")) : ""}</div>
       ${kopfInfo(tr("Ausschalten"), INFO_AUS)}<div class="liste">${schalterZeile(regeln, "muehle.aus_mit_standby", tr("Mit dem Standby"))}</div>`;
   }
   function funde() {

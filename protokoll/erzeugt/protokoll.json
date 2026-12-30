@@ -560,7 +560,7 @@
    "quelle": null,
    "status": "offen",
    "label": "Wasser im Gerät",
-   "text": "Lecksensor der Ersatzplatine meldet Wasser (Fehler F14), nur mit eingeschaltetem und angelerntem Lecksensor",
+   "text": "Lecksensor meldet Wasser (Fehler F14), nur mit eingeschaltetem Lecksensor",
    "herkunft": null,
    "quelle_text": null,
    "hinweis": "noch unbekannt"
@@ -2184,6 +2184,18 @@
    "nur_lesen": false
   },
   {
+   "id": "wartung.haerte_dh",
+   "standard": 0,
+   "bereich": [
+    0,
+    40
+   ],
+   "einheit": "°dH",
+   "label": "Wasserhärte",
+   "text": "Härte des Wassers, das in der Maschine ankommt, also nach einem Filter. 0 = nicht gesetzt. Hartes Wasser verkürzt den Abstand fürs Entkalken",
+   "nur_lesen": false
+  },
+  {
    "id": "energie.preis_ct_kwh",
    "standard": null,
    "bereich": [
@@ -2321,11 +2333,12 @@
    "id": "anzeige.schoner_min",
    "standard": 10,
    "bereich": [
-    1,
+    0,
     60
    ],
    "einheit": "min",
    "label": "Bildschirmschoner nach",
+   "text": "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. 0 = aus. Originalplatine ab Software 1.21",
    "nur_lesen": false
   },
   {
@@ -2424,10 +2437,11 @@
    "werte": [
     "hand",
     "maschine",
-    "aufgeheizt"
+    "aufgeheizt",
+    "bedarf"
    ],
    "label": "Mühle einschalten",
-   "text": "hand = nur von Hand; maschine = mit der Maschine; aufgeheizt = wenn die Maschine durchgewärmt ist",
+   "text": "hand = nur von Hand; maschine = mit der Maschine; aufgeheizt = wenn die Maschine durchgewärmt ist; bedarf = nur zum Mahlen, im geführten Ablauf am großen Display beim Schritt „Mahlen“, danach und mit jedem Bezug wieder aus",
    "nur_lesen": false
   },
   {
@@ -2439,6 +2453,18 @@
    ],
    "label": "Mühle: mit Standby aus",
    "text": "Geht die Maschine in den Standby, geht die Mühle aus, egal wie sie eingeschaltet wurde",
+   "nur_lesen": false
+  },
+  {
+   "id": "muehle.nachlauf_s",
+   "standard": 60,
+   "bereich": [
+    0,
+    300
+   ],
+   "einheit": "s",
+   "label": "Mühle läuft nach",
+   "text": "Bei „Nur zum Mahlen“: so lange bleibt die Mühle an, wenn der gewogene Siebträger abgenommen ist, falls noch etwas fehlt. 0 = sofort aus",
    "nur_lesen": false
   },
   {
@@ -2504,6 +2530,41 @@
    "nur_lesen": false
   },
   {
+   "id": "shot.empfehlung",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Mahlempfehlung",
+   "text": "Nach dem Bezug steht auf dem großen Display und in der App, was beim nächsten Kaffee zu ändern ist: Mahlgrad oder Kaffeemehl. aus = keine Empfehlung",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.empfehlung_dosis_prozent",
+   "standard": 3,
+   "bereich": [
+    2,
+    15
+   ],
+   "einheit": "%",
+   "label": "Kaffeemehl: Hinweis ab",
+   "text": "So weit darf das gewogene Kaffeemehl neben dem Rezept liegen, bevor ein Hinweis kommt. Unter 0,3 g kommt nie einer",
+   "nur_lesen": false
+  },
+  {
+   "id": "shot.empfehlung_zeit_prozent",
+   "standard": 15,
+   "bereich": [
+    5,
+    50
+   ],
+   "einheit": "%",
+   "label": "Mahlgrad: Hinweis ab",
+   "text": "So viel länger als eingestellt darf der Bezug dauern, bevor „gröber mahlen“ kommt",
+   "nur_lesen": false
+  },
+  {
    "id": "shot.ende_lernen",
    "standard": "an",
    "werte": [
@@ -2524,6 +2585,17 @@
    "einheit": "min",
    "label": "Waage: Automatisch ausschalten",
    "text": "So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn sie am Display oder in der App eingeschaltet wurde. 0 = nur mit dem Standby",
+   "nur_lesen": false
+  },
+  {
+   "id": "waage.akku_warnung",
+   "standard": "an",
+   "werte": [
+    "an",
+    "aus"
+   ],
+   "label": "Waage: Akkuwarnung",
+   "text": "Meldet die Waage für den Siebträger höchstens noch einen Balken und lädt nicht, steht das in der App und im geführten Kaffee am großen Display",
    "nur_lesen": false
   },
   {
@@ -3214,7 +3286,7 @@
     "wert": "maschine.leck",
     "stufe": "1a",
     "geplant": false,
-    "text": "Water Leak Detector, Boolean State: wahr = Wasser erkannt. Nur auf der Ersatzplatine mit Lecksensor; sonst bleibt der Zustand auf „trocken“",
+    "text": "Water Leak Detector, Boolean State: wahr = Wasser erkannt. Nur auf der Ersatzplatine mit Lecksensor (die Originalplatine legt den Endpunkt nicht an); sonst bleibt der Zustand auf „trocken“",
     "gleich": true
    },
    {

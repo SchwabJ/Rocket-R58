@@ -21,7 +21,7 @@ uint8_t or_gebremst;
 uint8_t or_geteilt;
 uint8_t or_ausgesetzt[2], or_puls;
 OR_NULL uint8_t or_probe;
-int32_t or_pid_p[2], or_pid_i[2], or_pid_d[2];
+or_pid_t or_pid[2];
 uint8_t or_pid_vor;
 uint16_t or_adc_f[2];
 
@@ -53,7 +53,7 @@ static void aus(uint8_t i)
 {
     fuehler[i].pid_neu = 1;
     or_stell[i] = 0;
-    or_pid_p[i] = or_pid_i[i] = or_pid_d[i] = 0;
+    or_pid[i].p = or_pid[i].i = or_pid[i].d = 0;
 }
 
 void or_regler_init(void)
@@ -95,13 +95,41 @@ void or_fuehler_10ms(void)
     anzahl++;
 }
 
+// Der Wert, mit dem gerade gerechnet wird. Mit 32 Bit schreibt SDCC jeden Zwischenwert mehrmals um, ein Aufruf dieser Helfer kostet dagegen
+// nur 5 bis 10 Byte. Geschoben wird immer um 8, das sind nur Bytes: >> 4 heißt mal 16, mal 13 >> 7 mal 26
+int32_t or_x;
+void or_laden(const int32_t *p) { or_x = *p; }
+static void ablegen(int32_t *p) { *p = or_x; }
+static void plus(const int32_t *p) { or_x += *p; }
+static void minus(const int32_t *p) { or_x -= *p; }
+static void mal(int16_t m) { or_x *= m; }
+static void mal_256tel(uint8_t m)
+{
+    mal(m);
+    or_x >>= 8;
+}
+void or_klemmen(int32_t g)                    // auf ±g
+{
+    if (or_x > g) or_x = g;
+    g = -g;
+    if (or_x < g) or_x = g;
+}
+static void mal_pd(int16_t m)
+{
+    mal(m);
+    or_klemmen(PD_MAX);
+}
+
+static fuehler_t *f;                          // Kessel, der im 100-ms-Lauf dran ist
+static or_pid_t *w;
+
 static int16_t temperatur(uint8_t kessel, uint16_t adc)
 {
     uint8_t i = (uint8_t)(adc >> 10);
     const int16_t *p = &or_ntc_tabelle[kessel][i];
     int16_t a = p[0];
     uint16_t d = (uint16_t)(a - p[1]);   // fällt monoton, passt in 16 Bit
-    return (int16_t)(a - (int16_t)(((uint32_t)d * (adc & 1023)) >> 10));
+    return (int16_t)(a - (int16_t)(((uint32_t)d * (uint16_t)(adc << 6)) >> 16));   // die unteren 10 Bit von adc nach oben: >> 16 kostet nichts
 }
 
 uint32_t or_ohm(uint16_t adc) OR_STAPEL   // Fühlerwiderstand aus dem Teiler, für den Abgleich der Kennlinie am Gerät
@@ -114,18 +142,25 @@ uint32_t or_ohm(uint16_t adc) OR_STAPEL   // Fühlerwiderstand aus dem Teiler, f
 void or_fuehler_100ms(void) OR_STAPEL
 {
     uint8_t i;
-    int32_t x;
-    fuehler_t *f = fuehler;
     if (anzahl < 3) return;       // nachgeholter Lauf nach einer Verspätung: Werte weiter sammeln
+    f = fuehler;
     for (i = 0; i < 2; i++, f++) {
         or_t_ok[i] = 0;
         // Ein einziger Wert außerhalb macht das Fenster ungültig (Wackelkontakt); gerechnet wird mit dem letzten gültigen
         if (!f->schlecht) {
-            x = (int32_t)((f->summe - f->gr - f->kl) / (uint8_t)(anzahl - 2)) << 8;
-            if (!f->filter_neu) x = f->filter + (((x - f->filter) * 3) >> 4);
-            f->filter = x;
+            or_x = f->summe;
+            or_x -= f->gr;
+            or_x -= f->kl;
+            or_x /= (uint8_t)(anzahl - 2);
+            mal(256);
+            if (!f->filter_neu) {
+                minus(&f->filter);
+                mal_256tel(48);                   // 3/16; höchstens 2^24 × 48 < 2^31
+                plus(&f->filter);
+            }
+            ablegen(&f->filter);
             f->filter_neu = 0;
-            or_adc_f[i] = (uint16_t)(x >> 8);
+            or_adc_f[i] = (uint16_t)(or_x >> 8);
             or_t[i] = (int16_t)(temperatur(i, or_adc_f[i]) + (i == KAFFEE ? OR_W(OFFSET_KAFFEE) : OR_W(OFFSET_DAMPF)));
             or_t_ok[i] = 1;
             or_t_schlecht[i] = 0;
@@ -141,46 +176,80 @@ void or_fuehler_100ms(void) OR_STAPEL
     anzahl = 0;
 }
 
-int32_t or_klemmen(int32_t x, int32_t g) { return x > g ? g : (x < -g ? -g : x); }
+static int32_t pd;
+static void stellwert(void)                   // or_x = P + D + I in 1e-5 %
+{
+    or_laden(&w->i);
+    or_x /= 10;
+    plus(&pd);
+}
 
-// Ein Schritt je 100 ms. Liefert 0..grenze in %. Felder mit Index sind auf dem S08 teuer: Zustand einmal holen, einmal ablegen
+// Ein Schritt je 100 ms. Liefert 0..grenze in %
 static uint8_t pid(uint8_t i, int16_t soll, uint8_t vor, uint8_t grenze) OR_STAPEL
 {
     static_assert(OR_L_D_KP == OR_L_K_KP + 3 && OR_L_D_KD == OR_L_K_KD + 3, "Reihenfolge der Regelwerte");
-    const int32_t *k = &OR_L(K_KP);
-    int32_t pd, roh, oben, v, integral = or_pid_i[i], tief;
-    fuehler_t *f = &fuehler[i];
-    int16_t t = or_t[i], e;
-    if (i) k += 3;
-    v = (int32_t)t << 8;
-    tief = f->tief;
+    static const int32_t *k;
+    static int32_t oben;
+    static int16_t e, d;
+    static uint8_t voll;
+    k = i ? &OR_L(D_KP) : &OR_L(K_KP);
+    f = &fuehler[i];
+    w = &or_pid[i];
+    e = or_t[i];
+    or_x = e;
+    mal(256);
     if (f->pid_neu) {
-        tief = v;
-        integral = 0;
+        ablegen(&f->tief);
+        w->i = 0;
         f->pid_neu = 0;
     }
-    e = soll - t;                             // passt in 16 Bit: Soll bis 130 °C, die Kennlinie endet bei 250 °C
+    // D auf die Messung, Filter erster Ordnung mit 1 s: Abstand zum Tiefpass = gefilterter Anstieg in 0,01 K/s
+    minus(&f->tief);
+    ablegen(&pd);
+    mal_256tel(26);                           // 13/128 ≈ 1/10; höchstens 2^24 × 26 < 2^31
+    plus(&f->tief);
+    ablegen(&f->tief);
+    or_laden(&pd);
+    mal_256tel(16);
+    or_klemmen(16000);                        // ±10 K/s; kd/16 × 16000 = 2e9 < 2^31
+    d = -(int16_t)or_x;
+    e = soll - e;                             // passt in 16 Bit: Soll bis 130 °C, die Kennlinie endet bei 250 °C
     if (e > E_MAX) e = E_MAX;
     if (e < -E_MAX) e = -E_MAX;
-    or_pid_p[i] = pd = or_klemmen(k[0] * e, PD_MAX);
-    // D auf die Messung, Filter erster Ordnung mit 1 s: Abstand zum Tiefpass = gefilterter Anstieg in 0,01 K/s
-    v -= tief;
-    f->tief = tief + ((v * 13) >> 7);     // ≈ v / 10
-    v = or_klemmen(v >> 4, 16000);               // ±10 K/s; kd/16 × 16000 = 2e9 < 2^31
-    v = -or_klemmen((k[2] >> 4) * v, PD_MAX);
-    or_pid_d[i] = v;
-    pd += v + vor * 100000L;
-    oben = grenze * 100000L;
-    roh = pd + integral / 10;
+    or_laden(k);
+    mal_pd(e);
+    ablegen(&w->p);
+    ablegen(&pd);
+    voll = i && or_x > I_WARTET;
+    or_laden(k + 2);
+    mal_256tel(16);
+    mal_pd(d);
+    ablegen(&w->d);
+    plus(&pd);
+    ablegen(&pd);
+    or_x = 100000L;
+    mal(vor);
+    plus(&pd);
+    ablegen(&pd);
+    or_x = 100000L;
+    mal(grenze);
+    ablegen(&oben);
+    stellwert();
     // Bedingte Integration: nicht weiter in die Richtung, in der der Ausgang anliegt
-    if (!((roh >= oben || (i && or_pid_p[i] > I_WARTET)) && e > 0) && !(roh <= 0 && e < 0)) integral += k[1] * e;   // höchstens 2e8 je Schritt
-    if (integral < 0) integral = 0;
-    if (integral > oben * 10) integral = oben * 10;
-    or_pid_i[i] = integral;
-    roh = pd + integral / 10;
-    if (roh <= 0) return 0;
-    if (roh >= oben) return grenze;
-    return (uint8_t)((roh + 50000L) / 100000L);
+    if (!((or_x >= oben || voll) && e > 0) && !(or_x <= 0 && e < 0)) {
+        or_laden(k + 1);
+        mal(e);                               // höchstens 2e8 je Schritt
+        plus(&w->i);
+    } else or_laden(&w->i);
+    if (or_x < 0) or_x = 0;
+    ablegen(&w->i);
+    or_laden(&oben);
+    mal(10);
+    if (w->i > or_x) ablegen(&w->i);
+    stellwert();
+    if (or_x <= 0) return 0;
+    if (or_x >= oben) return grenze;
+    return (uint8_t)((or_x + 50000L) / 100000L);
 }
 
 void or_regler_100ms(void)
@@ -208,7 +277,7 @@ void or_regler_100ms(void)
             if (!or_vorbr_pause) or_pid_vor = (uint8_t)OR_W(VORSTEUER_PROZENT);   // ohne kaltes Wasser keine Vorsteuerung
             // Steigt die Temperatur im Bezug wieder, steckt schon genug Wärme in Heizung und Kessel: Kaffee setzt aus, der Dampf bekommt sie.
             // Nicht in den ersten 10 s (da steigt sie noch vom vorigen Bezug) und nicht weit unter dem Soll (kalter Kessel)
-            if (or_bezug_ds > 100 && or_t[KAFFEE] > or_soll_kaffee() - 1000 && (int16_t)(or_pid_d[KAFFEE] >> 16) < -STEIGT_D) rest = 0;
+            if (or_bezug_ds > 100 && or_t[KAFFEE] > or_soll_kaffee() - 1000 && (int16_t)(or_pid[KAFFEE].d >> 16) < -STEIGT_D) rest = 0;
         }
         or_stell[KAFFEE] = pid(KAFFEE, or_soll_kaffee(), or_pid_vor, rest);
     } else aus(KAFFEE);

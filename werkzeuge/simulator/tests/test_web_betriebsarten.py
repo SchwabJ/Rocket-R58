@@ -56,7 +56,8 @@ class AlleRegeln(unittest.TestCase):
 
     def test_nur_regelrechner(self):
         # Das Ende nach Gewicht oder Zeit beherrscht jede Platine mit eigener Software (Seite „Waage“), die Originalsoftware nicht
-        ende = {"shot.ausbeute_g", "shot.ende_art", "shot.ende_s", "shot.ende_ab", "shot.ende_notgrenze_s", "shot.ende_lernen", "waage.aus_nach_min"}
+        ende = {"shot.ausbeute_g", "shot.ende_art", "shot.ende_s", "shot.ende_ab", "shot.ende_notgrenze_s", "shot.ende_lernen", "waage.aus_nach_min", "waage.akku_warnung",
+                "shot.empfehlung", "shot.empfehlung_dosis_prozent", "shot.empfehlung_zeit_prozent"}
         self.assertEqual({r for r in REGELN if r.startswith("diagnose.")} | ende, filter_aus("NUR_REGEL"))
 
     def test_ohne_freigabe(self):
@@ -208,21 +209,33 @@ class AnCn4(unittest.TestCase):
         self.assertLess(q.index("ohneDisplay()"), q.index("nicht verbunden"))
 
     def test_einstellungen_des_displays(self):
-        # Ohne Display fehlt „An der Maschine“ samt Link, solange dort nichts anderes liegt
+        # Ohne Display fehlt „Großes Display“ unter „Geräte“
         # Ab Software 1.9 stellt der ESP Helligkeit und Status-LED der Hauptplatine: dann gibt es „Display“ auch ohne eigenes
-        self.assertIn('(!ohneDisplay() || lichtDa()) && "Display"', seite("einstellungen"))
+        self.assertIn('(!ohneDisplay() || lichtDa()) && "Displays"', seite("einstellungen"))
         self.assertIn('(!ohneDisplay() || lichtDa()) && link("#/anzeige"', seite("gruppe"))
         self.assertIn('ohneDisplay() ? "" : ` · Display ${name("anzeige.aussehen")}`', seite("einstellungen"))
         self.assertIn('ohneDisplay() ? "" : aussehenWahl(r, "anzeige.aussehen"', seite("einst"))
         self.assertIn("if (!p || !regeln || ohneDisplay()) return \"\";", seite("system"))
         self.assertIn("S.system?.leitung?.platine && !ohneDisplay() && \"Platine\"", seite("gruppe"))
         # „Alle Regeln“: nur was ein Display am ESP braucht, fehlt. Die Dauer der Shot-Anzeige gilt auch für die App
-        self.assertIn("(!ohneDisplay() || !NUR_DISPLAY.test(r.id) || lichtDa() && LICHT_HELL.test(r.id))", seite("regeln"))
+        self.assertIn("(!ohneDisplay() || !NUR_DISPLAY.test(r.id) || lichtDa() && LICHT_HELL.test(r.id) || schonerDa() && r.id === \"anzeige.schoner_min\")", seite("regeln"))
+        # Abdunkeln: ab Software 1.21 auch auf der Originalplatine
+        self.assertIn('ohneDisplay() && !schonerDa() ? "" : regelZeile(r, "anzeige.schoner_min"', seite("einst"))
         self.assertIn("(lichtDa() || !NUR_LICHT.test(r.id))", seite("regeln"))
         self.assertEqual({r for r in REGELN if r.startswith("led.")} | {"anzeige.helligkeit_standby"}, filter_aus("NUR_LICHT"))
         self.assertEqual({r for r in REGELN if r.startswith(("anzeige.helligkeit_", "anzeige.nacht_"))}, filter_aus("LICHT_HELL"))
         self.assertEqual({r for r in REGELN if r.startswith("anzeige.")} - {"anzeige.bezug_rueckkehr_s"} | {"platine.software"},
                          filter_aus("NUR_DISPLAY"))
+
+    def test_lecksensor_an_der_originalplatine(self):
+        """Ab Hauptplatine 1.21 unter „Wasser“, nur bei Festwasser. Unbekannte Einstellungen blendet einstFehlt aus."""
+        q = seite("regel_einst")
+        w = ausschnitt(q, "function wasser()", "function spuelen()")
+        self.assertIn('${ersatzDa() || EINST.map.wasserquelle?.wert === 1 ? "" : ', w)
+        self.assertIn('["leck_an"]', w)
+        self.assertIn("Trocken und nicht angeschlossen sehen für die Maschine gleich aus", w)
+        r = (WEB / "regel.js").read_text(encoding="utf-8")
+        self.assertIn('name === "leck_an" && originalDa() ? "wasser" : SEITE_VON[name]', r)
 
     def test_richtiger_stecker(self):
         self.assertIn('ohneDisplay() ? "Er gehört an CN4 der Hauptplatine."', seite("maschine"))

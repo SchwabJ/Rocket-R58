@@ -29,7 +29,7 @@ Andere Zusammenstellungen entstehen aus den Vorgaben `sdkconfig.defaults*`, spä
 | `sdkconfig.defaults` | Grundlage |
 | `sdkconfig.defaults.oktal` | ESP mit 8 MB Octal-PSRAM |
 | `sdkconfig.defaults.traeger` | Trägerplatine Z1 mit Zero |
-| `sdkconfig.defaults.traeger_xiao` | Trägerplatine Z1 mit Seeed XIAO ESP32-S3, noch nicht am Gerät erprobt |
+| `sdkconfig.defaults.traeger_xiao` | Trägerplatine Z1 mit Seeed XIAO ESP32-S3, am Tisch erprobt, noch nicht in der Maschine |
 | `sdkconfig.defaults.traeger_cn4` | Z1 an CN4, Display direkt an der Hauptplatine |
 | `sdkconfig.defaults.senden` | darf Befehle an die Maschine senden, immer als letzte Datei |
 

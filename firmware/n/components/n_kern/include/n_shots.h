@@ -39,6 +39,9 @@ extern "C" {
 #define NSH_VP_ENDE_WORT 0x3EC0         // Seite 58: Name der oberen Zeile, „Gewicht“ oder „Brew Ratio“
 #define NSH_WORTE_ENDE_WORT 32          // Befehl, Anzahl, zehn Zeichen
 // „Dosis“ (59) benutzt die Pakete von „Shot“ (33) mit, solange sie oder „Rezept“ steht: Beide sind nie zugleich zu sehen
+#define NSH_VP_GERAET 0x3DA0            // Seite 55: deckt „Waage unter der Tasse“ zu, wenn sie einen eigenen Namen hat; alles Null = Text des Seitenbilds
+#define NSH_VP_GERAET_TEXT 0x3DB0       // darauf der Name
+#define NSH_BL_GERAET 2                 // 16 Zeichen oder die ersten samt „...“
 #define NSH_VP_DOSIS_KNOPF 0x3D90       // deckt „Übernehmen“ zu, solange nichts zu übernehmen ist; alles Null = Taste des Seitenbilds
 #define NSH_WORTE_DOSIS_KNOPF 10
 #define NSH_VP_ENDE 0x3F00
@@ -53,8 +56,8 @@ extern "C" {
 // Bild und Taste in den Worten 0x3130 (n_anzeige.h › NANZ_VP_SP_BILD), die Ziffern des Gewichts in eigenen, die Texte in denen der Liste
 #define NSH_VP_BRAU_ZAHL 0x3150
 #define NSH_WORTE_BRAU 31               // Befehl, Anzahl, vier Pakete zu sieben Worten, Ende
-#define NSH_BL_BRAU 7                   // so viele Pakete der Liste: Der Rest bleibt, wie er ist, die Anzahl im Kopf schließt ihn aus
-#define NSH_T_START 242                 // Hauptseite, rechts neben KAFFEE
+#define NSH_BL_BRAU 9                   // so viele Pakete der Liste: Der Rest bleibt, wie er ist, die Anzahl im Kopf schließt ihn aus
+#define NSH_T_START 242                 // Hauptseite unten rechts. Steht „Start“ nicht da, liegt dort die rechte Hälfte von „Ein/Aus“
 #define NSH_BL_LISTE 10                 // Blöcke zu zehn Paketen; der erste trägt dazu Befehl und Anzahl
 #define NSH_BL_REZEPT 8
 #define NSH_BL_SHOT 6
@@ -67,7 +70,8 @@ extern "C" {
 typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B_SHOT = NSH_B_REZEPT + NSH_BL_REZEPT,
                NSH_B_SCHALTER = NSH_B_SHOT + NSH_BL_SHOT, NSH_B_STERNE, NSH_B_ZIEL, NSH_B_LEISTE, NSH_B_KNOEPFE, NSH_B_NEU,
                NSH_B_DOSIS_KNOPF, NSH_B_ENDE_WORT,
-               NSH_B_WAAGE, NSH_B_WAAGE_TEXT, NSH_B_ENDE = NSH_B_WAAGE_TEXT + NSH_BL_WAAGE,
+               NSH_B_GERAET, NSH_B_GERAET_TEXT, NSH_B_WAAGE = NSH_B_GERAET_TEXT + NSH_BL_GERAET,
+               NSH_B_WAAGE_TEXT, NSH_B_ENDE = NSH_B_WAAGE_TEXT + NSH_BL_WAAGE,
                NSH_B_WERTE, NSH_B_BRAU_ZAHL = NSH_B_WERTE + NSH_BL_WERTE, NSH_B_ANZAHL } nsh_block_t;
 
 // ------------------------------------------------------------------ Seiten und Tasten
@@ -91,6 +95,7 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
 #define NSH_T_STERN 190                 // 190–194
 #define NSH_T_SPEICHERN 196             // Seite 33
 #define NSH_T_TASTE_AN 197              // Seite 32: Taste „Shots“
+#define NSH_T_EMPFEHLUNG 200            // Seite 32: Mahlempfehlung nach dem Bezug
 #define NSH_T_VERWENDEN 198
 #define NSH_T_STANDARD 199
 // Was der Satz wo zeigt: X(Name, erste VP, Worte, "Seiten"). firmware/dwin/dwin_pruef.py liest das wie NANZ_FELDER
@@ -109,6 +114,8 @@ typedef enum { NSH_B_LISTE = 0, NSH_B_REZEPT = NSH_B_LISTE + NSH_BL_LISTE, NSH_B
     X(SH_BRAU_ZAHL, 0x3150, 31, "26")                                                                                         \
     X(SH_WAAGE_TEXT, 0x3E40, 122, "3")                                                                                       \
     X(SH_DOSIS_KNOPF, 0x3D90, 10, "59")                                                                                      \
+    X(SH_GERAET,  0x3DA0, 10, "55")                                                                                          \
+    X(SH_GERAET_TEXT, 0x3DB0, 62, "55")                                                                                      \
     X(SH_ENDE_WORT, 0x3EC0, 32, "58")                                                                                        \
     X(SH_ENDE,    0x3F00, 29, "58")                                                                                          \
     X(SH_ENDE_WAHL, 0x3F1D, 1, "58")                                                                                         \
@@ -167,6 +174,7 @@ typedef struct {
     uint8_t kaffee;                     // Soll beim Bezug, 0 = unbekannt
     uint8_t sterne;
     uint16_t dg, dosis_dg;              // in der Tasse und Kaffeemehl in 0,1 g, 0 = nicht gewogen bzw. unbekannt
+    uint8_t hinweis;                    // was beim nächsten zu ändern ist (nwg_hinweis_t): 0 nichts, 1 feiner, 2 gröber, 3 mehr, 4 weniger Kaffeemehl
     char gespeichert[NSH_NAME_MAX];     // Name des Rezepts aus diesem Shot, "" = noch nicht
 } nsh_shot_t;
 
@@ -181,6 +189,7 @@ typedef struct {                        // Waage und Ende des Bezugs
     bool hand;                          // dieser Bezug endet von Hand
     bool tasten;                        // „Automatik“ und − + kommen im Bezug an
     uint8_t art;                        // wie dieser Bezug endet: 0 aus, 1 Gewicht, 2 Zeit, 3 was zuerst eintritt (nwg_art_t)
+    uint8_t hinweis;                    // zum beendeten Bezug, wie nsh_shot_t.hinweis
     uint16_t zeit_s, netto_dg, ziel_dg, dosis_dg;   // 0 = kein Ziel, Kaffeemehl unbekannt
     uint8_t ende_art;                   // Seite 58, allgemein eingestellt: wie art
     uint16_t ende_dg, ende_s;           // 0 = kein Zielgewicht
@@ -204,6 +213,9 @@ typedef struct {                        // Geführter Kaffee nach Brew Ratio
     bool gewogen;                       // dosis_dg liegt fest
     bool passt;                         // netto_dg liegt nahe genug an soll_dg
     bool start;                         // die Taste auf der Hauptseite steht da
+    bool frei;                          // „Weiter“ sowie − und + stehen da
+    bool hand;                          // dosis_dg ist mit − und + eingestellt
+    bool akku;                          // der Akku der zweiten Waage ist fast leer
     uint16_t soll_dg, raus_dg;          // laut Rezept: Kaffee und in der Tasse
     uint16_t netto_dg, dosis_dg, ziel_dg;   // auf der Waage; festgelegt und was daraus in der Tasse wird
     char name[NSH_NAME_MAX];            // erkannter Siebträger, "" = unbekannt
@@ -229,11 +241,12 @@ typedef struct {                        // Teil der Lage, billig zu lesen (kein 
     bool fahrenheit;
     bool taste;                         // Taste „Shots“ an
     bool voll;                          // alle Plätze für Rezepte sind belegt
-    bool gesenkt;                       // Kessel abgesenkt: links unten steht „Aufwärmen“
+    bool gesenkt;                       // Kessel abgesenkt: neben „Ein/Aus“ steht „Aufwärmen“
     nsh_waage_t waage;
     nsh_stellen_t stellen;
     nsh_dosis_t dosis;
     nsh_brauen_t brauen;
+    char waage_name[NSH_NAME_MAX];      // selbst vergebener Name der Waage unter der Tasse (Seite 55), "" = keiner
 } nsh_lage_t;
 
 typedef struct {                        // NULL = dieser Teil fehlt
@@ -294,6 +307,8 @@ typedef struct {                        // Zustand, liegt in nanz_t
     nsh_stellen_t stellen;
     uint16_t werte[NSH_G_WORTE(NSH_BL_WERTE)];
     // Geführter Kaffee: steht auf 26, bis die Seite wechselt, auch wenn er schon zu Ende ist
+    char g_name[NSH_NAME_MAX];          // Seite 55: womit gerechnet wurde
+    uint16_t g_deck[NSH_WORTE_NEU], g_text[NSH_G_WORTE(NSH_BL_GERAET)];
     bool br_an;
     uint8_t br_sprache;
     nsh_brauen_t br;                    // womit gerechnet wurde

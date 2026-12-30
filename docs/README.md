@@ -2,6 +2,8 @@
 
 Wegweiser nach deiner Frage. **Bevor du etwas öffnest:** 230 V, Druckkessel, das erste Aufspielen löscht Rockets Software endgültig.
 
+Zum Lesen am Stück gibt es dieselben Inhalte im [Wiki](https://github.com/SchwabJ/Rocket-R58/wiki).
+
 ## Ich will es benutzen
 
 - [Bedienung](anleitung/bedienung.md): Display, App, Wartung, WLAN, Mühle, Apple Home, Kennwort

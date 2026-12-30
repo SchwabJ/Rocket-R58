@@ -177,7 +177,8 @@ bool nm_lage(n_kern_t *k, const nv_endpunkt_t *e, char *grund, size_t max)
 bool n_kern_matter_anlegen(const n_kern_t *k, int endpunkt_id)
 {
     const nv_endpunkt_t *e = endpunkt(k, endpunkt_id);
-    // Der Wassermelder braucht den Lecksensor der Ersatzplatine: auf der Originalplatine gibt es ihn nicht
+    // Der Wassermelder gehört zum Lecksensor der Ersatzplatine. Die Originalplatine hat ihn nur auf Wunsch (ab 1.21, bei Festwasser), dort
+    // stünde er sonst bei fast allen dauerhaft auf „trocken“
     if (e && e->mtyp == NME_WASSERMELDER && !nrk_ersatz(k)) return false;
     // Der Energiesensor misst den Gesamtstrom (U14) der Ersatzplatine: auf der Originalplatine gibt es keine Quelle
     if (e && e->mtyp == NME_ENERGIESENSOR && !nrk_ersatz(k)) return false;

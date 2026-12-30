@@ -23,6 +23,7 @@ const pwmText = () => { const v = regel()?.pumpe_pwm; return v == null ? "aus" :
 function wasser() {
   return `<div class="zwei"><div>
     ${einstAbschnitt(h2(tr("Wasser")), ["wasserquelle", "fuellzeit_max_s", "fuell_nachlauf_ms", "fuell_verzoegerung_ms", "sonde_schwelle"])}
+    ${ersatzDa() || EINST.map.wasserquelle?.wert === 1 ? "" : einstAbschnitt(h2i(tr("Lecksensor"), tr("Unter der Maschine liegen zwei blanke Kontakte, die sich nicht berühren: die Tanksonde an CN3 Pol 1 und ein zweiter an CN3 Pol 5 (Masse). Verbindet Wasser beide einige Sekunden lang, schaltet die Maschine Pumpe, Ventile und Heizungen aus und meldet F14. Eine Sonde allein meldet nichts. Nicht in die Tropfschale legen, die ist im Betrieb nass. Trocken und nicht angeschlossen sehen für die Maschine gleich aus: Nach dem Anschließen einmal ein nasses Tuch über beide Kontakte legen.")), ["leck_an"])}
     ${einstAbschnitt(h2(tr("Bezug")), ["bezug_max_s"])}
     ${ersatzDa() ? `${einstAbschnitt(h2i(tr("Pumpensteuerung (Ausgang J11)"), tr("Wirkt nur, solange das Relais K1 die Pumpe schaltet, sonst 0 %. Modus, Frequenz und Servo-Zeiten sind nur im Standby änderbar. Ohne Solldruck gilt die Leistung im Bezug; mit Solldruck regelt der Regelrechner nach dem gewählten Drucksensor.")), ["pumpe_pwm_modus", "pumpe_pwm_hz", "pumpe_vorbr_prozent", "pumpe_bezug_prozent", "pumpe_rampe_ms", "pumpe_servo_min_us", "pumpe_servo_max_us", "pumpe_druck_soll_mbar", "pumpe_druck_sensor"])}
     <div class="liste" style="margin-top:8px">${lese(tr("Ausgang jetzt"), pwmText())}</div>` : ""}

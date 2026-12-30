@@ -10,6 +10,7 @@
 #include "n_intern.h"
 #include "n_mini.h"
 #include "n_sprache.h"
+#include "n_waage_kern.h"
 
 #define TASTEN_ADR 0x1000
 #define TAKT_ADR 0x1010
@@ -916,6 +917,14 @@ void nk_meldungen_json(n_kern_t *k, n_json_t *j)
             nj_obj_ende(j);
         }
         if (rang == 2) nau_meldungen_json(k, j, 2);
+        if (rang == 2 && n_waage_akku_warnung(k)) {
+            nj_obj(j);
+            nj_ks(j, "id", "waage_akku");
+            nj_ks(j, "stufe", "hinweis");
+            nj_ks(j, "text", "Akku der Waage fast leer");
+            nj_ki(j, "seit_ms", k->akku_seit_ms);
+            nj_obj_ende(j);
+        }
     }
     nj_arr_ende(j);
 }

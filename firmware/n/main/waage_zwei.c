@@ -23,18 +23,21 @@
 
 #include "cnp.h"
 #include "muehle_anlernen.h"
+#include "n_waage_kern.h"
 #include "n_waage_zwei.h"
 #include "plattform.h"
 #include "waage_netz.h"
 #include "waage_tcp.h"
 
-static const char *TAG = "waage2";
+static const char *TAG = "waage2", *NAME = "name2";
 
 #define STAPEL 6144
 #define KOERPER_MAX 256
 #define FUNDE_MAX 6
 #define SUCHE_MS 2500
 #define AUFLOESEN_MS 2000
+#define AKKU_FREI_MIN 24000           // interner Speicher in Byte: Die zweite Verbindung kostet kurz ein paar KB, im Betrieb blieben schon nur 7 KB
+#define AKKU_ANTWORT_MAX 4096         // GET /stand hat rund 1,5 KB, „akku“ steht vor der Netzliste
 
 typedef enum { ART_WAAGE, ART_HDS, ART_ANZAHL } art_t;
 static const char *const ART[] = {"waage", "hds"}, *const DIENST[] = {"_rocketwaage", "_decentscale"};
@@ -49,7 +52,7 @@ typedef struct {                      // steht so im NVS („ziel2“)
 
 // s_ablage (NVS) immer vor s_sperre (alles Übrige, nur kurz) nehmen
 static SemaphoreHandle_t s_ablage, s_sperre;
-static struct { ziel_t ziel, funde[FUNDE_MAX]; nwz_t z; nbr_siebe_t siebe; } *s;   // im PSRAM: Der interne Speicher ist knapp
+static struct { ziel_t ziel, funde[FUNDE_MAX]; nwz_t z; nbr_siebe_t siebe; char eigen[NBR_NAME]; nwz_akku_t akku; } *s;   // im PSRAM: Der interne Speicher ist knapp
 static uint32_t s_ziel_nr;            // zählt Änderungen: Die Aufgabe trennt die alte Verbindung
 static int s_funde_n;
 static bool s_suchen, s_an;           // Wünsche an die Aufgabe
@@ -65,6 +68,9 @@ typedef struct {
     nwk_maschine_t m;
     char ip[16];
     uint32_t vergebens;               // Versuche seit der letzten Verbindung
+    uint8_t ip4[4];                   // zu der gerade verbunden wird
+    wtcp_abruf_t abruf;               // Akku (GET /stand) neben der Verbindung
+    char antwort[AKKU_ANTWORT_MAX];
 } arbeit_t;
 
 static int64_t jetzt(void) { return esp_timer_get_time() / 1000; }
@@ -88,6 +94,7 @@ static void laden(void)
         if (s->ziel.leer_cg) nbr_sieb_setzen(&s->siebe, 0, "Siebträger", s->ziel.leer_cg);   // bis 0.4.15 gab es nur einen
     }
     nvs_close(h);
+    if (da_(&s->ziel)) waage_name_laden(NAME, s->eigen);
 }
 
 static bool speichern(const char *name, const void *was, size_t n)
@@ -122,11 +129,34 @@ static void zustand(const char *t)
     freigeben();
 }
 
+// Akku der Waage: nur während einer Verbindung, die schon wiegt, selten und ohne dass ein Takt darauf wartet
+static void akku_takt(arbeit_t *a)
+{
+    const int64_t ms = jetzt();
+    if (a->abruf.laeuft) {
+        int8_t balken;
+        bool laedt;
+        if (wtcp_abruf_schritt(&a->abruf, ms) != 1 || nwz_akku_lesen(a->antwort, &balken, &laedt) < 0) return;
+        sperren();
+        if (a->nr == s_ziel_nr) nwz_akku_merken(&s->akku, ms, balken, laedt);
+        freigeben();
+        return;
+    }
+    if (a->ziel.art != ART_WAAGE) return;   // die HDS hat kein /stand
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < AKKU_FREI_MIN) return;   // später, der Kaffee geht vor
+    sperren();
+    const bool faellig = s->z.n && nwz_akku_faellig(&s->akku, ms);
+    if (faellig) nwz_akku_gefragt(&s->akku, ms);
+    freigeben();
+    if (faellig) (void)wtcp_abruf_start(&a->abruf, a->ip4, a->ziel.port, ms, a->antwort, sizeof a->antwort);
+}
+
 static bool takt(void *ctx)
 {
     arbeit_t *a = ctx;
     vTaskDelay(pdMS_TO_TICKS(20));    // eine Gegenstelle ohne Pause lässt select() nie warten
     if (!gebraucht(a)) {              // nicht einfach trennen: Was die Rocket eingeschaltet hat, schaltet sie auch aus
+        wtcp_abruf_ende(&a->abruf);
         sperren();
         const bool noch = nwz_ausschalten(&s->z, jetzt(), &a->w);
         freigeben();
@@ -143,6 +173,7 @@ static bool takt(void *ctx)
     if (a->w.offen && a->w.form != NWW_FORM_UNBEKANNT) s_zustand = "verbunden";
     const bool gilt = a->nr == s_ziel_nr && !s_suchen;
     freigeben();
+    if (gilt && a->w.offen) akku_takt(a);
     return gilt;
 }
 
@@ -220,7 +251,7 @@ static void aufgabe(void *arg)
             a->ziel = s->ziel;
             a->ip[0] = 0;
             a->vergebens = 0;
-            nww_neue_waage(&a->w, s->ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_UNBEKANNT);
+            nww_neue_waage(&a->w, s->ziel.art == ART_HDS ? NWW_FORM_HDS : NWW_FORM_1);   // so geht „an“ sofort hinaus, nicht erst nach ihrer ersten Meldung
         }
         freigeben();
         if (los) {
@@ -243,13 +274,13 @@ static void aufgabe(void *arg)
         nwz_leeren(&s->z);
         freigeben();
         if (nwz_name_fragen(a->ip[0], a->vergebens)) aufloesen(a);
-        uint8_t ip[4];
         const char *grund = a->ip[0] ? "nicht_erreichbar" : "nicht_gefunden";
-        if (a->ip[0] && waage_adresse_ok(a->ip, ip)) {
+        if (a->ip[0] && waage_adresse_ok(a->ip, a->ip4)) {
             sperren();
             memcpy(s_ip, a->ip, sizeof s_ip);
             freigeben();
-            grund = wtcp_lauf(&a->w, ip, a->ziel.port, &u);
+            grund = wtcp_lauf(&a->w, a->ip4, a->ziel.port, &u);
+            wtcp_abruf_ende(&a->abruf);
         }
         sperren();
         a->vergebens = strcmp(s_zustand, "verbunden") ? a->vergebens + 1 : 0;
@@ -314,6 +345,15 @@ void waage_zwei_siebe(void *ctx, nbr_siebe_t *l)
     freigeben();
 }
 
+void waage_zwei_merken(void *ctx, int32_t leer_cg)
+{
+    (void)ctx;
+    if (!s_sperre) return;
+    sperren();
+    if (nbr_leer_merken(&s->siebe, 0, leer_cg, "Siebträger")) s_siebe_neu = true;
+    freigeben();
+}
+
 uint8_t waage_zwei_wunsch(void *ctx, uint8_t was)
 {
     (void)ctx;
@@ -340,9 +380,17 @@ uint8_t waage_zwei_wunsch(void *ctx, uint8_t was)
 void waage_zwei_takt(void)
 {
     if (!s_sperre) return;
+    static nwz_akku_t gemeldet;       // was der Kern vom Akku schon weiß, nur in dieser Aufgabe
     sperren();
     const bool neu = s_siebe_neu;
+    const nwz_akku_t akku = s->akku;
     freigeben();
+    if (memcmp(&akku, &gemeldet, sizeof akku)) {
+        np_sperren();
+        n_waage_akku_setzen(g_kern, &akku);
+        np_freigeben();
+        gemeldet = akku;
+    }
     if (!neu) return;
     static nbr_siebe_t l;             // nur in dieser Aufgabe
     xSemaphoreTake(s_ablage, portMAX_DELAY);
@@ -373,6 +421,7 @@ static esp_err_t stand_senden(httpd_req_t *req)
     uint16_t soll;
     np_sperren();
     const uint8_t wunsch = nwk_sieb(g_kern, &soll);
+    const bool warnung = n_waage_akku_warnung(g_kern);
     np_freigeben();
     sperren();
     const bool da = da_(&s->ziel);
@@ -382,10 +431,20 @@ static esp_err_t stand_senden(httpd_req_t *req)
     const int gilt = sieb_gilt(wunsch, soll, wert ? cg : 0);
     cJSON_AddBoolToObject(j, "eingerichtet", da);
     text_oder_null(j, "name", s->ziel.name);
+    text_oder_null(j, "eigener_name", s->eigen);
     text_oder_null(j, "adresse", s->ziel.name[0] ? s_ip : s->ziel.ip);
     text_oder_null(j, "art", da ? ART[s->ziel.art] : NULL);
     cJSON_AddStringToObject(j, "zustand", da ? s_zustand : "aus");
     cJSON_AddBoolToObject(j, "schlaeft", da && s->z.aus);
+    // Der letzte Stand des Akkus, auch ohne Verbindung. null = die Waage meldet keinen
+    if (da && s->akku.n && (s->akku.w[0].balken >= 0 || s->akku.w[0].laedt)) {
+        cJSON *k = cJSON_AddObjectToObject(j, "akku");
+        if (s->akku.w[0].balken >= 0) cJSON_AddNumberToObject(k, "balken", s->akku.w[0].balken);
+        else cJSON_AddNullToObject(k, "balken");
+        cJSON_AddBoolToObject(k, "laedt", s->akku.w[0].laedt);
+        cJSON_AddNumberToObject(k, "alter_s", (double)((ms - s->akku.ms) / 1000));
+        cJSON_AddBoolToObject(k, "warnung", warnung);
+    } else cJSON_AddNullToObject(j, "akku");
     gramm_oder_null(j, "brutto_g", wert, cg);
     gramm_oder_null(j, "netto_g", wert, nwz_netto(&s->z, cg));
     gramm_oder_null(j, "leer_g", gilt >= 0, s->z.leer_cg);
@@ -427,17 +486,22 @@ static esp_err_t uebernehmen(httpd_req_t *req, const ziel_t *z)
 {
     xSemaphoreTake(s_ablage, portMAX_DELAY);
     const bool ok = speichern("ziel2", z, sizeof *z);
+    bool umbenannt = false;
     if (ok) {
         sperren();
         const bool andere = strcmp(z->name, s->ziel.name) || strcmp(z->ip, s->ziel.ip) || z->art != s->ziel.art || z->port != s->ziel.port;
+        umbenannt = !z->name[0] || strcmp(z->name, s->ziel.name);
+        if (umbenannt) s->eigen[0] = 0;
         s->ziel = *z;
         if (andere) {
             s_ziel_nr++;
             s_ip[0] = 0;
             s_zustand = "ruht";
             nwz_leeren(&s->z);
+            memset(&s->akku, 0, sizeof s->akku);
         }
         freigeben();
+        if (umbenannt) waage_name_speichern(NAME, "");
     }
     xSemaphoreGive(s_ablage);
     return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
@@ -474,6 +538,26 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
     z.leer_cg = s->ziel.leer_cg;
     freigeben();
     return uebernehmen(req, &z);
+}
+
+// {"name": …}, wie benennen() in waage_ws.c
+static esp_err_t benennen(httpd_req_t *req, const cJSON *b)
+{
+    const char *name = waage_name_neu(b);
+    if (!name) return waage_ablehnen(req, "422 Unprocessable Entity", "Name mit 1 bis 16 Zeichen", "name");
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
+    sperren();
+    const bool da = da_(&s->ziel);
+    freigeben();
+    const bool ok = da && waage_name_speichern(NAME, name);
+    if (ok) {
+        sperren();
+        strcpy(s->eigen, name);
+        freigeben();
+    }
+    xSemaphoreGive(s_ablage);
+    if (!da) return waage_ablehnen(req, "404 Not Found", "Diese Waage wurde nicht gefunden", "name");
+    return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
 }
 
 // {"id": …, "name": …, "g": …}: ohne id ein neuer, bei einem vorhandenen darf eins von beiden fehlen. weg: löschen
@@ -555,6 +639,7 @@ static esp_err_t api_schreiben(httpd_req_t *req)
     else if (!strcmp(aktion, "siebtraeger_loeschen")) e = sieb(req, b, true);
     else if (!web_erlaubt(req, WEB_EINRICHTEN)) e = ESP_OK;   // wiegen darf jeder, einrichten nur angemeldet
     else if (!strcmp(aktion, "einrichten")) e = einrichten(req, b);
+    else if (!strcmp(aktion, "name")) e = benennen(req, b);
     else if (!strcmp(aktion, "entfernen")) {
         sperren();
         const ziel_t nichts = {.leer_cg = s->ziel.leer_cg};

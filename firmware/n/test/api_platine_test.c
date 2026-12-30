@@ -49,7 +49,7 @@ static char *datei(const char *pfad)
 typedef struct {
     bool lebt, lader, hoert, stumm;    // stumm = führt aus, antwortet aber nicht
     int32_t einst[RR_E_ANZAHL];
-    uint8_t zustand, reset_ursache, sonde, tank, protokoll, eingaenge;
+    uint8_t zustand, reset_ursache, sonde, tank, leck, protokoll, eingaenge;
     uint32_t aktiv, verriegelt;
     bool anzeige, hebel;
     rr_diag_t diag;
@@ -130,7 +130,7 @@ static void stm_status(void)
     s.eingaenge = P.hebel ? 1u << RR_I_HEBEL : 0;
     s.sonde_kessel = P.sonde;
     s.sonde_tank = P.tank;
-    s.leck = RR_S_UNBEKANNT;
+    s.leck = P.leck;
     s.druck[0] = s.druck[1] = s.druck[2] = RR_T_UNGUELTIG;
     s.strom_maschine_ma = RR_U16_UNGUELTIG;
     s.waage_cg = INT32_MIN;
@@ -346,6 +346,7 @@ static void platine_neu(void)          // fabrikneu bespielt, Kessel kalt und vo
     P.reset_ursache = 1;
     P.protokoll = RR_VERSION;
     P.sonde = P.tank = RR_S_NASS;
+    P.leck = RR_S_AUS;
     P.start = g_mono;
     P.t[0] = P.tf[0] = 22;
     P.t[1] = P.tf[1] = 23;
@@ -1080,7 +1081,7 @@ static void test_diagnose(void)
     hole("platine/diagnose");
     PRUEFE(ist("fuehler.0.text", "offen, Stecker oder Kabel") && ist("fuehler.0.grad", NULL) && ist("fuehler.0.roh", NULL));
     PRUEFE(ist("fuehler.1.text", "in Ordnung") && zahl_an("fuehler.1.grad") == 23 && zahl_an("fuehler.1.roh") == 43800);
-    PRUEFE(ist("tank", "Festwasser") && ist("sonde.zustand", "nass") && zahl_an("sonde.roh.0") == 812 && ist("sonde.roh.1", NULL));
+    PRUEFE(ist("leck", "aus") && ist("tank", "Festwasser") && ist("sonde.zustand", "nass") && zahl_an("sonde.roh.0") == 812 && ist("sonde.roh.1", NULL));
     PRUEFE(wahr("hebel") && wahr("esp.verbunden") && zahl_an("esp.fehler") == 2 && zahl_an("esp.rahmen") > 100 && zahl_an("esp.crc") == 0);
     PRUEFE(wahr("display.verbunden") && zahl_an("display.fehler") == 3 && zahl_an("display.seite") == 7);
     PRUEFE(ist("reset.text", "Eingeschaltet") && ist("reset.grund_text", NULL));
@@ -1088,13 +1089,15 @@ static void test_diagnose(void)
     P.tf[0] = 22;
     P.tf[1] = NAN;
     P.tank = RR_S_TROCKEN;
+    P.leck = RR_S_NASS;
     P.sonde = RR_S_TROCKEN;
     P.hebel = false;
     tick(6000);
     hole("platine/diagnose");
-    PRUEFE(ist("fuehler.1.text", "Kurzschluss") && ist("tank", "leer") && ist("sonde.zustand", "trocken") && !wahr("hebel"));
+    PRUEFE(ist("fuehler.1.text", "Kurzschluss") && ist("leck", "nass") && ist("tank", "leer") && ist("sonde.zustand", "trocken") && !wahr("hebel"));
     P.tf[1] = 23;
     P.tank = P.sonde = RR_S_NASS;
+    P.leck = RR_S_AUS;
     tick(1000);
     static const char *const NAME[] = {"ssr_kaffee", "ssr_dampf", "pumpe", "ventil_netz"};
     PRUEFE(service(true) == 200);

@@ -27,7 +27,7 @@ const URSPRUNG = `http://127.0.0.1:${server.address().port}`, BASIS = URSPRUNG +
 
 // ------------------------------------------------------------------ Chrome über CDP, mit Ereignissen
 const profil = fs.mkdtempSync(path.join(os.tmpdir(), "r58-demo-test-"));
-const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profil, "--hide-scrollbars", "--no-first-run",
+const chrome = spawn(CHROME, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", "--user-data-dir=" + profil, "--hide-scrollbars", "--no-first-run",
   "--disable-background-networking", "--lang=de-DE", "about:blank"], { stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LANG: "de_DE.UTF-8" } });
 const ende = async () => { chrome.kill(); server.close(); await warte(400); fs.rmSync(profil, { recursive: true, force: true, maxRetries: 5 }); };
 let wo = "Start";
@@ -81,6 +81,7 @@ try {
     wo = hash;
     await js(`location.hash = ${JSON.stringify("#/" + hash)}`);
     await warte(warten);
+    for (let i = 0; i < 100 && await js(`/Lädt …|Verbinde …/.test(${TEXT})`); i++) await warte(100);   // auf einem vollen Rechner dauert es länger
   };
   const klick = async sel => { if (!await bis(`!!document.querySelector(${JSON.stringify(sel)})`, "Knopf " + sel)) return; await js(`document.querySelector(${JSON.stringify(sel)}).click()`); };
   const LEISTE = "document.querySelector('demo-leiste').shadowRoot";

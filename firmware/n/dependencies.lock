@@ -76,6 +76,6 @@ direct_dependencies:
 - espressif/esp_secure_cert_mgr
 - espressif/led_strip
 - espressif/mdns
-manifest_hash: 6e5ed18171dbfd5abe3f15668f6e0e65788545544c9596cd8c7da8032e845853
+manifest_hash: 2b83f1ac3d9f5b059d8062c80d7f7d521ff5fe7c1f3303bf32413b1046d13008
 target: esp32s3
 version: 2.0.0

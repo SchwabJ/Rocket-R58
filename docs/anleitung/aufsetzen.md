@@ -119,6 +119,10 @@ firmware/n/flashen_platine.sh pruefen
 
 **Richtig:** „Dateien in Ordnung. Hauptplatine: Version …“
 
+Wer eigene Hilfsskripte neben das Repo legt (persönliche Build- und Flash-Abkürzungen wie `esp_bauen_fix.sh`,
+`xiao_bauen.sh`, `ota_flash.py` oder einen Python-3.12-Shim `.py312bin/`), findet hier Platz: sie stehen in
+`.gitignore` und bleiben lokal. Ins Repo gehören sie nicht.
+
 ### 4.2 Zero flashen
 
 ![Zero an den Mac](bilder/zero_usb.jpg)

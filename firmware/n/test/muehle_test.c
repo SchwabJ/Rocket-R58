@@ -838,9 +838,89 @@ static void dosen(void)
     PRUEFE(!erkenne(&t, k) && N.n == 1);                 // nicht erreichbar: nicht weiter versuchen
 }
 
+// „Nur zum Mahlen“: an mit dem Schritt „Mahlen“ des geführten Ablaufs, danach und mit jedem Bezug wieder aus
+static void bedarf(void)
+{
+    bool an;
+    nmu_quelle_t q;
+    start("Nur zum Mahlen", NMU_B_NEIN, NMU_P_UNBEKANNT, NMU_EIN_BEDARF, 0);
+    ein();
+    L.phase = NMU_P_BEREIT;
+    warte(MIN(30));
+    PRUEFE(g_set == 0);          // weder mit der Maschine noch durchgewärmt
+    L.mahlen = true;
+    warte(MIN(3));
+    PRUEFE(g_set == 1 && g_dose == 1 && nmu_geschaltet(&M, &an, &q) && an && q == NMU_Q_MAHLEN);
+    L.mahlen = false;
+    warte(5000);
+    PRUEFE(g_set == 2 && g_dose == 0 && nmu_geschaltet(&M, &an, &q) && !an && q == NMU_Q_MAHLEN);
+    L.bezug = true;              // schon aus: nichts zu tun
+    warte(30000);
+    L.bezug = false;
+    warte(5000);
+    PRUEFE(g_set == 2);
+
+    start("Nur zum Mahlen: von Hand an, mit dem Bezug aus", NMU_B_NEIN, NMU_P_UNBEKANNT, NMU_EIN_BEDARF, 0);
+    ein();
+    nmu_hand(&M, T, true, NMU_Q_DISPLAY);
+    warte(MIN(10));
+    PRUEFE(g_dose == 1 && g_set == 1);
+    L.bezug = true;
+    warte(5000);
+    PRUEFE(g_dose == 0 && g_set == 2);
+    nmu_hand(&M, T, true, NMU_Q_WEB);   // mitten im Bezug für den nächsten
+    warte(30000);
+    L.bezug = false;
+    warte(5000);
+    PRUEFE(g_dose == 1 && g_set == 3);
+
+    start("Nur zum Mahlen: Handbefehl beim Mahlen gilt", NMU_B_NEIN, NMU_P_UNBEKANNT, NMU_EIN_BEDARF, 0);
+    ein();
+    L.mahlen = true;
+    warte(5000);
+    nmu_hand(&M, T, false, NMU_Q_DISPLAY);
+    warte(30000);
+    PRUEFE(g_dose == 0);
+    nmu_hand(&M, T, true, NMU_Q_DISPLAY);
+    warte(5000);
+    L.mahlen = false;
+    warte(5000);
+    PRUEFE(g_dose == 1);
+    standby();
+    PRUEFE(g_dose == 0);
+
+    start("Nur zum Mahlen: im Standby nichts", NMU_B_NEIN, NMU_P_UNBEKANNT, NMU_EIN_BEDARF, 0);
+    L.mahlen = true;
+    warte(10000);
+    ein();
+    PRUEFE(g_set == 0);
+    L.mahlen = false;
+    warte(5000);
+    PRUEFE(g_set == 0);
+    L.mahlen = true;
+    warte(5000);
+    PRUEFE(g_dose == 1);
+    L.mahlen = false;            // Abbruch durch den Standby: aus, auch ohne „Mit dem Standby“
+    R.aus_mit_standby = false;
+    standby();
+    PRUEFE(g_dose == 0);
+
+    start("Die anderen Regeln kümmert das Mahlen nicht", NMU_B_NEIN, NMU_P_UNBEKANNT, NMU_EIN_AUFGEHEIZT, 0);
+    ein();
+    L.mahlen = L.bezug = true;
+    warte(30000);
+    L.mahlen = L.bezug = false;
+    warte(5000);
+    PRUEFE(g_set == 0);
+
+    PRUEFE(nmu_einschalten_aus_text("bedarf") == NMU_EIN_BEDARF && !strcmp(nmu_einschalten_text(NMU_EIN_BEDARF), "bedarf"));
+    PRUEFE(nmu_einschalten_aus_text("anders") == NMU_EIN_AUFGEHEIZT && !strcmp(nmu_einschalten_text(NMU_EIN_AUFGEHEIZT), "aufgeheizt"));
+}
+
 int main(void)
 {
     automat();
+    bedarf();
     netz();
     stille();
     dosen();

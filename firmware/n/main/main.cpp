@@ -18,6 +18,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <miniz.h>
 #include <nvs_flash.h>
 
 #include "abbild_original.h"
@@ -31,12 +32,42 @@
 
 static const char *TAG = "n";
 
-extern const char vertrag_start[] asm("_binary_protokoll_json_start");
-extern const char vertrag_ende[] asm("_binary_protokoll_json_end");
+extern const uint8_t protokoll_start[] asm("_binary_protokoll_z_start");
+extern const uint8_t protokoll_ende[] asm("_binary_protokoll_z_end");
 
 n_kern_t *g_kern;
 static SemaphoreHandle_t s_sperre;
 static n_plattform_t s_pf;
+
+// Das Protokoll liegt gepackt im Flash (CMakeLists.txt) und bleibt entpackt stehen: Kern und Web lesen daraus. nullptr = geht nicht
+static const char *protokoll_entpacken(size_t *len)
+{
+    uint32_t n;
+    memcpy(&n, protokoll_start, sizeof n);
+    auto holen = [](size_t b) {
+        void *p = heap_caps_malloc(b, MALLOC_CAP_SPIRAM);
+        return p ? p : malloc(b);
+    };
+    auto *z = static_cast<tinfl_decompressor *>(holen(sizeof(tinfl_decompressor)));   // 11 KB, zu groß für den Stapel
+    auto *text = static_cast<char *>(holen(n + 1));
+    bool ok = false;
+    if (z && text) {
+        size_t rein = static_cast<size_t>(protokoll_ende - protokoll_start) - sizeof n, raus = n;
+        tinfl_init(z);
+        auto *ziel = reinterpret_cast<uint8_t *>(text);
+        ok = tinfl_decompress(z, protokoll_start + sizeof n, &rein, ziel, ziel, &raus,
+                              TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF | TINFL_FLAG_COMPUTE_ADLER32) == TINFL_STATUS_DONE && raus == n;
+    }
+    free(z);
+    if (!ok) {
+        ESP_LOGE(TAG, "Protokoll nicht entpackt");
+        free(text);
+        return nullptr;
+    }
+    text[n] = 0;
+    *len = n;
+    return text;
+}
 
 extern "C" void np_sperren(void)
 {
@@ -259,9 +290,9 @@ extern "C" void app_main(void)
     // Gilt auch für die eigene Software (gleiche Sendefreigabe). An CN4 gibt es nur sie, ihr Sendeweg kommt erst mit der
     // Leitung: dort zählt die Freigabe selbst.
     s_pf.ohne_senden = N_AN_CN4 ? !(N_SENDEN_MASCHINE && N_PIN_MASCHINE_TX >= 0) : s_pf.sendeweg.ausfuehren == nullptr;
-    size_t vl = static_cast<size_t>(vertrag_ende - vertrag_start);
-    if (vl > 0 && vertrag_start[vl - 1] == 0) vl--;   // EMBED_TXTFILES hängt eine Null an
-    char fehler[200] = "";
+    size_t vl = 0;
+    const char *vertrag = protokoll_entpacken(&vl);
+    char fehler[200] = "Protokoll nicht lesbar";
     esp_reset_reason_t rr = esp_reset_reason();
     // Der erste Start einer neu aufgespielten Firmware zählt nicht: Das Aufspielen über USB endet mit einem
     // Watchdog-Reset, der sonst wie ein Absturz aussähe (drei Mal Aufspielen hintereinander = sicherer Modus).
@@ -274,7 +305,7 @@ extern "C" void app_main(void)
     else snprintf(start, sizeof start, "%s", anlass(rr));
 
     np_sperren();
-    g_kern = n_kern_neu(vertrag_start, vl, CONFIG_N_STUFE, &s_pf, np_ms(), fehler, sizeof fehler);
+    if (vertrag) g_kern = n_kern_neu(vertrag, vl, CONFIG_N_STUFE, &s_pf, np_ms(), fehler, sizeof fehler);
     if (g_kern) {
         char *einst = geraet_einstellungen_lesen();
         if (einst) {

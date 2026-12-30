@@ -69,6 +69,7 @@ function wasserPunkte(d) {
   return [
     punkt("sonde", tr("Kesselsonde"), !da(z) ? "neutral" : { nass: "gut", trocken: "gelb" }[z] || "rot", text(z), [[tr("Zustand"), text(z)], [tr("Messwerte"), roh(d.sonde?.roh)]]),
     punkt("tank", tr("Wasser im Tank"), !da(tank) ? "neutral" : { voll: "gut", leer: "gelb" }[tank] || "neutral", text(tank), [[tr("Zustand"), text(tank)]]),
+    ...(!da(d.leck) || d.leck === "aus" ? [] : [punkt("leck", tr("Lecksensor"), { trocken: "gut", nass: "rot" }[d.leck] || "gelb", text(d.leck), [[tr("Zustand"), text(d.leck)], [tr("Messwerte"), roh(d.sonde?.roh)]])]),
     punkt("hebel", tr("Hebel"), "neutral", wort(d.hebel, tr("oben"), tr("unten")), [[tr("Stellung"), wort(d.hebel, tr("oben"), tr("unten"))]]),
   ];
 }
@@ -125,7 +126,7 @@ const WERT = {
   "esp.verbunden": [tr("Verbindung zum ESP"), wort], "esp.rahmen": [tr("Meldungen empfangen"), v => zahl(v)], "esp.fehler": [tr("Empfangsfehler"), v => zahl(v)], "esp.crc": [tr("Prüfsumme falsch"), v => zahl(v)],
   "display.verbunden": [tr("Verbindung zum Display"), wort], "display.rahmen": [tr("Meldungen vom Display"), v => zahl(v)], "display.fehler": [tr("Empfangsfehler"), v => zahl(v)], "display.seite": [tr("Seite am Display"), v => zahl(v)],
   "takt.abweichung_promille": [tr("Abweichung"), abweichung], "takt.gemessen_s": [tr("Gemessen über"), dauer], "takt.korrektur": [tr("Korrektur"), korrektur], "takt.vorschlag": [tr("Vorschlag"), korrektur],
-  "sonde.zustand": [tr("Kesselsonde"), text], "sonde.roh": [tr("Messwerte der Sonde"), roh], hebel: [tr("Hebel"), v => wort(v, tr("oben"), tr("unten"))], tank: [tr("Wasser im Tank"), text], laufzeit_s: [tr("Läuft seit"), dauer],
+  "sonde.zustand": [tr("Kesselsonde"), text], "sonde.roh": [tr("Messwerte der Sonde"), roh], hebel: [tr("Hebel"), v => wort(v, tr("oben"), tr("unten"))], tank: [tr("Wasser im Tank"), text], leck: [tr("Lecksensor"), text], laufzeit_s: [tr("Läuft seit"), dauer],
   "reset.text": [tr("Letzter Neustart"), text], "reset.grund_text": [tr("Grund"), text], "reset.zahl": [tr("Abgeschaltet seit Netz-Ein"), v => da(v) ? `${zahl(v)} ×` : "–"],
   "speicher.stapel_frei": [tr("Freier Stapel"), v => mit(v, tr("Byte"))], "speicher.takt_max_us": [tr("Längster Durchlauf"), v => da(v) ? `${zahl(v / 1000, 1)} ms` : "–"],
   "software.modus": [tr("Auf der Platine"), v => MODUS[v] || text(v)], "software.laeuft.version": [tr("Version"), text], "software.laeuft.crc": [tr("Prüfsumme"), text], "software.laeuft.lader": [tr("Lader"), text],

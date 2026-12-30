@@ -34,7 +34,7 @@
 #include "waage_tcp.h"
 
 static const char *TAG = "waage";
-static const char *NVS_NS = "waage";
+static const char *NVS_NS = "waage", *NAME = "name";
 
 #define STAPEL 6144
 #define KOERPER_MAX 256
@@ -56,6 +56,7 @@ typedef struct {
 // s_ablage (NVS) immer vor s_sperre (alles Übrige, nur kurz) nehmen
 static SemaphoreHandle_t s_ablage, s_sperre;
 static ziel_t s_ziel;
+static char s_eigen[NBR_NAME];         // selbst vergebener Name, leer = Gerätename
 static uint32_t s_ziel_nr;            // zählt Änderungen: Die Aufgabe trennt die alte Verbindung
 static ziel_t s_funde[FUNDE_MAX];
 static int s_funde_n;
@@ -115,6 +116,38 @@ static void laden(void)
     nvs_close(h);
     uint8_t egal[6];
     if (s_ziel.art == ART_DIREKT && !nwn_mac_lesen(s_ziel.host, egal)) memset(&s_ziel, 0, sizeof s_ziel);
+    if (da_(&s_ziel)) waage_name_laden(NAME, s_eigen);
+}
+
+// ------------------------------------------------------------------ Selbst vergebener Name, auch für waage_zwei.c
+void waage_name_laden(const char *schluessel, char name[NBR_NAME])
+{
+    nvs_handle_t h;
+    size_t n = NBR_NAME;
+    name[0] = 0;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_str(h, schluessel, name, &n) != ESP_OK || !nbr_name_ok(name)) name[0] = 0;
+    nvs_close(h);
+}
+
+bool waage_name_speichern(const char *schluessel, const char *name)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return false;
+    esp_err_t f = name[0] ? nvs_set_str(h, schluessel, name) : nvs_erase_key(h, schluessel);
+    if (f == ESP_ERR_NVS_NOT_FOUND) f = ESP_OK;
+    if (f == ESP_OK) f = nvs_commit(h);
+    nvs_close(h);
+    if (f != ESP_OK) ESP_LOGE(TAG, "Name nicht gespeichert: %s", esp_err_to_name(f));
+    return f == ESP_OK;
+}
+
+const char *waage_name_neu(const cJSON *b)
+{
+    const cJSON *j = cJSON_GetObjectItemCaseSensitive(b, "name");
+    if (!j || cJSON_IsNull(j)) return "";
+    const char *t = cJSON_GetStringValue(j);
+    return t && (!t[0] || (strlen(t) < NBR_NAME && nbr_name_ok(t))) ? t : NULL;
 }
 
 // Gehört auch waage_zwei.c: dieselbe Waage nicht für Tasse und Kaffeemehl
@@ -253,6 +286,9 @@ static bool kern_takt(arbeit_t *a)     // false = der Kern war gerade belegt
     a->verbunden = n.verbunden;
     memcpy(n.adresse, a->ip, sizeof n.adresse);
     memcpy(n.modell, a->w.modell, sizeof n.modell);
+    sperren();
+    if (a->nr == s_ziel_nr) memcpy(n.eigen, s_eigen, sizeof n.eigen);
+    freigeben();
     const bool frei = np_versuchen();
     if (frei) {
         if (!n_waage_maschine(g_kern, &a->m)) a->m.bekannt = false;
@@ -474,6 +510,7 @@ static esp_err_t stand_senden(httpd_req_t *req)
     const bool da = da_(&s_ziel);
     cJSON_AddBoolToObject(j, "eingerichtet", da);
     text_oder_null(j, "name", s_ziel.name);
+    text_oder_null(j, "eigener_name", s_eigen);
     const bool funk = direkt(&s_ziel);
     text_oder_null(j, "adresse", funk ? s_ziel.host : s_ziel.name[0] ? da ? s_stand.ip : NULL : s_ziel.ip);
     if (da && !funk) cJSON_AddNumberToObject(j, "port", s_ziel.port);
@@ -553,9 +590,11 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
     }
     xSemaphoreTake(s_ablage, portMAX_DELAY);
     const bool ok = speichern(&z);
-    bool platz = true;
+    bool platz = true, andere = false;
     if (ok) {
         sperren();
+        andere = !z.name[0] || strcmp(z.name, s_ziel.name);
+        if (andere) s_eigen[0] = 0;
         s_ziel = z;
         s_ziel_nr++;
         s_stand.verbunden = false;
@@ -564,6 +603,7 @@ static esp_err_t einrichten(httpd_req_t *req, const cJSON *b)
         s_stand.ip[0] = 0;
         platz = aufgabe_anlegen();
         freigeben();
+        if (andere) waage_name_speichern(NAME, "");
     }
     xSemaphoreGive(s_ablage);
     if (!ok) return waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
@@ -578,10 +618,32 @@ static esp_err_t entfernen(httpd_req_t *req)
     if (ok) {
         sperren();
         s_ziel = leer;
+        s_eigen[0] = 0;
         s_ziel_nr++;
+        freigeben();
+        waage_name_speichern(NAME, "");
+    }
+    xSemaphoreGive(s_ablage);
+    return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
+}
+
+// {"name": …}: nur die Anzeige. Der Gerätename bleibt, über ihn wird die Waage im WLAN gefunden
+static esp_err_t benennen(httpd_req_t *req, const cJSON *b)
+{
+    const char *name = waage_name_neu(b);
+    if (!name) return waage_ablehnen(req, "422 Unprocessable Entity", "Name mit 1 bis 16 Zeichen", "name");
+    xSemaphoreTake(s_ablage, portMAX_DELAY);
+    sperren();
+    const bool da = da_(&s_ziel);
+    freigeben();
+    const bool ok = da && waage_name_speichern(NAME, name);
+    if (ok) {
+        sperren();
+        strcpy(s_eigen, name);
         freigeben();
     }
     xSemaphoreGive(s_ablage);
+    if (!da) return waage_ablehnen(req, "404 Not Found", "Diese Waage wurde nicht gefunden", "name");
     return ok ? stand_senden(req) : waage_ablehnen(req, "500 Internal Server Error", "Nicht gespeichert", "speicher");
 }
 
@@ -634,6 +696,7 @@ static esp_err_t api_schreiben(httpd_req_t *req)
     else if (!web_erlaubt(req, WEB_EINRICHTEN)) e = ESP_OK;   // bedienen darf jeder, einrichten nur angemeldet
     else if (!strcmp(aktion, "einrichten")) e = einrichten(req, b);
     else if (!strcmp(aktion, "entfernen")) e = entfernen(req);
+    else if (!strcmp(aktion, "name")) e = benennen(req, b);
     else if (!strcmp(aktion, "messen")) {   // Reichweite des Direktfunks prüfen: Zähler auf null
         sperren();
         s_messen = true;

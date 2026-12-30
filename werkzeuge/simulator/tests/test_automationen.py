@@ -103,6 +103,39 @@ class WartungRein(unittest.TestCase):
         self.assertIsNone(d["wartung.rueckspuelen.seit"])           # ohne bezug.gesamt kein Stand
         self.assertIn("Wasserfilter (seit 182 Tagen)", w.meldung())
 
+    # Wasserhärte (wartung.haerte_dh): verkürzt nur den Abstand von „Entkalken“, die eingestellten Monate bleiben
+    def test_haerte_verkuerzt_nur_entkalken(self):
+        faelle = [(0, 12, 12), (8, 12, 12), (9, 12, 9), (14, 12, 9), (15, 12, 6), (21, 12, 6), (22, 12, 4), (40, 12, 4),
+                  (14, 13, 10), (21, 13, 7), (22, 13, 4), (40, 1, 1), (40, 2, 1), (22, 0, 0)]
+        for haerte, monate, wirksam in faelle:
+            with self.subTest(haerte=haerte, monate=monate):
+                w = Wartung(self.DEFS)
+                r = dict(self.R, **{"wartung.entkalken_monate": monate, "wartung.haerte_dh": haerte})
+                w.schritt(START, r, None, lambda _: True)
+                x = {y["art"]: y for y in w.letzte}
+                self.assertEqual(x["entkalken"]["intervall"], wirksam)
+                self.assertEqual(r["wartung.entkalken_monate"], monate)          # eingestellt bleibt eingestellt
+                self.assertEqual(x["filter"]["intervall"], 6)
+                self.assertEqual(x["rueckspuelen"]["intervall"], 50)
+
+    def test_haerte_nicht_gesetzt_und_aus(self):
+        w = Wartung(self.DEFS)
+        w.schritt(START, self.R, None, lambda _: True)
+        self.assertEqual({y["art"]: y["intervall"] for y in w.letzte}["entkalken"], 12)   # Härte 0 = nicht gesetzt
+        r = dict(self.R, **{"wartung.entkalken_monate": None})
+        w.schritt(START, r, None, lambda _: True)
+        self.assertIsNone({y["art"]: y["intervall"] for y in w.letzte}["entkalken"])
+
+    def test_haerte_rueckt_faellig_ab_vor(self):
+        w = Wartung(self.DEFS)
+        r = dict(self.R, **{"wartung.entkalken_monate": 12, "wartung.haerte_dh": 22})
+        w.schritt(START, r, None, lambda _: True)
+        x = {y["art"]: y for y in w.letzte}["entkalken"]
+        self.assertEqual(x["faellig_ab"], "2027-04-08")          # 12 Monate zu einem Drittel, ohne Härte erst 2027-12-08
+        for tag, faellig in ((date(2027, 4, 7), False), (date(2027, 4, 8), True)):
+            ms = int(datetime(tag.year, tag.month, tag.day, 12, 0).timestamp() * 1000)
+            self.assertEqual(w.schritt(ms, r, None, lambda _: True)["wartung.entkalken.faellig"], faellig, tag)
+
     def test_nur_verwertbares_zaehlt_fuer_gesamt(self):
         w = Wartung(self.DEFS)
         w.schritt(START, self.R, 0, lambda _: False)

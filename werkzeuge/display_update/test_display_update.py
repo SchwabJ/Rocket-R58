@@ -145,7 +145,7 @@ class Dienst:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def display(self, geduld=3.0):
-        return u.Display(u.Esp("127.0.0.1", self.server.server_address[1], geduld), sagen=lambda *_: None)
+        return u.Display(u.Esp("127.0.0.1", self.server.server_address[1], geduld, 0.02), sagen=lambda *_: None)
 
     def zu(self):
         self.server.shutdown()
@@ -272,6 +272,21 @@ class Update(unittest.TestCase):
         self.assertEqual(du.ico_lesen(lang)[:len(ZIFFERN)], ZIFFERN)
         self.assertGreater(du.pruefen(self.tmp / "neu", ziel), 0)
 
+    def test_umpacken_raeumt_die_datei_mit_dem_wenigsten_gebrauchten(self):
+        voll = [(8, 8, bytes([i % 251, i // 251]) * 64) for i in range(1, 2001)]    # braucht der neue Satz nicht
+        bis, du.BIS, grenze, du.DATEI_MAX = du.BIS, 28, du.DATEI_MAX, len(du.ico_bauen(voll))
+        (self.tmp / "alt" / "27_x.ICO").write_bytes(du.ico_bauen(voll))
+        (self.tmp / "alt" / "24_x.ICO").write_bytes(ALT["24_x.ICO"] + b"\0" * (du.DATEI_MAX - len(ALT["24_x.ICO"])))
+        try:
+            with self.assertRaises(du.KeinPlatz):
+                du._umpacken(self.tmp / "alt", self.tmp / "neu", du.dateien_lesen(self.tmp / "alt"))
+            ziel = du.umpacken(self.tmp / "alt", self.tmp / "neu")
+        finally:
+            du.BIS, du.DATEI_MAX = bis, grenze
+        self.assertEqual(ziel["24_x.ICO"], (self.tmp / "alt" / "24_x.ICO").read_bytes())      # Gebrauchtes bleibt liegen
+        self.assertFalse(set(du.ico_lesen(ziel["27_x.ICO"])) & set(voll))
+        self.assertGreater(du.pruefen(self.tmp / "neu", ziel), 0)
+
     def test_umpacken_haengt_nur_eintraege_an_wenn_alle_bilder_schon_da_sind(self):
         # dieselben Bilder in neuer Folge (Soll-Balken mit neuer Skala): neue Einträge im Index, kein neues Pixel
         folge = [ZIFFERN[0], ZIFFERN[0], ZIFFERN[5], ZIFFERN[9]]
@@ -338,7 +353,7 @@ class Update(unittest.TestCase):
     def test_abbruch_laesst_den_alten_satz_heil_und_geht_weiter(self):
         t5 = T5(ALT)
         s = self.dienst(t5)
-        s.absturz_ab = 180
+        s.absturz_ab = 600
         with self.assertRaises(u.Fehler):
             u.flashen(s.display(0.1), ALT, self.ziel, self.stand(), sagen=lambda *_: None)
         for k, b in u.bloecke(ALT).items():
@@ -491,7 +506,7 @@ class Update(unittest.TestCase):
         """Die ganze Kommandozeile: tabelle legt den neuen Stand ab, plan schreibt nichts"""
         t5 = T5(ALT)
         s = self.dienst(t5)
-        esp = u.Esp("127.0.0.1", s.server.server_address[1], 3)
+        esp = u.Esp("127.0.0.1", s.server.server_address[1], 3, 0.02)
         ablage, neu = self.tmp / "ablage", self.tmp / "mit"
         u.ablegen(ablage, ALT)
         u.ablegen(neu, self.mit_schrift())
@@ -509,6 +524,33 @@ class Update(unittest.TestCase):
         st, aus = ruf("tabelle", ablage, neu, "--ablage", ablage)
         self.assertEqual((st, s.anfragen), (1, vorher + 1))                    # nichts zu tun, nur der Roh-Modus wird beendet
         self.assertIn("nichts zu tauschen", aus)
+
+    def test_der_esp_wartet_nach_einer_absage(self):
+        """Am echten ESP ist das WLAN schwach, da wartet der eine Sekunde. Im Test darf es schneller"""
+        s = self.dienst(T5(ALT))
+        s.antwort = 503, b'{"fehler": "Die Leitung ist belegt"}'
+        for pause in (0.02, None):
+            esp = u.Esp("127.0.0.1", s.server.server_address[1], 3) if pause is None \
+                else u.Esp("127.0.0.1", s.server.server_address[1], 3, pause)
+            male = []
+            with mock.patch.object(u.time, "sleep", male.append), self.assertRaises(u.Fehler):
+                esp.roh(b"")
+            self.assertEqual(male, [(pause if pause is not None else 1)] * u.VERSUCHE, f"pause {pause}")
+
+    def test_main_schreibt_jede_zeile_sofort(self):
+        """Wer ein laufendes Update in einer Datei mitliest, soll nicht minutenlang nichts sehen"""
+        class Aus:
+            def __init__(self):
+                self.male = []
+
+            def reconfigure(self, **k):
+                self.male.append(k)
+
+        aus = Aus()
+        with mock.patch.object(sys, "argv", ["display_update.py", "plan"]), mock.patch.object(sys, "stdout", aus), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            u.main()
+        self.assertEqual(aus.male, [{"line_buffering": True}])
 
     def test_geschuetzter_bereich(self):
         with self.assertRaises(u.Fehler):

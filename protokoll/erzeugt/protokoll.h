@@ -157,6 +157,7 @@ rp_absicht_t rp_absicht_suchen(const char *art); /* unbekannt → RP_A_ANZAHL */
 #define RP_REGEL_WARTUNG_RUECKSPUELEN_BEZUEGE NAN  /* nicht gesetzt */
 #define RP_REGEL_WARTUNG_FILTER_MONATE NAN  /* nicht gesetzt */
 #define RP_REGEL_WARTUNG_ENTKALKEN_MONATE NAN  /* nicht gesetzt */
+#define RP_REGEL_WARTUNG_HAERTE_DH 0
 #define RP_REGEL_ENERGIE_PREIS_CT_KWH NAN  /* nicht gesetzt */
 #define RP_REGEL_ENERGIE_PUMPE_W 150
 #define RP_REGEL_ENERGIE_GRUNDLAST_W 3
@@ -181,13 +182,18 @@ rp_absicht_t rp_absicht_suchen(const char *art); /* unbekannt → RP_A_ANZAHL */
 #define RP_REGEL_PLATINE_SOFTWARE "auto"
 #define RP_REGEL_MUEHLE_EINSCHALTEN "aufgeheizt"
 #define RP_REGEL_MUEHLE_AUS_MIT_STANDBY "an"
+#define RP_REGEL_MUEHLE_NACHLAUF_S 60
 #define RP_REGEL_SHOT_AUSBEUTE_G NAN  /* nicht gesetzt */
 #define RP_REGEL_SHOT_ENDE_ART "aus"
 #define RP_REGEL_SHOT_ENDE_S 35
 #define RP_REGEL_SHOT_ENDE_AB "hebel"
 #define RP_REGEL_SHOT_ENDE_NOTGRENZE_S 0
+#define RP_REGEL_SHOT_EMPFEHLUNG "an"
+#define RP_REGEL_SHOT_EMPFEHLUNG_DOSIS_PROZENT 3
+#define RP_REGEL_SHOT_EMPFEHLUNG_ZEIT_PROZENT 15
 #define RP_REGEL_SHOT_ENDE_LERNEN "an"
 #define RP_REGEL_WAAGE_AUS_NACH_MIN 2
+#define RP_REGEL_WAAGE_AKKU_WARNUNG "an"
 #define RP_REGEL_FUNK_BLUETOOTH "bedarf"
 #define RP_REGEL_WARTUNG_ENTKALKEN_LITER NAN  /* nicht gesetzt */
 #define RP_REGEL_WARTUNG_FILTER_LITER NAN  /* nicht gesetzt */

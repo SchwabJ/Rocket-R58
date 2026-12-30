@@ -72,7 +72,7 @@ export const gramm = v => `${zahl(v, v % 1 ? 1 : 0)}\u00a0g`;
 const dosisText = g => `${zahl(g, 1)}\u00a0g`;
 export const ratioText = v => `1 : ${zahl(v, 1)}`;
 const INFO_DOSIS = tr("Trag ein, wie viel Kaffee wirklich im Sieb ist. Endet das Rezept nach „Brew Ratio“, rechnet die Maschine daraus das Ziel in der Tasse. Bei 1 : 2 werden aus 18,5 g also 37 g. Endet es nach „Gewicht“, bleibt das Ziel, wie es ist.\nDas gilt für den nächsten Kaffee. Danach und nach dem Ausschalten zählt wieder die eingestellte Dosis.");
-const INFO_SIEB = tr("Trag ein, was der leere Siebträger wiegt, oder stell ihn leer auf die Waage und tipp auf „Wiegen“. Zeigt die Waage später 428,5 g und leer wiegt er 410 g, sind das 18,5 g Kaffee.\nHast du mehrere Siebträger, zum Beispiel mit einem Auslauf, mit zwei Ausläufen und bodenlos, trag jeden einzeln ein. Die Maschine erkennt am Gewicht, welcher auf der Waage steht. Wiegen zwei fast gleich viel, leg im Rezept fest, welcher dazugehört.");
+const INFO_SIEB = tr("Trag ein, was der leere Siebträger wiegt, oder stell ihn leer auf die Waage und tipp auf „Übernehmen“. Zeigt die Waage später 428,5 g und leer wiegt er 410 g, sind das 18,5 g Kaffee.\nHast du mehrere Siebträger, zum Beispiel mit einem Auslauf, mit zwei Ausläufen und bodenlos, trag jeden einzeln ein. Die Maschine erkennt am Gewicht, welcher auf der Waage steht. Wiegen zwei fast gleich viel, leg im Rezept fest, welcher dazugehört.");
 /** Zeile „Dosis“ der Startseite: gewogen oder eingestellt, und welches Ziel gilt. Ohne Waage leer. */
 export function dosisZeile() {
   const wg = waageJetzt();
@@ -82,14 +82,16 @@ export function dosisZeile() {
 }
 export const SIEBE_MAX = 6;             // NBR_SIEBE in n_brauen.h
 export const siebWahl = (l, id) => l.map(s => `<option value="${s.id}" ${s.id === id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+/** Selbst vergebener Name, sonst der, mit dem sie sich meldet */
+export const waagenName = s => s?.eigener_name || s?.name || "";
 /** Zweite Waage im Blatt „Dosis“: Gewicht ohne Siebträger, „Übernehmen“ erst, wenn sie stillsteht. */
-const INFO_ZWEI = tr("Stell den gefüllten Siebträger auf die Waage und tipp auf „Übernehmen“. Was er leer wiegt, trägst du einmal unter Einstellungen › Waage ein.\nEndet dein Rezept nach „Brew Ratio“, brauchst du dieses Blatt nicht: Tipp am großen Display auf „Start“, es führt dich Schritt für Schritt.\nWenn du die Waage mit dem leeren Siebträger auf null setzt, zählt das Gewicht so, wie sie es zeigt.");
+const INFO_ZWEI = tr("Stell den gefüllten Siebträger auf die Waage und tipp auf „Übernehmen“. Was er leer wiegt, trägst du einmal unter Einstellungen › Geräte › Waage für den Siebträger ein.\nEndet dein Rezept nach „Brew Ratio“, brauchst du dieses Blatt nicht: Tipp am großen Display auf „Start“, es führt dich Schritt für Schritt.\nWenn du die Waage mit dem leeren Siebträger auf null setzt, zählt das Gewicht so, wie sie es zeigt.");
 export const waageDosisLaden = async () => { try { return await api("/api/v1/waage/dosis"); } catch { return null; } };
 function zweiteHTML(d, folge) {
   const wert = d.netto_g != null, passt = wert && d.ruhig && d.netto_g >= 5 && d.netto_g <= 40;
   const sieb = wert && d.leer_g && d.brutto_g > d.leer_g / 2 ? d.siebtraeger?.find(s => s.id === d.sieb)?.name : "";
   const lage = d.schlaeft ? ENDE.aus : wert || d.zustand === "verbunden" || d.zustand === "ruht" ? [sieb, passt && folge(d.netto_g)].filter(Boolean).join(" · ") : STAND[d.zustand] || d.zustand;
-  return `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${mitInfo(tr("Auf der Waage"), INFO_ZWEI)}</span>${lage ? `<span class="sub">${esc(lage)}</span>` : ""}</span><span class="r">${d.schlaeft ? `<button type="button" class="knopf klein" data-b="an">${tr("Einschalten")}</button>` : `<b class="waage-zahl">${wert ? dosisText(d.netto_g) : "–"}</b>`}</span></div></div>
+  return `<div class="liste"><div class="zeile"><span class="links"><span class="titel">${mitInfo(tr("Siebträger wiegen"), INFO_ZWEI)}</span>${lage ? `<span class="sub">${esc(lage)}</span>` : ""}</span><span class="r">${d.schlaeft ? `<button type="button" class="knopf klein" data-b="an">${tr("Einschalten")}</button>` : `<b class="waage-zahl">${wert ? dosisText(d.netto_g) : "–"}</b>`}</span></div></div>
     <div class="wlan-knoepfe"><button type="button" class="knopf haupt" data-b="nimm" ${passt ? "" : "disabled"}>${tr("Übernehmen")}</button></div><div class="abstand"></div>`;
 }
 /** Schickt etwas an waage/dosis und gibt den neuen Stand zurück, null = ging nicht (dann steht der Grund da, außer beim Wiegen) */
@@ -116,9 +118,9 @@ export function siebBlatt(stand, sieb, neu) {
   const pruefen = () => { q("[data-b=ok]").disabled = !(name.value.trim() && kommaZahl(g.value) > 0); };
   const zeile = () => {
     if (!dose?.eingerichtet) return "";
-    const wert = dose.brutto_g != null, lage = dose.schlaeft ? ENDE.aus : wert || ["verbunden", "ruht"].includes(dose.zustand) ? "" : STAND[dose.zustand] || dose.zustand;
-    return `<div class="zeile"><span class="links"><span class="titel">${tr("Auf der Waage")}</span>${lage ? `<span class="sub">${esc(lage)}</span>` : ""}</span><span class="r">${dose.schlaeft ? `<button type="button" class="knopf klein" data-b="an">${tr("Einschalten")}</button>`
-      : `<b class="waage-zahl">${wert ? dosisText(dose.brutto_g) : "–"}</b><button type="button" class="knopf klein" data-b="leer" ${wert && dose.ruhig && dose.brutto_g >= 50 ? "" : "disabled"}>${tr("Wiegen")}</button>`}</span></div>`;
+    const wert = dose.brutto_g != null, lage = dose.schlaeft ? tr("Die Waage ist aus") : wert || ["verbunden", "ruht"].includes(dose.zustand) ? tr("Leer auf die Waage stellen") : `${tr("Waage")}: ${STAND[dose.zustand] || dose.zustand}`;
+    return `<div class="zeile"><span class="links"><span class="titel">${sieb ? tr("Nachwiegen") : tr("Jetzt anlernen")}</span><span class="sub">${esc(lage)}</span></span><span class="r">${dose.schlaeft ? `<button type="button" class="knopf klein" data-b="an">${tr("Einschalten")}</button>`
+      : `<b class="waage-zahl">${wert ? dosisText(dose.brutto_g) : "–"}</b><button type="button" class="knopf klein" data-b="leer" ${wert && dose.ruhig && dose.brutto_g >= 50 ? "" : "disabled"}>${tr("Übernehmen")}</button>`}</span></div>`;
   };
   const wiegen = async (aktion = "wiegen") => { dose = await dosisApi({ aktion }) || dose; setHTML(q("[data-wiegen]"), zeile()); };
   b.addEventListener("input", () => { b.dataset.geaendert = "1"; pruefen(); });
@@ -282,7 +284,7 @@ export function durchfluss(g, abstand) {
   });
 }
 const BEENDET = { gewicht: tr("Nach Gewicht beendet"), zeit: tr("Nach Zeit beendet"), notgrenze: tr("An der Notgrenze beendet") };
-const HINWEIS = { feiner: tr("feiner mahlen"), groeber: tr("gröber mahlen") };
+const HINWEIS = { feiner: tr("feiner mahlen"), groeber: tr("gröber mahlen"), mehr_kaffee: tr("mehr Kaffeemehl"), weniger_kaffee: tr("weniger Kaffeemehl") };
 /** Wie der Shot endete und warum das Gewicht nicht zählte, als Zeile unter der Kurve; "" wenn es nichts zu sagen gibt. */
 export function shotSchluss(b) {
   const t = [BEENDET[b?.beendet], HINWEIS[b?.hinweis], b?.gewicht_zaehlt_nicht && tr("Gewicht zählte nicht: {a}", { a: GRUND[b.gewicht_zaehlt_nicht] || b.gewicht_zaehlt_nicht })].filter(Boolean).join(" · ");

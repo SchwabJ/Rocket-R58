@@ -69,7 +69,7 @@ Fühler, Wasser, Ausgänge und Zuordnung lassen sich nicht überspringen.
 - **Bezug:** Hebel hoch startet, Hebel runter stoppt. Stand der Hebel beim Einschalten schon oben, erst einmal nach unten legen.
 - **Temperaturen:** im Menü unter Heizkessel. Kaffee 40 bis 100 °C (vor Hauptplatine 1.12 bis 98 °C), Dampf 40 bis 126 °C. Dort lässt sich auch der Dampfkessel abschalten.
 - **ECO:** im Menü, ab Werk aus. 90 Minuten nach dem letzten Bezug oder der letzten Bedienung geht die Maschine in Standby. Hebel hoch und wieder runter schaltet sie ein. Das geht nur aus diesem Standby, nicht nach dem Ausschalten von Hand.
-- **Nach dem letzten Kaffee:** Erst werden die Kessel kühler gehalten („Absenken nach“), später gehen die Heizungen aus („Standby nach“). Einstellen: App › Einstellungen › Temperaturen und Eco. Beispiel: absenken nach 30 Minuten auf 90 °C, Standby nach 60. Ein Tipp auf das große Display, „Aufwärmen“ in der App oder der Hebel holt die volle Temperatur zurück. Vor dem nächsten Kaffee kurz tippen und warten, sonst startet er noch zu kühl. Ab Werk wird nicht abgesenkt, Standby nach 120 Minuten.
+- **Nach dem letzten Kaffee:** Erst werden die Kessel kühler gehalten („Absenken nach“), später gehen die Heizungen aus („Standby nach“). Einstellen: App › Einstellungen › Temperaturen und Eco. Beispiel: absenken nach 30 Minuten auf 90 °C, Standby nach 60. „Aufwärmen“ am großen Display oder in der App und der Hebel holen die volle Temperatur zurück, die Taste Ein/Aus links daneben schickt die Maschine direkt in den Standby. Vor dem nächsten Kaffee kurz tippen und warten, sonst startet er noch zu kühl. Ab Werk wird nicht abgesenkt, Standby nach 120 Minuten.
 - **Uhr:** läuft am Display mit der Knopfzelle weiter. Mit Internet stellt sie sich selbst, von Hand geht es unter Menü › Region › Uhrzeit.
 - **Kalender:** nur mit ESP. Ohne ihn erscheint „nur mit WLAN-Modul“.
 - **Bohne:** Sie erscheint, wenn die ganze Maschine durchgewärmt ist.
@@ -120,7 +120,7 @@ Diese Züge zählen nicht als Bezüge. Die Anleitung bricht ab, wenn du die Seit
 
 ## Geräte und Tastensperre
 
-Am großen Display im Menü unter Geräte, in der App unter Einstellungen › An der Maschine:
+Am großen Display im Menü unter Geräte, in der App unter Einstellungen › Geräte:
 
 - **Nachtzeit:** von und bis.
 - **Großes Display:** Helligkeit am Tag, nachts und im Standby, Tastensperre.
@@ -154,7 +154,7 @@ Im selben WLAN unter rocket.local. Vier Reiter:
 
 Der ESP schaltet die Kaffeemühle über eine smarte Steckdose im eigenen WLAN (Shelly, Meross, Tasmota oder Matter), ohne Automation in Apple Home und ohne Cloud. Ohne eingerichtete Steckdose ist davon nichts zu sehen.
 
-- **Einrichten:** Einstellungen › An der Maschine › Mühle. „Steckdose suchen“ oder die Adresse selbst eintragen. Vor dem Speichern auf den Namen in der Trefferliste achten, damit nicht ein anderes Gerät geschaltet wird. Am besten der Steckdose im Router eine feste Adresse geben.
+- **Einrichten:** Einstellungen › Geräte › Mühle. „Steckdose suchen“ oder die Adresse selbst eintragen. Vor dem Speichern auf den Namen in der Trefferliste achten, damit nicht ein anderes Gerät geschaltet wird. Am besten der Steckdose im Router eine feste Adresse geben.
 - **Meross anlernen (ohne Konto):** Taste an der Steckdose halten, bis die LED gelb und grün blinkt (etwa 5 bis 10 Sekunden). In der App „Steckdose anlernen“ antippen, den Rest macht der ESP: Er wechselt etwa eine Minute in das WLAN der Steckdose, gibt ihr einen eigenen Schlüssel und dein WLAN, kommt zurück und sucht sie. So lange ist die App nicht erreichbar, die Maschine regelt weiter, geschaltet wird nichts. Das geht nur ohne Bezug und ohne laufendes Update. Stehen mehrere Steckdosen zur Wahl, die der Mühle antippen.
 - **Gut zu wissen:** Das WLAN der Steckdose ist offen. Wer in diesem Moment in der Nähe mithört, könnte dein WLAN-Passwort lesen. Eine so angelernte Steckdose ist nicht mehr in der Meross-App und nicht mehr über das Meross-Plugin der Homebridge zu sehen. In Apple Home erscheint sie als „Mühle“ über die Rocket. Zurück geht es jederzeit: mit derselben Taste zurücksetzen und in der Meross-App einrichten. Die LED kann dauernd grün blinken, weil die Steckdose den Server von Meross sucht.
 - **Anlernen klappt nicht:** „Keine Steckdose gefunden“: Sie muss gelb und grün blinken. Manche Modelle zeigen ihr WLAN nicht, dann „Name des WLANs eingeben“ (Meross_SW_…). „Sieht dein WLAN nicht“: Sie braucht 2,4 GHz und guten Empfang. „Im WLAN nicht zu finden“: „Noch einmal suchen“, der Schlüssel ist gespeichert. Hilft das nicht, die Steckdose zurücksetzen und neu anlernen.
@@ -166,7 +166,8 @@ Der ESP schaltet die Kaffeemühle über eine smarte Steckdose im eigenen WLAN (S
 - **Shelly und Tasmota** brauchen Benutzer und Passwort nur, falls in der Steckdose gesetzt. Nach einer neuen Adresse neu eintragen.
 - **In Apple Home (ab ESP 0.4.0):** Ist die Rocket dort gekoppelt, kommt eine eingerichtete Steckdose von Meross, Shelly oder Tasmota von selbst als „Mühle“ dazu, ohne neue Kopplung. Sie zeigt, was die Steckdose bestätigt hat. Antwortet die Steckdose nicht, steht dort „Keine Antwort“. Mit „Steckdose entfernen“ verschwindet auch „Mühle“. Eine über Matter gekoppelte Steckdose schaltest du in Apple Home weiter dort, wo sie schon steht, sie kommt nicht doppelt.
 - **Schalten:** auf der Startseite, auf der Seite Mühle und am großen Display. Ein Schalten von Hand gilt, bis die Automatik das nächste Mal schaltet.
-- **Einschalten:** „Von Hand“, „Mit der Maschine“ (auch beim Zurückkommen aus dem Standby) oder „Wenn durchgewärmt“.
+- **Einschalten:** „Von Hand“, „Mit der Maschine“ (auch beim Zurückkommen aus dem Standby), „Wenn durchgewärmt“ oder „Nur zum Mahlen“.
+- **Nur zum Mahlen:** „Start“ am großen Display führt durch den Kaffee. Beim Schritt „Mahlen“ geht die Mühle an. Nach dem Wiegen läuft sie noch so lange weiter, wie bei „Nachlaufen“ steht (0 bis 300 s, ab Werk 60), falls etwas fehlt. Bei 0 geht sie beim Abnehmen sofort aus. Mit dem Hebel geht sie sofort aus. Von Hand eingeschaltet, geht sie mit dem nächsten Bezug aus.
 - **Ausschalten:** „Mit dem Standby“, egal wie die Mühle eingeschaltet wurde.
 - **Antwortet nicht:** Steckdose ohne Strom, andere Adresse oder falsche Zugangsdaten. Die Mühle bleibt dann, wie sie ist. Wird die Maschine am Netzschalter getrennt, kann die Mühle an bleiben.
 
@@ -221,7 +222,7 @@ Spätere Versionen kommen über die App, ohne Ausbau und ohne CNP. Vorher die Ma
 1. **Hauptplatine:** Einstellungen › Technik und Service › Software der Hauptplatine. Warten, bis die neue Version läuft. So lange sind Heizungen, Pumpe und Ventile aus.
 2. **ESP:** Einstellungen › Technik und Service › Entwickler › Admin › Update. Danach mindestens 90 Sekunden eingeschaltet lassen, sonst kehrt er zur alten Software zurück.
 3. **Großes Display:** mit dem Werkzeug im Projektordner vom Rechner aus, siehe Anleitung „Updates“.
-4. **Kleines Display:** Einstellungen › An der Maschine › Kleines Display › Software.
+4. **Kleines Display:** Einstellungen › Geräte › Kleines Display › Software.
 
 - Bricht das Update der Hauptplatine ab, bleibt die Maschine aus und wartet. Einfach neu starten, auch nach Aus- und Einschalten.
 - Meldet sich die Hauptplatine gar nicht mehr, heißt der Knopf „Neu aufspielen“. Die Seite sagt dann, wann du die Maschine aus- und wieder einschaltest, danach geht es von selbst weiter.
@@ -247,12 +248,12 @@ Ein Tipp auf die Nummer öffnet in der App Ursachen, Prüfschritte und Livewerte
 | F11 | Dampfheizung schaltet nicht ab | **Sofort Netzstecker ziehen** |
 | F12 | Kessel füllt nicht | Wasserhahn aufdrehen. „Weiter füllen?“ nur mit Ja beantworten, wenn der Kessel sicher nicht voll ist |
 | F13 | Wasserstand im Kessel unklar | Kesselsonde und Stecker CN3 prüfen |
-| F14 | Wasser unter der Maschine | kommt hier nicht vor |
+| F14 | Wasser unter der Maschine | Nur mit eingeschaltetem Lecksensor (ab Software 1.21): Wasserhahn zudrehen, Netzstecker ziehen, Leck suchen |
 | F15 | Sicherheitsabschaltung gestört | kommt hier nicht vor |
 | F16 | Steuerung zu heiß | kommt hier nicht vor |
 | F17 | Strommessung stimmt nicht | kommt hier nicht vor |
 | F18 | Sicherung für Sensoren oder Licht ausgelöst | kommt hier nicht vor |
-| F19 | Zu wenig Wasser im Tank | Wasserquelle auf Festwasser stellen, eine Tanksonde ist nicht angeschlossen |
+| F19 | Zu wenig Wasser im Tank | Tank füllen. Am Festwasser die Wasserquelle auf Festwasser stellen |
 | F20 | Steuerung hat neu gestartet | Quittieren, Grund in der Diagnose ansehen |
 | F21 | Einrichtung nicht abgeschlossen | Einrichtung in der App abschließen |
 | F22 | Einstellungen zurückgesetzt | Quittieren, Einrichtung neu machen |
@@ -269,7 +270,7 @@ F19, F21 und F25 verschwinden von selbst. Alle anderen müssen quittiert werden.
 Die Diagnose zeigt, was die Platine gerade misst und schaltet:
 
 - **Fühler:** Temperatur und Rohwert beider Kessel.
-- **Wasser und Hebel:** Kesselsonde, Tanksonde, Hebel.
+- **Wasser und Hebel:** Kesselsonde, Tanksonde oder Lecksensor, Hebel.
 - **Ausgänge:** was gerade eingeschaltet ist.
 - **Verbindung:** ob Platine und Display antworten.
 - **Neustarts:** Anzahl und Grund.

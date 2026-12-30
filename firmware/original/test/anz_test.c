@@ -214,6 +214,151 @@ static void anz_licht(void)
 }
 
 static int anz_zaehlen(uint8_t art, int seite, int code);
+// Abdunkeln (RR_B_ANZEIGE_SCHONER): Frist und Stufe kommen vom ESP, gezählt wird hier
+static int schoner(int s, int stufe) { return befehl(RR_B_ANZEIGE_SCHONER, s | stufe << 16); }
+static int hell(void) { return vp(0x0082) >> 8; }
+static bool dunkel_werden(void)                            // von der letzten Bedienung an: 60 s hell, dann bis Stufe 20
+{
+    sim(57);
+    const bool vorher = hell() == 40;
+    return SIM_BIS(hell() < 40, 5) && vorher && hell() == 39 && SIM_BIS(hell() == 20, 25) && (sim(5), hell() == 20);
+}
+static void schoner_neu(void)
+{
+    anz_neu(93, 122);
+    sim_start(1);
+    PRUEF(auf(2));
+    sim(1);
+    PRUEF_GL(licht(40, 5, RR_LED_AUS), RR_OK);
+}
+static void anz_schoner(void)
+{
+    printf("Anzeige: Abdunkeln nach Stillstand\n");
+    // Ohne den ESP wie bisher: nie dunkler
+    schoner_neu();
+    sim(200);
+    PRUEF_GL(hell(), 40);
+    // Unsinn ändert nichts
+    PRUEF_GL(schoner(60, 0), RR_GRENZE);
+    PRUEF_GL(schoner(60, 64), RR_GRENZE);
+    PRUEF_GL(schoner(59, 20), RR_GRENZE);
+    PRUEF_GL(schoner(3601, 20), RR_GRENZE);
+    PRUEF_GL(schoner(60, 20 | 1 << 8), RR_GRENZE);
+    PRUEF_GL(befehl(RR_B_ANZEIGE_SCHONER, -1), RR_GRENZE);
+    sim(80);
+    PRUEF_GL(hell(), 40);
+    // Die Frist zählt ab der letzten Bedienung, der Befehl selbst ist keine. Weich: je Sekunde eine Stufe
+    PRUEF_GL(schoner(60, 20), RR_OK);
+    sim(3);
+    PRUEF(hell() < 40 && hell() > 30);
+    PRUEF(tippen(1, 5) && tippen(47, 2));
+    PRUEF(dunkel_werden());
+    // Schickt der neu gestartete ESP dasselbe noch einmal, bleibt es dunkel
+    PRUEF_GL(schoner(60, 20), RR_OK);
+    sim(2);
+    PRUEF_GL(hell(), 20);
+    // Ein anderer Zustand der LED macht nicht hell, eine neue Helligkeit im Betrieb erst mit der Berührung
+    PRUEF_GL(licht(40, 5, RR_LED_AN), RR_OK);
+    sim(2);
+    PRUEF_GL(hell(), 20);
+    // Die erste Berührung weckt nur: Taste 1 führt nicht zum Sollwert, „Ein/Aus“ schaltet nicht aus
+    for (int k = 0; k < 3; k++) {
+        static const uint16_t T[] = {1, 10, 104};          // Kern, Kern, ESP
+        const int n = anz_zaehlen(RR_ANZ_TASTE, -1, -1);
+        taste(T[k]);
+        sim(0.4);
+        PRUEF(hell() == 40 && D.seite == 2 && vp(0x1000) == 0 && or_betrieb());
+        PRUEF_GL(anz_zaehlen(RR_ANZ_TASTE, -1, -1), n);
+        PRUEF(dunkel_werden());
+    }
+    // Auch ein Seitenwechsel, den das Display selbst macht, weckt nur
+    blaettern(4);
+    PRUEF(auf(2) && (sim(0.2), hell() == 40));
+    PRUEF(tippen(1, 5));                                   // hell: die nächste gilt
+    // Von der Einstellseite geht es nach 60 s zurück, dabei zählt die letzte Bedienung
+    PRUEF(SIM_BIS(D.seite == 2, 62));
+    PRUEF(SIM_BIS(hell() < 40, 3));
+    // Halb dunkel: Die Taste gilt sofort
+    sim(5);
+    PRUEF(hell() < 40 && hell() > 25);
+    PRUEF(tippen(1, 5) && hell() == 40);
+    PRUEF(tippen(47, 2));
+    // Nachts ist es schon so dunkel: Dann ist nichts mehr zu wecken, die nächste Berührung gilt
+    PRUEF(dunkel_werden());
+    PRUEF_GL(licht(20, 5, RR_LED_AUS), RR_OK);
+    sim(2);
+    PRUEF_GL(hell(), 20);
+    PRUEF(tippen(1, 5) && tippen(47, 2));
+    PRUEF_GL(licht(40, 5, RR_LED_AUS), RR_OK);
+    // Hebel: sofort hell, im Bezug und solange er steht nie dunkel, danach zählt die Frist neu
+    PRUEF(dunkel_werden());
+    S.m.hebel = true;
+    sim(0.5);
+    PRUEF(or_zustand == RR_Z_BEZUG && hell() == 40);
+    sim(70);
+    PRUEF_GL(hell(), 40);
+    S.m.hebel = false;
+    PRUEF(SIM_BIS(D.seite == 2, 10) && hell() == 40);
+    PRUEF(dunkel_werden());
+    // Eine Seite des ESP macht hell und bleibt es
+    PRUEF_GL(befehl(RR_B_ANZEIGE_SEITE, 26), RR_OK);
+    PRUEF(auf(26) && (sim(0.2), hell() == 40));
+    sim(65);                                               // 60 s später holt der Kern die Hauptseite zurück
+    PRUEF(D.seite == 2);
+    PRUEF(tippen(1, 5) && tippen(47, 2));
+    PRUEF(dunkel_werden());
+    // Abschalten hebt sofort auf. Eine Stufe, die nicht dunkler ist, tut nichts, und die erste Berührung gilt dann
+    PRUEF_GL(schoner(60, RR_LICHT_VOLL), RR_OK);
+    sim(0.3);
+    PRUEF_GL(hell(), 40);
+    sim(90);
+    PRUEF_GL(hell(), 40);
+    PRUEF_GL(schoner(60, 40), RR_OK);
+    sim(90);
+    PRUEF_GL(hell(), 40);
+    PRUEF(tippen(1, 5) && tippen(47, 2));
+    // Standby: seine eigene Helligkeit, daran ändert die Frist nichts
+    PRUEF_GL(schoner(60, 3), RR_OK);
+    PRUEF(tippen(10, 1));
+    sim(100);
+    PRUEF_GL(hell(), 5);
+    PRUEF(tippen(11, 2) && hell() == 40);
+    // Ein neu gestartetes Display zeigt weiter, was gilt
+    PRUEF_GL(schoner(60, 20), RR_OK);
+    PRUEF(dunkel_werden());
+    anz_einschalten();
+    PRUEF(SIM_BIS(hell() != 0, 5) && hell() == 20);
+    // Fehler
+    schoner_neu();
+    PRUEF_GL(schoner(60, 20), RR_OK);
+    PRUEF(dunkel_werden());
+    or_fehler(RR_F_UEBERTEMP_KAFFEE, 1);
+    sim(0.4);
+    PRUEF(D.seite == 60 + RR_F_UEBERTEMP_KAFFEE && hell() == 40);
+    sim(100);
+    PRUEF_GL(hell(), 40);
+    // Verlassen meldet er sich nach 60 s wieder, auch wenn der ESP inzwischen neu gestartet ist und den Befehl schickt
+    blaettern(2);
+    PRUEF(auf(2));
+    sim(40);
+    PRUEF_GL(schoner(60, 20), RR_OK);
+    PRUEF(SIM_BIS(D.seite == 60 + RR_F_UEBERTEMP_KAFFEE, 21));
+    ANZ_SAUBER();
+    // Hinweis (F19 am Tank): sofort hell. Weggetippt steht er weiter an, also auch dann nicht dunkel
+    schoner_neu();
+    PRUEF_GL(einst(RR_E_WASSERQUELLE, 1), RR_OK);
+    PRUEF_GL(schoner(60, 20), RR_OK);
+    PRUEF(dunkel_werden());
+    S.tank = RR_S_TROCKEN;
+    PRUEF(SIM_BIS(D.seite == 60 + RR_F_WASSERMANGEL, 1));
+    sim(0.3);
+    PRUEF_GL(hell(), 40);
+    PRUEF(tippen(48, 2));
+    sim(100);
+    PRUEF(D.seite == 2 && hell() == 40);
+    ANZ_SAUBER();
+}
+
 static void anz_temperatur(void)
 {
     printf("Anzeige: Temperatur steht still, Fühlerfehler, °F\n");
@@ -523,6 +668,23 @@ static void anz_menue(void)
             }
         }
     }
+    S.s3 = true;
+    ANZ_SAUBER();
+}
+
+// „Ein/Aus“ in der Mitte der Hauptseite: Die rechte Hälfte liegt auf der Fläche von „Start“ (242). Ohne ESP gibt es kein „Start“
+static void anz_ein_aus_ohne_esp(void)
+{
+    printf("Anzeige: Ein/Aus ohne ESP\n");
+    anz_neu(93, 122);
+    S.s3 = false;
+    sim_start(1);
+    PRUEF(auf(2));
+    sim(2);
+    PRUEF(!or_verbunden && D.seite == 2);
+    taste(242);
+    sim(1);
+    PRUEF(or_zustand == RR_Z_STANDBY && D.seite == 1);
     S.s3 = true;
     ANZ_SAUBER();
 }
@@ -1386,7 +1548,9 @@ static void test_anzeige(void)
     anz_licht();
     anz_temperatur();
     anz_einheit();
+    anz_schoner();
     anz_menue();
+    anz_ein_aus_ohne_esp();
     anz_dampf_aus();
     anz_auswahl();
     anz_bezug();

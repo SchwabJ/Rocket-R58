@@ -1,4 +1,4 @@
-// Beide Kesselfühler und die Kesselsonde: je 16 Wandlungen zu 12 Bit, dazu je Takt eine Kontrollmessung (VREFH, VREFL, Bandgap).
+// Beide Kesselfühler, die Kesselsonde und bei Bedarf die Tanksonde: je 16 Wandlungen zu 12 Bit, dazu je Takt eine Kontrollmessung (VREFH, VREFL, Bandgap).
 // Unterbrechung und Kurzschluss erkennt der Kern an der Summe (F01, F02). Rechnet der ADC selbst falsch oder antwortet er nicht,
 // liefert die HAL 0, also „Kurzschluss“: Der Kern verriegelt nach 0,5 s. Ein einzelner Ausreißer zählt nicht (Beide Fühler fielen
 // sonst alle paar Minuten kurz aus). Punkte: gut +1, schlecht -3, höchstens 9, ab 3 gilt der ADC. Ist nur eine der drei Kontrollen dauernd
@@ -8,7 +8,7 @@
 #define KEINER HAL_ADC_KEINER
 // Die Kanäle beider Fühler (HAL_ADC_KAFFEE, HAL_ADC_DAMPF) kommen aus pins.def: vertauscht hieße, jeder Kessel regelt nach dem anderen
 
-__xdata uint16_t hal_adc_sonde;
+__xdata uint16_t hal_adc_sonde, hal_adc_tank;
 static uint8_t kontrolle, punkte;
 // Grenzen abgeleitet: Fehler des ADC typisch ±5 Digit (DS Tab. 16), hier 31. Bandgap 1,14..1,18 V (DS Tab. 4) bei VDDA 5,5..2,7 V, gemessen wird ratiometrisch.
 static const uint8_t kanal[3] = {29, 30, 23};
@@ -62,6 +62,8 @@ void hal_adc_takt(void)
     or_ein.adc[0] = summe(HAL_ADC_KAFFEE);
     or_ein.adc[1] = summe(HAL_ADC_DAMPF);
     hal_adc_sonde = summe(HAL_ADC_SONDE);
+    hal_adc_tank = KEINER;
+    if (or_tank_an) hal_adc_tank = summe(HAL_ADC_TANK);   // zuletzt und nur bei Bedarf: kostet 0,35 ms
     if (punkte < 3) {                                // nach dem Start erst alle drei Kontrollen, dann gilt der ADC
         or_ein.adc[0] = or_ein.adc[1] = 0;
         hal_adc_sonde = KEINER;

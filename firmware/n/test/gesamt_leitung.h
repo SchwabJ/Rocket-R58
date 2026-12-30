@@ -22,6 +22,11 @@ static bool anzeige_stimmt(void)     // Seite passt und die Zahlen sind frisch
 static void anzeige_bedienbar(void)
 {
     const int k = L.soll[0];
+    // Nach langem Stillstand ist die Hauptseite abgedunkelt (Hauptplatine ab 1.21): Die erste Berührung weckt nur
+    if (DA.seite == 2 && da_vp(0x0082) >> 8 < 0x3F) {
+        tippen(1);
+        PRUEFE(DA.seite == 2 && da_vp(0x0082) == 0x3F00 && L.soll[0] == k, "Berührung weckt nicht: Seite %d, Helligkeit %04X", DA.seite, da_vp(0x0082));
+    }
     const bool auf = tippen(1) && DA.seite == (L.dampf_an ? 5 : 6);
     const int dir = k < 9900 ? 3 : 4;
     PRUEFE(auf && tippen((uint16_t)dir) && L.soll[0] == k + (dir == 3 ? 100 : -100), "Display nicht bedienbar: Seite %d, Soll %d", DA.seite, L.soll[0]);

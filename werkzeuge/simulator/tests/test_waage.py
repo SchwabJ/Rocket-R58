@@ -76,6 +76,31 @@ class Dosis(unittest.TestCase):
         self.assertEqual((409, "voll"), (lambda a: (a[0], a[1]["code"]))(neu("zu viel", 400)))
 
 
+class EigenerName(unittest.TestCase):
+    """aktion „name“ bei beiden Waagen: waage_name_neu() in main/waage_ws.c. Der Gerätename bleibt, an ihm hängt die Suche"""
+    def test_setzen_und_zuruecksetzen(self):
+        for w in (waage.WaageRest(), waage.WaageDosis()):
+            with self.subTest(type(w).__name__):
+                setzen = lambda n: w.post({"aktion": "name", "name": n})
+                self.assertIsNone(w.stand()["eigener_name"])
+                self.assertEqual((404, "name"), (lambda a: (a[0], a[1]["code"]))(setzen("Nano")), "ohne Waage")
+                w.post({"aktion": "suchen"})
+                w.suche_ab -= waage.SUCHE_S
+                eins, zwei = [f["name"] for f in w.stand()["gefunden"] if f["art"] != "direkt"][:2]
+                w.post({"aktion": "einrichten", "name": eins})
+                self.assertEqual((eins, "Kleine Waage"), tuple(setzen("Kleine Waage")[1][k] for k in ("name", "eigener_name")))
+                for n in ("x" * 17, "a\nb", 7):
+                    self.assertEqual((422, "name"), (lambda a: (a[0], a[1]["code"]))(setzen(n)), n)
+                self.assertEqual("Kleine Waage", w.post({"aktion": "einrichten", "name": eins})[1]["eigener_name"], "dieselbe noch einmal")
+                self.assertIsNone(w.post({"aktion": "einrichten", "name": zwei})[1]["eigener_name"], "eine andere")
+                setzen("Ä" * 16)
+                for leer in ("", None):
+                    self.assertIsNone(setzen(leer)[1]["eigener_name"])
+                setzen("Nano")
+                w.post({"aktion": "entfernen"})
+                self.assertIsNone(w.stand()["eigener_name"])
+
+
 class Rest(unittest.TestCase):
     def test_felder_wie_am_geraet(self):
         am_geraet = set(re.findall(r'(?:Add\w+ToObject|text_oder_null)\(j, "(\w+)"', QUELLE))
@@ -176,6 +201,31 @@ class Live(unittest.TestCase):
         self.assertEqual("zeit", e["waage"]["beendet"])
         self.assertIsNone(e["waage"]["gewicht_g"])
         self.assertAlmostEqual(20, e["dauer_s"], delta=1.5)
+
+    def test_eingebaute_waage_der_platine(self):
+        """POST /sim {"aktion": "waage", "platine": true}: die Waage sitzt fest auf der Ersatzplatine. Ohne
+        eingerichtete Funkwaage meldet sie „platine“ und liefert Gewicht wie eine verbundene Waage."""
+        self.api("POST", "sim", {"aktion": "waage", "platine": True})
+        laufen(self.k, 1)
+        w = self.waage()
+        self.assertEqual(("platine", True, "an"), (w["quelle"], w["da"], w["stand"]))
+        self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 60})
+        laufen(self.k, 20)
+        w = self.waage()
+        self.assertTrue(w["bezug"] and w["netto_g"] > 10 and w["fluss_gs"] > 1, w)
+        # Eine eingerichtete Funkwaage gewinnt
+        self.einrichten()
+        laufen(self.k, 1)
+        self.assertEqual("funk", self.waage()["quelle"])
+        self.api("POST", "waage", {"aktion": "entfernen"})
+        laufen(self.k, 1)
+        self.assertEqual("platine", self.waage()["quelle"])
+        # Ohne das Feld bleibt jede Antwort wie vorher
+        self.api("POST", "sim", {"aktion": "waage", "platine": False})
+        laufen(self.k, 1)
+        w = self.waage()
+        self.assertEqual((None, False, None), (w["quelle"], w["da"], w["stand"]))
+        self.api("POST", "sim", {"aktion": "waage", "platine": 1}, 400)
 
     def test_nach_gewicht(self):
         self.einrichten()
@@ -333,6 +383,137 @@ class Live(unittest.TestCase):
 
     def test_gruende_wie_im_kern(self):
         self.assertEqual(set(re.findall(r'"(\w+)"', funktion("n_waage_kern.c", "const char *nwk_grund_text("))), set(waage.GRUENDE))
+
+
+class Empfehlung(unittest.TestCase):
+    """empfehlung() in n_waage.c, nachgerechnet in WaageLive._hinweis() (Paket 02).
+    Reine Funktionen, kein Bezug: schnell und ohne Waage-Rauschen."""
+
+    def setUp(self):
+        self.k = kern("bereit", platine="eigen")
+        self.l = waage.WaageLive(self.k)
+
+    def pruefe(self, end=38.0, gewogen=True, beendet="gewicht", shot=27.0, von_hand=False, von=25, **dosis):
+        w = {"dosis_ist": None, "dosis_soll": None, "ziel": 38.0, "zeit": 28.0, "von": von}
+        w.update(dosis)
+        self.l.wahl, self.l.beendet, self.l.shot, self.l.von_hand = w, beendet, shot, von_hand
+        self.l.grund = None
+        return self.l._hinweis(end, gewogen)
+
+    def test_dosis_vor_mahlgrad(self):
+        self.assertEqual("weniger_kaffee", self.pruefe(dosis_ist=19.5, dosis_soll=18.0), "zu viel Kaffee")
+        self.assertEqual("mehr_kaffee", self.pruefe(dosis_ist=16.0, dosis_soll=18.0), "zu wenig Kaffee")
+        # 2 g unter dem Rezept und dabei zu langsam: Die Dosis hat Vorrang
+        self.assertEqual("mehr_kaffee", self.pruefe(dosis_ist=16.0, dosis_soll=18.0, shot=36.0), "erst die Dosis")
+
+    def test_kleine_abweichung_nichts(self):
+        """Erst ab 0,3 g und 3 %, gerechnet in 0,1 g wie im Kern"""
+        for ist, soll, erwartet in ((18.2, 18.0, None), (18.4, 18.0, None), (18.5, 18.0, None), (18.6, 18.0, "weniger_kaffee"),
+                                    (17.4, 18.0, "mehr_kaffee"), (6.2, 6.0, None), (6.3, 6.0, "weniger_kaffee")):
+            with self.subTest(ist=ist, soll=soll):
+                self.assertEqual(erwartet, self.pruefe(dosis_ist=ist, dosis_soll=soll))
+
+    def test_nur_zeit(self):
+        self.assertIsNone(self.pruefe(dosis_ist=18.0, dosis_soll=18.0), "Zeit im Fenster")
+        self.assertEqual("groeber", self.pruefe(dosis_ist=18.0, dosis_soll=18.0, shot=36.0), "28 s + 15 % = 32,2 s")
+        self.assertIsNone(self.pruefe(dosis_ist=18.0, dosis_soll=18.0, shot=32.0), "32,0 s sind noch im Fenster")
+
+    def test_bestandsregel(self):
+        self.assertEqual("groeber", self.pruefe(beendet="zeit", end=30.0), "nach Zeit und mehr als 10 % fehlen")
+        self.assertIsNone(self.pruefe(beendet="zeit", end=36.0), "nach Zeit, Ziel fast getroffen")
+        self.assertEqual("feiner", self.pruefe(beendet="gewicht", shot=18.0, von=20), "Zielgewicht vor der kürzesten Zeit")
+
+    def test_abgeschaltet(self):
+        """shot.empfehlung = aus: weder Kaffeemehl noch Mahlgrad, auch nicht nach Zeit"""
+        self.k.regeln["shot.empfehlung"] = "aus"
+        self.assertIsNone(self.pruefe(dosis_ist=16.0, dosis_soll=18.0), "2 g fehlen")
+        self.assertIsNone(self.pruefe(shot=36.0), "zu langsam")
+        self.assertIsNone(self.pruefe(beendet="zeit", end=30.0), "nach Zeit, zu wenig in der Tasse")
+
+    def test_eigene_schwellen(self):
+        """Dieselben Grenzfälle wie in waage_test.c"""
+        for prozent, ist, erwartet in ((10, 16.3, None), (10, 16.2, "mehr_kaffee"), (10, 19.7, None), (10, 19.8, "weniger_kaffee"),
+                                       (2, 18.3, None), (2, 18.4, "weniger_kaffee")):
+            with self.subTest(prozent=prozent, ist=ist):
+                self.k.regeln["shot.empfehlung_dosis_prozent"] = prozent
+                self.assertEqual(erwartet, self.pruefe(dosis_ist=ist, dosis_soll=18.0))
+        self.k.regeln["shot.empfehlung_zeit_prozent"] = 30
+        self.assertIsNone(self.pruefe(shot=36.0), "28 s + 30 % = 36,4 s")
+        self.assertEqual("groeber", self.pruefe(shot=37.0))
+
+    def test_zaehlt_nicht(self):
+        self.assertIsNone(self.pruefe(gewogen=False, dosis_ist=16.0, dosis_soll=18.0), "ohne gültiges Gewicht")
+        self.assertIsNone(self.pruefe(beendet=None, shot=36.0), "kein Stopp: der Bezug lief von Hand weiter")
+        self.assertIsNone(self.pruefe(von_hand=True, shot=36.0, dosis_ist=18.0, dosis_soll=18.0), "von Hand beendet")
+        self.assertIsNone(self.pruefe(dosis_ist=16.0, dosis_soll=None), "keine Menge im Rezept")
+        self.assertEqual("groeber", self.pruefe(dosis_ist=None, dosis_soll=18.0, shot=36.0), "nichts vorgemerkt: bleibt der Mahlgrad")
+        self.l.grund = "abgelehnt"
+        self.assertIsNone(self.l._hinweis(38.0, True), "Stopp abgelehnt")
+
+    def test_ohne_stopp_keine_dosis(self):
+        """M1: In n_waage.c steht der Stopp-Guard vor der Dosis. Ohne Stopp gibt es nichts, auch keine Dosis."""
+        self.assertIsNone(self.pruefe(beendet=None, dosis_ist=16.0, dosis_soll=18.0), "kein Stopp, 2 g fehlend")
+        self.assertIsNone(self.pruefe(beendet=None, dosis_ist=16.0, dosis_soll=18.0, shot=36.0), "weder Dosis noch Mahlgrad")
+
+    def test_ab_tropfen_rechnet_ab_erstem_tropfen(self):
+        """H1: _beenden() stoppt bei „tropfen“ ab dem ersten Tropfen, der Hinweis nimmt denselben Maßstab."""
+        self.assertIsNone(self.pruefe(dosis_ist=18.0, dosis_soll=18.0, zeit=28.0, shot=35.0, tropfen=True),
+                          "35 s Hebelzeit = 28 s ab dem ersten Tropfen: im Fenster")
+        self.assertEqual("groeber", self.pruefe(dosis_ist=18.0, dosis_soll=18.0, zeit=28.0, shot=40.0, tropfen=True),
+                          "40 − 7 = 33 s ab Tropfen, über 32,2 s")
+        self.assertEqual("groeber", self.pruefe(dosis_ist=18.0, dosis_soll=18.0, zeit=28.0, shot=35.0),
+                          "ohne „ab Tropfen“ zählt weiter die Hebelzeit")
+
+    def wahl_mit_rezept(self, ziel=None, von_regel=25, tropfen=False):
+        """Wahl wie beim Bezugsbeginn: die kürzeste Zeit kommt aus dem aktiven Rezept, sonst aus der Regel.
+        Nicht anwenden: Anwenden schreibt das Rezept in die Regeln und hätte damit alles im Griff."""
+        r, g = self.k.rezepte, self.k.regeln
+        g["shot.ziel_von_s"] = von_regel
+        g["shot.ende_ab"] = "tropfen" if tropfen else "hebel"
+        g["shot.ende_notgrenze_s"] = 10 if tropfen else 0
+        if ziel:
+            st, o = r.anlegen({"kurzname": "a", "ziel_von_s": ziel[0], "ziel_bis_s": ziel[1]})
+            self.assertEqual(201, st, o)
+            r.aktiv_id = o["id"]
+        self.l.wahl = self.l._wahl()
+
+    def empfehle(self, shot, **wahl):
+        """Bezug nach Gewicht beendet, ohne Dosis: es bleibt der Mahlgrad"""
+        self.wahl_mit_rezept(**wahl)
+        self.l.beendet, self.l.shot, self.l.grund, self.l.von_hand = "gewicht", shot, None, False
+        return self.l._hinweis(38.0, True)
+
+    def test_rezept_geht_vor_der_regel(self):
+        """Empfehlung wie im Kern: rz->von geht vor shot.ziel_von_s"""
+        self.assertEqual("feiner", self.empfehle(27.0, ziel=(30, 35)), "27 s sind vor dem Rezept-von 30 s")
+        self.assertIsNone(self.empfehle(22.0, ziel=(20, 35)), "22 s nach dem Rezept-von 20 s sind nicht zu schnell")
+
+    def test_ohne_von_im_rezept_gilt_die_regel(self):
+        self.assertIsNone(self.empfehle(27.0), "weder noch")
+        self.assertEqual("feiner", self.empfehle(18.0), "18 s vor der Regel 25 s")
+
+    def test_ab_tropfen_rechnet_auch_feiner_ab_erstem_tropfen(self):
+        self.assertIsNone(self.empfehle(25.0, ziel=(20, 35), von_regel=15), "25 s Hebelzeit, die Regel sagt 15 s")
+        self.assertEqual("feiner", self.empfehle(25.0, ziel=(20, 35), tropfen=True), "18 s ab dem ersten Tropfen")
+
+    def test_rezeptwechsel_im_bezug_aendert_nichts(self):
+        """Die Wahl wird zum Bezugsbeginn gemerkt, wie in n_waage_kern.c: dort liest wahl_lesen() nur ausserhalb
+        eines Bezugs. Ein Rezeptwechsel mitten im Bezug lässt die Empfehlung dieses Bezugs unverändert."""
+        self.wahl_mit_rezept(ziel=(30, 35))
+        self.k.rezepte.aktiv_id = 0
+        self.l.beendet, self.l.shot, self.l.grund, self.l.von_hand = "gewicht", 27.0, None, False
+        self.assertEqual("feiner", self.l._hinweis(38.0, True), "es gilt weiter das Rezept von diesem Bezug")
+
+    def test_spuelen_bekommt_keine_dosis(self):
+        """M5: n_waage_kern.c:259 setzt beim Spülen dosis_ist = 0. Ohne Dosis bleibt der Mahlgrad."""
+        self.assertEqual("groeber", self.pruefe(dosis_ist=0, dosis_soll=18.0, shot=36.0),
+                         "0 g vorgemerkt: keine Dosis-Empfehlung, der Mahlgrad bleibt")
+
+    def test_wortlaut_wie_im_kern(self):
+        """Jeder Hinweis, den nwk_hinweis_text() melden kann, hat hier einen Schlüssel"""
+        q = (KERN / "n_waage_kern.c").read_text(encoding="utf-8")
+        q = q[q.index("const char *nwk_hinweis_text("):]
+        self.assertEqual({"feiner", "groeber", "mehr_kaffee", "weniger_kaffee"}, set(re.findall(r'"(\w+)"', q[:q.index("};")])) - {"NULL"})
 
 
 class Nachgemacht(unittest.TestCase):

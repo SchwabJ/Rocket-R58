@@ -14,7 +14,7 @@ ESP bespielen“). Die Maschine muss in Standby sein, solange ist jeder Ausgang 
 
 Ablauf: Neue Icons zuerst, sie liegen in freiem Speicher (firmware/dwin/dwin_umpacken.py). Dann die Seitenbilder, zuletzt 14ShowFile und
 13TouchFile, danach startet das Display neu. Bricht es vorher ab, läuft der alte Satz weiter. Noch einmal gestartet macht es dort weiter, wo es
-war (stand.json). Notweg bleibt die SD-Karte.
+war (stand.json). Ist der Speicher voll, wird eine Icon-Datei freigeräumt: Dann zeigt der alte Satz bis dahin einzelne falsche Bilder. Notweg bleibt die SD-Karte.
 
 Die Zeichen der Laufzeittexte (23_glyphen.BIN, firmware/dwin/glyphen.py) gehen mit den Icons mit. Zurücklesen lassen sie sich nicht, deshalb
 wird vor dem Schreiben geprüft, ob sie richtig im RAM des Displays stehen. „tabelle“ prüft auch 14ShowFile.bin so."""
@@ -91,8 +91,8 @@ def zerlegen(d: bytes) -> list[bytes]:
 class Esp:
     """Portionen über den ESP. Antwortet er nicht, wird gewartet und wiederholt: Das WLAN an der Maschine ist schwach."""
 
-    def __init__(self, adresse: str, port: int = 80, geduld: float = 60):
-        self.adresse, self.port, self.geduld = adresse, port, geduld
+    def __init__(self, adresse: str, port: int = 80, geduld: float = 60, pause: float = 1):
+        self.adresse, self.port, self.geduld, self.pause = adresse, port, geduld, pause
 
     def anfrage(self, methode: str, weg: str, koerper: bytes | None = None, typ: str = "application/octet-stream") -> tuple[int, bytes, dict]:
         bis = time.monotonic() + self.geduld
@@ -105,7 +105,7 @@ class Esp:
             except (OSError, http.client.HTTPException) as e:
                 if time.monotonic() > bis:
                     raise Fehler(f"Der ESP antwortet nicht: {e}") from e
-                time.sleep(1)
+                time.sleep(self.pause)
             finally:
                 v.close()
 
@@ -120,7 +120,7 @@ class Esp:
                 grund = {"fehler": f"HTTP {st}"}
             if grund.get("code") != "leitung" and st != 503:
                 break
-            time.sleep(1)                    # Funkloch oder die Leitung war kurz belegt
+            time.sleep(self.pause)           # Funkloch oder die Leitung war kurz belegt
         raise Fehler(grund.get("fehler", f"HTTP {st}"))
 
 
@@ -348,7 +348,7 @@ def flashen(d: Display, alt: dict[str, bytes], neu: dict[str, bytes], stand: Sta
         if stand.ist(f"Block {k}"):
             continue
         for versuch in range(3):
-            d.block_schreiben(k, b, geprueft=k // 8 == SCHRIFT)
+            d.block_schreiben(k, b, geprueft=k // 8 < LESBAR_AB)
             if k // 8 < LESBAR_AB:
                 break
             stellen = [(0, 240), (BLOCK // 2 & ~1, 240), (BLOCK - 240, 240)]
@@ -409,6 +409,8 @@ def kennung(satz: dict[str, bytes]) -> str:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)      # der Fortschritt soll gleich in der Datei zu lesen sein
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("befehl", choices=["lesen", "abgleich", "probe", "plan", "flashen", "seite", "tabelle"])
     p.add_argument("--nr", type=int, help="Seite für „seite“")

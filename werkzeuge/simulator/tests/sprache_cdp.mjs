@@ -8,7 +8,7 @@ const deutsch = JSON.parse(readFileSync(deutschDatei, "utf8"));   // je Sprache:
 const CODES = { it: 0, en: 1, de: 2, fr: 3, sv: 4 };
 const FOTOS = ["maschine", "rezepte", "logbuch", "heizung", "einstellungen", "temperaturen", "shot", "ende", "region", "zeitplan", "an-der-maschine"];
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
 let ws;
 try {

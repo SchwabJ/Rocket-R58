@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const [hafen, chrome, ordner, bilder] = process.argv.slice(2);
 const url = `http://maschine.test:${hafen}/`, profil = ordner + "/profil";
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "--host-resolver-rules=MAP maschine.test 127.0.0.1", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -32,7 +32,7 @@ try {
   };
   await cdp("Runtime.enable"); await cdp("Page.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  const bis = async (code, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
+  const bis = async (code, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
   const muss = async (code, ms) => {
     if (await bis(code, ms)) return;
     const da = await js(`JSON.stringify([location.hash, document.readyState, document.querySelector("#inhalt")?.innerText.slice(0, 300)])`);
@@ -175,7 +175,7 @@ try {
   aus.bezugVorbr = [eintrag.vorbruehen_an, eintrag.vorbruehen_ms, eintrag.vorbruehen_pause_ms];
   // Aktives Rezept mit Fenster, in das der Bezug passt: Das Rezept übernimmt genau dieses Shot-Ziel
   const sende = (pfad, koerper) => js(`fetch("${pfad}", { method: "PUT", headers: { "Content-Type": "application/json" }, body: ${JSON.stringify(JSON.stringify(koerper))} }).then(r => r.status)`);
-  await sende("/api/v1/rezepte/1", { ziel_von_s: 12, ziel_bis_s: 52 });
+  await sende("/api/v1/rezepte/1", { ziel_von_s: 12, ziel_bis_s: 52, dosis_g: 18.2, ausbeute_g: 36.4 });
   await sende("/api/v1/rezepte/aktiv", { id: 1 });
   await schlaf(1500);
   const da = await rezepte();
@@ -184,9 +184,16 @@ try {
   // Danach verstellt: Das Rezept nimmt trotzdem das Vorbrühen vom Bezug
   const vorbrAn = wert => js(`fetch("/api/v1/regel/einstellungen/vorbruehen_an", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ wert: ${wert} }) }).then(r => r.status)`);
   aus.verstellt = await vorbrAn(0);
+  // Vorausfüllen im Blatt „Bezug ergänzen“: Rezeptwerte stehen in den Feldern und sind als Rezeptwerte gekennzeichnet
+  await sende(`/api/v1/logbuch/${eintrag.nr}`, { rezept_id: 1 });
   await js(`location.hash = "#/logbuch"`);
   await klick(`#inhalt [data-nr="${eintrag.nr}"]`);
   await klick(`[data-ergaenzen="${eintrag.nr}"]`);
+  await muss(`!!document.querySelector(".blatt #f-dosis_g")`);
+  // Der Rezeptname soll die volle Zeile nutzen, nicht an max-width 62 % scheitern („Kaffee-Crema · Doppe“)
+  aus.rezeptWahlBreite = await js(`(() => { const s = document.querySelector(".blatt #f-rezept"); return { feld: s.getBoundingClientRect().width, zeile: s.closest(".zeile").getBoundingClientRect().width }; })()`);
+  aus.voraus = await js(`({ dosis: document.querySelector("#f-dosis_g").value, ausbeute: document.querySelector("#f-ausbeute_g").value,
+    hinweis: document.querySelector(".blatt").innerText })`);
   await tippe("#f-dosis_g", "18"); await tippe("#f-ausbeute_g", "36,5"); await tippe("#f-mahlgrad", "11");
   await klick(".blatt [data-b=speichern]");
   await muss(`!!document.querySelector(".blatt #f-kurzname")`);

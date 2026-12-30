@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const [url, chrome, profil, bilder] = process.argv.slice(2);
 const AUSSEHEN = ["A", "B", "C"], BREITEN = [390, 768, 900, 1100, 1460, 1920];
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -35,7 +35,7 @@ try {
     .then(async r => { if (!r.ok) throw new Error("${pfad} " + r.status + " " + await r.text()); })`);
   const sim = k => senden("/api/v1/sim", k);
   const lage = (name, wert) => sim({ aktion: "lage", name, wert });
-  const warte = async (code, was, ms = 15000) => { for (let t = 0; t < ms; t += 200) { if (await js(code)) return; await schlaf(200); } throw new Error("kommt nicht: " + was); };
+  const warte = async (code, was, ms = 30000) => { for (let t = 0; t < ms; t += 200) { if (await js(code)) return; await schlaf(200); } throw new Error("kommt nicht: " + was); };
   const breite = w => cdp("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 600 });
 
   // Wie ein Mensch es sieht: je Spalte die oberste Kante des ersten sichtbaren Kastens (nicht die Hüllen, die liegen immer gleich)

@@ -81,8 +81,9 @@ const char *nwk_stopp_text(int s)
 }
 const char *nwk_hinweis_text(int h)
 {
-    static const char *const T[] = {NULL, "feiner", "groeber"};
-    return wort(T, 3, h);
+    // Schlüssel für die App (firmware/n/web/waage.js, HINWEIS). Unbekannte Werte liefern NULL
+    static const char *const T[NWG_H_ANZAHL] = {NULL, "feiner", "groeber", "mehr_kaffee", "weniger_kaffee"};
+    return wort(T, NWG_H_ANZAHL, h);
 }
 const char *nwk_grund_text(int g)
 {
@@ -131,6 +132,8 @@ void n_waage_netz(n_kern_t *k, const nwk_netz_t *n)
     if (k->wk) k->wk->netz = *n;
 }
 
+const char *n_waage_eigener_name(const n_kern_t *k) { return k->wk && k->wk->netz.eingerichtet ? k->wk->netz.eigen : ""; }
+
 void n_waage_probe(n_kern_t *k, int64_t mono_ms, const nwg_probe_t *p)
 {
     if (!k->wk) return;
@@ -168,6 +171,17 @@ nwk_stand_t nwk_stand(const n_kern_t *k)
     if (x->g.aus && x->g.da) return NWK_S_AUS;
     if (nwg_letzter(&x->g, k->rg->jetzt_ms, &cg)) return NWK_S_AN;
     return !x->netz.eingerichtet ? NWK_S_KEINE : x->netz.schlaeft ? NWK_S_AUS : NWK_S_STILL;
+}
+
+void n_waage_akku_setzen(n_kern_t *k, const nwz_akku_t *a)
+{
+    if (nwz_akku_warnung(a) && !nwz_akku_warnung(&k->akku_zwei)) k->akku_seit_ms = k->ms;
+    k->akku_zwei = *a;
+}
+
+bool n_waage_akku_warnung(const n_kern_t *k)
+{
+    return nwz_akku_warnung(&k->akku_zwei) && !strcmp(nk_regel_text(k, "waage.akku_warnung", "an"), "an");
 }
 
 bool n_waage_maschine(n_kern_t *k, nwk_maschine_t *m)
@@ -241,6 +255,7 @@ static void wahl_lesen(n_kern_t *k, nwk_t *x)
     x->ende_rezept = rz && rz->ende_art;
     w.art = x->art == NWG_ART_VERHAELTNIS ? NWG_ART_GEWICHT : x->art;
     w.ziel_ms = (uint32_t)nwk_ende_s(k, rz) * 1000u;
+    w.zeit_ersatz = x->art == NWG_ART_VERHAELTNIS;
     w.grenze_ms = (uint32_t)lround(nk_regel_zahl(k, "shot.ende_notgrenze_s", 0) * 1000.0);
     w.ab_tropfen = !strcmp(nk_regel_text(k, "shot.ende_ab", "hebel"), "tropfen");
     // Ohne Waage gibt es keinen ersten Tropfen. Ohne Notgrenze endete der Bezug dann nie von selbst
@@ -248,6 +263,16 @@ static void wahl_lesen(n_kern_t *k, nwk_t *x)
     if (x->tropfen_ersetzt) w.ab_tropfen = false;
     const double von = rz && rz->von ? rz->von : nk_regel_zahl(k, "shot.ziel_von_s", NAN);
     w.schnell_ms = isnan(von) ? 0 : (uint32_t)lround(von * 1000.0);
+    // Für die Empfehlung nach dem Bezug. Maßstab ist die Menge aus dem Rezept, nicht die gemessene, und sie
+    // bleibt unangetastet, auch wenn x->dosis_g oben auf die gemessene Menge gesetzt wurde. Bei Brew Ratio
+    // folgt nur das Ziel der gemessenen Menge, die Empfehlung vergleicht immer mit dem Rezept.
+    // Spülen braucht kein Kaffeemehl und bekommt deshalb keine Dosis mit auf den Weg.
+    const double soll_dosis = dosis_soll(k);
+    w.dosis_ist_dg = k->l.reinigung_an ? 0 : x->gewogen_dg;
+    w.dosis_soll_dg = (uint16_t)(soll_dosis > 0 && soll_dosis < 6500 ? lround(soll_dosis * 10.0) : 0);
+    w.ohne_empfehlung = strcmp(nk_regel_text(k, "shot.empfehlung", "an"), "an") != 0;
+    w.empf_dosis_prozent = (uint8_t)nk_regel_zahl(k, "shot.empfehlung_dosis_prozent", 0);
+    w.empf_zeit_prozent = (uint8_t)nk_regel_zahl(k, "shot.empfehlung_zeit_prozent", 0);
     x->wahl = w;
     x->g.lernen_an = strcmp(nk_regel_text(k, "shot.ende_lernen", "an"), "an") == 0;
 }
@@ -527,6 +552,7 @@ void nwk_anzeige(const n_kern_t *k, nwk_anzeige_t *a)
     } else if (g->erg.gewogen) {     // ausgetropft: Das Ergebnis bleibt, auch wenn die Tasse schon weg ist
         a->misst = true;
         a->netto_cg = g->erg.end_cg;
+        a->hinweis = (uint8_t)g->erg.hinweis;
     }
     a->bereit = nwg_frisch(g, k->rg->jetzt_ms) && (g->phase == NWG_RUHE || !g->null_weg);
     a->da = nwg_frisch(g, k->rg->jetzt_ms) || (x->netz.eingerichtet && x->netz.verbunden);

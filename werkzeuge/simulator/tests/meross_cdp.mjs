@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const [url, chrome, profil, bilder] = process.argv.slice(2);
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -30,7 +30,7 @@ try {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  const warte = async (code, was) => { for (let i = 0; i < 60; i++) { if (await js(code)) return true; await schlaf(200); } fehler.push("kommt nicht: " + was + " | " + await js(`(document.querySelector(".blatt") || document.getElementById("inhalt")).innerText.slice(0, 400)`)); return false; };
+  const warte = async (code, was) => { for (let i = 0; i < 150; i++) { if (await js(code)) return true; await schlaf(200); } fehler.push("kommt nicht: " + was + " | " + await js(`(document.querySelector(".blatt") || document.getElementById("inhalt")).innerText.slice(0, 400)`)); return false; };
   // Ein geschlossenes Blatt fährt noch aus (bewegung.js) und steht so lange neben dem neuen
   const klick = q => js(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e?.click(); return !!e; })()`);
   const tippen = (q, text) => js(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);

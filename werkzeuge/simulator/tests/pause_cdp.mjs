@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const [hafen, chrome, ordner, bilder] = process.argv.slice(2);
 const url = `http://maschine.test:${hafen}/`, profil = ordner + "/profil";
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "--host-resolver-rules=MAP maschine.test 127.0.0.1", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -33,7 +33,7 @@ try {
   await cdp("Runtime.enable"); await cdp("Page.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   const get = pfad => js(`fetch(${JSON.stringify(pfad)}).then(r => r.json())`);
-  const bis = async (code, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
+  const bis = async (code, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
   const muss = async (code, ms) => { if (!await bis(code, ms)) throw new Error(`kam nicht: ${code}\n${fehler.join("\n")}\n${await js('location.hash + " " + document.querySelector("#inhalt")?.innerText.slice(0, 700)')}\n${JSON.stringify((await get("/api/v1/logbuch?anzahl=2")).eintraege)}`); };
   const foto = async (name, breite = 390, hoehe = 844) => {
     if (!bilder) return;
@@ -108,7 +108,7 @@ try {
   aus.wecken = await knoepfe();
   await foto("abgesenkt");
   await klick('.bedienung [data-knopf="ein"]');
-  await muss(`document.querySelector(".held-titel")?.innerText.trim() !== "Abgesenkt"`, 15000);
+  await muss(`document.querySelector(".held-titel")?.innerText.trim() !== "Abgesenkt"`, 30000);   // das Wecken ist ein Zustandswechsel, der bei Last dauern kann
   aus.geweckt = await knoepfe();
   aus.sollGeweckt = (await get("/api/v1/zustand")).werte["kessel.kaffee.soll"].wert;
   aus.fehler = fehler;

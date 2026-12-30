@@ -1,11 +1,11 @@
 // Unterseiten der Einstellungen (wie die Gruppen der iPhone-Einstellungen): shot (Kaffee › Shot-Ziel),
 // erinnerungen (je Wartung Stand, Intervall und „Erledigt“), aussehen (App und Display, Einstellungen › Aussehen), anzeige, licht, toene, mini
-// (Einstellungen › An der Maschine).
+// (Einstellungen › Geräte).
 // Alles sind Regeln (PUT /api/v1/regeln); ein ab Werk nicht gesetzter Wert wird in seiner Zeile festgelegt.
 import { verlaufReihenfolge, verlaufErstSetzen } from "../reihenfolge.js";
 import { S, esc, setHTML, zahl, w, api, absichtSenden, laufendFuer, toast, AUSSEHEN, ohneDisplay, abfrageTakt } from "../app.js";
 import { ZIEL_REGELN, ZIEL_NAMEN, zielSchritt, zielText } from "../ziel.js";
-import { ersatzDa, originalDa, regelDa, regelSeite, zustandNr, lichtDa, einstHolen, einstBinden, einstKennt, einstZeile } from "../regel.js";
+import { ersatzDa, originalDa, regelDa, regelSeite, zustandNr, lichtDa, schonerDa, einstHolen, einstBinden, einstKennt, einstZeile } from "../regel.js";
 import { geraeteAbschnitt, geraeteBinden, miniSoftware, wahlZeile, schalterZeile } from "../geraete.js";
 import { regelZeile, regelKlick } from "../komma.js";
 import { I, DREH, schalter, regelFehler, rezeptName, zielJetzt, laeuftNoch, kopfInfo, blatt } from "../ui.js";
@@ -22,7 +22,7 @@ function shot(r, { rezepte }) {
       ${ZIEL_REGELN.map((id, i) => regelZeile(r, id, ZIEL_NAMEN[i], "", ziel.mit.includes(i))).join("")}</div>
     <h2>${tr("Bezug")}</h2><div class="liste">
       ${regelZeile(r, "shot.dosis_doppelt_g", tr("Kaffee je Bezug"))}</div>
-    ${ersatzDa() ? `<div class="abstand"></div><div class="liste"><a class="zeile tipp" href="#/waage"><span class="links"><span class="titel">${tr("Waage")}</span></span><span class="r">${I.chev}</span></a></div>` : ""}`;
+    ${ersatzDa() ? `<div class="abstand"></div><div class="liste"><a class="zeile tipp" href="#/waage"><span class="links"><span class="titel">${tr("Waage unter der Tasse")}</span></span><span class="r">${I.chev}</span></a></div>` : ""}`;
 }
 // Wartungen (GET /api/v1/wartung): je Wartung Stand, Intervall und „Erledigt“, jederzeit, nicht erst wenn fällig
 const WARTUNGEN = [["rueckspuelen", tr("Rückspülen"), "wartung.rueckspuelen_bezuege"], ["filter", tr("Wasserfilter"), "wartung.filter_monate"], ["entkalken", tr("Entkalken"), "wartung.entkalken_monate"]];
@@ -41,16 +41,24 @@ function pflegeFaellig(x) {
   if (x.grundlage === "bezuege") { const n = Math.max(0, x.intervall - x.seit); return `${tr("Fällig in {a}", { a: zahl(n) })} ${n === 1 ? tr("Bezug") : tr("Bezügen")}`; }
   return x.faellig_ab ? tr("Fällig ab {a}", { a: new Date(x.faellig_ab + "T12:00").toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) }) : "";
 }
+/** Unterzeile bei „Erinnern alle“, wenn die Wasserhärte den Abstand kürzt. */
+function haerteSub(r, x) {
+  const gesetzt = r["wartung.entkalken_monate"], wirksam = x?.intervall;
+  if (gesetzt == null || wirksam == null || wirksam === gesetzt) return "";
+  return wirksam === 1 ? tr("Wegen der Wasserhärte jeden Monat") : tr("Wegen der Wasserhärte alle {a} Monate", { a: zahl(wirksam) });
+}
 function erinnerungen(r, { wartung }) {
   const laeuft = laufendFuer("wartung_erledigt");
-  return `${WARTUNGEN.map(([art, name, regel]) => {
+  return `${kopfInfo(tr("Wasser"), tr("Gemeint ist das Wasser, das in der Maschine ankommt, also nach einem Filter.\nHartes Wasser verkürzt den Abstand fürs Entkalken."))}<div class="liste">
+      ${regelZeile(r, "wartung.haerte_dh", tr("Wasserhärte"))}</div>
+    ${WARTUNGEN.map(([art, name, regel]) => {
     const x = wartung?.wartungen?.find(w => w.art === art), wann = pflegeFaellig(x);
     const erklaerung = tr("{a}Gezählt wird ab dem letzten „Erledigt“, anfangs ab Inbetriebnahme.", { a: x?.text ? x.text + ".\n" : "" });
     return `${kopfInfo(name, erklaerung)}<div class="liste">
       <div class="zeile"><span class="links"><span class="titel">${esc(pflegeHer(x))}</span>${wann ? `<span class="sub"><span${x.faellig ? ' class="kupfer"' : ""}>${esc(wann)}</span></span>` : ""}</span>
       <span class="r">${laeuft?.zustand === "ausstehend" && laeuft.wert === art ? DREH
         : `<button class="knopf klein${x?.faellig ? " haupt" : ""}" data-erledigt="${art}" data-name="${esc(name)}" aria-label="${tr("{a} erledigt", { a: esc(name) })}">${tr("Erledigt")}</button>`}</span></div>
-      ${regelZeile(r, regel, tr("Erinnern alle"))}</div>`;
+      ${regelZeile(r, regel, tr("Erinnern alle"), art === "entkalken" ? haerteSub(r, x) : "")}</div>`;
   }).join("")}
     ${ersatzDa() ? `${kopfInfo(tr("Erinnern nach Litern"), tr("Die Liter zählt der Durchflusszähler; ohne ihn bleibt diese Erinnerung stumm. Den Stand zeigt Technik und Service › Diagnose."))}<div class="liste">
       ${regelZeile(r, "wartung.entkalken_liter", tr("Entkalken"), tr("Liter seit dem letzten Entkalken"))}${regelZeile(r, "wartung.filter_liter", tr("Wasserfilter"), tr("Liter seit dem letzten Wechsel"))}</div>` : ""}`;
@@ -92,7 +100,7 @@ function anzeige(r) {
       ${zeit("anzeige.nacht_von", tr("Nachts ab"))}${zeit("anzeige.nacht_bis", tr("Nachts bis"))}</div>
     ${statusLed(r)}
     <h2>${tr("Anzeige")}</h2><div class="liste">
-      ${ohneDisplay() ? "" : regelZeile(r, "anzeige.schoner_min", tr("Bildschirmschoner"), tr("startet nach"))}
+      ${ohneDisplay() && !schonerDa() ? "" : regelZeile(r, "anzeige.schoner_min", tr("Bildschirmschoner"), tr("startet nach"))}
       ${regelZeile(r, "anzeige.bezug_rueckkehr_s", tr("Shot-Anzeige"), tr("bleibt stehen"))}
       ${ohneDisplay() ? "" : schalterZeile(r, "anzeige.shots_taste", tr("Taste „Shots“"))}</div>
     ${ohneDisplay() ? "" : `<h2>${tr("Putzen")}</h2><div class="liste">

@@ -388,6 +388,43 @@ static void f_wassermangel(void)         // F19 nur mit Tank. An der Festwasserm
     laufen(1000);
 }
 
+// F14: Tanksonde bei Festwasser als Lecksensor, eingeschaltet im Web. Nass im Bezug: alles aus, quittieren erst trocken
+static void f_leck(bool web)
+{
+    const uint32_t bit = 1u << RR_F_LECK;
+    g_wo = web ? "F14 Lecksensor nass, Web" : "F14 Lecksensor nass, Display";
+    anlage_neu(93, 122);
+    PRUEFE(BIS(DA.seite == 2 && web_stimmt(), 5), "Start: Seite %d", DA.seite);
+    // Ausgeschaltet ist der nasse Eingang ohne Wirkung und der Wert unbekannt
+    ursache(RR_F_LECK, 0, true);
+    laufen(10000);
+    PRUEFE(!L.verriegelt && L.betrieb && isnan(k_wert(RP_W_MASCHINE_LECK)), "ausgeschaltet: Fehler %X", (unsigned)L.verriegelt);
+    ursache(RR_F_LECK, 0, false);
+    PRUEFE(tippen(10) && BIS(L.zustand == RR_Z_STANDBY && web_stimmt(), 2), "kein Standby");
+    PRUEFE(auftrag("PUT", "/api/v1/regel/einstellungen/leck_an", "{\"wert\":1}") == RR_OK, "Lecksensor lässt sich nicht einschalten");
+    laufen(5000);
+    PRUEFE(!L.verriegelt && k_wert(RP_W_MASCHINE_LECK) == 0, "trocken: Fehler %X", (unsigned)L.verriegelt);
+    PRUEFE(einschalten(web) && BIS(warm(), 600), "wird nicht warm");
+    hebel(true);
+    laufen(2000);
+    PRUEFE(L.bezug, "kein Bezug");
+    ursache(RR_F_LECK, 0, true);
+    const int64_t t0 = g_mono;
+    PRUEFE(BIS(L.verriegelt & bit, 6), "nicht erkannt");
+    printf("  %-44s nach %6.1f s, Seite %d\n", g_wo, (g_mono - t0) / 1000.0, (laufen(1000), DA.seite));
+    PRUEFE(!(L.aus & A_LASTEN) && L.zustand == RR_Z_FEHLER && DA.seite == 60 + RR_F_LECK, "Ausgänge %02X, Zustand %d, Seite %d", L.aus, L.zustand, DA.seite);
+    PRUEFE(web_stimmt() && k_wert(RP_W_MASCHINE_LECK) == 1 && api_fehler(RR_F_LECK, NULL, NULL) == 1 && api_regel_fehler(RR_F_LECK), "fehlt in der API");
+    hebel(false);
+    PRUEFE(web_quittieren(RR_F_LECK) == RR_URSACHE_BESTEHT && web_quittieren(0) == RR_URSACHE_BESTEHT, "quittiert, obwohl nass");
+    PRUEFE(tippen(48) && (laufen(500), L.verriegelt & bit) && !(L.aus & A_LASTEN), "OK quittiert, obwohl nass");
+    ursache(RR_F_LECK, 0, false);
+    laufen(2000);
+    PRUEFE((L.verriegelt & bit) && !(L.aus & A_LASTEN) && BIS(ist_fehlerseite(DA.seite), 65), "verschwindet von selbst, Seite %d", DA.seite);
+    PRUEFE(web ? web_quittieren(RR_F_LECK) == RR_OK : tippen(48), "Quittieren abgelehnt");
+    laufen(200);
+    nach_dem_fehler(web);
+}
+
 // Fehler 101 bis 107 sieht nur der ESP (n_fehler_hilfe.h, API-Datei): Sie verschwinden mit der Ursache, Quittieren ändert nichts
 static void f_esp_ursache(int nr, bool an)
 {
@@ -448,6 +485,8 @@ static void teil_fehler(void)
         for (int art = 0; art < 3; art++) f_einstellungen(art, web);
     }
     f_wassermangel();
+    f_leck(false);
+    f_leck(true);
     f_esp(101, 20);
     f_esp(103, 20);
     f_esp(104, 20);
@@ -457,7 +496,7 @@ static void teil_fehler(void)
     // Vollständig: Jede Nummer hat hier einen Fall (F21 im Teil „start“) oder kann auf dieser Platine nicht auftreten
     g_wo = "Vollständigkeit";
     for (int nr = 1; nr < RR_F_ANZAHL; nr++) {
-        bool fall_da = nr == RR_F_FUELLZEIT || nr == RR_F_WASSERMANGEL || nr == RR_F_PUMPE_PAUSE || nr == RR_F_EINSTELLUNGEN ||
+        bool fall_da = nr == RR_F_FUELLZEIT || nr == RR_F_WASSERMANGEL || nr == RR_F_LECK || nr == RR_F_PUMPE_PAUSE || nr == RR_F_EINSTELLUNGEN ||
                        nr == RR_F_KEINE_KENNLINIE;
         for (size_t i = 0; i < sizeof FALL / sizeof FALL[0]; i++) fall_da |= FALL[i].nr == nr;
         PRUEFE(fall_da == (regler_ursache_arten(nr) > 0), "F%02d: Fall %d, möglich %d", nr, fall_da, regler_ursache_arten(nr) > 0);

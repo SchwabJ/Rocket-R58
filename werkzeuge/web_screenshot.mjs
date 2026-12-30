@@ -19,7 +19,7 @@ const breite = +breiteS, hoeheMin = +hoeheS, skal = +skalS, mobil = mobilS === '
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9300 + Math.floor(Math.random() * 600);
 const profil = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'r58_chrome_'));
-const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`,
+const chrome = spawn(CHROME, ['--headless=new', '--use-mock-keychain', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`,
   `--user-data-dir=${profil}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
 const schlaf = ms => new Promise(r => setTimeout(r, ms));
 

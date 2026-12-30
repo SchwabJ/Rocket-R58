@@ -79,11 +79,30 @@ eigen:
       entferne: [{name: helligkeit_1}, {name: helligkeit_2}, {name: helligkeit_3}, {name: helligkeit_4},
                  {name: helligkeit_5}, {name: helligkeit_6}, {name: sprache}]
     - {wo: [t5, galerie, abgeleitet], entferne: [{vp: 0x0082}]}
-    # Hauptseite: Ein/Aus als runder Knopf zwischen Waage und Mühle
+    # Hauptseite (Entwurf A): „Ein/Aus“ groß unten in der Mitte. Gibt es „Start“ (Waage und Brew Ratio), legt der ESP eine
+    # Reihe aus beiden darüber (glyphen.py, HAUPT_ORT). Dafür sind die Säulen 24 px kürzer, die Linie liegt bei 193
     - wo: [t5, galerie, seiten, {id: 2}, elemente]
       entferne: [{symbol: power}]
-    - {wo: [t5, galerie, seiten, {id: 2}, elemente], dazu: [{rect: [143, 7, 34, 34], r: 17, f: kachel, rand: knopfrand, randbreite: 2},
-                                                           {symbol: power, x: 149, y: 13, g: 22, f: text, strich: 2.0}]}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente], dazu: [{rect: [92, 348, 136, 56], r: 28, f: kachel, rand: knopfrand, randbreite: 2},
+                                                           {symbol: power, x: 145, y: 361, g: 30, f: text, strich: 2.2}]}
+    - {wo: [t5, galerie, iconsaetze, g_saeule], setze: {zelle: [72, 132], streifen: 44}}
+    - {wo: [t5, galerie, iconsaetze, g_saeule_dampf], setze: {zelle: [72, 132], streifen: 44}}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente, {text: "KAFFEE"}], setze: {y: 73}}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente, {y: 192}], setze: {y: 171}}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente, {f: trenner}], setze: {linie: [20, 193, 299, 193]}}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente, {text: "DAMPF"}], setze: {y: 226}}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente, {y: 380}], setze: {y: 324}}
+    - {wo: [t5, galerie, seiten, {id: 2}, elemente, {text: "AUS"}], setze: {y: 226}}
+    - {wo: [t5, galerie, felder, {name: g_kaffee_zahl}, orte, {y: 96}], setze: {y: 85}}
+    - {wo: [t5, galerie, felder, {name: g_kaffee_saeule}, orte, {y: 56}], setze: {y: 53}}
+    - {wo: [t5, galerie, felder, {name: g_dampf_zahl}, orte, {y: 284}], setze: {y: 238}}
+    - {wo: [t5, galerie, felder, {name: g_dampf_saeule}, orte, {y: 244}], setze: {y: 206}}
+    - {wo: [t5, galerie, felder, {name: g_einheit}, orte, {y: 363}], setze: {y: 307}}
+    - {wo: [t5, galerie, felder, {name: g_kaffee_soll}, orte, {y: 175}], setze: {y: 154}}
+    - {wo: [t5, galerie, felder, {name: g_dampf_soll}, orte, {y: 363}], setze: {y: 307}}
+    - {wo: [t5, galerie, felder, {name: g_dampf_aus_zeile}, orte, {y: 362}], setze: {y: 306}}
+    - {wo: [t5, galerie, felder, {name: g_dampf_an_schild}, orte, {y: 250}], setze: {y: 208}}
+    - {wo: [t5, galerie, tasten, {name: g_dampf_soll}], setze: {rechteck: [0, 193, 319, 340]}}
     # Hauptseite: „Shots“ als vierte Taste zwischen Maschine und Soll. Mit ihr legt der ESP eine ganze Leiste darüber, in vier gleichen
     # Vierteln (Mitten 40, 120, 200, 280), ohne sie steht die eingebaute mit drei Reitern (53, 160, 267). Die Tasten passen für beide
     - {wo: [t5, galerie, tasten, {name: g_leiste_soll}], setze: {rechteck: [144, 416, 231, 479]}}
@@ -190,7 +209,7 @@ eigen:
     - {wo: [t5, galerie, felder, {name: g_dampf_soll}, orte, {y: 121}], setze: {y: 153}}
     - {wo: [t5, galerie, felder, {name: g_dampf_soll}, orte, {y: 206}], setze: {y: 238}}
     - {wo: [t5, galerie, felder, {name: g_dampfkessel}, orte, {y: 332}], setze: {y: 380}}
-    - {wo: [t5, galerie, tasten, {name: g_kaffee_soll}], setze: {rechteck: [0, 48, 199, 227]}}
+    - {wo: [t5, galerie, tasten, {name: g_kaffee_soll}], setze: {rechteck: [0, 48, 199, 192]}}
     - {wo: [t5, galerie, tasten, {name: g_leiste_zurueck}], setze: {rechteck: [0, 0, 99, 63]}}
     - {wo: [t5, galerie, tasten, {name: g_blatt_kaffee}], setze: {rechteck: [12, 64, 159, 119]}}
     - {wo: [t5, galerie, tasten, {name: g_blatt_dampf}], setze: {rechteck: [160, 64, 307, 119]}}
@@ -233,6 +252,9 @@ eigen:
     # und Ziel. Alles Null = der Bezug ohne Waage, wie ihn die übrigen Elemente zeigen
     - {seite: 3, vp: 0x3E00, worte: 31}
     - {seite: 3, vp: 0x3E40, worte: 122}
+    # „Geräte“: eigener Name der Waage unter der Tasse, leere Fläche über dem festen Text und darüber der Name. Alles Null = fester Text
+    - {seite: 55, vp: 0x3DA0, worte: 10}
+    - {seite: 55, vp: 0x3DB0, worte: 62}
     - {seite: 58, vp: 0x3F00, worte: 29}
     - {seite: 58, vp: 0x3EC0, worte: 32}
     # „Dosis“ in den Worten von „Shot“: Beide sind nie zugleich zu sehen. Darunter die leere Fläche über „Übernehmen“
@@ -265,7 +287,7 @@ eigen:
     - {name: fehler_zeit, vp: 0x3031, worte: 11, muster: "00.00. 00:00", seite: 53, rechts: 300, y: 319}
     # Durchwärm-Timer „MM:SS“ in der Zeile KAFFEE, größer und heller als die übrigen Zeichen. Er endet bei 293, damit bei der
     # Schätzung „18 min“ (VP 3041 = 4) das Wort in der Schriftgröße der Zeit hinter den ersten beiden Zellen bis 300 passt
-    - {name: durchwaerm_zeit, vp: 0x3042, worte: 5, muster: "00:00", seite: 2, rechts: 293, y: 64,
+    - {name: durchwaerm_zeit, vp: 0x3042, worte: 5, muster: "00:00", seite: 2, rechts: 293, y: 57,
        zeichen: {ziffer: esp_zeit_ziffer, punkt: esp_zeit_punkt, luecke: 6}}
   # QR-Code Version 2, Fehlerkorrektur M, erzeugt mit firmware/n/web/qr.js (der Test rechnet nach und liest ihn zurück).
   # rocket.local: CONFIG_N_HOSTNAME
@@ -335,7 +357,8 @@ t5:
       "Löschen": {en: "Delete", it: "Elimina", fr: "Supprimer", sv: "Radera"}
       "BEWERTUNG": {en: "RATING", it: "VOTO", fr: "NOTE", sv: "BETYG"}
       "Als Rezept speichern": {en: "Save as recipe", it: "Salva come ricetta", fr: "Enregistrer en recette", sv: "Spara som recept"}
-      "HAUPTSEITE": {en: "MAIN SCREEN", it: "SCHERMATA", fr: "ACCUEIL", sv: "STARTSIDA"}
+      "SHOTS": gleich
+      "Mahlempfehlung": {en: "Grind advice", it: "Consiglio macina", fr: "Conseil mouture", sv: "Malningsråd"}
       "Taste „Shots“": {en: "“Shots” button", it: "Tasto “Shots”", fr: "Bouton « Shots »", sv: "Knappen ”Shots”"}
       "Rocket-R58-": gleich
       "WLAN und App": {en: "Wi-Fi and app", it: "Wi-Fi e app", fr: "Wi-Fi et app", sv: "Wi-Fi och app"}
@@ -372,6 +395,7 @@ t5:
       "Aufheizen": {en: "Warm-up", it: "Riscaldamento", fr: "Chauffe", sv: "Uppvärmning"}
       "Durchwärmen": {en: "Heat soak", it: "Assestamento", fr: "Stabilisation", sv: "Värmetid"}
       "Wenn durchgewärmt": {en: "Once heat soaked", it: "A macchina calda", fr: "Une fois chaude", sv: "När den är varm"}
+      "Nur zum Mahlen": {en: "Only to grind", it: "Solo per macinare", fr: "Pour moudre", sv: "Bara för malning"}
       "AUSSCHALTEN": {en: "SWITCH OFF", it: "SPEGNIMENTO", fr: "EXTINCTION", sv: "AVSTÄNGNING"}
       "Mit dem Standby": {en: "With standby", it: "Con lo standby", fr: "Avec la veille", sv: "Med standby"}
       "Geräte": {en: "Devices", it: "Dispositivi", fr: "Appareils", sv: "Enheter"}
@@ -411,7 +435,7 @@ t5:
       "Nach dem Bezug": {en: "After this shot", it: "Dopo l'erogazione", fr: "Après l'extraction", sv: "Efter bryggningen"}
       "Uhrzeit": {en: "Time", it: "Ora", fr: "Heure", sv: "Tid"}
       "Internet": gleich
-      "Waage": {en: "Scale", it: "Bilancia", fr: "Balance", sv: "Våg"}
+      "Waage unter der Tasse": {en: "Scale under the cup", it: "Bilancia sotto la tazza", fr: "Balance sous la tasse", sv: "Våg under koppen"}
       "Manuell": {en: "Manual", it: "Manuale", fr: "Manuel", sv: "Manuell"}
       "Neues Rezept": {en: "New recipe", it: "Nuova ricetta", fr: "Nouvelle recette", sv: "Nytt recept"}
       "Vorbrühen": {en: "Pre-infusion", it: "Preinfusione", fr: "Pré-infusion", sv: "Förbryggning"}
@@ -538,9 +562,10 @@ t5:
           {name: fehlt, form: [{rect: [1, 1, 49, 28], r: 14, f: grund, rand: eco_aus, randbreite: 2},
                                {text: "?", x: 25.5, y: 21.5, g: 18, f: eco_aus, fett: true, anker: m}]}]}
       # Auswahl wie bei der Sprache: je Zeile ein Satz, gefüllt bei ihrem Wert; 0 = keine Zeile
-      esp_wahl_hand: {art: wahl, wahl: 1, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
-      esp_wahl_maschine: {art: wahl, wahl: 2, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
-      esp_wahl_heiss: {art: wahl, wahl: 3, bekannt: [1, 2, 3], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 3]]}
+      esp_wahl_hand: {art: wahl, wahl: 1, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
+      esp_wahl_maschine: {art: wahl, wahl: 2, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
+      esp_wahl_heiss: {art: wahl, wahl: 3, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
+      esp_wahl_bedarf: {art: wahl, wahl: 4, bekannt: [1, 2, 3, 4], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 4]]}
       # Seite 58 „Ende des Bezugs“: fünf Zeilen, 1 aus, 2 Gewicht, 3 Zeit, 4 was zuerst eintritt, 5 Brew Ratio (steht unter Gewicht)
       esp_ende_1: {art: wahl, wahl: 1, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
       esp_ende_2: {art: wahl, wahl: 2, bekannt: [1, 2, 3, 4, 5], zelle: [36, 36], grund: grund, werte: [], bereiche: [[0, 5]]}
@@ -593,23 +618,24 @@ t5:
       - {name: esp_fehler, vp: 0x3030, satz: esp_fehler, elemente: [{versatz: 0, namen: {keiner: 0}}], orte: [{seiten: [53], x: 20, y: 314}]}
       - {name: esp_update, vp: 0x303C, satz: esp_update, elemente: [{namen: {nein: 0, ja: 1}}], orte: [{seiten: [53], x: 274, y: 217}]}
       - {name: esp_muehle, vp: 0x303D, satz: esp_muehle, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}],
-         orte: [{seiten: [2], x: 187, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 75}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 265},
+         orte: [{seiten: [2], x: 176, y: 6}, {seiten: [29], satz: esp_muehle_schalter, x: 248, y: 75}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 265},
                 {seiten: [4], satz: esp_muehle_zeile, x: 192, y: 122}]}
-      - {name: esp_vor_zeit, vp: 0x3041, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 2}}, {namen: {heizt: 4}}], orte: [{seiten: [2], x: 217, y: 64}]}
-      - {name: esp_bohne, vp: 0x3041, satz: esp_bohne, elemente: [{namen: {fertig: 3}}], orte: [{seiten: [2], x: 265, y: 63}]}
-      - {name: esp_min, vp: 0x3041, satz: esp_min, elemente: [{namen: {heizt: 4}}], orte: [{seiten: [2], x: 265, y: 63}]}
-      - {name: esp_flamme_rechts, vp: 0x3041, satz: esp_flamme_rechts, elemente: [{namen: {offen: 5}}], orte: [{seiten: [2], x: 265, y: 63}]}
+      - {name: esp_vor_zeit, vp: 0x3041, satz: esp_vor_zeit, elemente: [{namen: {laeuft: 2}}, {namen: {heizt: 4}}], orte: [{seiten: [2], x: 217, y: 57}]}
+      - {name: esp_bohne, vp: 0x3041, satz: esp_bohne, elemente: [{namen: {fertig: 3}}], orte: [{seiten: [2], x: 265, y: 56}]}
+      - {name: esp_min, vp: 0x3041, satz: esp_min, elemente: [{namen: {heizt: 4}}], orte: [{seiten: [2], x: 265, y: 56}]}
+      - {name: esp_flamme_rechts, vp: 0x3041, satz: esp_flamme_rechts, elemente: [{namen: {offen: 5}}], orte: [{seiten: [2], x: 265, y: 56}]}
       - {name: esp_flamme_weg, vp: 0x3041, satz: esp_flamme_weg, elemente: [{namen: {e1: 1}}, {namen: {e2: 2}}, {namen: {e3: 3}},
          {namen: {e4: 4}}, {namen: {e5: 5}}], orte: [{seiten: [2], x: 103, y: 12, ueber: true}]}
       # nach esp_flamme_weg: liegt über der Flamme des Kerns und ihrer Abdeckung
-      - {name: esp_waage_taste, vp: 0x305A, satz: esp_waage_taste, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}], orte: [{seiten: [2], x: 81, y: 6, ueber: true}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 217}]}
+      - {name: esp_waage_taste, vp: 0x305A, satz: esp_waage_taste, elemente: [{namen: {aus: 1, an: 2, fehlt: 3}}], orte: [{seiten: [2], x: 101, y: 6, ueber: true}, {seiten: [55], satz: esp_muehle_schalter, x: 248, y: 217}]}
       - {name: esp_muehle_hand, vp: 0x303E, satz: esp_wahl_hand, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 162}]}
       - {name: esp_muehle_maschine, vp: 0x303E, satz: esp_wahl_maschine, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 210}]}
       - {name: esp_muehle_heiss, vp: 0x303E, satz: esp_wahl_heiss, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 258}]}
+      - {name: esp_muehle_bedarf, vp: 0x303E, satz: esp_wahl_bedarf, elemente: [{versatz: 0}], orte: [{seiten: [29], x: 270, y: 306}]}
       - {name: esp_durchwaermen, vp: 0x303F, satz: esp_minuten, elemente: [{versatz: 100}], orte: [{seiten: [30], x: 194, y: 78},
                                                                                           {seiten: [4], satz: esp_menue_minuten, x: 215, y: 121}]}
       - {name: esp_muehle_standby, vp: 0x3040, satz: g_schalter, elemente: [{namen: {aus: 0, an: 1}}],
-         orte: [{seiten: [29], x: 248, y: 347}]}
+         orte: [{seiten: [29], x: 248, y: 395}]}
       # Seiten 31–34 und 51 „Anzeigen“
       - {name: esp_nacht_von, vp: 0x3047, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 357}]}
       - {name: esp_nacht_bis, vp: 0x3048, satz: esp_uhr, elemente: [{versatz: 100}], orte: [{seiten: [55], x: 200, y: 405}]}
@@ -719,7 +745,8 @@ t5:
       - {name: esp_sh_stern_4, vp: 0x39B4, satz: esp_stern, elemente: [{namen: {voll: 1}}], orte: [{seiten: [33], x: 228, y: 210}]}
       - {name: esp_sh_links, vp: 0x3955, satz: esp_pfeil_links, elemente: [{namen: {l1: 1}}, {namen: {l3: 3}}], orte: [{seiten: [26], x: 68, y: 384}]}
       - {name: esp_sh_rechts, vp: 0x3955, satz: esp_pfeil_rechts, elemente: [{namen: {r2: 2, r3: 3}}], orte: [{seiten: [26], x: 204, y: 384}]}
-      - {name: esp_shots_taste, vp: 0x3059, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [32], x: 248, y: 398}]}
+      - {name: esp_shots_taste, vp: 0x3059, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [32], x: 248, y: 394}]}
+      - {name: esp_empfehlung, vp: 0x305B, satz: g_schalter, elemente: [*an_aus], orte: [{seiten: [32], x: 248, y: 442}]}
       - {name: esp_ziel_von_zehner, vp: 0x39F2, satz: esp_ziel_klein_z, start: 3, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 148, y: 193}]}
       - {name: esp_ziel_von_einer, vp: 0x39F3, satz: esp_ziel_klein, start: 6, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 159, y: 193}]}
       - {name: esp_ziel_bis_zehner, vp: 0x39F4, satz: esp_ziel_klein_strich, start: 4, elemente: [{namen: {z0: 1, z1: 2, z2: 3, z3: 4, z4: 5, z5: 6, z6: 7, z7: 8, z8: 9, z9: 10}}], orte: [{seiten: [3], x: 170, y: 193}]}
@@ -741,6 +768,8 @@ t5:
       0x3D80: {name: esp_shots_neu, status: esp, anzeigen: true}
       0x3D90: {name: esp_dosis_taste, status: esp, anzeigen: true}
       0x3EC0: {name: esp_ende_wort, status: esp, anzeigen: true}
+      0x3DA0: {name: esp_geraet_deckt, status: esp, anzeigen: true}
+      0x3DB0: {name: esp_geraet_name, status: esp, anzeigen: true}
       0x3954: {name: esp_sh_3954, status: esp, anzeigen: true}
       0x3955: {name: esp_sh_3955, status: esp, anzeigen: true}
       0x39B0: {name: esp_sh_39b0, status: esp, anzeigen: true}
@@ -749,6 +778,7 @@ t5:
       0x39B3: {name: esp_sh_39b3, status: esp, anzeigen: true}
       0x39B4: {name: esp_sh_39b4, status: esp, anzeigen: true}
       0x3059: {name: esp_sh_3059, status: esp, anzeigen: true}
+      0x305B: {name: esp_empfehlung, status: esp, anzeigen: true}
       0x39F0: {name: esp_sh_39f0, status: esp, anzeigen: true}
       0x39F1: {name: esp_sh_39f1, status: esp, anzeigen: true}
       0x39F2: {name: esp_sh_39f2, status: esp, anzeigen: true}
@@ -864,15 +894,16 @@ t5:
         - {rect: [60, 342, 200, 56], r: 28, f: kaffee}
         - {text: "OK", x: 160, y: 377, g: 20, f: dunkel, fett: true, anker: m}
     tasten:
-      - {name: fehler_ok, seiten: [60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 81, 82, 85],
+      - {name: fehler_ok, seiten: [60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 74, 79, 80, 81, 82, 85],
          rechteck: [52, 332, 267, 407], code: 48}
       # Seite 54: Nein links, Ja rechts, gleich groß (Lage wie − und + auf den Soll-Seiten)
       - {name: fuellen_nein, seiten: [54], rechteck: [12, 332, 159, 407], code: 49}
       - {name: fuellen_ja, seiten: [54], rechteck: [160, 332, 307, 407], code: 48}
-      # Hauptseite: Ein/Aus schmaler als in B_T5, links daneben die Waage (144), rechts die Mühle (103), beide gehen an den ESP
-      - {name: haupt_waage, seiten: [2], rechteck: [76, 0, 135, 47], code: 144}
-      - {name: haupt_standby, seiten: [2], rechteck: [137, 0, 183, 47], code: 10, beleg: abgeleitet}
-      - {name: haupt_muehle, seiten: [2], rechteck: [185, 0, 244, 47], code: 103}
+      # Hauptseite: oben die Waage (144) und die Mühle (103), beide gehen an den ESP. Unten „Ein/Aus“ (10) und „Start“ (242): geführter Kaffee nach
+      # Brew Ratio. Ohne „Start“ steht „Ein/Aus“ in der Mitte über beiden Flächen, dann schaltet auch 242 aus (n_anzeige.c, ohne ESP or_anzeige.c)
+      - {name: haupt_waage, seiten: [2], rechteck: [98, 0, 162, 47], code: 144}
+      - {name: haupt_standby, seiten: [2], rechteck: [16, 342, 109, 411], code: 10, beleg: abgeleitet}
+      - {name: haupt_muehle, seiten: [2], rechteck: [163, 0, 228, 47], code: 103}
       # Menüzeile „Aufheizen“: ohne ESP führt der Kern von hier auf Seite 39
       - {name: menue_aufheizen, seiten: [4], rechteck: [0, 109, 319, 153], code: 104}
       - {name: menue_geraete, seiten: [4], rechteck: [0, 334, 319, 378], seite: 55, beleg: abgeleitet}
@@ -884,10 +915,11 @@ t5:
       - {name: muehle_hand, seiten: [29], rechteck: [0, 156, 319, 203], code: 105}
       - {name: muehle_maschine, seiten: [29], rechteck: [0, 204, 319, 251], code: 106}
       - {name: muehle_heiss, seiten: [29], rechteck: [0, 252, 319, 299], code: 107}
-      - {name: muehle_standby, seiten: [29], rechteck: [0, 336, 319, 387], code: 110}
+      - {name: muehle_bedarf, seiten: [29], rechteck: [0, 300, 319, 347], code: 111}
+      - {name: muehle_standby, seiten: [29], rechteck: [0, 384, 319, 435], code: 110}
       - {name: auffang_ok, seiten: auffang, rechteck: [52, 332, 267, 407], code: 48}
       # Pfeil zurück wie auf 54 und den Auffangseiten zur Hauptseite; auf 60 und 81 ist die Maschine aus, dort zu Standby
-      - {name: fehler_eigen_zurueck, seiten: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85],
+      - {name: fehler_eigen_zurueck, seiten: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 74, 79, 80, 82, 85],
          rechteck: [0, 0, 99, 63], seite: 2, beleg: abgeleitet}
       - {name: einschalten_zurueck, seiten: [60, 81], rechteck: [0, 0, 99, 63], seite: 1, beleg: abgeleitet}
       - {name: einrichtung_wlan, seiten: [60, 81], rechteck: [52, 408, 267, 475], code: 100}
@@ -903,10 +935,11 @@ t5:
       - {name: zustand_zurueck, seiten: [53], rechteck: [0, 0, 99, 63], seite: 37, beleg: abgeleitet}
       # „Shots“: Leiste (180) und Menüzeile (178) gehen an den ESP, er verlangt Seite 26. Zeilen: erst er weiß, ob es sie gibt
       - {name: haupt_shots, seiten: [2], rechteck: [90, 416, 143, 479], code: 180}
-      # Links daneben: Sind die Kessel abgesenkt, liegt über beiden Flächen die Taste „Aufwärmen“ (glyphen.py, GESENKT_SEITE)
-      # „Start“ neben KAFFEE: geführter Kaffee nach Brew Ratio, sonst führt die Stelle (Restzeit, Bohne) zu „Aufheizen“
-      - {name: haupt_start, seiten: [2], rechteck: [200, 48, 319, 101], code: 242}
-      - {name: g_kaffee_soll_unten, seiten: [2], rechteck: [200, 102, 319, 227], code: 1, beleg: "am Gerät geprüft"}
+      # Links daneben: Sind die Kessel abgesenkt, stehen dort „Ein/Aus“ und „Aufwärmen“ (glyphen.py, GESENKT_SEITE)
+      - {name: haupt_start, seiten: [2], rechteck: [110, 342, 303, 411], code: 242}
+      # Restzeit und Bohne neben KAFFEE führen zu „Aufheizen“
+      - {name: haupt_aufheizen, seiten: [2], rechteck: [200, 48, 319, 95], code: 104}
+      - {name: g_kaffee_soll_unten, seiten: [2], rechteck: [200, 96, 319, 192], code: 1, beleg: "am Gerät geprüft"}
       - {name: haupt_wecken, seiten: [2], rechteck: [0, 416, 89, 479], code: 145}
       - {name: shots_zurueck, seiten: [26], rechteck: [0, 0, 99, 63], seite: 2, beleg: abgeleitet}
       - {name: shots_detail_zurueck, seiten: [31, 33], rechteck: [0, 0, 99, 63], seite: 26, beleg: abgeleitet}
@@ -969,7 +1002,8 @@ t5:
       - {name: ende_g_plus, seiten: [58], rechteck: [228, 356, 319, 407], code: 224}
       - {name: ende_s_minus, seiten: [58], rechteck: [136, 408, 227, 459], code: 225}
       - {name: ende_s_plus, seiten: [58], rechteck: [228, 408, 319, 459], code: 226}
-      - {name: shots_taste, seiten: [32], rechteck: [0, 388, 319, 435], code: 197}
+      - {name: shots_taste, seiten: [32], rechteck: [0, 384, 319, 431], code: 197}
+      - {name: empfehlung, seiten: [32], rechteck: [0, 432, 319, 479], code: 200}
       # „Datum / Uhrzeit“: auf „Region“ wie bisher im Menü. Auf 39 weist der Kern jede Taste ab, und „Region“ leitet er ohne ESP
       # wieder nach 39: deshalb über die eigene Seite 56, die das Display selbst öffnet
       - {name: region_uhr, seiten: [34], rechteck: [0, 300, 319, 347], seite: 57, beleg: abgeleitet}
@@ -1056,9 +1090,9 @@ t5:
       - {name: spuelen_start, seiten: [36], rechteck: [0, 404, 319, 463], code: 227}
     abgeleitet:
       - {code: 32, seiten: [10, 18, 19, 20], grund: "Feld Ein 1 Stunde: die eigene Software kennt 32"}
-      - {code: 48, seiten_von: [54, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 81, 82, 85, auffang], grund: "OK auf
+      - {code: 48, seiten_von: [54, 60, 61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 74, 79, 80, 81, 82, 85, auffang], grund: "OK auf
          Fehlerseiten: neuer Code der eigenen Software (Quittieren), Rockets Software kennt ihn nicht"}
-      - {seite_nach: 2, seiten_von: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 79, 80, 82, 85], grund: "Pfeil zurück wie
+      - {seite_nach: 2, seiten_von: [61, 62, 64, 65, 66, 67, 68, 69, 70, 71, 73, 74, 79, 80, 82, 85], grund: "Pfeil zurück wie
          auf 54: Das Display wechselt selbst zur Hauptseite und schickt keinen Tastencode, der Fehler bleibt"}
       - {seite_nach: 1, seiten_von: [60, 81], grund: "Pfeil zurück auf 60 und 81: Die Maschine ist aus, das Display wechselt
          selbst zu Standby und schickt keinen Tastencode"}
@@ -1144,9 +1178,9 @@ t5:
           {reihe: 64, text: "Mühle", ohne_linie: true},
           {text: "EINSCHALTEN", x: 20, y: 148, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
           {reihe: 156, hoehe: 48, text: "Von Hand"}, {reihe: 204, hoehe: 48, text: "Mit der Maschine"},
-          {reihe: 252, hoehe: 48, text: "Wenn durchgewärmt", ohne_linie: true},
-          {text: "AUSSCHALTEN", x: 20, y: 328, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
-          {reihe: 336, text: "Mit dem Standby", ohne_linie: true}]}
+          {reihe: 252, hoehe: 48, text: "Wenn durchgewärmt"}, {reihe: 300, hoehe: 48, text: "Nur zum Mahlen", ohne_linie: true},
+          {text: "AUSSCHALTEN", x: 20, y: 376, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
+          {reihe: 384, text: "Mit dem Standby", ohne_linie: true}]}
       - {id: 30, name: aufheizen, kopf: "Aufheizen", elemente: [
           {reihe: 64, text: "Durchwärmen", ohne_linie: true},
           {rect: [156, 72, 36, 36], r: 18, f: grund, rand: knopfrand, randbreite: 2}, {symbol: minus, x: 165, y: 81, g: 18, f: text, strich: 2.0},
@@ -1154,7 +1188,7 @@ t5:
       # „Geräte“: beide Displays, die Status-LED, Waage und Mühle. Zeilen und − Wert + wie auf 30
       - {id: 55, name: geraete, kopf: "Geräte", kopf_fest: true, elemente: [
           {reihe: 64, hoehe: 48, text: "Großes Display", weiter: true}, {reihe: 112, hoehe: 48, text: "Kleines Display", weiter: true},
-          {reihe: 160, hoehe: 48, text: "Status-LED", weiter: true}, {reihe: 208, hoehe: 48, text: "Waage", fest: true},
+          {reihe: 160, hoehe: 48, text: "Status-LED", weiter: true}, {reihe: 208, hoehe: 48, text: "Waage unter der Tasse", fest: true},
           {reihe: 256, hoehe: 48, text: "Mühle", ohne_linie: true},
           {text: "NACHT", x: 20, y: 336, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
           {reihe: 344, hoehe: 48, text: "Von"},
@@ -1178,8 +1212,9 @@ t5:
           {text: "PUTZEN", x: 20, y: 284, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
           {reihe: 292, hoehe: 48, text: "Tastensperre", ohne_linie: true, fest: true},
           {rect: [248, 301, 52, 30], r: 15, f: linie}, {kreis: [263, 316, 12], f: gedaempft},
-          {text: "HAUPTSEITE", x: 20, y: 376, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
-          {reihe: 388, hoehe: 48, text: "Taste „Shots“", ohne_linie: true, fest: true}]}
+          {text: "SHOTS", x: 20, y: 372, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal, fest: true},
+          {reihe: 384, hoehe: 48, text: "Taste „Shots“", fest: true},
+          {reihe: 432, hoehe: 48, text: "Mahlempfehlung", ohne_linie: true, fest: true}]}
       - {id: 52, name: kleines_display, kopf: "Kleines Display", elemente: [
           {reihe: 64, hoehe: 42, text: "Eingeschaltet", ohne_linie: true},
           {text: "ZEIGT", x: 20, y: 130, g: 14, f: kaffee, fett: true, sperrung: 2, schrift: versal},
@@ -1464,6 +1499,17 @@ t5:
             it: [Spegnere e riaccendere, la macchina., "Se si ripete: assistenza."]
             fr: [Éteindre et rallumer, la machine., "Si cela revient : service."]
             sv: [Stäng av maskinen, och slå på den igen., "Händer det igen: service."]
+      - id: 74
+        name: fehler_leck
+        meldung:
+          titel: {de: [Wasser unter, der Maschine], en: [Water under, the machine], it: [Acqua sotto, la macchina],
+                  fr: [Eau sous, la machine], sv: [Vatten under, maskinen]}
+          tun:
+            de: ["Wasserhahn zudrehen,", "Netzstecker ziehen,", Leck suchen und trocknen.]
+            en: ["Close the water tap,", "pull the mains plug,", find the leak and dry it.]
+            it: ["Chiudere il rubinetto,", "staccare la spina,", cercare la perdita e asciugare.]
+            fr: ["Fermer le robinet d’eau,", "débrancher la machine,", trouver la fuite et sécher.]
+            sv: ["Stäng vattenkranen,", "dra ur nätkontakten,", hitta läckan och torka.]
       - id: 79
         name: fehler_wassermangel
         meldung:

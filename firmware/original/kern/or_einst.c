@@ -1,5 +1,5 @@
 // Einstellungen: Abbild im EEPROM in zwei Kopien mit Version und CRC, dazu die Füllmarke im Ring.
-// Aufteilung des EEPROM: 0..95 Kopie A, 96..191 Kopie B (je 88 belegt), 192..255 Ring der Füllmarke (32 Plätze zu 2 Byte).
+// Aufteilung des EEPROM: 0..95 Kopie A, 96..191 Kopie B (je 92 belegt), 192..255 Ring der Füllmarke (32 Plätze zu 2 Byte).
 #include <stddef.h>
 
 #include "or_intern.h"
@@ -33,6 +33,8 @@ static const int16_t w_grenzen[OR_W_ANZAHL][2] = {
     OR_W_LISTE(OR_X)
     {-32767 - 1, 32767},                      // CRC
     OR_V_LISTE(OR_X)
+    {-32767 - 1, 32767},                      // v_pruef
+    OR_B_LISTE(OR_X)
 #undef OR_X
 };
 static const int32_t l_grenzen[OR_L_ANZAHL][2] = {
@@ -46,7 +48,7 @@ static const or_einst_t werk = {  // Werkseinstellungen als fertiges Abbild, ohn
     .l = {OR_L_LISTE(OR_X)},
 #undef OR_X
 #define OR_X(k) OR_W_##k == OR_W_ECO_NACH_MIN ? ECO_WERK_MIN : RR_E_##k##_WERK,
-    .w = {OR_W_LISTE(OR_X) 0, OR_V_LISTE(OR_X)},
+    .w = {OR_W_LISTE(OR_X) 0, OR_V_LISTE(OR_X) 0, OR_B_LISTE(OR_X)},
 #undef OR_X
 };
 static const uint8_t schluessel[OR_W_ANZAHL + OR_L_ANZAHL] = {   // Platz = Platz in w, dahinter der in l. Bit 7 = nur in Ruhe änderbar
@@ -54,6 +56,8 @@ static const uint8_t schluessel[OR_W_ANZAHL + OR_L_ANZAHL] = {   // Platz = Plat
     OR_W_LISTE(OR_X)
     0x7F,                                     // CRC: diesen Schlüssel gibt es nicht
     OR_V_LISTE(OR_X)
+    0x7F,
+    OR_B_LISTE(OR_X)
     OR_L_LISTE(OR_X)
 #undef OR_X
 };
@@ -98,10 +102,13 @@ static uint16_t einst_crc(void)
 
 static uint16_t v_pruef(void) { return (uint16_t)~(uint16_t)(OR_W(VORBRUEHEN_AN) + OR_W(VORBRUEHEN_MS) + OR_W(VORBRUEHEN_PAUSE)); }
 
+static uint16_t b_pruef(void) { return or_einst.crc + (uint16_t)OR_W(LECK_AN); }
+
 static void crc_neu(void)
 {
     or_einst.crc = einst_crc();
     or_einst.v_pruef = v_pruef();
+    or_einst.b_pruef = b_pruef();
 }
 
 // Frist ab der ersten Änderung, damit dauernde Änderungen das Speichern nicht endlos hinausschieben
@@ -112,7 +119,7 @@ static void geaendert_melden(void)
 }
 
 int8_t or_takt_korrektur(void) { return (int8_t)OR_W(TAKT_KORREKTUR); }
-uint8_t or_einst_crc_ok(void) { return einst_crc() == or_einst.crc; }
+uint8_t or_einst_crc_ok(void) { return einst_crc() == or_einst.crc && or_einst.b_pruef == b_pruef(); }
 
 void or_einst_werk(void) OR_STAPEL
 {
@@ -165,7 +172,8 @@ static uint8_t kopie_laden(uint8_t ab)   // 1 = gültig und in or_einst
         if (b != 0xFF) kopie_leer = 0;
         p[i] = b;
     }
-    if (or_einst.magie != OR_EINST_MAGIE || or_einst.layout != OR_EINST_LAYOUT || !or_einst_crc_ok()) return 0;
+    if (or_einst.magie != OR_EINST_MAGIE || or_einst.layout != OR_EINST_LAYOUT || einst_crc() != or_einst.crc) return 0;
+    if (or_einst.b_pruef != b_pruef()) OR_W(LECK_AN) = 0;   // bis 1.20, auch wenn sie zuletzt gespeichert hat. Vor den Anpassungen: Sie ändern v_pruef
     // Abbild einer älteren Fassung anpassen, sonst gingen alle Einstellungen verloren: Kaffee-Soll über der Grenze, bis 1.10 Heizsumme 0
     if (OR_W(SOLL_KAFFEE) > OR_SOLL_KAFFEE_MAX) OR_W(SOLL_KAFFEE) = OR_SOLL_KAFFEE_MAX;
     if (OR_W(HEIZ_SUMME) == 0) OR_W(HEIZ_SUMME) = RR_E_HEIZ_SUMME_WERK;
@@ -340,7 +348,7 @@ uint8_t or_eeprom_auftrag(void)
         geaendert = 0;
         schritt = 1;
     }
-    n = (uint8_t)(schritt - 1);                         // 0 = Kopf löschen, 1..43 Wörter, 44 = Kopf schreiben
+    n = (uint8_t)(schritt - 1);                         // 0 = Kopf löschen, 1..45 Wörter, 46 = Kopf schreiben
     if (n == OR_EINST_BYTES / 2) n = 0;
     n = (uint8_t)(n << 1);
     or_ee_adr = (uint8_t)((naechste_b ? KOPIE_B : 0) + n);

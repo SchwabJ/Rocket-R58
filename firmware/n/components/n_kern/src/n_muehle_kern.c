@@ -18,6 +18,8 @@ void nmu_kern_lage(const n_kern_t *k, nmu_lage_t *l, nmu_regeln_t *r)
     l->betrieb = nmu_betrieb(k->l.zustand);
     l->phase = nmu_phase(k->l.phase);
     l->eco = k->l.zustand && strcmp(k->l.zustand, "eco") == 0;
+    l->mahlen = k->mahlen;
+    l->bezug = k->l.zustand && strcmp(k->l.zustand, "bezug") == 0;
     // l.zustand heißt auch während „gruppe“ „aufheizen“. Ob noch geheizt wird (Dampfkessel kalt), weiß nur die Hauptplatine
     // unserer Software: Alles außer BEREIT zählt, auch ein Bezug. Ohne ihren Status (Originalsoftware) gilt die Bereitschaft
     l->heizt = k->rg && strcmp(nrk_verbindung(k), "ok") == 0 && k->rg->status.zustand != RR_Z_BEREIT;

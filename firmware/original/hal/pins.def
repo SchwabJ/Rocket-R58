@@ -25,7 +25,7 @@ PIN  LAMPE           12     PTB5       AUS       low    1       benutzt   G     
 PIN  NTC_DAMPF       35     PTA0       ADC       -      -       benutzt   G       17       CN1; den ADC-Kanal leitet pins.py aus dem Portpin ab
 PIN  NTC_KAFFEE      34     PTA1       ADC       -      -       benutzt   G       18       CN2
 PIN  HEBEL           10     PTB6       EIN_PU    low    -       benutzt   G       19       CN3 Pol 4 über R4 (3,3 kΩ); der Schalter schließt oben gegen Masse
-PIN  SONDE_TANK      25     PTA7       ?         ?      -       gesperrt  F       20       CN3 Pol 1 (TAN), nur durch Ausschluss. Tank ausgebaut, Festwasser
+PIN  SONDE_TANK      25     PTA7       ADC       -      -       benutzt   G       20       CN3 Pol 1 (TAN), Stufe wie SONDE_KESSEL (C8, R11, R10, D4). Zuordnung bestätigt (pins.md Nr. 20)
 PIN  SONDE_KESSEL    26     PTA6       ADC       -      -       benutzt   G       21       CN3 Pol 2 (LIV) über C5, D2, R7; siehe H3
 PIN  SONDE_SPEISUNG  13     PTB4       FTM       -      -       benutzt   G       22       über R6/D1 und C5 an CN3 Pol 2, für die zweite Stufe R9/D3; siehe H3
 PIN  DISPLAY_TX      23     PTB1       UART      -      -       benutzt   G       -        SCI0, CN5 Pin 2 über R14

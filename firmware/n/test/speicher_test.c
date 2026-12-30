@@ -594,6 +594,70 @@ static void wartung_ohne_uhr(void)
     n_kern_frei(k);
 }
 
+// Wasserhärte (wartung.haerte_dh): verkürzt nur den Abstand von „Entkalken“. Die eingestellten Monate bleiben,
+// Rückspülen und Wasserfilter bleiben, wie sie sind
+static int wartung_nr(const n_kern_t *k, const char *art)
+{
+    for (int i = 0; i < k->v.n_wartung; i++)
+        if (!strcmp(k->v.wartung[i].art, art)) return i;
+    return -1;
+}
+
+static int abstand(const n_kern_t *k, const char *art)
+{
+    const int i = wartung_nr(k, art);
+    return i < 0 ? -99 : k->w[i].intervall;
+}
+
+static int64_t zeit(int j, int mo, int t)
+{
+    struct tm tm;
+    memset(&tm, 0, sizeof tm);
+    tm.tm_year = j - 1900, tm.tm_mon = mo - 1, tm.tm_mday = t, tm.tm_hour = 12;
+    return (int64_t)mktime(&tm) * 1000;
+}
+
+static void wartung_haerte(void)
+{
+    static const struct {
+        int haerte, monate, wirksam;
+    } FAELLE[] = {{0, 12, 12}, {8, 12, 12}, {9, 12, 9}, {14, 12, 9}, {15, 12, 6}, {21, 12, 6}, {22, 12, 4}, {40, 12, 4},
+                  {14, 13, 10}, {21, 13, 7}, {22, 13, 4}, {40, 1, 1}, {40, 2, 1}, {22, 0, 0}};
+    for (size_t i = 0; i < sizeof FAELLE / sizeof FAELLE[0]; i++) {
+        memset(flash, 0xFF, sizeof flash);
+        n_kern_t *k = starten(START_MS);
+        char s[160];
+        snprintf(s, sizeof s, "{\"schema\":3,\"regeln\":{\"wartung.entkalken_monate\":%d,\"wartung.haerte_dh\":%d,"
+                              "\"wartung.filter_monate\":6,\"wartung.rueckspuelen_bezuege\":50}}",
+                 FAELLE[i].monate, FAELLE[i].haerte);
+        n_kern_einstellungen_laden(k, s);
+        n_kern_schritt(k, START_MS);
+        PRUEFE(abstand(k, "entkalken") == FAELLE[i].wirksam, "%d °dH, %d Monate: wirksam %d", FAELLE[i].haerte,
+               FAELLE[i].monate, abstand(k, "entkalken"));
+        PRUEFE(nk_regel_zahl(k, "wartung.entkalken_monate", -1) == FAELLE[i].monate, "eingestellt verändert");
+        PRUEFE(abstand(k, "filter") == 6 && abstand(k, "rueckspuelen") == 50, "andere Wartungen mitgezogen");
+        n_kern_frei(k);
+    }
+    // Nicht gesetzt: kein Abstand, die Härte ändert daran nichts
+    memset(flash, 0xFF, sizeof flash);
+    n_kern_t *k = starten(START_MS);
+    n_kern_einstellungen_laden(k, "{\"schema\":3,\"regeln\":{\"wartung.entkalken_monate\":null,\"wartung.haerte_dh\":22}}");
+    n_kern_schritt(k, START_MS);
+    PRUEFE(abstand(k, "entkalken") == -1, "nicht gesetzt: %d", abstand(k, "entkalken"));
+    n_kern_frei(k);
+    // „Fällig ab“ rückt vor: Anker 10.12.2025, 12 Monate, 22 °dH → 4 Monate
+    memset(flash, 0xFF, sizeof flash);
+    k = starten(START_MS);
+    n_kern_einstellungen_laden(k, "{\"schema\":3,\"regeln\":{\"wartung.entkalken_monate\":12,\"wartung.haerte_dh\":22}}");
+    n_kern_schritt(k, START_MS);
+    const int e = wartung_nr(k, "entkalken");
+    PRUEFE(e >= 0 && !strcmp(k->w[e].ab, "2026-04-10"), "fällig ab %s", e >= 0 ? k->w[e].ab : "?");
+    PRUEFE(e >= 0 && k->w[e].faellig == 0, "vorher schon fällig");
+    n_kern_schritt(k, zeit(2026, 4, 10));
+    PRUEFE(e >= 0 && k->w[e].faellig == 1, "am 10.04. noch nicht fällig gemeldet");
+    n_kern_frei(k);
+}
+
 // Fernsperre: Die Meldung behält ihren Beginn, sonst gilt der Zustand in jedem Takt als neu und geht alle 200 ms hinaus
 static int pushes(n_kern_t *k, int64_t ab)
 {
@@ -959,6 +1023,7 @@ int main(int argc, char **argv)
     alter_verlauf();
     komma();
     wartung_ohne_uhr();
+    wartung_haerte();
     sperre_ruhig();
     sichern_vor_neustart();
     einstellungen_wiederholen();

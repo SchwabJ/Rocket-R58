@@ -85,6 +85,8 @@ typedef enum {
     RR_B_ANZEIGE_SEITE = 20,  // arg = Seite des ESP am Display (rr_anz_seite_esp()). Abgelehnt, solange dort Standby, Bezug oder ein Fehler steht
     RR_B_ANZEIGE_KALENDER = 21,  // arg 0/1: Schalter „Kalender“ im Menü (VP 1102), den schreibt nur der Kern
     RR_B_ANZEIGE_LICHT = 22,  // Helligkeit des Displays und Status-LED, ab fw_version RR_ANZ_LICHT_AB. arg = rr_licht_arg(). Nur im RAM: nach jedem Verbinden neu
+    // 23 gehört dem Zweig „bruehgruppe“
+    RR_B_ANZEIGE_SCHONER = 24,  // großes Display dunkelt von selbst ab, ab fw_version RR_SCHONER_AB. arg = Sekunden | Stufe << 16. Nur im RAM
 } rr_befehl_t;
 
 #define RR_BOOTLOADER_MAGIE 0x424F4F54   // "BOOT"
@@ -338,6 +340,13 @@ typedef struct {
 #define RR_TASTE_EINHEIT 7
 #define RR_ANZ_LICHT_AB 0x0109             // ab dieser fw_version in HALLO_ANTWORT
 #define RR_LICHT_VOLL 63
+// RR_B_ANZEIGE_SCHONER: So viele Sekunden (60 … 3600) nach der letzten Bedienung fährt die Hauptseite je Sekunde eine Stufe
+// dunkler, bis zur Stufe (1 … 63). Ist sie nicht dunkler als die im Betrieb, bleibt alles, wie es ist: RR_LICHT_VOLL schaltet also aus. Hell
+// wird sie mit jeder Bedienung, jeder anderen Seite und jedem Fehler. Ist sie ganz dunkel, weckt die erste Berührung nur
+#define RR_SCHONER_AB 0x0115               // ab dieser fw_version in HALLO_ANTWORT
+#define RR_SCHONER_MIN 60
+#define RR_SCHONER_MAX 3600
+#define RR_SCHONER_AUS ((int32_t)RR_LICHT_VOLL << 16 | RR_SCHONER_MIN)
 #define RR_LED_AUS 0
 #define RR_LED_AN 1
 #define RR_LED_SCHNELL 3                   // 0,5 s an, 0,5 s aus

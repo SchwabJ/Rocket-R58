@@ -121,7 +121,7 @@ static void test_rechnen(void)
         PRUEF_GL(einst(s, max), RR_OK);
         PRUEF_GL(einst(s, x->min), RR_OK);
     }
-    PRUEF_GL(bekannt, OR_W_ANZAHL + OR_L_ANZAHL - 1);   // der Platz der CRC ist kein Schlüssel
+    PRUEF_GL(bekannt, OR_W_ANZAHL + OR_L_ANZAHL - 2);   // die Plätze der CRC und von v_pruef sind keine Schlüssel
     printf("  %d von %d Schlüsseln bekannt, der Rest antwortet UNBEKANNT\n", bekannt, RR_E_ANZAHL);
     SAUBER();
     // Extreme Regelparameter und Temperatursprünge: UBSan findet Überläufe in 32 Bit
@@ -1163,6 +1163,21 @@ static bool w_tank(void)                      // Pumpe gesperrt, Kaffee heizt we
     sim(4);
     return !(S.aus & OR_A_PUMPE) && or_betrieb();
 }
+static bool w_leck(void)                      // Lecksensor nass: alles aus und verriegelt, Quittieren erst trocken
+{
+    warm();
+    ee_einst(RR_E_LECK_AN, 1);
+    S.tank = RR_S_TROCKEN;
+    if (!bis_bereit()) return false;
+    S.m.hebel = true;
+    sim(1);
+    if (!(S.aus & OR_A_PUMPE)) return false;
+    S.tank = RR_S_NASS;
+    if (!SIM_BIS(alles_aus(RR_F_LECK), 5) || befehl(RR_B_QUITTIEREN, 0) != RR_URSACHE_BESTEHT) return false;
+    S.tank = RR_S_TROCKEN;
+    sim(1);
+    return alles_aus(RR_F_LECK) && befehl(RR_B_QUITTIEREN, 0) == RR_OK;
+}
 static bool w_neustart(void)                  // Watchdog oder Unterspannung: aus bleiben, bis quittiert ist
 {
     for (int u = 3; u <= 5; u += 2) {
@@ -1408,6 +1423,7 @@ static const struct {
     {OR_P_STOP, "BEZUG_STOP mit Hebel oben: Standby kommt", w_stop},
     {OR_P_DOPPEL, "Befehl nach Überlauf der Folge wird ausgeführt", w_doppel},
     {RR_F_SONDE, "F13 Sonde ohne Messung", w_sonde},
+    {RR_F_LECK, "F14 Lecksensor nass", w_leck},
     {RR_F_WASSERMANGEL, "F19 Tank leer", w_tank},
     {RR_F_NEUSTART, "F20 Neustart durch Watchdog/Unterspannung", w_neustart},
     {RR_F_KEINE_KENNLINIE, "F21 keine Kennlinie", w_kennlinie},
@@ -1633,10 +1649,12 @@ static int befehl_zufall(uint8_t *nutz, size_t *m)
     if (w == 98) return RR_DIAG_LESEN;
     if (w >= 94) {
         static const uint8_t neu[] = {RR_B_SERVICE, RR_B_SERVICE, RR_B_AUSGANG, RR_B_AUSGANG, RR_B_AUSGANG, RR_B_AUSGANG,
-                                      RR_B_ANZEIGE_SEITE, RR_B_ANZEIGE_KALENDER, RR_B_ORTSZEIT, RR_B_ANZEIGE_LICHT};
+                                      RR_B_ANZEIGE_SEITE, RR_B_ANZEIGE_KALENDER, RR_B_ORTSZEIT, RR_B_ANZEIGE_LICHT,
+                                      RR_B_ANZEIGE_SCHONER};
         uint8_t b = neu[(size_t)rand() % sizeof(neu)];
         int32_t arg = b == RR_B_ORTSZEIT ? (int32_t)(rand() & 0x7FFFFFFF) : b == RR_B_AUSGANG ? rand() % 6 << 8 | (rand() % 8 != 0)
-                      : b == RR_B_ANZEIGE_SEITE ? rand() % 40 : b == RR_B_ANZEIGE_LICHT ? (int32_t)(rand() & 0xFFFFFF) : rand() % 8 != 0;
+                      : b == RR_B_ANZEIGE_SEITE ? rand() % 40 : b == RR_B_ANZEIGE_LICHT ? (int32_t)(rand() & 0xFFFFFF)
+                      : b == RR_B_ANZEIGE_SCHONER ? (rand() % 8 ? 60 : rand() % 5000) | (rand() % 70) << 16 : rand() % 8 != 0;
         return *m = rr_pack_befehl(b, arg, nutz), RR_BEFEHL;
     }
     if (w < 8) {

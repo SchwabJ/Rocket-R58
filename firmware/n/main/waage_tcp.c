@@ -5,6 +5,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -100,4 +101,69 @@ const char *wtcp_lauf(nww_t *w, const uint8_t ip[4], uint16_t port, const wtcp_u
     close(fd);
     nww_getrennt(w);
     return grund;
+}
+
+void wtcp_abruf_ende(wtcp_abruf_t *a)
+{
+    if (a->laeuft) close(a->fd);
+    a->laeuft = false;
+}
+
+bool wtcp_abruf_start(wtcp_abruf_t *a, const uint8_t ip[4], uint16_t port, int64_t ms, char *puffer, size_t max)
+{
+    wtcp_abruf_ende(a);
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return false;
+    struct sockaddr_in z = {.sin_family = AF_INET, .sin_port = htons(port)};
+    memcpy(&z.sin_addr, ip, 4);
+#ifdef SO_NOSIGPIPE
+    const int eins = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &eins, sizeof eins);
+#endif
+    if (fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK) < 0 || (connect(fd, (struct sockaddr *)&z, sizeof z) < 0 && errno != EINPROGRESS)) {
+        close(fd);
+        return false;
+    }
+    *a = (wtcp_abruf_t){.laeuft = true, .fd = fd, .ab = ms, .puffer = puffer, .max = max};
+    a->frage_n = (size_t)snprintf(a->frage, sizeof a->frage, "GET /stand HTTP/1.1\r\nHost: %u.%u.%u.%u\r\nConnection: close\r\n\r\n", ip[0], ip[1], ip[2], ip[3]);
+    puffer[0] = 0;
+    return true;
+}
+
+// Die Waage lässt die Verbindung offen, das Ende sagt Content-Length
+static bool vollstaendig(const wtcp_abruf_t *a)
+{
+    const char *k = strstr(a->puffer, "\r\n\r\n"), *l = strstr(a->puffer, "Content-Length:");
+    return k && l && l < k && a->n - (size_t)(k + 4 - a->puffer) >= strtoul(l + 15, NULL, 10);
+}
+
+static int schluss(wtcp_abruf_t *a, int ergebnis)
+{
+    wtcp_abruf_ende(a);
+    return ergebnis;
+}
+
+int wtcp_abruf_schritt(wtcp_abruf_t *a, int64_t ms)
+{
+    if (!a->laeuft) return -1;
+    if (ms - a->ab >= WTCP_ABRUF_MS) return schluss(a, -1);
+    if (!a->steht) {
+        const int b = warten(a->fd, true, NULL, 0);
+        if (b <= 0) return b ? schluss(a, -1) : 0;
+        int f = 0;
+        socklen_t n = sizeof f;
+        if (getsockopt(a->fd, SOL_SOCKET, SO_ERROR, &f, &n) < 0 || f) return schluss(a, -1);
+        a->steht = true;
+    }
+    if (a->gesendet < a->frage_n) {
+        const ssize_t n = send(a->fd, a->frage + a->gesendet, a->frage_n - a->gesendet, MSG_NOSIGNAL);
+        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) return schluss(a, -1);
+        if (n > 0) a->gesendet += (size_t)n;
+        return 0;
+    }
+    const ssize_t n = recv(a->fd, a->puffer + a->n, a->max - 1 - a->n, 0);
+    if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? 0 : schluss(a, -1);
+    a->n += (size_t)n;
+    a->puffer[a->n] = 0;
+    return !n || a->n == a->max - 1 || vollstaendig(a) ? schluss(a, a->n ? 1 : -1) : 0;
 }

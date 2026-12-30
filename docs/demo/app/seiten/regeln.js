@@ -3,7 +3,7 @@
 import { anzeigeVon } from "../app.js";
 import { S, $, esc, setHTML, zahl, api, toast, AUSSEHEN, darfSenden, ohneDisplay } from "../app.js";
 import { regelFehler } from "../ui.js";
-import { regelDa, ersatzDa, originalDa, lichtDa } from "../regel.js";
+import { regelDa, ersatzDa, originalDa, lichtDa, schonerDa } from "../regel.js";
 import { ZIEL_REGELN, ZIEL_NAMEN } from "../ziel.js";
 import { kommaZahl, kommaFeld, kommaFehler } from "../komma.js";
 import { ENDE, waageJetzt } from "../waage.js";
@@ -19,7 +19,7 @@ const NUR_ERSATZ = /^(licht|summer)\.|^mini\.(protokoll|baud|mitschnitt)$|^wartu
 // Kleines Display mit eigener Software an der Originalplatine
 const NUR_ORIGINAL = /^mini\.(an|timer|heizen|pumpe|bereit|halten_s)$|^energie\.(pumpe|grundlast)_w$/;
 // … oder mit einem Regelrechner, dessen Neustarts und Fehler die Diagnose zählt und der einen Bezug beenden kann
-const NUR_REGEL = /^diagnose\.|^shot\.(ausbeute_g|ende_\w+)$|^waage\./;
+const NUR_REGEL = /^diagnose\.|^shot\.(ausbeute_g|ende_\w+|empfehlung\w*)$|^waage\./;
 // Gehen als Befehle an die Maschine: ohne Sendefreigabe wirkungslos
 const NUR_SENDEN = /^leerlauf\./;
 // Trägerplatine an CN4: kein Display am ESP und nur eigene Software. Wie lange ein Shot stehen bleibt, gilt auch für die App
@@ -44,7 +44,7 @@ export default function seite() {
   const defs = () => S.vertrag.regeln.filter(r => !r.id.startsWith("muehle.") && !/^heizung\./.test(r.id) && (r.id !== "platine.software" || S.system?.leitung?.platine)
     && (ersatzDa() || !NUR_ERSATZ.test(r.id)) && (originalDa() || !NUR_ORIGINAL.test(r.id)) && (regelDa() || !/^mini\./.test(r.id)) && (regelDa() || !NUR_REGEL.test(r.id)) && (darfSenden() || !NUR_SENDEN.test(r.id))
     && (!r.id.startsWith("waage.") || waageJetzt()?.quelle === "funk")
-    && (!ohneDisplay() || !NUR_DISPLAY.test(r.id) || lichtDa() && LICHT_HELL.test(r.id)) && (lichtDa() || !NUR_LICHT.test(r.id)));
+    && (!ohneDisplay() || !NUR_DISPLAY.test(r.id) || lichtDa() && LICHT_HELL.test(r.id) || schonerDa() && r.id === "anzeige.schoner_min") && (lichtDa() || !NUR_LICHT.test(r.id)));
   function art(r) {
     if (r.werte) return "auswahl";
     if (r.bereich) return "zahl";

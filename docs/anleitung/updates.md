@@ -65,4 +65,4 @@ python3 werkzeuge/display_update/display_update.py flashen <Satz auf dem Display
 
 ## Kleines Display (Shot-Timer)
 
-Erstes Mal nur über CN3, siehe [Flashen und einrichten](aufsetzen.md#12-fertig-machen). Danach in der App: Einstellungen › An der Maschine › Kleines Display › Software. Nur im Standby. Dauer etwa 6 Minuten. So lange nicht ausschalten und die App am besten schließen: Jede Abfrage kann ein Paket stören, zu viele davon brechen das Update ab. Dann einfach noch einmal starten. Das Display meldet nichts zurück, ob es geklappt hat, sieht man nur am Glas.
+Erstes Mal nur über CN3, siehe [Flashen und einrichten](aufsetzen.md#12-fertig-machen). Danach in der App: Einstellungen › Geräte › Kleines Display › Software. Nur im Standby. Dauer etwa 6 Minuten. So lange nicht ausschalten und die App am besten schließen: Jede Abfrage kann ein Paket stören, zu viele davon brechen das Update ab. Dann einfach noch einmal starten. Das Display meldet nichts zurück, ob es geklappt hat, sieht man nur am Glas.

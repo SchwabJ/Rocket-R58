@@ -121,7 +121,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
       <li><b>Das Display führt dich.</b> „Start“ antippen, Siebträger auflegen, mahlen, wieder auflegen, Hebel hoch. Die zweite Waage geht von selbst an und aus.</li>
       <li><b>Mehrere Siebträger.</b> Bis zu sechs mit Namen und Leergewicht. Welcher auf der Waage steht, erkennt die Maschine.</li>
       <li><b>Keine zweite Waage?</b> Dann trägst du die Dosis ein, in der App oder am großen Display.</li>
-      <li><b>Stand:</b> Beim ersten Bezug mit beiden Waagen waren es 36,6 g bei Ziel 35 g. Der geführte Ablauf ist neu ab ESP 0.4.16 und noch nicht mit Kaffee erprobt.</li>
+      <li><b>Stand:</b> Beim ersten Bezug mit beiden Waagen waren es 36,6 g bei Ziel 35 g. Der geführte Ablauf hat die ersten Kaffees hinter sich.</li>
     </ul>
   </div>
   <div class="paar"><img class="h" loading="lazy" src="readme/2026/app_dosis.png" alt="App: gewogene Dosis, Leergewicht des Siebträgers und das Ziel in der Tasse"><img class="d" loading="lazy" src="readme/2026/display_ende.png" alt="Großes Display: Ende des Bezugs mit Brew Ratio"></div>
@@ -241,7 +241,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
   <h2>Sicherheit zuerst, und zwar geprüft</h2>
   <p class="matt">Hier geht es um 230 V, zwei Heizungen und einen Druckkessel. Deshalb läuft jede Fassung erst am Rechner, bevor sie an die Maschine darf.</p>
   <div class="punkte" style="align-items:start">
-    <div><div class="zahl">70+</div><p>Testteile für den ESP, dazu 500 Prüfungen im Simulator</p></div>
+    <div><div class="zahl">70+</div><p>Testteile für den ESP, dazu über 700 Prüfungen im Simulator</p></div>
     <div><div class="zahl">90.000+</div><p>Prüfungen für die Regelsoftware der Hauptplatine an einem Modell mit zwei Kesseln</p></div>
     <div><div class="zahl">92</div><p>Läufe des fertigen Programms in einem Nachbau des Chips, mit 50 absichtlich eingebauten Fehlern als Gegenprobe</p></div>
     <div><div class="zahl">2×</div><p>gebaut wird jede Freigabe, beide Ergebnisse müssen Byte für Byte gleich sein</p></div>
@@ -315,9 +315,9 @@ const bild=([d,t])=>`<figure><img loading="lazy" src="readme/2026/${d}" alt="${t
 $("app").innerHTML=[["app_aufheizen.png","Aufheizen mit Restzeit"],["app_bezug.png","Bezug mit Shot-Timer"],["app_waage.png","Bezug mit Waage"],["app_rezepte.png","Rezepte"],["app_verlauf.png","Verlauf beider Kessel"],["app_kalender.png","Wochenplan"],["app_muehle.png","Mühle als Regel"]].map(bild).join("");
 $("disp").innerHTML=[["display_hauptseite.png","Hauptseite"],["display_shot.png","Shot im Ziel"],["display_waage.png","Bezug mit Waage"],["display_rezepte.png","Rezepte"],["display_rezept.png","Ein Rezept mit allen Werten"],["display_kalender.png","Kalender"],["display_muehle.png","Mühle"],["display_spuelen.png","Geführtes Rückspülen"],["display_geraete.png","Geräte"]].map(bild).join("");
 const S=[
-["Läuft an der Maschine",["Hauptplatine 1.18: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.18: App mit bis zu 20 Rezepten, Brew Ratio, Verlauf und Stromverbrauch, MQTT, Kennwort","Mühle an einer Matter-Steckdose, zwei Funkwaagen verbunden","Großes Display 0.4.13 mit Shots, Rezepte dort anlegen, bearbeiten und löschen, Uhrzeit, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
-["Gerade in der Erprobung",["Stopp nach Gewicht: Der erste Kaffee lief noch über das Ziel hinaus, danach waren es 37,3 g bei Ziel 38 g","Brew Ratio mit zwei Waagen: Der erste Bezug ergab 36,6 g bei Ziel 35 g. Der geführte Ablauf am Display mit mehreren Siebträgern ist neu und noch nicht erprobt","Direktfunk: Die Waage funkt ohne Router direkt zur Maschine und nullt sich mit „Hebel hoch“. Verbunden, der Dauertest steht noch aus","Geführtes Rückspülen: aufgespielt, an der Maschine noch nicht durchgespielt"]],
-["Geplant",["Druck an der Brühgruppe messen und Druckprofile","Rezepte, die aus Bohnenmenge, Ausbeute und Zeit lernen","ESP32 mit äußerer Antenne und überarbeitete Trägerplatine"]]
+["Läuft an der Maschine",["Hauptplatine 1.21: eigene Regelung, Vorbrühen, beide Heizungen zugleich","ESP 0.4.23: App mit bis zu 20 Rezepten, Brew by Weight, Brew Ratio, Verlauf und Stromverbrauch, Kennwort","Mühle an einer Matter-Steckdose, zwei Funkwaagen","Großes Display 0.4.22 mit Shots, Rezepten, geführtem Kaffee, Wartung und Tastensperre","Kleines Display, Version 7: Shot-Timer, Gramm und Restzeit beim Vorwärmen","Updates über WLAN für alle vier Teile"]],
+["Neu, noch nicht im Alltag erprobt",["Displays dunkeln ohne Bedienung ab","Lecksensor am Anschluss der Tanksonde","Akkuwarnung der Waage, Siebträger von selbst erkennen","Geführtes Rückspülen und Direktfunk zur Waage","MQTT und Homebridge, bisher nur am Rechner geprüft"]],
+["Geplant",["Druck messen und Druckprofile fahren","Elektrische Brühgruppe statt Hebel","ESP32 mit äußerer Antenne und überarbeitete Trägerplatine"]]
 ];
 $("stand").innerHTML=S.map(([t,l])=>`<div><h3>${t}</h3><ul>${l.map(x=>`<li>${x}</li>`).join("")}</ul></div>`).join("");
 }

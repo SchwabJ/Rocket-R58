@@ -314,7 +314,8 @@ bool nspr_arbeiten(nspr_t *s)
 // ------------------------------------------------------------------ Darf er?
 static bool stoerend(uint8_t befehl)                                // Befehle, für die er den Weg frei macht
 {
-    return befehl != RR_B_ZEIT && befehl != RR_B_ORTSZEIT && befehl != RR_B_ANZEIGE_KALENDER && befehl != RR_B_ANZEIGE_LICHT;
+    return befehl != RR_B_ZEIT && befehl != RR_B_ORTSZEIT && befehl != RR_B_ANZEIGE_KALENDER && befehl != RR_B_ANZEIGE_LICHT &&
+           befehl != RR_B_ANZEIGE_SCHONER;
 }
 
 static bool befehl_wartet(const n_regel_t *r)

@@ -18,6 +18,7 @@ const schreib = (n, url) => fs.writeFileSync(path.join(ZIEL, n), Buffer.from(url
 const LAGEN = `(() => {
   const Maschine = demo.maschine.constructor, neu = (h, min, tun) => { const m = new Maschine(() => new Date(2027, 0, 4, h, min)); m.t = {k: 93, d: 121}; m.einst.soll_k = m.sh.rezepte[0].k = 96; Object.assign(m.einst, {vorbr_ms: 3000, vorbr_pause: 5000});
     m.esp.muehle = 2; m.einst.eco = 1; m.aufheiz = 1; m.durch_s = 1080; tun(m); return m; };
+  const warm = m => { m.sh.aktiv = 1; m.gehe(9); for (let i = 0; i < 12000; i++) m.takt(0.1); };   // durchgewärmt, erst dann gibt es „Start“
   return {
     haupt: neu(9, 41, m => {}), shot: neu(9, 42, m => { m.esp.waage = false; m.hebel(true); m.t.k = 93; m.shot_ds = 270; }), waage: neu(9, 42, m => { m.hebel(true); m.t.k = 93; m.shot_ds = 240; Object.assign(m.wg, {seit: 24, dg: 298, dosis: 180}); }), menue: neu(9, 41, m => m.gehe(4)),
     kalender: neu(9, 41, m => { m.gehe(4); m.taste(26); }), aufheizen: neu(9, 41, m => m.gehe(30)), muehle: neu(9, 41, m => m.gehe(29)),
@@ -28,10 +29,13 @@ const LAGEN = `(() => {
     wartung: neu(9, 41, m => m.gehe(35)), spuelen: neu(9, 41, m => { m.gehe(35); m.taste(157); m.taste(227); m.esp.sp_n = 2; m.takt(0.1); }),
     spuelzug: neu(9, 41, m => { m.gehe(35); m.taste(157); m.taste(227); m.esp.sp_n = 2; m.takt(0.1); m.hebel(true); for (let i = 0; i < 42; i++) m.takt(0.1); }), info: neu(9, 41, m => m.gehe(37)), sperre: neu(9, 41, m => m.gehe(38)), einrichten: neu(9, 41, m => m.gehe(27)),
     soll: neu(9, 41, m => m.gehe(5)), bearbeiten: neu(9, 41, m => { m.taste(180); m.taste(182); m.gehe(99); }), ende: neu(9, 41, m => { m.taste(180); m.taste(182); m.gehe(99); m.gehe(58); }), standby: neu(6, 12, m => m.standby()),
+    // Geführter Kaffee: läuft wie am Display ab, bis der Schritt da ist
+    ...Object.fromEntries([['b_auflegen', 2], ['b_mahlen', 3], ['b_wiegen', 4], ['b_hebel', 5]].map(([n, k]) => [n, neu(8, 7, m => { warm(m); m.taste(242); for (let i = 0; i < 900 && m.brauLage().stand !== k; i++) m.takt(0.1); if (k === 4) for (let i = 0; i < 8; i++) m.takt(0.1); })])),
+    b_start: neu(8, 7, m => warm(m)),
   };
 })()`;
 const EINZELN = { display_hauptseite: "haupt", display_shot: "shot", display_waage: "waage", display_spuelen: "spuelen", display_spuelzug: "spuelzug", display_menue: "menue", display_geraete: "geraete", display_kalender: "kalender", display_muehle: "muehle", display_rezepte: "rezepte", display_rezept: "rezept", display_bearbeiten: "bearbeiten", display_ende: "ende" };
-const BOGEN = { display_kontaktbogen_1: ["haupt", "shot", "waage", "menue", "kalender"], display_shots: ["rezepte", "rezept", "verlauf", "bewerten"],
+const BOGEN = { display_brew_ratio: ["b_start", "b_auflegen", "b_mahlen", "b_wiegen", "b_hebel"], display_kontaktbogen_1: ["haupt", "shot", "waage", "menue", "kalender"], display_shots: ["rezepte", "rezept", "verlauf", "bewerten"],
   display_kontaktbogen_2: ["geraete", "gross", "region", "uhrzeit", "klein"], display_kontaktbogen_3: ["soll", "bearbeiten", "ende", "aufheizen", "standby"],
   display_kontaktbogen_4: ["wartung", "spuelen", "spuelzug", "info", "sperre"] };
 const b = await browser(1000, 900, 1);

@@ -74,6 +74,39 @@ class Tauschformat(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "ohne node")
+class Vorausfuellen(unittest.TestCase):
+    """Vorausfüllen im Blatt „Bezug ergänzen“ (Version A): gespeichert > gemessen > Rezept.
+    Was aus dem Rezept kommt, darf nie als gemessen gelten."""
+    def test_rangfolge_und_kennzeichnung(self):
+        quelle = (WEB / "seiten/rezepte.js").read_text(encoding="utf-8")
+        ab = quelle.index("function vorausfuellen(")
+        funktion = quelle[ab:quelle.index("\n}\n", ab) + 3]
+        r1 = {"id": 1, "dosis_g": 18, "ausbeute_g": 36.5}
+        # (Eintrag, Rezeptliste) → [Dosis, Ausbeute, Quelle Dosis, Quelle Ausbeute]
+        faelle = [
+            [{"dosis_g": None, "ausbeute_g": None}, []],
+            [{"dosis_g": 20, "ausbeute_g": None, "waage": {"dosis_g": 18.5, "gewicht_g": 37}}, []],
+            [{"dosis_g": None, "ausbeute_g": None, "waage": {"dosis_g": 18.5, "gewicht_g": 37}}, []],
+            [{"dosis_g": None, "ausbeute_g": None, "rezept_id": 1}, [r1]],
+            [{"dosis_g": None, "ausbeute_g": None, "rezept_id": 9}, [r1]],                      # gelöschtes Rezept: nichts
+            [{"dosis_g": 20, "ausbeute_g": None, "rezept_id": 1}, [r1]],                        # Mischnutzung
+            [{"dosis_g": None, "ausbeute_g": 30, "waage": {"dosis_g": 18.5, "gewicht_g": 37}, "rezept_id": 1}, [r1]],
+        ]
+        skript = funktion + "\nconst faelle = " + json.dumps(faelle) + ";\n" \
+            + "console.log(JSON.stringify(faelle.map(([e, r]) => { const v = vorausfuellen(e, r); return [v.feld.dosis_g, v.feld.ausbeute_g, v.qDosis, v.qAusbeute]; })));"
+        rr = subprocess.run(["node", "-e", skript], capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, rr.returncode, rr.stderr)
+        erwartet = [[None, None, None, None],
+                    [20, 37, "eigen", "gewogen"],
+                    [18.5, 37, "gewogen", "gewogen"],
+                    [18, 36.5, "rezept", "rezept"],
+                    [None, None, None, None],
+                    [20, 36.5, "eigen", "rezept"],
+                    [18.5, 30, "gewogen", "eigen"]]
+        self.assertEqual(erwartet, json.loads(rr.stdout))
+
+
+@unittest.skipUnless(shutil.which("node"), "ohne node")
 class ZielAusBezug(unittest.TestCase):
     def test_wie_der_kern(self):
         quelle = (WEB / "seiten/rezepte.js").read_text(encoding="utf-8")
@@ -153,6 +186,19 @@ class Oberflaeche(unittest.TestCase):
     def test_volle_ablage(self):
         self.assertIn("Es passen nur noch 2", self.a["voll"])
         self.assertIn("1 von 2", self.a["teilweise"])
+
+    def test_rezeptname_nicht_abgeschnitten(self):
+        """Im Blatt „Bezug bewerten“ füllt die Rezeptauswahl die volle Zeile; der Name wird nicht mehr an
+        max-width 62 % abgeschnitten („Kaffee-Crema · Doppe“)."""
+        b = self.a["rezeptWahlBreite"]
+        self.assertGreaterEqual(b["feld"], b["zeile"] - 40, "Auswahl bleibt zu schmal: %r" % b)
+
+    def test_blatt_vorausfuellung(self):
+        """Das Blatt „Bezug ergänzen“ zeigt Rezeptwerte im Feld und kennzeichnet sie als Rezeptwerte."""
+        v = self.a["voraus"]
+        self.assertEqual(("18,2", "36,4"), (v["dosis"], v["ausbeute"]))
+        self.assertEqual(2, v["hinweis"].count("nicht gewogen"), "beide Werte kommen aus dem Rezept")
+        self.assertNotIn("· Dosis: gewogen", v["hinweis"])
 
     def test_bezug_als_rezept(self):
         d = int(self.a["bezugDauer"] + 0.5)

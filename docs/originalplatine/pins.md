@@ -40,7 +40,7 @@ Belegung des Chips MC9S08PA32A (LQFP-44) auf der Platine, wie die eigene Softwar
 | 22 | PTB2 | KBI0P6, SPSCK0, ADP6 | unbenutzt | ? |
 | 23 | PTB1 | KBI0P5, TXD0, ADP5 | TX Display, CN5 Pin 2 über R14 (47 Ω) | **G** |
 | 24 | PTB0 | KBI0P4, RXD0, ADP4 | RX Display, CN5 Pin 3 über R15 (47 Ω) | **G** |
-| 25 | PTA7 | FTM2FAULT2, ADP3 | an C8 und R11, CN3 Pol 1 **TAN**, unbenutzt | F |
+| 25 | PTA7 | FTM2FAULT2, ADP3 | CN3 Pol 1 **TAN** (Tanksonde, bei Festwasser Lecksensor) über C8, D4 und R10 (330 kΩ); R11 (2,2 MΩ) gegen Masse | **G** |
 | 26 | PTA6 | FTM2FAULT1, ADP2 | CN3 Pol 2 **LIV** (Kesselsonde) über C5, D2 und R7 (330 kΩ); R8 (2,2 MΩ) gegen Masse, C6 | **G** |
 | 27 | VSS | – | GND (CF3 zwischen 27 und 28) | F |
 | 28 | VDD | – | 5 V (CF3) | F |
@@ -86,7 +86,7 @@ Alle Punkte sind Durchgang bei gezogenem Netzstecker. Die Nummern stehen in `pin
 | 17 | CN1 (nicht-GND-Pin) | Chip 35 | NTC Dampf |
 | 18 | CN2 (nicht-GND-Pin) | Chip 34 | NTC Kaffee |
 | 19 | CN3 Pol 4 | über R4 nach Chip 10 | Hebel |
-| 20 | CN3 Pol 1 (TAN) | Chip 25 | Tanksonde, unbenutzt |
+| 20 | CN3 Pol 1 (TAN) | Chip 25 | Tanksonde, bei Festwasser Lecksensor (ab 1.21) |
 | 21 | CN3 Pol 2 (LIV) | Chip 26 | Kesselsonde über C5, D2, R7 |
 | 22 | Chip 13 | R6, D1, R9, D3 | Sondenspeisung |
 | 23 | CN3 Pol 3 | über R5 nach Chip 9 | Reserve |

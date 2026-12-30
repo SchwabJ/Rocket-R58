@@ -19,6 +19,15 @@ def ortsdatum(ms: int) -> date:
     return datetime.fromtimestamp(ms / 1000.0).date()
 
 
+def wirksamer_abstand(monate: int, haerte) -> int:
+    """Wirksamer Abstand in Monaten: hartes Wasser verkürzt ihn. 0 bis 8 °dH unverändert, 9 bis 14 drei Viertel,
+    15 bis 21 die Hälfte, ab 22 ein Drittel; kaufmännisch auf ganze Monate, mindestens 1. 0 (Erinnerung aus) bleibt 0."""
+    if monate <= 0 or haerte is None or haerte <= 8:
+        return monate
+    n = (monate * 3 + 2) // 4 if haerte <= 14 else (monate + 1) // 2 if haerte <= 21 else (2 * monate + 3) // 6
+    return max(1, n)
+
+
 def monate_addieren(d: date, n: int) -> date:
     m = d.month - 1 + int(n)
     jahr, monat = d.year + m // 12, m % 12 + 1
@@ -56,11 +65,15 @@ class Wartung:
         """Werte je Wert-ID. gesamt = bezug.gesamt (int oder None), verwertbar(wert_id) → bool (Status
         aus dem Vertrag). wartung.faellig zählt nur Einträge, deren Grundlage verwertbar ist."""
         heute = ortsdatum(ms)
+        h = regeln.get("wartung.haerte_dh")
+        haerte = None if h is None else int(h)   # 0 = nicht gesetzt: verkürzt nichts
         aus, liste, faellig_gesamt = {}, [], False
         for e in self.defs:
             art = e["art"]
             r = regeln.get(e["regel"])
             n = None if r is None else int(r)   # None = nicht gesetzt: fällig unbekannt, „seit“ zählt weiter
+            if art == "entkalken" and n:
+                n = wirksamer_abstand(n, haerte)   # die eingestellten Monate selbst bleiben, wie sie stehen
             s = self.stand.get(art)
             if s is None:
                 s = self.stand[art] = {"ms": int(ms), "gesamt": gesamt if isinstance(gesamt, int) else None}

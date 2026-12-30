@@ -7,6 +7,9 @@
 //   - Einschalten (Regel muehle.einschalten): nie („hand“), mit der Maschine, oder „aufgeheizt“: wenn die Maschine
 //     durchgewärmt ist, also die Bereitschaft „bereit“ meldet (Timer bereitschaft.n_min in n_logik.c) und die Hauptplatine
 //     nicht mehr heizt, einmal je Einschalten. In ECO nichts.
+//   - „bedarf“: nur zum Mahlen. An mit dem Schritt „Mahlen“ des geführten Ablaufs am Display, nach dem Wiegen
+//     noch muehle.nachlauf_s weiter zum Nachmahlen (n_brauen.h), dann wieder aus. Ein
+//     Handbefehl währenddessen gilt. Mit jedem Bezug geht sie aus, auch von Hand eingeschaltet.
 //   - Ausschalten mit dem Standby (muehle.aus_mit_standby) gilt unabhängig davon, auch bei „hand“.
 //   - Eine geänderte Regel schaltet eine längst warme Maschine nicht nachträglich ein.
 //   - Unbekannte Werte sind kein Übergang, ein neuer Wert gilt erst nach NMU_STABIL_MS.
@@ -37,7 +40,7 @@ extern "C" {
 #define NMU_FRAGEPAUSE_MS 1200000     // Suche: so lange keine zweite Abfrage ohne Unterschrift an dieselbe Adresse
 #define NMU_FRIST_MS 4000             // je Anfrage
 
-typedef enum { NMU_EIN_HAND = 0, NMU_EIN_MASCHINE, NMU_EIN_AUFGEHEIZT } nmu_einschalten_t;
+typedef enum { NMU_EIN_HAND = 0, NMU_EIN_MASCHINE, NMU_EIN_AUFGEHEIZT, NMU_EIN_BEDARF } nmu_einschalten_t;
 typedef struct {
     nmu_einschalten_t einschalten;     // muehle.einschalten
     uint8_t durchwaermen_min;          // bereitschaft.n_min, 0–NMU_DURCHWAERMEN_MAX
@@ -50,8 +53,10 @@ typedef struct {
     nmu_phase_t phase;
     bool heizt;                        // die Hauptplatine meldet noch „aufheizen“ (z. B. Dampfkessel kalt)
     bool eco;
+    bool mahlen;                       // der geführte Ablauf am Display ist beim Mahlen (n_brauen.h)
+    bool bezug;
 } nmu_lage_t;
-typedef enum { NMU_Q_KEINE = 0, NMU_Q_WEB, NMU_Q_DISPLAY, NMU_Q_MQTT, NMU_Q_MATTER, NMU_Q_EIN, NMU_Q_BEREIT, NMU_Q_STANDBY } nmu_quelle_t;
+typedef enum { NMU_Q_KEINE = 0, NMU_Q_WEB, NMU_Q_DISPLAY, NMU_Q_MQTT, NMU_Q_MATTER, NMU_Q_EIN, NMU_Q_BEREIT, NMU_Q_MAHLEN, NMU_Q_STANDBY } nmu_quelle_t;
 typedef enum { NMU_TUN_NICHTS = 0, NMU_TUN_LESEN, NMU_TUN_SCHALTEN } nmu_tun_t;
 typedef enum { NMU_E_OK = 0, NMU_E_NETZ, NMU_E_SCHLUESSEL, NMU_E_FREMD, NMU_E_UNVERSTAENDLICH } nmu_ergebnis_t;
 
@@ -74,6 +79,8 @@ typedef struct {
     bool neustart;                    // ESP kam im Betrieb neu: „bereit“ sagt zunächst nichts
     nmu_einschalten_t regel;          // zuletzt gesehen, für den Wechsel
     bool regel_da;
+    bool mahlen, bezug;               // zuletzt gesehen, für „bedarf“
+    bool mahlen_an;                   // zum Mahlen eingeschaltet, danach geht sie wieder aus
     bool netz_ein;                    // ESP kam mit dem Netz: Der erste Betrieb ist ein Einschalten
     nmu_gemerkt_t gemerkt;            // von vor dem Neustart
     // Wunsch
@@ -96,7 +103,7 @@ void nmu_init(nmu_t *m);
 // Gleich nach nmu_init. netz_ein = der ESP startet, weil die Maschine Strom bekam (ESP_RST_POWERON); sonst gilt gemerkt
 void nmu_start(nmu_t *m, bool netz_ein, nmu_gemerkt_t gemerkt);
 nmu_gemerkt_t nmu_merken(const nmu_t *m);                  // für den RTC-Speicher, nach jedem nmu_maschine
-nmu_einschalten_t nmu_einschalten_aus_text(const char *t);  // „hand“ | „maschine“ | „aufgeheizt“, sonst aufgeheizt
+nmu_einschalten_t nmu_einschalten_aus_text(const char *t);  // „hand“ | „maschine“ | „aufgeheizt“ | „bedarf“, sonst aufgeheizt
 const char *nmu_einschalten_text(nmu_einschalten_t e);
 nmu_phase_t nmu_phase(const char *phase);                   // bereitschaft.phase (NULL erlaubt)
 nmu_betrieb_t nmu_betrieb(const char *zustand);             // Zustand der Maschine (NULL erlaubt); „eco“ ist Betrieb, „fehler“ nicht

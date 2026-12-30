@@ -66,7 +66,7 @@ function innen() {
       ${leseZeile(tr("Leitungsfehler"), zahl(["rahmen", "paritaet", "break", "ueberlauf"].reduce((s, k) => s + (f[k] || 0), 0)), `${tr("Rahmen\u00a0{a}", { a: zahl(f.rahmen) })} · ${tr("Parität\u00a0{a}", { a: zahl(f.paritaet) })} · ${tr("Unterbrechung\u00a0{a}", { a: zahl(f.break) })} · ${tr("Überlauf\u00a0{a}", { a: zahl(f.ueberlauf) })}`)}
       ${knopfZeile(tr("Mitschnitt löschen"), tr("leert den Speicher im ESP"), '<button class="knopf klein" data-mini-loeschen>' + tr("Löschen") + '</button>')}</div>
       ${zeilen ? `<pre class="lesetext" style="margin:8px 16px;font-size:12px;line-height:1.4;overflow:auto;max-height:260px" aria-label="${tr("Hexdump")}">${esc(zeilen)}</pre>`
-        : `<p class="leer-satz" style="margin-top:8px">${tr("Noch keine Bytes.")}${info(tr("Den Mitschnitt schaltet Einstellungen › An der Maschine › Mini-Display ein."), tr("Mitschnitt"))}</p>`}`;
+        : `<p class="leer-satz" style="margin-top:8px">${tr("Noch keine Bytes.")}${info(tr("Den Mitschnitt schaltet Einstellungen › Geräte › Mini-Display ein."), tr("Mitschnitt"))}</p>`}`;
   }
   async function miniLaden() {
     try {

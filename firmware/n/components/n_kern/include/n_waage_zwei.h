@@ -11,6 +11,7 @@
 #include "n_waage_kern.h"
 #include "n_waage_ws.h"
 #include "n_waage_stand.h"
+#include "n_waage_akku.h"
 
 #ifdef __cplusplus
 extern "C" {

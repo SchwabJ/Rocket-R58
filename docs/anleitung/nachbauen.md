@@ -28,7 +28,7 @@ Andere Baujahre, die Tankversion und andere Platinenstände sind **nicht geprüf
 | 4 Litzen, 0,25 mm², höchstens 20 cm | CN4 zur Z1, an beiden Enden gelötet. Kein fertiges Steckkabel, die Reihenfolge ist verschieden |
 | Widerstände R16, R17 auf der Hauptplatine (höchstens 1 kΩ empfohlen) | nur falls sie fehlen |
 | microSD-Karte, höchstens 8 GB | großes Display, erstes Mal |
-| Steckdose Shelly, Meross oder Tasmota | wahlweise für die Mühle |
+| Steckdose Shelly, Meross, Tasmota oder Matter | wahlweise für die Mühle |
 
 ## Werkzeug und Fähigkeiten
 

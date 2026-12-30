@@ -18,11 +18,15 @@ export const regelDa = () => !!S.zustand?.regel;
 export const ersatzDa = () => regelDa() && (regel().geraet ?? "ersatzplatine") === "ersatzplatine";
 /** Unsere eigene Software auf der Originalplatine (geraet = 2). */
 export const originalDa = () => regelDa() && !ersatzDa();
-/** Helligkeit im Standby und Status-LED kann die eigene Software der Originalplatine ab 1.9 (RR_B_ANZEIGE_LICHT). */
-export const lichtDa = () => {
+/** Eigene Software der Originalplatine ab 1.<ab>? */
+const originalAb = ab => {
   const [haupt = 0, neben = 0] = String(regel()?.stm32?.firmware ?? "").split(".").map(Number);
-  return originalDa() && (haupt > 1 || haupt === 1 && neben >= 9);
+  return originalDa() && (haupt > 1 || haupt === 1 && neben >= ab);
 };
+/** Helligkeit im Standby und Status-LED kann die eigene Software der Originalplatine ab 1.9 (RR_B_ANZEIGE_LICHT). */
+export const lichtDa = () => originalAb(9);
+/** Das große Display dunkelt ab 1.21 von selbst ab (RR_B_ANZEIGE_SCHONER). */
+export const schonerDa = () => originalAb(21);
 export const zustandNr = () => regel()?.zustand?.nr ?? null;
 export const schrittNr = () => regel()?.schritt?.nr ?? 0;
 /** Zustände, in denen „nur im Standby“-Einstellungen änderbar sind (wie im Regelrechner), und kein Einrichtungsschritt läuft. */
@@ -155,8 +159,10 @@ const SEITE_LISTE = {
 };
 export const SEITE_VON = {};
 for (const [s, l] of Object.entries(SEITE_LISTE)) for (const n of l.split(" ")) SEITE_VON[n] = s;
+// Lecksensor: an der Originalplatine die Tanksonde bei Festwasser, dort auf der Seite „Wasser“
+const seiteVon = name => name === "leck_an" && originalDa() ? "wasser" : SEITE_VON[name];
 /** Verweis auf die Zeile der Einstellung (Seite + ?e=Name). Gibt "" zurück, wenn es dafür keine Zeile gibt. */
-export const einstLink = name => SEITE_VON[name] && !einstFehlt(name) && !(name === "takt_korrektur" && ersatzDa()) && !(name === "eco_absenkung" && originalDa()) ? `#/${SEITE_VON[name]}?e=${encodeURIComponent(name)}` : "";
+export const einstLink = name => SEITE_VON[name] && !einstFehlt(name) && !(name === "takt_korrektur" && ersatzDa()) && !(name === "eco_absenkung" && originalDa()) ? `#/${seiteVon(name)}?e=${encodeURIComponent(name)}` : "";
 let zeileGezeigt = "";
 /** Nach dem Zeichnen: zur Zeile aus ?e=Name scrollen und kurz hervorheben (einmal je Verweis). */
 export function zurEinstellung() {

@@ -931,6 +931,23 @@ static void test_waage_funk(void)
     PRUEFE(js(e, "waage.beendet", "zeit") && cJSON_IsNull(pfad(e, "waage.gewicht_g")));
     cJSON_Delete(e);
 
+    // Brew Ratio ganz ohne Waage: Dann beendet die Zeit. „Gewicht“ wartet weiter auf den Hebel
+    for (int i = 0; i < 2; i++) {
+        regel_setzen("shot.ende_art", i ? "\"gewicht\"" : "\"verhaeltnis\"");
+        g_n_befehle = 0;
+        fw_hebel();
+        fw_takt(9500);
+        PRUEFE(g_st.zustand == RR_Z_BEZUG && stopps() == 0);
+        fw_takt(1000);
+        PRUEFE(stopps() == !i && g_st.zustand == (i ? RR_Z_BEZUG : RR_Z_BEREIT));
+        hebel(false);
+        fw_takt(20000);
+        e = letzter_eintrag();
+        PRUEFE(js(e, "waage.ende_art", i ? "gewicht" : "verhaeltnis") && (i || js(e, "waage.beendet", "zeit")));
+        cJSON_Delete(e);
+    }
+    regel_setzen("shot.ende_art", "\"zeit\"");
+
     // Verbindung zur Hauptplatine weg im Bezug: Danach gilt der Bezug als schon gelaufen
     g_n_befehle = 0;
     fw_hebel();

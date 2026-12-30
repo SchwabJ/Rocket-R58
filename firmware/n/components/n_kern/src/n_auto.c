@@ -63,6 +63,16 @@ static void setzen(n_kern_t *k, n_wert_t *aus, int wid, n_wert_t w)
     else if (nv_verwertbar_status(k->v.werte[wid].status)) k->wert[wid] = w;   // _werte_nachtragen
 }
 
+// Wirksamer Abstand in Monaten: hartes Wasser verkürzt ihn. 0 bis 8 °dH unverändert, 9 bis 14 drei Viertel,
+// 15 bis 21 die Hälfte, ab 22 ein Drittel; kaufmännisch auf ganze Monate, mindestens 1. NAN = nicht gesetzt
+static int wirksamer_abstand(int n, double haerte)
+{
+    if (n <= 0 || isnan(haerte) || haerte <= 8) return n;
+    const int h = (int)haerte;
+    const int m = h <= 14 ? (3 * n + 2) / 4 : h <= 21 ? (n + 1) / 2 : (2 * n + 3) / 6;
+    return m < 1 ? 1 : m;
+}
+
 // Wartung.schritt. aus = abgeleitete Werte; NULL = gleich in zustand.werte nachtragen (nach einer Absicht)
 static void wartung_schritt(n_kern_t *k, int64_t ms, bool hat_g, int64_t g, n_wert_t *aus)
 {
@@ -76,6 +86,8 @@ static void wartung_schritt(n_kern_t *k, int64_t ms, bool hat_g, int64_t g, n_we
         const double r = nk_regel_zahl(k, e->regel, NAN);
         const bool gesetzt = !isnan(r);
         int n = gesetzt ? (int)r : 0;
+        // Nur „Entkalken“ zählt die Wasserhärte; die eingestellte Regel selbst bleibt unverändert
+        if (!strcmp(e->art, "entkalken") && n > 0) n = wirksamer_abstand(n, nk_regel_zahl(k, "wartung.haerte_dh", 0));
         if (!s->da) {
             s->da = true;
             s->ms = ms;

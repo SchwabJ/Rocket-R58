@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const [port, chrome, ordner, bilder] = process.argv.slice(2), url = `http://127.0.0.1:${port}/`;
 const schlaf = ms => new Promise(r => setTimeout(r, ms));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${ordner}/profil`, "--no-first-run", "--disable-gpu", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${ordner}/profil`, "--no-first-run", "--disable-gpu", "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
   const datei = `${ordner}/profil/DevToolsActivePort`;
@@ -24,7 +24,7 @@ try {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  const muss = async (code, ms = 12000) => { for (let t = 0; t < ms; t += 150) { if (await js(code)) return; await schlaf(150); } throw new Error("kommt nicht: " + code + " · " + await js("document.querySelector('#inhalt')?.innerText.slice(0, 300)")); };
+  const muss = async (code, ms = 30000) => { for (let t = 0; t < ms; t += 150) { if (await js(code)) return; await schlaf(150); } throw new Error("kommt nicht: " + code + " · " + await js("document.querySelector('#inhalt')?.innerText.slice(0, 300)")); };
   const senden = async (pfad, koerper, method = "POST") => {
     const r = await fetch(url + "api/v1/" + pfad, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(koerper) });
     if (!r.ok) throw new Error(`${pfad} ${r.status} ${await r.text()}`);

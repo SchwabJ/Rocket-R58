@@ -788,6 +788,74 @@ static void test_licht(void)
     g_fw_stm = 0x0102;
 }
 
+// Abdunkeln (RR_B_ANZEIGE_SCHONER): wie das Licht, nur ab fw_version 0x0115
+static int schoner_n(int ab, int32_t *arg)
+{
+    int c = 0;
+    for (int i = ab; i < g_n; i++) {
+        uint8_t b;
+        int32_t a;
+        if (g_aus[i].typ != RR_BEFEHL || !rr_unpack_befehl(g_aus[i].nutz, g_aus[i].n, &b, &a) || b != RR_B_ANZEIGE_SCHONER) continue;
+        c++;
+        if (arg) *arg = a;
+    }
+    return c;
+}
+
+static void test_schoner(void)
+{
+    n_regel_t *r = &R;
+    const int32_t ZEHN = 600 | 25 << 16;
+    g_fw_stm = 0x0114;
+    original(r);
+    n_regel_schoner(r, ZEHN);
+    tick(r, 5000);
+    vom_chip_anzeige(r, RR_ANZ_DA, 1, 0);
+    tick(r, 1000);
+    PRUEFE(schoner_n(0, NULL) == 0);   // ältere Software bekommt ihn nie
+    g_fw_stm = 0x0115;
+    original(r);
+    PRUEFE(schoner_n(0, NULL) == 0);   // noch nicht gesetzt
+    int ab = g_n;
+    int32_t arg = -1;
+    n_regel_schoner(r, ZEHN);
+    tick(r, 50);
+    PRUEFE(schoner_n(ab, &arg) == 1 && arg == ZEHN);
+    stm_antwort(r, RR_BEFEHL, letzte(RR_BEFEHL)->folge, RR_OK);
+    ab = g_n;
+    n_regel_schoner(r, ZEHN);
+    tick(r, 5000);
+    PRUEFE(schoner_n(ab, NULL) == 0);
+    n_regel_schoner(r, RR_SCHONER_AUS);
+    tick(r, 50);
+    PRUEFE(schoner_n(ab, &arg) == 1 && arg == RR_SCHONER_AUS);
+    stm_antwort(r, RR_BEFEHL, letzte(RR_BEFEHL)->folge, RR_FALSCHER_ZUSTAND);
+    tick(r, 10);
+    ab = g_n;
+    tick(r, 1500);
+    PRUEFE(schoner_n(ab, NULL) == 0);
+    tick(r, 700);
+    PRUEFE(schoner_n(ab, NULL) >= 1);
+    stm_antwort(r, RR_BEFEHL, letzte(RR_BEFEHL)->folge, RR_OK);
+    tick(r, 100);
+    ab = g_n;
+    vom_chip_anzeige(r, RR_ANZ_DA, 1, 0);   // Display neu
+    tick(r, 50);
+    PRUEFE(schoner_n(ab, &arg) == 1 && arg == RR_SCHONER_AUS);
+    stm_antwort(r, RR_BEFEHL, letzte(RR_BEFEHL)->folge, RR_OK);
+    ab = g_n;
+    stm_hallo_antwort(r);                   // Platine neu
+    tick(r, 200);
+    PRUEFE(schoner_n(ab, &arg) >= 1 && arg == RR_SCHONER_AUS);
+    // Ersatzplatine: nie
+    neu(r);
+    tick(r, 3000);
+    n_regel_schoner(r, ZEHN);
+    tick(r, 1000);
+    PRUEFE(schoner_n(0, NULL) == 0);
+    g_fw_stm = 0x0102;
+}
+
 static void test_lader(void)
 {
     n_regel_t *r = &R;
@@ -1101,6 +1169,7 @@ int main(void)
     test_diagnose();
     test_kalender();
     test_licht();
+    test_schoner();
     test_lader();
     test_takt_uebernehmen();
     test_neu_beginnen();

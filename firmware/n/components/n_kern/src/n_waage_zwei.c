@@ -1,5 +1,6 @@
 #include "n_waage_zwei.h"
 
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 
@@ -118,3 +119,42 @@ int32_t nwz_netto(const nwz_t *z, int32_t brutto_cg)
 {
     return z->leer_cg > 0 && brutto_cg > z->leer_cg / 2 ? brutto_cg - z->leer_cg : brutto_cg;
 }
+
+// ------------------------------------------------------------------ Akku
+// Kein cJSON: seine vielen kleinen Stücke lägen im knappen internen Speicher
+int nwz_akku_lesen(const char *antwort, int8_t *balken, bool *laedt)
+{
+    *balken = -1, *laedt = false;
+    if (strncmp(antwort, "HTTP/1.1 200", 12)) return -1;
+    const char *k = strstr(antwort, "\r\n\r\n");
+    if (!k || k[4] != '{') return -1;
+    const char *a = strstr(k, "\"akku\":{");   // in einem Text stünde es mit \" und zählt nicht
+    if (!a) return strstr(k, "\"netze\"") || antwort[strlen(antwort) - 1] == '}' ? 0 : -1;
+    const char *ende = strchr(a, '}'), *b = strstr(a, "\"balken\":"), *l = strstr(a, "\"laedt\":");
+    if (!ende || !b || !l || b > ende || l > ende) return -1;
+    const long n = strtol(b + 9, NULL, 10);
+    *balken = n >= 0 && n <= 3 ? (int8_t)n : -1;
+    *laedt = !strncmp(l + 8, "true", 4);
+    return 1;
+}
+
+static bool fast_leer(const nwz_akku_t *a, int i) { return a->w[i].balken >= 0 && a->w[i].balken <= 1 && !a->w[i].laedt; }
+
+void nwz_akku_merken(nwz_akku_t *a, int64_t ms, int balken, bool laedt)
+{
+    a->w[1] = a->w[0];
+    a->w[0].balken = (int8_t)balken, a->w[0].laedt = laedt;
+    if (a->n < 2) a->n++;
+    a->ms = ms;
+}
+
+void nwz_akku_gefragt(nwz_akku_t *a, int64_t ms) { a->gefragt = true, a->gefragt_ms = ms; }
+
+bool nwz_akku_faellig(const nwz_akku_t *a, int64_t ms)
+{
+    if (!a->gefragt) return true;
+    const bool offen = a->n && fast_leer(a, 0) && !(a->n == 2 && fast_leer(a, 1));
+    return ms - a->gefragt_ms >= (offen ? NWZ_AKKU_NOCHMAL_MS : NWZ_AKKU_ABSTAND_MS);
+}
+
+bool nwz_akku_warnung(const nwz_akku_t *a) { return a->n == 2 && fast_leer(a, 0) && fast_leer(a, 1); }

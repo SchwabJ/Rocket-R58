@@ -190,6 +190,8 @@ const ZUSTAENDE = (() => {
     fall('bezug' + spr, S.BEZUG, m => { s(m); bezug(m, 18); });
     fall('bezug_hand' + spr, S.BEZUG, m => { s(m); bezug(m, 8); m.taste(216); m.taste(218); });
     fall('bezug_ende' + spr, S.BEZUG, m => { s(m); bezug(m, 27); });
+    fall('hinweis' + spr, S.BEZUG, (m, h) => { s(m); m.gewogen = 170; bezug(m, 27); m.hebel(false); assert.equal(h.shots[0].hinweis, 3); });
+    fall('hinweis_shot' + spr, S.SHOT, (m, h) => { s(m); h.shots[0].hinweis = 1 + spr % 4; h.shot = 7; });
     fall('ende' + spr, S.ENDE, (m, h) => { s(m); h.aktiv = 0; m.esp.ende = {art: spr, g: 28 + spr, s: 30 + spr}; });
     const dosis = (m, s, id = 1, art = 1) => { m.sh.rezepte[id - 1].ende = art; m.sh.rezept = id; m.zeigt = S.DOSIS; m.gemeldet(S.DOSIS, S.REZEPT); for (let i = 0; i < 10 * s; i++) m.takt(0.1); };
     fall('dosis_verbindet' + spr, S.DOSIS, m => { s(m); dosis(m, 0); });
@@ -398,9 +400,9 @@ test('die Texte sind Wort für Wort die von n_shots.c', () => {
     const rz = h.rezepte.map(r => `{${[r.id, r.bestes, c(r.name), r.k, !r.vorbr ? 0 : r.vorbr[0] ? 2 : 1, r.vorbr?.[1] || 0, r.vorbr?.[2] || 0,
       r.ziel[0], r.ziel[1], r.dosis, r.ausbeute, m.ende(r).art]}}`);
     const sh = h.shots.map(x => { const d = new Date(x.ms);
-      return `{${[x.nr, d.getDate(), d.getMonth() + 1, d.getHours(), d.getMinutes(), x.s, x.k, x.sterne, x.dg, x.dosis]}}`; });
+      return `{${[x.nr, d.getDate(), d.getMonth() + 1, d.getHours(), d.getMinutes(), x.s, x.k, x.sterne, x.dg, x.dosis, x.hinweis || 0]}}`; });
     const w = m.wg, da = m.esp.waage, dort = m.zeigt === S.BEZUG && w.gilt, r1 = m.aktives(), en = m.ende(m.gewaehltes()), akt = m.ende(r1);
-    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : akt.art, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : m.dosis(r1).ziel,
+    const waage = [1, +(da && !m.esp.sp), +(dort && w.seit >= 2), 0, +(dort && w.seit >= 2), +w.hand, 1, dort ? w.art : akt.art, dort ? w.hinweis : 0, Math.floor(m.shot_ds / 10), Math.round(w.dg), dort ? w.ziel : m.dosis(r1).ziel,
       dort ? w.dosis : m.dosis(r1).dosis, en.art, 10 * en.g, en.s, m.gewaehltes()?.dosis || 0];
     const d = m.dosis(), dosis = [3, +d.aktiv, +d.wert, +d.ruhig, +d.passt, +d.gewogen, +d.steht, d.netto, d.brutto, 4100, d.dosis, d.ziel];     // 3 = NWZ_S_DA
     teile.push(`static const rz_t R${i}[] = {${rz.join() || '{0}'}};\nstatic const sh_t H${i}[] = {${sh.join() || '{0}'}};`);
@@ -477,7 +479,7 @@ test('Brew Ratio: führt wie das Modul', () => {
   const m = new Maschine(UHR), staende = new Set();
   const blick = () => {
     const x = m.brauLage();
-    faelle.push([m.einst.sprache, x.stand, x.zu, +x.gewogen, +x.passt, +x.start, x.soll, x.raus, x.netto, x.dosis, x.ziel, x.name || '-'].join(' '));
+    faelle.push([m.einst.sprache, x.stand, x.zu, +x.gewogen, +x.passt, +x.start, +x.frei, +x.hand, x.soll, x.raus, x.netto, x.dosis, x.ziel, x.name || '-'].join(' '));
     ist.push(m.werte());
     staende.add(x.stand);
     for (const vp of [0x3130, 0x3150, 0x3D00]) {
@@ -486,7 +488,7 @@ test('Brew Ratio: führt wie das Modul', () => {
     }
   };
   blick(); assert.ok(!m.brauLage().start, 'noch nicht durchgewärmt');
-  m.taste(242); assert.equal(m.zeigt, S.AUFHEIZEN); m.gehe(S.HAUPT);
+  m.taste(104); assert.equal(m.zeigt, S.AUFHEIZEN); m.gehe(S.HAUPT);
   lauf(m, 60); assert.ok(m.warm);
   m.sh.aktiv = 2; assert.ok(!m.brauLage().start, 'endet nicht nach Brew Ratio');
   m.sh.aktiv = 1; assert.ok(m.brauLage().start);
@@ -504,6 +506,12 @@ test('Brew Ratio: führt wie das Modul', () => {
     lauf(m, 40); assert.ok(!m.bezug); lauf(m, 8); assert.equal(m.zeigt, S.HAUPT); assert.equal(m.gewogen, 0);
   }
   assert.deepEqual([...staende].sort(), [0, 1, 2, 3, 4, 5]);
+  // Kaffee von Hand: beim Mahlen mit − und + einstellen, „Weiter“ führt zum Hebel, die Ausbeute folgt
+  m.einst.sprache = 2; m.taste(242); while (m.brauLage().stand !== 3) m.takt(0.1);
+  blick(); for (const c of [188, 188, 187]) { m.taste(c); blick(); }
+  const soll = m.aktives().dosis; assert.deepEqual([m.brauLage().hand, m.brauLage().dosis], [true, soll + 1]);
+  m.taste(179); blick(); assert.deepEqual([m.brauLage().stand, m.gewogen], [5, soll + 1]);
+  m.taste(188); assert.equal(m.gewogen, soll + 1, 'am Hebel nicht mehr'); m.gehe(S.HAUPT); m.takt(0.1);
   m.taste(242); lauf(m, 660); assert.deepEqual([m.brauLage().stand, m.zeigt], [0, S.HAUPT], '10 Minuten ohne Hebel');
   assert.deepEqual(m.unbekannt, []);
   try {
@@ -719,14 +727,14 @@ test('im Chrome unter einem Unterpfad', {skip: !fs.existsSync(CHROME) && 'kein C
   const basis = `http://127.0.0.1:${server.address().port}${UNTERPFAD}`;
 
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-display-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profil}`, '--hide-scrollbars',
+  const chrome = spawn(CHROME, ['--headless=new', '--use-mock-keychain', '--remote-debugging-port=0', `--user-data-dir=${profil}`, '--hide-scrollbars',
     '--no-first-run', '--disable-background-networking', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
   const ende = new Promise(r => chrome.once('exit', r));
   t.after(async () => {
     chrome.kill();
     await ende;
     server.close();
-    fs.rmSync(profil, {recursive: true, force: true, maxRetries: 5, retryDelay: 100});
+    fs.rmSync(profil, {recursive: true, force: true, maxRetries: 30, retryDelay: 200});
   });
   const wsUrl = await new Promise(r => chrome.stderr.on('data', d => { const m = /ws:\/\/\S+/.exec(d); if (m) r(m[0]); }));
   const ziele = await (await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json`)).json();

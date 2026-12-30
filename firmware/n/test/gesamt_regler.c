@@ -188,6 +188,7 @@ int regler_ursache_arten(int fehler)
     case RR_F_UEBERTEMP_KAFFEE: case RR_F_UEBERTEMP_DAMPF: case RR_F_KEIN_ANSTIEG_KAFFEE: case RR_F_KEIN_ANSTIEG_DAMPF:
     case RR_F_TROCKEN_KAFFEE: case RR_F_TROCKEN_DAMPF: case RR_F_SSR_KLEBT_KAFFEE: case RR_F_SSR_KLEBT_DAMPF:
     case RR_F_FUELLZEIT: case RR_F_SONDE: case RR_F_WASSERMANGEL: case RR_F_KEINE_KENNLINIE: return 1;
+    case RR_F_LECK: return 1;                                   // Tanksonde als Lecksensor, nur mit leck_an
     default: return 0;                                          // kein Messwert auf der Originalplatine
     }
 }
@@ -210,6 +211,7 @@ bool regler_ursache(int fehler, int art, bool an)
     case RR_F_FUELLZEIT: S.sonde_zwang = an ? RR_S_TROCKEN : -1; break;   // die Sonde meldet nie nass
     case RR_F_SONDE: S.m.sonde_tot = an; break;
     case RR_F_WASSERMANGEL: S.tank = an ? RR_S_TROCKEN : RR_S_NASS; break;
+    case RR_F_LECK: S.tank = an ? RR_S_NASS : RR_S_TROCKEN; break;
     case RR_F_KEINE_KENNLINIE: return or_einst_schreiben(RR_E_KENNLINIE_BELEGT, !an) == RR_OK;
     case RR_F_EINSTELLUNGEN:
         if (art == 0) S.ee_defekt = an;

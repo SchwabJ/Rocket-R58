@@ -1,18 +1,16 @@
 // Reiter „Einstellungen“ (früher „Mehr“, Konzept §3.1): oben die Pflegekarte, nur wenn etwas fällig ist (mit „Erledigt“),
-// darunter drei Gruppen wie im Entwurf A_app_einstellungen.png: Maschine (Temperaturen und Eco, Wasser und Bezug),
-// An der Maschine (Display, Licht, Töne, Mini-Display) und Erinnerungen, System (Verbindungen, Technik und Service,
+// darunter die Gruppen: Maschine (Zeitplan, Temperaturen und Eco, Wasser und Bezug, Geräte mit Displays, Mühle und Waagen,
+// Erinnerungen), System (Verbindungen, Technik und Service,
 // Sichern und Handbuch). Alles Technische liegt eine Ebene tiefer in „Technik und Service“.
 import { S, esc, setHTML, api, absichtSenden, laufendFuer, AUSSEHEN, darfSenden, ohneDisplay, abfrageTakt, zeitplanStand } from "../app.js";
-import { regelDa, ersatzDa, originalDa, lichtDa } from "../regel.js";
+import { regelDa, ersatzDa, lichtDa } from "../regel.js";
 import { DREH, SYMBOL, gruppenKopf } from "../ui.js";
 import { link } from "./gruppe.js";
-import { muehleLaden } from "../muehle.js";
-import { STAND, ENDE, waageLaden, waageJetzt, waageAus } from "../waage.js";
 import { einheit, druckEinheit } from "../einheiten.js";
 import { t as tr } from "../sprache.js";
 
 export default function seite() {
-  let el, timer, regeln = null, wartung = null, matter, muehle = null, waage = null;
+  let el, timer, regeln = null, wartung = null, matter;
 
   function pflege() {
     const f = (wartung?.wartungen || []).filter(x => x.verwertbar && x.faellig);
@@ -27,7 +25,7 @@ export default function seite() {
     const v = id => regeln?.[id], da = regelDa(), er = ersatzDa();
     const erin = [[tr("Rückspülen"), "wartung.rueckspuelen_bezuege"], [tr("Filter"), "wartung.filter_monate"], [tr("Entkalken"), "wartung.entkalken_monate"]]
       .filter(([, id]) => v(id)).map(([t]) => t);
-    const amGeraet = [(!ohneDisplay() || lichtDa()) && tr("Display"), er && S.rdef["licht.modus"] && tr("Licht"), er && S.rdef["summer.modus"] && tr("Töne"), er && S.rdef["mini.protokoll"] && tr("Mini-Display"), originalDa() && S.rdef["mini.an"] && tr("Kleines Display")].filter(Boolean);
+    const geraete = [(!ohneDisplay() || lichtDa()) && tr("Displays"), er && S.rdef["licht.modus"] && tr("Licht"), er && S.rdef["summer.modus"] && tr("Töne"), tr("Mühle"), da && tr("Waagen")].filter(Boolean);
     const verb = [matter && "Apple Home", tr("WLAN"), "MQTT", tr("System")].filter(Boolean);
     const name = id => AUSSEHEN[v(id)] || AUSSEHEN.A;
     return [
@@ -35,10 +33,8 @@ export default function seite() {
         S.rdef["anzeige.temperatur"] && link("#/region", tr("Region"), `${einheit()} · ${druckEinheit()}`, SYMBOL.welt)]),
       liste(tr("Maschine"), [darfSenden() && link("#/zeitplan", tr("Zeitplan"), zeitplanStand().text, SYMBOL.kalender),
         link("#/temperaturen", tr("Temperaturen und Eco"), darfSenden() ? tr("Soll, Aufheizen, Absenken, Standby") : tr("Soll"), SYMBOL.thermo),
-        da && darfSenden() && link("#/wasser", tr("Wasser und Bezug"), er ? tr("Füllen, Pumpe, Spülen") : tr("Füllen, Bezug, Pumpe"), SYMBOL.tropfen)]),
-      liste(tr("Gerät"), [amGeraet.length && link("#/an-der-maschine", tr("An der Maschine"), amGeraet.join(", "), SYMBOL.display),
-        link("#/muehle", tr("Mühle"), !muehle ? "" : !muehle.eingerichtet ? tr("nicht eingerichtet") : muehle.anzeige === 3 ? tr("antwortet nicht") : muehle.anzeige === 2 ? tr("An") : tr("Aus"), SYMBOL.muehle),
-        da && link("#/waage", tr("Waage"), waageJetzt()?.quelle === "platine" ? tr("eingebaut") : waage?.verbunden && waageAus() ? ENDE.aus : waage ? STAND[waage.zustand] || "" : "", SYMBOL.waage),
+        da && darfSenden() && link("#/wasser", tr("Wasser und Bezug"), er ? tr("Füllen, Pumpe, Spülen") : tr("Füllen, Bezug, Pumpe"), SYMBOL.tropfen),
+        link("#/an-der-maschine", tr("Geräte"), geraete.join(", "), SYMBOL.display),
         link("#/erinnerungen", tr("Erinnerungen"), regeln ? (erin.length ? erin.join(", ") : tr("keine eingestellt")) : "", SYMBOL.glocke)]),
       liste(tr("System"), [link("#/verbindungen", tr("Verbindungen"), verb.join(", "), SYMBOL.haus),
         link("#/technik-service", tr("Technik und Service"), da ? (darfSenden() ? tr("Sicherheit, Regler, Diagnose") : tr("Regler, Diagnose, Service")) : tr("Werte, Regeln, Admin"), SYMBOL.zahnrad),
@@ -53,8 +49,6 @@ export default function seite() {
   async function laden() {
     try { regeln = await api("/api/v1/regeln"); } catch { /* bleibt */ }
     try { wartung = await api("/api/v1/wartung"); } catch { /* bleibt */ }
-    muehle = await muehleLaden() || muehle;
-    if (regelDa()) waage = await waageLaden() || waage;
     zeichnen();
   }
 

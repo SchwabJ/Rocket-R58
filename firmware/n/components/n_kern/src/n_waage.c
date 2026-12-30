@@ -24,6 +24,7 @@
 #define RUNTER_FENSTER_MS 1100       // Gerade bis „Hebel runter“: länger überschätzt sie, weil das Nachtropfen abklingt
 #define RUNTER_LERN_MS 1500          // ging der Hebel früher runter, war vom Nachtropfen noch zu wenig zu sehen, um daraus zu lernen
 #define DANEBEN_G 5.0f               // größere Abweichung: Ausrutscher, bis sie sich wiederholt
+#define ERSATZ_MS 5000               // Brew Ratio: so lange fehlt die Waage, bis die Bezugszeit einspringt. Funkpausen dauern bis 1,5 s
 #define CG_MAX 1000000               // 10 kg: mehr ist kein Gewicht, sondern Unsinn
 
 static float grenze(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
@@ -482,8 +483,7 @@ static uint32_t stoppen(nwg_t *w, int64_t jetzt, const nwg_lage_t *l, nwg_stopp_
     w->stopp_fluss = f;
     w->stopp_t = jetzt;
     nach_beginn(w, jetzt, l->shot_ms);
-    if (weg == NWG_S_GEWICHT && l->wahl.schnell_ms && l->shot_ms < l->wahl.schnell_ms) w->erg.hinweis = NWG_H_ZU_SCHNELL;
-    return NWG_E_STOPP;
+    return NWG_E_STOPP;             // den Hinweis setzt empfehlung() am Ende des Bezugs, damit es genau einen gibt
 }
 
 // Ausgetropft? tropft: noch nicht, aber nur noch langsam
@@ -506,7 +506,40 @@ static bool ruhe(const nwg_t *w, int32_t *mittel, bool *tropft)
     return d <= STILL_CG && d >= -STILL_CG;
 }
 
-static uint32_t abschluss(nwg_t *w, bool still, bool tropft, int32_t mittel)
+// Empfehlung nach dem Bezug: genau eine, Reihenfolge Dosis vor Mahlgrad. Mehr Kaffeemehl macht den Bezug
+// langsamer, zwei Hinweise würden einander widersprechen.
+// Es zählt nur der Bezug mit gültigem Gewicht: Ohne Waage, mit verlorenem Nullwert, bei abgelehntem Stopp, beim
+// Rückspülen und bei „diesen Bezug von Hand beenden“ gibt es nichts. Spülen bekommt in n_waage_kern.c zusätzlich
+// keine Dosis mit auf den Weg.
+// Die Dosis steht vor dem Bezug fest und wird nicht währendessen gemessen, sie braucht deshalb keine Mittelung
+// über Stichproben. Das Bezugsgewicht in end_cg ist schon gemittelt (Ausgleichsgerade bis „Hebel runter“).
+static void empfehlung(nwg_t *w, const nwg_lage_t *l)
+{
+    nwg_erg_t *e = &w->erg;   // wie abschluss(): der Hinweis wird hier gesetzt
+    // Bei "ab erstem Tropfen" zaehlt takt_bezug() die Zielzeit ab dem ersten Tropfen. Der Hinweis muss vom
+    // selben Bezug ausgehen, sonst ist jeder Bezug mit Tropfenzeit zu langsam. e->tropf_ms ist Hebel bis Tropfen
+    const uint32_t bezug_ms = w->ab_tropfen && e->tropf_ms < e->shot_ms ? e->shot_ms - e->tropf_ms : e->shot_ms;
+    if (!e->gewogen || e->stopp == NWG_S_KEINER || w->grund == NWG_AUS_ABGELEHNT) return;
+    if (w->dosis_ist_dg && w->dosis_soll_dg) {   // mehr oder weniger Kaffeemehl
+        const int ist = w->dosis_ist_dg, soll = w->dosis_soll_dg, diff = ist > soll ? ist - soll : soll - ist;
+        // Ohne Division, hier mit den 3 % ab Werk: 3 % von 18,0 g (180 Zehntelgramm) sind 5,4, rundet auf 5 = 2,8 %. Gerechnet wird
+        // als Vergleich, damit „ab 3 %“ auch ab 3 % ist
+        const bool dgross = diff >= DOSIS_ABWEICH_DG, pgross = diff * 100 >= soll * w->empf_dosis_prozent;
+        if (dgross && pgross) {
+            e->hinweis = ist > soll ? NWG_H_WENIG_KAFFEE : NWG_H_MEHR_KAFFEE;
+            return;
+        }
+    }
+    if (!l->automatik) return;   // „diesen Bezug von Hand beenden“: Die Zeit kam vom Menschen, sie sagt nichts
+    if (e->stopp == NWG_S_GEWICHT) {
+        if (w->ziel_ms && bezug_ms * 100 > w->ziel_ms * (100 + w->empf_zeit_prozent)) e->hinweis = NWG_H_ZU_LANGSAM;
+        else if (w->schnell_ms && bezug_ms < w->schnell_ms) e->hinweis = NWG_H_ZU_SCHNELL;   // Bestandsregel, unverändert
+    }
+    // "Nach Zeit beendet und mehr als 10 % fehlen" steht in abschluss(): Von hier aus koennte der Zweig nur
+    // dasselbe schreiben, was dort schon steht. Dort bleibt er stehen, weil er zusaetzlich ohne Automatik gilt
+}
+
+static uint32_t abschluss(nwg_t *w, const nwg_lage_t *l, bool still, bool tropft, int32_t mittel)
 {
     nwg_erg_t *e = &w->erg;
     still = still && !w->gesprungen;
@@ -536,6 +569,8 @@ static uint32_t abschluss(nwg_t *w, bool still, bool tropft, int32_t mittel)
         if (e->stopp != NWG_S_GEWICHT && w->ziel_cg > 0 && e->gewogen && e->end_cg < w->ziel_cg / 10 * 9) e->hinweis = NWG_H_ZU_LANGSAM;
         if ((still || tropft || genug) && e->gewogen && w->lernbar && !e->ungenau && w->lernen_an) lernen(w);
     }
+    empfehlung(w, l);
+    if (w->ohne_empfehlung) e->hinweis = NWG_H_KEINER;   // eine Stelle für alle Hinweise, auch den nach Zeit oben
     w->offen = false;
     return NWG_E_FERTIG;
 }
@@ -549,6 +584,14 @@ static uint32_t takt_bezug(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
         return 0;
     }
     w->ziel_cg = q->ziel_cg;         // darf im Bezug verstellt werden
+    w->dosis_ist_dg = q->dosis_ist_dg;    // alles nur für die Empfehlung nach dem Bezug
+    w->dosis_soll_dg = q->dosis_soll_dg;
+    w->ziel_ms = q->ziel_ms;
+    w->schnell_ms = q->schnell_ms;
+    w->ab_tropfen = q->ab_tropfen;
+    w->ohne_empfehlung = q->ohne_empfehlung;
+    w->empf_dosis_prozent = q->empf_dosis_prozent ? q->empf_dosis_prozent : DOSIS_ABWEICH_PROZENT;
+    w->empf_zeit_prozent = q->empf_zeit_prozent ? q->empf_zeit_prozent : ZEIT_ZU_LANGSAM_PROZENT;
     if (l->pumpe && !w->pumpe_vor) w->n = 0;   // nach der Pause des Vorbrühens neu messen
     const bool durch = l->pumpe && w->pumpe_vor;
     w->pumpe_vor = l->pumpe;
@@ -560,8 +603,10 @@ static uint32_t takt_bezug(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
     w->rest_ms = 0;
 
     if (l->automatik && !w->zeit_aus && q->art != NWG_ART_AUS) {   // zuerst die Zeit, sie wirkt auch ohne Waage
-        const bool zeit = q->art == NWG_ART_ZEIT || q->art == NWG_ART_ZUERST;
-        const int64_t um = !q->ab_tropfen ? (int64_t)l->shot_ms : w->tropf_t ? jetzt - w->tropf_t : 0;
+        const bool weg = w->grund == NWG_AUS_WAAGE_WEG && !w->null_weg ? !juenger(w, jetzt, ERSATZ_MS) : w->grund != NWG_AUS_KEINER;
+        const bool ersatz = q->zeit_ersatz && weg;
+        const bool zeit = q->art == NWG_ART_ZEIT || q->art == NWG_ART_ZUERST || ersatz;
+        const int64_t um = !q->ab_tropfen || (ersatz && !w->tropf_t) ? (int64_t)l->shot_ms : w->tropf_t ? jetzt - w->tropf_t : 0;
         const nwg_stopp_t s = zeit && q->ziel_ms && um >= q->ziel_ms                        ? NWG_S_ZEIT
                               : q->grenze_ms && jetzt - w->hebel_t >= (int64_t)q->grenze_ms ? NWG_S_GRENZE
                                                                                            : NWG_S_KEINER;
@@ -606,7 +651,7 @@ uint32_t nwg_takt(nwg_t *w, int64_t jetzt, const nwg_lage_t *l)
             const bool ende = w->runter_t && (w->wert_t > w->runter_t + RUNTER_VOR_MS || jetzt - w->runter_t >= RUNTER_VOR_MS + RUNTER_WARTE_MS);
             const int64_t seit = jetzt - w->nach_seit;
             tropft = tropft && seit >= TROPF_AB_MS;
-            if (still || tropft || ende || w->gesprungen || wieder || seit >= NACH_MAX_MS) return abschluss(w, still, tropft, mittel);
+            if (still || tropft || ende || w->gesprungen || wieder || seit >= NACH_MAX_MS) return abschluss(w, l, still, tropft, mittel);
         }
         if (!wieder) {
             if (!w->offen && w->war_unten && w->hebel_unten) w->phase = NWG_RUHE;

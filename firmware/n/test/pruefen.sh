@@ -221,7 +221,7 @@ teil() {
         # 38. Verbindung zur Funkwaage über echte Sockets gegen die nachgemachte Waage: geteilte und riesige Nachrichten, Unsinn, Neustart,
         #     Stille, Abbruch (n_waage_ws.c, main/waage_tcp.c)
         waage_ws)
-            uebersetzer standard "$HIER/waage_ws_test.c" "$HIER/../main/waage_tcp.c" "$TMP/obj/standard/n_waage_ws.o" "$TMP/obj/standard/n_waage.o" -lm -o "$TMP/waage_ws_test"
+            uebersetzer standard "$HIER/waage_ws_test.c" "$HIER/../main/waage_tcp.c" "$TMP/obj/standard/n_waage_ws.o" "$TMP/obj/standard/n_waage.o" "$TMP/obj/standard/n_waage_zwei.o" -lm -o "$TMP/waage_ws_test"
             "$TMP/waage_ws_test" "$WURZEL/werkzeuge/simulator/waage.py" ;;
         # 40. Funkwaage im Direktfunk: Kopplung, Lücken, Neustart, Befehle, Unsinn (n_waage_now.c)
         # 41. Zweite Waage: wann verbunden, ruhiges Gewicht, Siebträger abziehen, der Hebel schaltet sie nie (n_waage_zwei.c)

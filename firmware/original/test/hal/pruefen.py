@@ -2066,6 +2066,141 @@ def t_sonde_kern(b):
     return p
 
 
+# ---------------------------------------------------------------- Tanksonde und Lecksensor an Chip 25: dieselbe Schaltung ein zweites Mal
+def mit_tank(b, rw, tank, k=None, vorlauf=0, **t):
+    """Beide Sonden angeschlossen (k: Bauteile der Kesselstufe, t: der zweiten), Lecksensor an, der Kern im Standby"""
+    c = in_standby(b)
+    kessel, zweite = Kreis(c, rw, **(k or {})), Kreis(c, tank, kanal=3, **t)
+    c.sende(einst(einst_nr('LECK_AN'), 1, 9), 100000)
+    c.laufe(200 + vorlauf)
+    return c, kessel, zweite
+
+
+def verlauf2(b, c, ms, schritt=10):
+    """Wie verlauf(), für Kessel und Tank"""
+    aus = [], []
+    for _ in range(ms // schritt):
+        c.laufe(schritt)
+        for i in (0, 1):
+            w = c.ram[b.sym['_or_ein'] + 8 + i]
+            if not aus[i] or aus[i][-1] != w:
+                aus[i].append(w)
+    return aus
+
+
+def art(rw):
+    return NASS if rw else TROCKEN
+
+
+TANKFEHLER = FEHLER + (('R11 offen', dict(r8=None)), ('C5 kurz', dict(c5_kurz=True)))
+
+
+def t_tank_werte(b):
+    """Beide Sonden zugleich in allen Kombinationen richtig, auch wenn C8 und C6 verschieden groß sind"""
+    p = P()
+    for k, t in ((dict(), dict()), (dict(), dict(c6=82e-9)), (dict(), dict(c6=120e-9)), (dict(c6=82e-9), dict(c6=100e-9)), (dict(c5=10e-9, c6=10e-9), dict(c5=10e-9, c6=10e-9)),
+                 (dict(), dict(r6=470e3)), (dict(r6=330e3), dict())):
+        for rw in (None, 15e3):
+            for tank in (None, 2e3, 85e3):
+                c, _, _ = mit_tank(b, rw, tank, k, 1800, **t)
+                v = verlauf2(b, c, 1600)
+                p(v == ([art(rw)], [art(tank)]), 'Kessel %s %s, Tank %s %s: %s' % (rw, k, tank, t, v))
+                p.sauber(c)
+    return p
+
+
+def t_tank_defekt(b):
+    """Fehler am Tankeingang: Er wird „unbekannt“, nie „nass“ ohne Wasser und nie „trocken“ mit Wasser. Der Kessel merkt nichts davon"""
+    p = P()
+    for text, t in TANKFEHLER:
+        for rw in (None, 15e3):
+            for tank, falsch in ((None, NASS), (15e3, TROCKEN)):
+                if (text, tank) in (('R11 offen', 15e3), ('C5 kurz', None)):
+                    continue                               # nur in der anderen Lage ein Fehler
+                c, _, _ = mit_tank(b, rw, tank, None, 1200, **t)
+                v = verlauf2(b, c, 2500)
+                p(v[0] == [art(rw)], '%s, Kessel %s, Tank %s: Kessel %s' % (text, rw, tank, v[0]))
+                p(falsch not in v[1], '%s, Kessel %s, Tank %s: Tank %s' % (text, rw, tank, v[1]))
+                if text not in ('C6 zehnfach', 'C6 fünffach'):
+                    p(v[1] == [UNBEKANNT], '%s, Kessel %s, Tank %s wird nicht erkannt: %s' % (text, rw, tank, v[1]))
+                p.sauber(c)
+    return p
+
+
+def t_tank_kessel(b):
+    """Der Kessel bleibt so schnell und so sicher wie allein, gleich was am Tankeingang hängt, auch mit großem C6 dicht an seiner Frist"""
+    p = P()
+    lagen = [('offen', None, {}), ('nass', 15e3, {})] + [(text, None, t) for text, t in TANKFEHLER]
+    for text, tank, t in lagen:
+        for versatz in (0, 270):
+            c, k, _ = mit_tank(b, 15e3, tank, None, 1200 + versatz, **t)
+            k.setze(rw=None)
+            v = verlauf(b, c, 1200)
+            p(v in ([NASS, TROCKEN], [NASS, UNBEKANNT, TROCKEN], [TROCKEN]), '%s, Wasser weg nach %d ms: %s' % (text, versatz, v))
+            c.laufe(versatz)
+            k.setze(rw=15e3)
+            v = verlauf(b, c, 1000)
+            p(v in ([TROCKEN, NASS], [TROCKEN, UNBEKANNT, NASS], [NASS]), '%s, Wasser da nach %d ms: %s' % (text, versatz, v))
+        for rw in (None, 15e3):
+            c, _, _ = mit_tank(b, rw, tank, dict(c6=220e-9), 1800, **t)
+            v = verlauf(b, c, 4000)
+            p(v == [art(rw)], '%s, C6 220 nF, Sonde %s: %s' % (text, rw, v))
+    return p
+
+
+def t_tank_wechsel(b):
+    """Wasser an der zweiten Sonde kommt und geht: binnen 1,5 s gemeldet, dazwischen höchstens „unbekannt“"""
+    p = P()
+    for rw in (None, 15e3):
+        for versatz in (0, 130, 270, 410):
+            c, _, z = mit_tank(b, rw, None, None, 1500 + versatz)
+            for neu, alt in ((15e3, TROCKEN), (None, NASS)):
+                z.setze(rw=neu)
+                v = verlauf2(b, c, 1500)
+                p(v[0] == [art(rw)], 'Kessel %s: %s' % (rw, v[0]))
+                p(v[1] in ([alt, art(neu)], [alt, UNBEKANNT, art(neu)], [art(neu)]), 'Tank %s nach %d ms: %s' % (neu, versatz, v[1]))
+                c.laufe(versatz)
+    return p
+
+
+def t_tank_aus(b):
+    """Lecksensor aus bei Festwasser: Chip 25 wird nie gewandelt und bleibt „unbekannt“, der Kessel misst wie ohne die zweite Stufe"""
+    p = P()
+    for rw in (None, 15e3):
+        c, _ = mit_sonde(b, rw)
+        gelesen = []
+        c.analog[3] = lambda: gelesen.append(1) or 0
+        v = verlauf2(b, c, 2500)
+        p(not gelesen and v[1] == [UNBEKANNT] and v[0][-1] == art(rw), 'Sonde %s: %s, %d mal gelesen' % (rw, v, len(gelesen)))
+    return p
+
+
+def t_tank_kern(b):
+    """Vom Wasser an der Sonde bis zu F14: verriegelt, alle Lasten aus, quittierbar erst trocken"""
+    p, c = P(), in_standby(b)
+    Kreis(c, 15e3)
+    z = Kreis(c, None, kanal=3)
+    c.sende(einst(einst_nr('LECK_AN'), 1, 9), 100000)
+    kennlinie(c, 93)
+    c.sende(befehl(1, 0, 50))
+    c.laufe(5000)
+    p(b.lasten(c.pegel), 'Vorbereitung: nichts an, STATUS %s' % status(c))
+    z.setze(rw=15e3)
+    c.laufe(6000)
+    s = status(c)
+    p(s['fest'] >> 14 & 1 and not b.lasten(c.pegel), 'kein F14: STATUS %s' % s)
+    c.sende(befehl(QUITTIEREN, 14, 51))
+    c.laufe(300)
+    p(status(c)['fest'] >> 14 & 1, 'nass quittiert')
+    z.setze(rw=None)
+    c.laufe(2500)
+    c.sende(befehl(QUITTIEREN, 14, 52))
+    c.laufe(300)
+    p(not status(c)['fest'] >> 14 & 1 and not b.lasten(c.pegel), 'trocken nicht quittierbar: %s' % status(c))
+    p.sauber(c)
+    return p
+
+
 
 
 # ---------------------------------------------------------------- Abwandlung: alles gemessen (nur zum Prüfen der gesperrten Teile)
@@ -2730,6 +2865,7 @@ GEGENPROBEN = {
     'UART_LEER': t_neustart_leert, 'EINTRITT': t_eintritt, 'ISR_TIE': t_fallen, 'TRIMM_NV': t_fremder_trimmwert, 'EINSPRUNG': t_einsprung,
     'MINI_FREI': t_mini, 'MINI_FRUEH': t_mini, 'ADC_KONTROLLE': t_adc, 'EEPROM_FEHLER': t_eeprom_mgstat, 'EEPROM_RUECKLESEN': t_eeprom_kippt,
     'SONDE_HOCH': t_sonde_faellt_aus, 'SONDE_TIEF': t_sonde_defekt, 'SONDE_TAKT': t_sonde_takt_steht, 'SONDE_ADC': t_sonde_adc, 'SONDE_REGISTER': t_sonde_register,
+    'TANK_TIEF': t_tank_defekt, 'TANK_HOCH': t_tank_defekt, 'TANK_START': t_tank_defekt, 'TANK_FRIST': t_tank_kessel,
     'UEBERGABE': t_uebergabe_falsch, 'TEILER_ZUERST': t_korrektur, 'KORREKTUR_GRENZE': t_korrektur, 'RUECKFALL': t_rueckfall_regeln, 'RUECKFALL_NVM': t_rueckfall_regeln,
     'UHR_KLEMMT': t_uhr_klemmt, 'UHR_FREIMACHEN': t_uhr_reset,
 }
@@ -2789,7 +2925,7 @@ def main():
         auftraege = [a for a in auftraege if a[1] in nur]
     # Lange zuerst, damit am Ende nicht ein Prozess allein rechnet
     lang = {'erfunden_low': 0, 't_eeprom': 1, 't_flash_laufend': 2, 'PRUEFSUMME': 3, 't_ruhe': 1, 't_sonde_kern': 0, 't_sonde_werte': 0, 't_sonde_defekt': 0, 't_sonde_kriechstrom': 0,
-            't_sonde_faellt_aus': 0, 'SONDE_HOCH': 0, 'SONDE_TIEF': 0}
+            't_sonde_faellt_aus': 0, 'SONDE_HOCH': 0, 'SONDE_TIEF': 0, 't_tank_kessel': 0, 't_tank_werte': 0, 't_tank_defekt': 0, 'TANK_TIEF': 0, 'TANK_HOCH': 0, 'TANK_START': 0, 'TANK_FRIST': 0}
     auftraege.sort(key=lambda a: lang.get(a[1], 9))
     zahl, masse, zeiten = {}, {}, []
     with multiprocessing.get_context('fork').Pool(int(os.environ.get('OR_PROZESSE', 2))) as pool:

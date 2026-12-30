@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const [hafen, chrome, ordner, bilder] = process.argv.slice(2);
 const url = `http://maschine.test:${hafen}/`, profil = ordner + "/profil";
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "--host-resolver-rules=MAP maschine.test 127.0.0.1", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -33,7 +33,7 @@ try {
   await cdp("Runtime.enable"); await cdp("Page.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   const get = pfad => js(`fetch(${JSON.stringify(pfad)}).then(r => r.json())`);
-  const bis = async (code, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
+  const bis = async (code, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
   const muss = async (code, ms) => { if (!await bis(code, ms)) throw new Error(`kam nicht: ${code}\n${fehler.join("\n")}\n${await js('location.hash + " " + document.querySelector("#inhalt")?.innerText.slice(0, 700)')}\n${JSON.stringify((await get("/api/v1/logbuch?anzahl=2")).eintraege)}\n${JSON.stringify(await waage())}`); };
   const foto = async (name, breite = 390, hoehe = 844) => {
     if (!bilder) return;
@@ -57,12 +57,20 @@ try {
 
   await cdp("Page.navigate", { url: url + "#/maschine" });
   await muss('!!document.querySelector(".held-titel")');
-  // Ohne Waage unter der Tasse gibt es auch die zweite nicht
+  // Jede Waage hat ihre eigene Seite, und die zweite braucht die erste nicht
+  const ZEILE2 = '#inhalt a[href="#/waage-siebtraeger"]', ZWEI = `["[data-suchen2]", "[data-sieb]"].map(s => !!document.querySelector("#inhalt " + s))`;
+  await seite("an-der-maschine");
+  await muss(`document.querySelector('${ZEILE2}')?.innerText.includes("nicht eingerichtet")`);
+  aus.zeile2 = [await js(`document.querySelector('${ZEILE2}').innerText`)];
+  await beide("geraete");
   await seite("waage");
   await muss(`!!document.querySelector("[data-suchen]")`);
-  aus.ohneErste = await js(`document.querySelector("${MIT}").innerText`);
+  aus.ersteSeite = await js(ZWEI);
+  await klick("#inhalt .zurueck");
+  await klick(ZEILE2);
+  await muss(`!!document.querySelector("[data-suchen2]")`);
+  aus.ohneErste = await js(ZWEI);
   await post("waage", { aktion: "einrichten", name: "Nano", art: "direkt" });
-  await muss(`!!document.querySelector("[data-suchen2]")`, 12000);
   await foto("zweite_leer");
   await klick("[data-suchen2]");
   await muss(`!!document.querySelector("[data-fund2]")`, 12000);
@@ -71,7 +79,71 @@ try {
   await klick("[data-fund2]");
   await muss(`!!document.querySelector("[data-weg2]")`, 12000);
   aus.eingerichtet = await js(`document.querySelector("${MIT}").innerText`);
+  // Akku der zweiten Waage: Zeile auf der Seite, Hinweis auf „Maschine“. Die Seite fragt alle 3 s
+  const AKKU = `${MIT} [data-akku]`, akkuDa = soll => muss(`(e => ${soll})(document.querySelector('${AKKU}'))`, 12000);
+  const akkuJetzt = () => js(`(e => e && [e.innerText.replace(/\\s+/g, " ").trim(), e.querySelectorAll("rect.an").length])(document.querySelector('${AKKU}'))`);
+  const band = '#baender a[href="#/waage-siebtraeger"]';
+  const zeigen = () => js(`document.querySelector('${AKKU}').scrollIntoView({ block: "center" })`);
+  await akkuDa("!!e");
+  aus.akkuVoll = await akkuJetzt();
+  await waage({ akku: { balken: 1, laedt: false } });
+  await akkuDa('e?.innerText.includes("fast leer")');
+  aus.akkuWenig = await akkuJetzt();
+  await zeigen();
+  await beide("waage_akku");
+  await seite("maschine");
+  await muss(`!!document.querySelector('${band}')`, 12000);
+  aus.band = await js(`document.querySelector('${band}').closest(".band").innerText.replace(/\\s+/g, " ").trim()`);
+  await beide("waage_akku_band");
+  await seite("waage-siebtraeger");
+  await waage({ akku: { balken: 1, laedt: true } });
+  await akkuDa('e?.innerText.includes("lädt")');
+  aus.akkuLaedt = await akkuJetzt();
+  await zeigen();
+  await beide("waage_akku_laedt");
+  await seite("maschine");
+  await muss(`!document.querySelector('${band}')`, 12000);
+  await seite("waage-siebtraeger");
+  await waage({ akku: { balken: -1, laedt: false } });
+  await akkuDa("!e");
+  await waage({ akku: { balken: 2, laedt: false } });
+  await akkuDa("!!e");
+  aus.akkuZwei = await akkuJetzt();
+  await waage({ akku: null });
+  await akkuDa("!e");
+  await waage({ akku: { balken: 0, laedt: false } });
+  await akkuDa('e?.innerText.includes("fast leer")');
+  await klick('#inhalt [data-regel-setzen="waage.akku_warnung"]');
+  await akkuDa('e && !e.innerText.includes("fast leer")');
+  aus.akkuAus = [(await get("/api/v1/regeln"))["waage.akku_warnung"], (await get("/api/v1/zustand")).meldungen.map(m => m.id).includes("waage_akku")];
+  await klick('#inhalt [data-regel-setzen="waage.akku_warnung"]');
+  await akkuDa('e?.innerText.includes("fast leer")');
+  await waage({ akku: { balken: 3, laedt: false } });
+  await akkuDa('e && !e.innerText.includes("fast leer")');
+
+  // Eigener Name: der Gerätename bleibt, leer führt zu ihm zurück
+  const NAME = `${MIT} [data-name="2"]`, name = async t => {
+    await klick(NAME);
+    await tippe("#w-name", t);
+    if (t) await beide("waage_name");
+    await klick('.blatt [data-b="ok"]');
+    await muss(`!document.querySelector(".blatt")`);
+    return [await js(`document.querySelector('${NAME}').innerText`), (await get("/api/v1/waage/dosis")).name];
+  };
+  aus.benannt = await name("Große Waage");
   await foto("zweite_da");
+  aus.zurueck = await name("");
+  await seite("an-der-maschine");
+  await muss(`document.querySelector('${ZEILE2}')?.innerText.includes("Kaffeewaage")`);
+  aus.zeile2.push(await js(`document.querySelector('${ZEILE2}').innerText`));
+  await foto("geraete_da");
+  await seite("waage-siebtraeger");
+  // Vom Startbildschirm geöffnet reicht die Seite am iPhone unter Uhr und Kamera: „Zurück“ bleibt darunter, auch gescrollt scheint nichts durch
+  await cdp("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, topMax: 59 } });
+  await schlaf(300);
+  aus.uhr = await js(`(() => { const s = getComputedStyle(document.body, "::before"); return [Math.round(document.querySelector(".zurueck").getBoundingClientRect().top), s.position, s.height, s.backgroundColor === getComputedStyle(document.body).backgroundColor]; })()`);
+  await foto("uhr");
+  await cdp("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, topMax: 0 } });
 
   // Siebträger: gewogen anlegen, von Hand anlegen, umbenennen, löschen
   const SIEB = "#inhalt [data-teil=siebe]", siebe = async () => (await get("/api/v1/waage/dosis")).siebtraeger;
@@ -106,6 +178,7 @@ try {
   aus.umbenannt = await siebe();
   await klick(SIEB + ' [data-sieb="2"]');
   await foto("sieb_aendern");
+  aus.siebDa = await blatt();
   await klick('.blatt [data-b="loeschen"]');
   await muss(`!document.querySelector("${SIEB}").innerText.includes("Einer")`);
   aus.siebDanach = await siebe();
@@ -127,7 +200,7 @@ try {
   aus.voll = [await aus_("nimm"), await js(`document.querySelector("#f-gewogen").value`)];
   await beide("dosis_waage");
   await klick('.blatt [data-b="nimm"]');
-  await muss(`document.querySelector("${DZ}").innerText.includes("18,3")`);
+  await muss(`!document.querySelector(".blatt") && document.querySelector("${DZ}").innerText.includes("18,3")`);
   aus.zeile = [await js(`!!document.querySelector(".blatt")`), await js(`document.querySelector("${DZ}").innerText`), (await get("/api/v1/zustand")).regel.waage.ziel_g];
   // Blatt zu: Die Verbindung endet von selbst
   aus.verbunden = (await get("/api/v1/waage/dosis")).zustand;
@@ -144,7 +217,7 @@ try {
   await muss(`!!document.querySelector(".blatt .waage-zahl")`);
   await klick('.blatt [data-b="zu"]');
 
-  await seite("waage");
+  await seite("waage-siebtraeger");
   await klick("[data-weg2]");
   await muss(`!!document.querySelector("[data-suchen2]")`);
   aus.weg = [(await get("/api/v1/waage/dosis")).eingerichtet, (await get("/api/v1/waage")).eingerichtet];

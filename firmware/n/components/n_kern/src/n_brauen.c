@@ -6,8 +6,8 @@
 
 #define LEER_MIN_CG 5000              // leichter ist kein Siebträger
 #define LEER_MAX_CG 200000
-#define GLEICH_CG 500                 // Wasser und Kaffeereste am leeren Siebträger
-#define DERSELBE_CG 1000              // beim Merken: Das ist er, nicht ein zweiter
+#define GLEICH_CG 450                 // Wasser und Kaffeereste am leeren Siebträger. Ab 5 g ist es ein anderer
+#define DEUTLICH_CG 300               // um so viel muss ein gefüllter besser passen als der nächste
 #define KAFFEE_CG 200                 // darunter ist noch nichts gemahlen
 #define ANDERS_CG 15                  // weniger ist Zappeln der letzten Stelle
 #define NEGATIV_CG 2000               // so viel unter Null: Beim Nullen stand etwas darauf
@@ -67,7 +67,7 @@ bool nbr_leer_merken(nbr_siebe_t *l, uint8_t wunsch, int32_t cg, const char *nam
 {
     int i = nbr_sieb(l, wunsch);
     for (int k = 0; i < 0 && k < l->n; k++)
-        if (abs(cg - l->s[k].leer_cg) <= DERSELBE_CG) i = k;
+        if (abs(cg - l->s[k].leer_cg) <= GLEICH_CG) i = k;
     char t[NBR_NAME];
     if (i >= 0) return nbr_sieb_setzen(l, l->s[i].id, strcpy(t, l->s[i].name), cg) != 0;
     if (l->n) snprintf(t, sizeof t, "%s %d", name, l->n + 1);
@@ -89,20 +89,23 @@ bool nbr_passt(int32_t netto_cg, uint16_t soll_dg)
     return soll_dg ? labs((long)netto_cg - 10L * soll_dg) <= 3L * soll_dg : netto_cg >= 500 && netto_cg <= 4000;
 }
 
+// Ein gefüllter kann so viel wiegen wie ein anderer leer. Dann gilt, was genauer passt, bei Gleichstand das Rezept, sonst leer
 nbr_deutung_t nbr_deuten(const nbr_siebe_t *l, uint8_t wunsch, int32_t cg, uint16_t soll_dg)
 {
     const int w = nbr_sieb(l, wunsch), soll = soll_dg ? 10 * soll_dg : 1800;
-    if (w >= 0 && nbr_passt(cg - l->s[w].leer_cg, soll_dg)) return (nbr_deutung_t){NBR_D_VOLL, (int8_t)w};
-    int leer = -1, voll = -1, n = 0;
+    int leer = -1, voll = -1, daneben = 0, fehlt = 0, zweiter = INT32_MAX;     // so weit neben leer, neben gefüllt, neben dem nächsten
     for (int i = 0; i < l->n; i++) {
         const int32_t mehr = cg - l->s[i].leer_cg;
-        if (abs(mehr) <= GLEICH_CG && (leer < 0 || abs(mehr) < abs(cg - l->s[leer].leer_cg))) leer = i;
+        if (abs(mehr) <= GLEICH_CG && (leer < 0 || abs(mehr) < daneben)) leer = i, daneben = abs(mehr);
         if (!nbr_passt(mehr, soll_dg)) continue;
-        n++;
-        if (voll < 0 || abs(mehr - soll) < abs(cg - l->s[voll].leer_cg - soll)) voll = i;
+        const int f = abs(mehr - soll);
+        if (voll < 0 || i == w || (voll != w && f < fehlt)) {
+            if (voll >= 0) zweiter = fehlt;
+            voll = i, fehlt = f;
+        } else if (f < zweiter) zweiter = f;
     }
-    if (leer >= 0) return (nbr_deutung_t){NBR_D_LEER, (int8_t)leer};
-    if (n) return (nbr_deutung_t){n == 1 ? NBR_D_VOLL : NBR_D_OFFEN, (int8_t)voll};
+    if (leer >= 0 && (voll < 0 || daneben < fehlt || (daneben == fehlt && voll != w))) return (nbr_deutung_t){NBR_D_LEER, (int8_t)leer};
+    if (voll >= 0) return (nbr_deutung_t){voll == w || zweiter - fehlt >= DEUTLICH_CG ? NBR_D_VOLL : NBR_D_OFFEN, (int8_t)voll};
     return (nbr_deutung_t){NBR_D_UNBEKANNT, -1};
 }
 
@@ -135,18 +138,51 @@ int nbr_ende(nbr_t *b)
     return NBR_T_AUS;
 }
 
-void nbr_weiter(nbr_t *b, int64_t ms)
+// Beim Wiegen bleibt es, wie es war: Gefüllt aufgestellt braucht keine Mühle, nach dem Mahlen kann noch etwas fehlen.
+// Auch nach dem Abnehmen läuft sie noch nach, so lange nachlauf_ms es eingestellt ist. Hebel, „Weiter“ und Abbrechen beenden es sofort
+bool nbr_mahlt(const nbr_t *b, bool bisher, int64_t ms, int32_t nachlauf_ms)
 {
-    if (b->stand == NBR_FEHLT) stand(b, NBR_HEBEL, ms);
+    if (b->stand == NBR_HEBEL) return bisher && !b->fest && ms - b->schritt_ms < nachlauf_ms;
+    if (b->stand == NBR_WIEGEN) return bisher || b->zu < 0;
+    return b->stand == NBR_MAHLEN || b->stand == NBR_FEHLT;
 }
 
+bool nbr_frei(const nbr_t *b)
+{
+    if (b->stand == NBR_WIEGEN) return b->zu && !b->gewogen;     // solange noch etwas dazukommt, soll nichts flackern
+    return b->stand && b->stand != NBR_HEBEL;
+}
+
+void nbr_weiter(nbr_t *b, int64_t ms)
+{
+    if (!nbr_frei(b)) return;
+    b->gewogen = false;
+    b->fest = true;
+    stand(b, NBR_HEBEL, ms);
+}
+
+int nbr_hand(nbr_t *b, uint16_t soll_dg, int schritt, int64_t ms)
+{
+    if (!nbr_frei(b)) return 0;
+    const int32_t cg = (b->hand ? b->dosis_cg : soll_dg ? 10 * soll_dg : 1800) + 10 * schritt;
+    b->schritt_ms = ms;
+    if (!nbr_passt(cg, soll_dg)) return 0;
+    b->hand = true;
+    b->dosis_cg = cg;
+    return NBR_T_DOSIS;
+}
+
+// Die Dosis gilt sofort, die große Zahl bleibt aber, bis er abgenommen ist: So lässt sich noch etwas dazugeben oder herausnehmen
 static int uebernehmen(nbr_t *b, int64_t ms)
 {
-    stand(b, NBR_HEBEL, ms);
+    // Unbekannt, und leer gewogen kam genau der Kaffee dazu: Dann war er leer. Beim nächsten Mal wird er auch gefüllt erkannt
+    const int tun = b->sieb < 0 && !b->gewogen ? NBR_T_DOSIS | NBR_T_MERKEN : NBR_T_DOSIS;
+    stand(b, NBR_WIEGEN, ms);
     b->schritt_ms = ms;
     b->gewogen = true;
+    b->hand = false;
     b->dosis_cg = b->netto_cg;
-    return NBR_T_DOSIS;
+    return tun;
 }
 
 static int aufgelegt(nbr_t *b, const nbr_ein_t *e, int32_t cg)
@@ -169,15 +205,17 @@ int nbr_takt(nbr_t *b, const nbr_ein_t *e)
 {
     if (!b->stand) return 0;
     if (e->hebel || !e->bereit || e->ms - b->schritt_ms >= NBR_ENDE_MS) return nbr_ende(b);
+    if (b->fest) return 0;
     int tun = 0;
     const bool aus = e->w.lage == NWZ_S_AUS;
     if (aus) b->null_cg = 0;          // beim Einschalten nullt sie sich
-    if (b->stand != NBR_HEBEL && e->ms - b->an_ms >= AN_MS && (aus || (b->stand == NBR_WAAGE && b->an_ms < b->schritt_ms))) {
+    const bool fertig = b->stand == NBR_HEBEL || (b->stand == NBR_WIEGEN && b->gewogen);     // dann bleibt sie aus, wenn sie sich abschaltet
+    if (!fertig && e->ms - b->an_ms >= AN_MS && (aus || (b->stand == NBR_WAAGE && b->an_ms < b->schritt_ms))) {
         b->an_ms = e->ms;
         tun |= NBR_T_AN;
     }
     if (!e->w.wert) {
-        if (b->stand == NBR_WIEGEN) stand(b, NBR_MAHLEN, e->ms);
+        if (b->stand == NBR_WIEGEN) stand(b, fertig ? NBR_HEBEL : NBR_MAHLEN, e->ms);
         if (b->stand != NBR_HEBEL && (e->w.lage == NWZ_S_KEINE || e->ms - b->da_ms >= NBR_FEHLT_MS)) stand(b, NBR_FEHLT, e->ms);
         return tun;
     }
@@ -198,16 +236,19 @@ int nbr_takt(nbr_t *b, const nbr_ein_t *e)
         b->netto_cg = cg - b->leer_cg;
         return tun | uebernehmen(b, e->ms);
     }
+    if (b->stand == NBR_HEBEL && steht && (b->gewogen || b->netto_cg >= KAFFEE_CG)) stand(b, NBR_WIEGEN, e->ms);   // wieder aufgelegt
     if (b->stand == NBR_WIEGEN) {
-        if (!steht || (e->w.ruhig && b->netto_cg < KAFFEE_CG)) {
+        if (!steht) {
+            stand(b, b->gewogen ? NBR_HEBEL : NBR_MAHLEN, e->ms);
+        } else if (e->w.ruhig && b->netto_cg < KAFFEE_CG) {
+            b->gewogen = false;           // ausgeleert
             stand(b, NBR_MAHLEN, e->ms);
         } else if (e->w.ruhig && nbr_passt(b->netto_cg, e->soll_dg)) {
-            tun |= uebernehmen(b, e->ms);
+            b->zu = 0;
+            if (!b->gewogen || abs(b->netto_cg - b->dosis_cg) > ANDERS_CG) tun |= uebernehmen(b, e->ms);
         } else {
             b->zu = !e->w.ruhig ? 0 : b->netto_cg < (e->soll_dg ? 10 * e->soll_dg : 1800) ? -1 : 1;
         }
-    } else if (b->stand == NBR_HEBEL && steht && e->w.ruhig && nbr_passt(b->netto_cg, e->soll_dg) && abs(b->netto_cg - b->dosis_cg) > ANDERS_CG) {
-        tun |= uebernehmen(b, e->ms); // noch etwas dazu oder weg
     }
     return tun;
 }

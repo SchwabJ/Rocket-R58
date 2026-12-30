@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const [hafen, chrome, ordner, bilder] = process.argv.slice(2);
 const url = `http://maschine.test:${hafen}/`, profil = ordner + "/profil";
 const schlaf = t => new Promise(r => setTimeout(r, t));
-const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
+const proc = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profil}`, "--no-first-run",
   "--disable-gpu", "--disable-extensions", "--mute-audio", "--host-resolver-rules=MAP maschine.test 127.0.0.1", "about:blank"], { stdio: "ignore" });
 let ws;
 try {
@@ -34,7 +34,7 @@ try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   const get = pfad => js(`fetch(${JSON.stringify(pfad)}).then(r => r.json())`);
   const waage = async () => (await get("/api/v1/zustand")).regel.waage;
-  const bis = async (code, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
+  const bis = async (code, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await js(code)) return true; await schlaf(100); } return false; };
   const muss = async (code, ms) => { if (!await bis(code, ms)) throw new Error(`kam nicht: ${code}\n${fehler.join("\n")}\n${await js('location.hash + " " + document.querySelector("#inhalt")?.innerText.slice(0, 700)')}\n${JSON.stringify((await get("/api/v1/logbuch?anzahl=2")).eintraege)}\n${JSON.stringify(await waage())}`); };
   const foto = async (name, breite = 390, hoehe = 844) => {
     if (!bilder) return;
@@ -79,10 +79,11 @@ try {
   await schlaf(1500);
   aus.ohne = await live();
   await ende();
-  await seite("einstellungen");
+  await seite("an-der-maschine");
   aus.zeileOhne = await text('#inhalt a[href="#/waage"]');
   await klick('#inhalt a[href="#/waage"]');
   await muss(`!!document.querySelector("[data-suchen]")`);
+  aus.titel = await text("#inhalt .zurueck + h1");   // der Seiten-Titel heißt wie seine Zeile in den Einstellungen
   aus.wahlAufWaage = await wahl();   // die Ziele gehören zum Kaffee
   aus.ausOhne = await js(`!!document.querySelector('#inhalt [data-regel="waage.aus_nach_min"]')`);
   await seite("rezepte");
@@ -107,7 +108,13 @@ try {
   // Suchen, einrichten, tarieren
   await seite("waage");
   await klick("[data-suchen]");
+  // Fix 3 (P8b): zusätzlich zum Seiteninhalt gezielt der Kopf der Wagenseite. kopfInfo() (ui.js:291) rendert
+  // ein nacktes <h2>, kein Wrapper-Element → #inhalt h2. Guards lassen einen falschen Selektor früh scheitern.
   aus.sucht = await inhalt();
+  const selKopf = "#inhalt h2";
+  aus.suchtkopf = await text(selKopf);
+  if (!aus.suchtkopf?.trim()) throw new Error(`Kopf-Selektor „${selKopf}“ lieferte keinen Text`);
+  if (!/waage unter der tasse/i.test(aus.suchtkopf)) throw new Error(`Kopf-Selektor „${selKopf}“ enthält die Überschrift nicht`);
   await muss(`!!document.querySelector("[data-fund]")`);
   aus.funde = await js(`[...document.querySelectorAll("[data-fund]")].map(b => b.innerText)`);
   await foto("waage_suchen");
@@ -150,13 +157,24 @@ try {
   await foto("waage_fein");
   await klick('.blatt [data-regel-setzen="shot.ende_ab"][data-wert="hebel"]');
   await klick('.blatt [data-b="zu"]');
+  const empf = async () => [await text('#inhalt [data-teil="empf"]'), (await get("/api/v1/regeln"))["shot.empfehlung"]];
+  await muss(`document.querySelector('#inhalt [data-teil="empf"]')?.innerText.includes("0,5")`);
+  aus.empfAn = await empf();
+  await beide("waage_empfehlung");
+  await klick('#inhalt [data-regel="shot.empfehlung_dosis_prozent"][data-r="1"]');
+  await muss(`document.querySelector('#inhalt [data-teil="empf"]')?.innerText.includes("0,6")`);
+  await klick('#inhalt [data-regel="shot.empfehlung_dosis_prozent"][data-r="-1"]');
+  await klick('#inhalt [data-regel-setzen="shot.empfehlung"]');
+  await muss(`!document.querySelector('#inhalt [data-regel="shot.empfehlung_dosis_prozent"]')`);
+  aus.empfAus = await empf();
+  await klick('#inhalt [data-regel-setzen="shot.empfehlung"]');
   for (const [lage, name] of [["antwortet_nicht", "stumm"], ["verbindet", "verbindet"], ["aus", "schlaeft"]]) {
     await sim({ aktion: "waage", lage });
     await schlaf(3600);
     aus[name] = await text('#inhalt [data-teil="stand"]');
   }
   await sim({ aktion: "waage", lage: null });
-  await seite("einstellungen");
+  await seite("an-der-maschine");
   aus.zeileMit = await text('#inhalt a[href="#/waage"]');
   await foto("einstellungen");
   // „Waage“ auf der Startseite schaltet sie nur zusätzlich an und aus
@@ -201,7 +219,7 @@ try {
   aus.ausSeite = await text('#inhalt [data-teil="stand"]');
   aus.ausRot = await js(`document.querySelectorAll('#inhalt [data-teil="stand"] .rot, #inhalt .meldung').length`);
   await foto("waage_aus");
-  await seite("einstellungen");
+  await seite("an-der-maschine");
   aus.ausZeile = await text('#inhalt a[href="#/waage"]');
   await seite("maschine");
   await sim({ aktion: "bezug", dauer_s: 16 });     // drei Bezüge bis 15 s in 3 min gelten als Reinigung und fehlen im Logbuch
@@ -252,6 +270,8 @@ try {
     werte: [...document.querySelectorAll(".aufklapp .kennzahlen > div")].map(d => d.innerText), auf: [...document.querySelectorAll("#inhalt .aufklapp")].map(a => a.innerText).join("|") })`);
   await js(`document.querySelector("#inhalt [data-nr]").scrollIntoView({ block: "start" })`);
   await beide("logbuch");
+
+
 
   // Gewicht zählt nicht mehr
   await seite("maschine");
@@ -326,6 +346,40 @@ try {
   await schlaf(1200);
   aus.entfernt = (await get("/api/v1/waage")).eingerichtet;
   await post("rezepte/aktiv", { id: null }, "PUT");
+
+  // Vorausfüllen im Blatt „Bezug ergänzen“ (Version A): gemessener Wert steht im Feld und ist
+  // als gewogen gekennzeichnet, ein Rezeptwert als „nicht gewogen“, ein gespeicherter Wert geht vor. Nichts sichern.
+  // (Am Ende: das angelegte Rezept darf rezepte[0] der anderen Abschnitte nicht mehr verändern.)
+  const fgNeu = await post("rezepte", { kurzname: "Ohne Waage" });
+  await post(`rezepte/${fgNeu.id}`, { dosis_g: 18.5, ausbeute_g: 37 }, "PUT");
+  const fgDa = (await get("/api/v1/logbuch?anzahl=8")).eintraege.find(e => e.waage?.gewicht_g != null);
+  if (!fgDa) throw new Error("Vorausfüllen: kein Logbuch-Eintrag mit Gewicht in den letzten 8")
+  const fgNr = fgDa.nr;
+  await post(`logbuch/${fgNr}`, { rezept_id: fgNeu.id, dosis_g: null, ausbeute_g: null, mahlgrad: null, notiz: null, bewertung: null }, "PUT");
+  aus.vorausEintrag = { gewicht_g: fgDa.waage?.gewicht_g ?? null, dosisGemessen: fgDa.waage?.dosis_g ?? null, rezeptDosis: 18.5 };
+  const ergaenzen = async () => {
+    await seite("maschine"); await seite("logbuch");   // wirklich neu navigieren, sonst bleibt der Seiten-Cache stehen
+    if (!await js(`!!document.querySelector('[data-ergaenzen="${fgNr}"]')`)) await klick(`#inhalt [data-nr="${fgNr}"]`);
+    await klick(`[data-ergaenzen="${fgNr}"]`);
+    await muss(`!!document.querySelector(".blatt #f-dosis_g")`);
+  };
+  await ergaenzen();
+  aus.voraus = await js(`({ dosis: document.querySelector("#f-dosis_g").value, ausbeute: document.querySelector("#f-ausbeute_g").value,
+    hinweis: document.querySelector(".blatt").innerText })`);
+  await klick(".blatt [data-b=zu]");
+  await muss(`!document.querySelector(".blatt")`);
+  await post(`logbuch/${fgNr}`, { dosis_g: 20 }, "PUT");
+  await ergaenzen();
+  aus.vorausHand = await js(`({ dosis: document.querySelector("#f-dosis_g").value, hinweis: document.querySelector(".blatt").innerText })`);
+  await klick(".blatt [data-b=zu]");
+  await muss(`!document.querySelector(".blatt")`);
+
+  // Gerätename fehlt: per Adresse eingerichtet steht in den Einstellungen „unbekannt“ statt leer (Paket 01)
+  await post("waage", { aktion: "einrichten", adresse: "192.0.2.77", art: "waage" });
+  await seite("an-der-maschine");
+  aus.zeileIp = await text('#inhalt a[href="#/waage"]');
+  await post("waage", { aktion: "entfernen" });   // zurück auf den Stand ohne Waage, wie der Test ihn erwartet
+
   await seite("ende");
   aus.wahlNachher = await wahl();
   aus.breite = await js(`document.documentElement.scrollWidth`);

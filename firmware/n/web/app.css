@@ -103,6 +103,7 @@
   --leiste: 230px;
   /* Schwebende Reiterleiste (P14): Abstand zum Rand und zur Safe Area; über eine Variable, damit ein Test 34 px erzwingen kann */
   --unten-sicher: env(safe-area-inset-bottom, 0px);
+  --oben-sicher: env(safe-area-inset-top, 0px);   /* vom Startbildschirm geöffnet reicht die Seite unter Uhr und Kamera */
   --pille-hoehe: 64px; --pille-abstand: max(14px, var(--unten-sicher));
   color-scheme: dark;
 }
@@ -110,6 +111,8 @@
 html, body { margin: 0; background: var(--grund); color: var(--text); }
 body { font: 17px/1.35 var(--schrift); font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+body { padding-top: var(--oben-sicher); }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--oben-sicher); background: var(--grund); z-index: 9; }   /* Gescrolltes scheint nicht durch die Uhr */
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--kupfer); text-decoration: none; }
 [hidden] { display: none !important; }
@@ -136,7 +139,7 @@ main#inhalt { display: block; padding: 8px 16px calc(var(--pille-abstand) + var(
 #baender { max-width: 680px; margin: 0 auto; padding: 0 16px; }
 
 @media (min-width: 900px) {
-  nav#reiter { top: 12px; right: auto; bottom: 12px; left: 12px; width: calc(var(--leiste) - 24px); height: auto; max-width: none; margin: 0;
+  nav#reiter { top: calc(12px + var(--oben-sicher)); right: auto; bottom: 12px; left: 12px; width: calc(var(--leiste) - 24px); height: auto; max-width: none; margin: 0;
     flex-direction: column; justify-content: flex-start; gap: 2px; padding: 20px 10px; border-radius: min(22px, var(--nav-rund)); }
   nav#reiter a { flex: none; flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; font-size: 16px; padding: 0 12px; min-height: 48px; border-radius: var(--rund-feld); }
   nav#reiter a svg { width: 22px; height: 22px; }
@@ -372,7 +375,7 @@ input[type=file] { font-size: 15px; min-height: 48px; }
 
 /* ------------------------------------------------------------ Blatt (Sheet) */
 .blatt-grund { position: fixed; inset: 0; background: var(--abdunkeln); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
-.blatt { background: var(--grund); width: 100%; max-width: 560px; border-radius: 14px 14px 0 0; padding: 6px 16px calc(28px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; border-top: .5px solid var(--linie); }
+.blatt { background: var(--grund); width: 100%; max-width: 560px; border-radius: 14px 14px 0 0; padding: 6px 16px calc(28px + env(safe-area-inset-bottom)); max-height: min(92vh, calc(100vh - var(--oben-sicher) - 8px)); overflow: auto; border-top: .5px solid var(--linie); }
 @media (min-width: 900px) { .blatt-grund { align-items: center; } .blatt { border-radius: 14px; border: .5px solid var(--linie); } }
 .blatt-kopf { display: flex; justify-content: space-between; align-items: center; min-height: 52px; font-weight: 600; gap: 8px;
   position: sticky; top: -6px; z-index: 2; background: var(--grund); margin: -6px -16px 0; padding: 6px 16px 0; }   /* „Sichern“ bleibt beim Scrollen sichtbar */
@@ -387,7 +390,7 @@ input[type=file] { font-size: 15px; min-height: 48px; }
 .band { display: flex; align-items: center; gap: 10px; background: var(--flaeche); border-radius: var(--rund-band); padding: 12px 16px; margin: 8px 0 0; font-size: 16px; }
 .band.getrennt, .band.stoerung { color: var(--rot); }
 .band.warnung { color: var(--kupfer); }
-#baender:has(.band.gefahr) { position: sticky; top: env(safe-area-inset-top); z-index: 30; }
+#baender:has(.band.gefahr) { position: sticky; top: var(--oben-sicher); z-index: 30; }
 .band.gefahr { background: var(--rot); color: var(--grund); }
 .band.gefahr .band-text, .band.gefahr .band-text b, .band.gefahr .band-weiter { color: var(--grund); }
 a.band { text-decoration: none; }

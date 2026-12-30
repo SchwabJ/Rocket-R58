@@ -64,11 +64,17 @@ class SpracheUndMuehle(unittest.TestCase):
     def test_muehle_ohne_steckdose(self):
         m = self.a["muehle"]
         self.assertFalse(m["eingerichtet"])
-        self.assertEqual(["hand", "maschine", "aufgeheizt"], m["waehlbar"])
+        self.assertEqual(["hand", "maschine", "aufgeheizt", "bedarf"], m["waehlbar"])
         self.assertTrue(m["ausschalten"])
         self.assertNotEqual("maschine", m["vorher"])
         self.assertEqual("maschine", m["nachher"])
         self.assertNotEqual(m["ausVorher"], m["ausNachher"])
+
+    def test_nachlaufen_nur_beim_mahlen(self):
+        """Wie lange die Mühle nach dem Abnehmen weiterläuft, steht nur bei „Nur zum Mahlen“ zur Wahl."""
+        m = self.a["muehle"]
+        self.assertEqual(60, m["nachlauf"])
+        self.assertFalse(m["nachlaufBeiHand"])
 
 
 if __name__ == "__main__":

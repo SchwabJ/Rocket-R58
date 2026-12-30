@@ -426,6 +426,8 @@ document.addEventListener("click", e => {
   try { localStorage.setItem(WEG, JSON.stringify(weg)); } catch { /* gilt bis zum Neuladen */ }
   baenderZeichnen();
 });
+const hinweisBand = (s, ziel, text, weiter) => `<div class="band hinweis"><a href="${ziel}"><span class="band-text">${text}</span><span class="band-weiter">${weiter}</span></a>`
+  + `<button type="button" class="band-weg" data-hinweis-weg="${esc(s)}" aria-label="${tr("Hinweis ausblenden")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`;
 function baenderZeichnen() {
   const z = S.zustand;
   const teile = [];
@@ -454,11 +456,16 @@ function baenderZeichnen() {
       teile.push(`<a class="band warnung" href="#/admin"><span class="band-text"><b>${tr("Sicherer Modus")}</b>${n ? `${tr("{a} Abstürze in Folge", { a: esc(n) })} · ` : ""}${tr("Bedienen nur am Display")}</span><span class="band-weiter">${tr("Beenden ›")}</span></a>`);
       continue;
     }
+    // Akku der Waage: eine Zeile auf „Maschine“, weggeklickt für einen Tag wie die Hinweise der Diagnose
+    if (m.id === "waage_akku") {
+      const s = hinweisSchluessel(m);
+      if (seiteJetzt() === "maschine" && !(Date.now() - weg[s] < TAG_MS)) teile.push(hinweisBand(s, "#/waage-siebtraeger", kernText(m.text), tr("Waage ›")));
+      continue;
+    }
     // Hinweise der Diagnose: eine Zeile, nur auf „Maschine“; der Text steht unter Diagnose
     if (HINWEIS[m.id] && platine) {
       const s = hinweisSchluessel(m);
-      if (seiteJetzt() === "maschine" && !(Date.now() - weg[s] < TAG_MS)) teile.push(`<div class="band hinweis"><a href="#/platine-diagnose"><span class="band-text">${HINWEIS[m.id]}</span><span class="band-weiter">${tr("Diagnose ›")}</span></a>`
-        + `<button type="button" class="band-weg" data-hinweis-weg="${esc(s)}" aria-label="${tr("Hinweis ausblenden")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`);
+      if (seiteJetzt() === "maschine" && !(Date.now() - weg[s] < TAG_MS)) teile.push(hinweisBand(s, "#/platine-diagnose", HINWEIS[m.id], tr("Diagnose ›")));
       continue;
     }
     if (m.stufe === "stoerung" || m.stufe === "warnung") teile.push(`<div class="band ${esc(m.stufe)}">${esc(kernText(m.text))}</div>`);
@@ -506,18 +513,19 @@ export const SEITEN = [
   { id: "region", titel: tr("Region"), eltern: "einstellungen", modul: einst("region") },
   { id: "temperaturen", titel: tr("Temperaturen und Eco"), eltern: "einstellungen", modul: () => import("./seiten/temperaturen.js") },
   { id: "wasser", titel: tr("Wasser und Bezug"), eltern: "einstellungen", modul: regelEinst("wasser") },
-  { id: "an-der-maschine", titel: tr("An der Maschine"), eltern: "einstellungen", modul: gruppe("an-der-maschine") },
-  { id: "muehle", titel: tr("Mühle"), eltern: "einstellungen", modul: () => import("./seiten/muehle.js") },
-  { id: "waage", titel: tr("Waage"), eltern: "einstellungen", modul: () => import("./seiten/waage.js") },
+  { id: "an-der-maschine", titel: tr("Geräte"), eltern: "einstellungen", modul: gruppe("an-der-maschine") },
   { id: "erinnerungen", titel: tr("Erinnerungen"), eltern: "einstellungen", modul: einst("erinnerungen") },
   { id: "verbindungen", titel: tr("Verbindungen"), eltern: "einstellungen", modul: gruppe("verbindungen") },
   { id: "technik-service", titel: tr("Technik und Service"), eltern: "einstellungen", modul: gruppe("technik-service") },
   { id: "sichern-handbuch", titel: tr("Sichern und Handbuch"), eltern: "einstellungen", modul: gruppe("sichern-handbuch") },
-  // Einstellungen › An der Maschine › …
-  { id: "anzeige", titel: tr("Display"), eltern: "an-der-maschine", modul: einst("anzeige") },
+  // Einstellungen › Geräte › …
+  { id: "anzeige", titel: tr("Großes Display"), eltern: "an-der-maschine", modul: einst("anzeige") },
   { id: "licht", titel: tr("Unterbodenlicht"), eltern: "an-der-maschine", modul: einst("licht") },
   { id: "toene", titel: tr("Töne"), eltern: "an-der-maschine", modul: einst("toene") },
   { id: "mini", titel: tr("Kleines Display"), eltern: "an-der-maschine", modul: einst("mini") },
+  { id: "muehle", titel: tr("Mühle"), eltern: "an-der-maschine", modul: () => import("./seiten/muehle.js") },
+  { id: "waage", titel: tr("Waage unter der Tasse"), eltern: "an-der-maschine", modul: () => import("./seiten/waage.js") },
+  { id: "waage-siebtraeger", titel: tr("Waage für den Siebträger"), eltern: "an-der-maschine", modul: () => import("./seiten/waage.js").then(m => ({ default: () => m.default(2) })) },
   // Einstellungen › Verbindungen › …
   { id: "home", titel: "Apple Home", eltern: "verbindungen", modul: () => import("./seiten/home.js") },
   { id: "wlan", titel: tr("WLAN"), eltern: "verbindungen", modul: () => import("./seiten/wlan.js") },
