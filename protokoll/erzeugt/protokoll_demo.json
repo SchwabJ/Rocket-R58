@@ -2319,7 +2319,7 @@
    ],
    "einheit": "min",
    "label": "Bildschirmschoner nach",
-   "text": "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. 0 = aus. Originalplatine ab Software 1.21",
+   "text": "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. 0 = aus. Originalplatine ab Software 1.21",
    "nur_lesen": false
   },
   {

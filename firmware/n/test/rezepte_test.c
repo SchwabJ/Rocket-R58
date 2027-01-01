@@ -779,6 +779,32 @@ static void bewertung_und_gramm(void)
     PRUEFE(letzter(k)->bewertung == NLB_WARNUNG, "Rezept mit Regel-Warnung: %d", letzter(k)->bewertung);
     n_kern_frei(k);
 
+    // von_hand_weit_vor_dem_zielgewicht_keine_bewertung: Ein Ristretto ist nicht „im Ziel“, nur weil die Zeit passt
+    for (int neu = 0; neu < 2; neu++) {   // neu: Das Ziel ändert sich danach, alle Shots werden neu bewertet
+        static const struct { uint8_t stopp; int end, s; uint8_t soll; const char *was; } F[] = {
+            {0, 2170, 27, NLB_KEINE, "von Hand bei 68 %"},   {0, 2170, 22, NLB_KEINE, "von Hand, auch vor der Zeit"},
+            {1, 2170, 27, NLB_ZIEL, "die Maschine hat beendet"}, {0, 2560, 27, NLB_ZIEL, "von Hand ab 80 %"},
+            {0, 100, 27, NLB_ZIEL, "keine Tasse auf der Waage"}, {0, INT32_MIN, 27, NLB_ZIEL, "nicht gewogen"},
+            {0, 2170, 36, NLB_WARNUNG, "zu lang bleibt zu lang"},
+        };
+        k = starten(false, UHR);
+        n_kern_einstellungen_laden(k, "{\"schema\":2,\"regeln\":{\"shot.ziel_von_s\":25,\"shot.ziel_bis_s\":30,\"shot.warn_ab_s\":35}}");
+        eingang(false, 0, 94);
+        schritt(k, UHR);
+        ms = UHR + 1000;
+        for (size_t i = 0; i < sizeof F / sizeof F[0]; i++) {
+            ms = lauf(k, ms, F[i].s, 94) + 5000;
+            nrz_wiegung_t w = {.nr = (uint32_t)letzter(k)->nr, .end_cg = F[i].end, .stopp_cg = INT32_MIN, .ziel_dg = 320, .stopp = F[i].stopp, .neustart = -1, .rest_s = -1};
+            PRUEFE(nrz_wiegung(k, &w), "Wiegung");
+            if (neu) n_kern_einstellungen_laden(k, "{\"schema\":2,\"regeln\":{\"shot.ziel_von_s\":24,\"shot.ziel_bis_s\":30,\"shot.warn_ab_s\":35}}");
+            eingang(false, 0, 94);
+            schritt(k, ms);
+            PRUEFE(letzter(k)->bewertung == F[i].soll, "%s: %d", F[i].was, letzter(k)->bewertung);
+            ms += 300000;
+        }
+        n_kern_frei(k);
+    }
+
     // gramm_summe_aus_eintrag_dann_rezept_sonst_keine
     k = starten(false, UHR);
     id = anlegen(k, "{\"kurzname\":\"a\",\"dosis_g\":18}");
@@ -1137,6 +1163,7 @@ static void wiegung_neben_dem_eintrag(void)
     for (int nr = 1; nr <= 3; nr++) bz.nr = nr, nrz_bezug_fertig(k, &bz, 0, 94);
     const uint32_t bytes = k->rz.e_bytes;
     nrz_wiegung_t w = wiegung(2, 60);
+    w.dosis_eingestellt = true;
     PRUEFE(nrz_wiegung(k, &w), "Wiegung");
     w = wiegung(9, 60);
     PRUEFE(!nrz_wiegung(k, &w), "Wiegung ohne Eintrag angenommen");
@@ -1148,6 +1175,7 @@ static void wiegung_neben_dem_eintrag(void)
                    zahl(g, "tropfen_s") == 7.1 && zahl(g, "fluss_gs") == 1.87 && zahl(g, "stopp_g") == 33.9, "Felder");
         PRUEFE(strcmp(text(g, "ende_art"), "gewicht") == 0 && strcmp(text(g, "beendet"), "gewicht") == 0 && strcmp(text(g, "hinweis"), "feiner") == 0 &&
                    ist_null(g, "gewicht_zaehlt_nicht") && ist_null(g, "waage_neu") && ist_null(g, "waage_rest_s"), "Wörter");
+        PRUEFE(cJSON_IsFalse(cJSON_GetObjectItem(g, "dosis_gewogen")), "eingestellte Menge gilt als gewogen, Lauf %d", lauf);
         PRUEFE(!cJSON_GetObjectItem(eintrag_nr(o, 1), "waage") && !cJSON_GetObjectItem(eintrag_nr(o, 3), "waage"), "Waage bei anderen Einträgen");
         cJSON_Delete(o);
         PRUEFE(kurve_da(k, 2, 60), "Kurve, Lauf %d", lauf);

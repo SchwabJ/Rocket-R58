@@ -369,7 +369,7 @@
  "Bezügen": "erogazioni",
  "Bildschirmschoner": "Salvaschermo",
  "Bildschirmschoner nach": "Salvaschermo dopo",
- "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. {0} = aus. Originalplatine ab Software {1}": "Dopo questo tempo senza uso, il display grande scende alla luminosità notturna. {0} = spento. Scheda originale dal software {1}",
+ "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. {0} = aus. Originalplatine ab Software {1}": "Dopo questo tempo senza uso, il display grande scende alla luminosità di standby. {0} = spento. Scheda originale dal software {1}",
  "Bis dahin ist die Pumpe": "Fino ad allora la pompa è",
  "Bisher": "Attuale",
  "Bitte bestätigen.": "Conferma.",

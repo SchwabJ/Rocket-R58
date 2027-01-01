@@ -12,7 +12,7 @@ import { halteBinden, haltSchritt } from "../stellen.js";
 import { urteilJetzt, zielText } from "../ziel.js";
 import { durchUhr } from "../durch.js";
 import { muehleLaden, muehleZeile, muehleKlick } from "../muehle.js";
-import { shotMitWaage, shotWahl, shotWahlKlick, waageZeile, waageKlick, dosisZeile, dosisKlick } from "../waage.js";
+import { shotMitWaage, shotWahl, shotWahlKlick, waageZeile, waageKlick, dosisZeile, dosisKlick, waageJetzt } from "../waage.js";
 import { t as tr, kernText } from "../sprache.js";
 import { I, DREH, URTEIL, farbeUrteil, zielJetzt, zielLetzter, regelHinweis, schalter, blatt, info, mitInfo, nurAnzeige,
   rezeptZeile, rezeptName, zustandPunkt, kesselBlock, shotSaeulen, shotLeiste, sollGross, zeitplanZeile as zeitplanBaustein } from "../ui.js";
@@ -20,7 +20,7 @@ import { I, DREH, URTEIL, farbeUrteil, zielJetzt, zielLetzter, regelHinweis, sch
 const erst = t => t ? t[0].toUpperCase() + t.slice(1) : t;
 
 export default function seite() {
-  let el, muehle = null, bezuege = [], rz = null, zielStand, sollBl = null, halteEnde = null, sollArt = "soll_kaffee";
+  let el, muehle = null, bezuege = [], rz = null, zielStand, rezeptStand, sollBl = null, halteEnde = null, sollArt = "soll_kaffee";
   const stellen = {};                        // „auf Z °C stellen“: art → { id } oder { fehler } (Antwort von POST absicht)
   const aktiv = () => rz?.rezepte?.find(x => x.id === rz.aktiv) || null;
   const timer = [];
@@ -366,7 +366,7 @@ export default function seite() {
     setHTML(teil("karten"), karten);
     setHTML(teil("shot-wahl"), nie || z === "fehler" ? "" : shotWahl());   // eigener Teil: Die Karte darüber zeichnet sich zweimal je Sekunde neu
     setHTML(teil("heute"), nie || z === "fehler" || z === "aufheizen" || w("bezug.laeuft") === true || shotFertig() ? "" : letzterKarte());
-    const dazu = nie ? muehle?.eingerichtet ? muehleZeile(muehle) : "" : waageZeile() + (muehle?.eingerichtet ? muehleZeile(muehle) : "") + dosisZeile();
+    const dazu = nie ? muehle?.eingerichtet ? muehleZeile(muehle) : "" : waageZeile() + (muehle?.eingerichtet ? muehleZeile(muehle) : "") + dosisZeile(aktiv());
     setHTML(teil("muehle"), dazu ? `<div class="liste" style="margin-bottom:12px">${dazu}</div>` : "");   // nur, was eingerichtet ist
     setHTML(teil("zeitplan"), darfSenden() ? zeitplanZeile() : "");
     setHTML(teil("bedienung"), nie ? "" : bedienung());   // „Wartet“ nennt den Grund schon selbst
@@ -456,6 +456,10 @@ export default function seite() {
       const stand = JSON.stringify(S.zustand?.shot_ziel ?? null);
       if (zielStand !== undefined && stand !== zielStand) bezuegeLaden();
       zielStand = stand;
+      // Anderes Rezept, auch vom Display: Die Zeile mit seinem Namen soll nicht bis zum nächsten Takt den alten zeigen
+      const wg = waageJetzt(), neu = JSON.stringify([stand, wg?.ziel_g, wg?.ende?.art, wg?.dosis_g]);
+      if (rezeptStand !== undefined && neu !== rezeptStand) langsamLaden();
+      rezeptStand = neu;
       const marke = platineSeiten() ? fehlerMarke() : "";
       if (marke !== fehlerStand) { fehlerStand = marke; fehlerTakt?.gleich(); }
       zeichnen();

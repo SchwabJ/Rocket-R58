@@ -1044,7 +1044,7 @@
  "Sitzt der Fühler fest am Kaffeekessel?": "n_fehler_hilfe.c",
  "Sitzt der große Stecker Z3 fest (Pol {0} = Füllventil, Pol {1} = Pumpe)?": "n_fehler_hilfe.c",
  "So lange nach dem Bezug schaltet die Maschine die Waage wieder aus, ebenso wenn sie am Display oder in der App eingeschaltet wurde. {0} = nur mit dem Standby": "protokoll.json",
- "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. {0} = aus. Originalplatine ab Software {1}": "protokoll.json",
+ "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. {0} = aus. Originalplatine ab Software {1}": "protokoll.json",
  "So viel länger als eingestellt darf der Bezug dauern, bevor „gröber mahlen“ kommt": "protokoll.json",
  "So weit darf das gewogene Kaffeemehl neben dem Rezept liegen, bevor ein Hinweis kommt. Unter {0} g kommt nie einer": "protokoll.json",
  "Sofort Netzstecker ziehen!": "n_fehler_hilfe.c",

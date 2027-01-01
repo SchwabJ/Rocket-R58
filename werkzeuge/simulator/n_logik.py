@@ -124,6 +124,7 @@ class NLogik:
         self.bew_neu = True        # Bezug beendet, Rezepte oder Logbuch geändert
         self.g_heute = None        # Kaffee heute in g (rezepte.py), None = nicht bekannt
         self.rezepte = None        # rezepte.Rezepte (vom Kern gesetzt)
+        self.vorzeitig_jetzt = lambda: False   # wie nwk_vorzeitig (WaageLive)
         self.lauf_rezept = 0       # beim Start des laufenden Bezugs aktives Rezept
         self.letzter_rezept: int | None = None   # Rezept, nach dessen Ziel der letzte Shot bewertet ist (0 = keins), None = kein Shot
         self.letzter_fest = None   # (Fenster,): vor dem Umstellen durch ein Rezept festgehalten
@@ -716,6 +717,15 @@ class NLogik:
             return "ziel"
         return "lang" if z["zu_lang_ab_s"] is None or dauer < z["zu_lang_ab_s"] else "warnung"
 
+    @staticmethod
+    def vorzeitig(beendet, end_g, ziel_g) -> bool:
+        """Von Hand weit vor dem Zielgewicht beendet, wie nrz_vorzeitig. Unter 2 g stand keine Tasse auf der Waage"""
+        return not beendet and bool(ziel_g) and end_g is not None and 2 <= end_g < .8 * ziel_g
+
+    @staticmethod
+    def bewertung_hand(b: str | None, vorzeitig: bool) -> str | None:
+        return None if vorzeitig and b in ("kurz", "ziel") else b
+
     def _bewertungen_pruefen(self, ms: int, regeln: dict) -> None:
         r = tuple(regeln.get(x) for x, _ in ZIEL_REGELN)
         dosis = regeln.get("shot.dosis_doppelt_g")
@@ -738,6 +748,10 @@ class NLogik:
             b["bewertung"] = self.bewertung(e["rezept"] if e else 0, b["dauer_s"], regeln) if b["klasse"] == "bezug" else None
         if fest:
             fest["bewertung"] = alt
+        for b in self.bezuege:
+            w = self.rezepte.wiegung.get(b["nr"]) if self.rezepte else None
+            hand = self.vorzeitig(w[0]["beendet"], w[0]["gewicht_g"], w[0]["ziel_g"]) if w else b["nr"] == self.nr and self.vorzeitig_jetzt()
+            b["bewertung"] = self.bewertung_hand(b["bewertung"], hand)
         # Kaffee heute: je Eintrag von heute seine Dosis, sonst die seines Rezepts, sonst die Regel; Bezüge ohne Eintrag
         # mit der Regel. Fehlt eine Dosis: nicht bekannt. Ohne Einträge von heute wie bisher: Anzahl × Regel.
         t = self.tage.get(heute)
@@ -807,7 +821,7 @@ class NLogik:
             e = {"nr": self.nr, "start_ms": b["start_ms"], "dauer_s": d, "klasse": k,
                  "kaffee_start": b["kaffee_start"], "kaffee_min": b["kaffee_min"],
                  "dampf_start": b["dampf_start"],
-                 "bewertung": self.bewertung(self.rezept_jetzt(self.lauf_rezept), d, regeln) if k == "bezug" else None,
+                 "bewertung": self.bewertung_hand(self.bewertung(self.rezept_jetzt(self.lauf_rezept), d, regeln), self.vorzeitig_jetzt()) if k == "bezug" else None,
                  "erholung_s": None,
                  "unter_soll": b["unter_soll"],
                  "kurve_kaffee": b["kurve_kaffee"]}

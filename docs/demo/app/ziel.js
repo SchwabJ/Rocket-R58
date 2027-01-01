@@ -25,6 +25,11 @@ export function zielSchritt(ist, feld, richtung, bereich) {
   }
   return { neu, mit, grund: null };
 }
+/** Bilanz über Shots: im Ziel, gewertet (ohne von Hand weit vor dem Ziel beendete) und ob z für alle gewerteten galt. */
+export function zielBilanz(shots, z) {
+  const mit = shots.filter(b => b.bewertung);
+  return { im: mit.filter(b => b.bewertung === "ziel").length, gewertet: mit.length, gilt: mit.every(b => b.bewertung === urteilJetzt(b.dauer_s, z)) };
+}
 /** „25–30 s“ eines Ziels aus dem Zustand. */
 export const zielText = z => `${Number(z.von_s)}–${Number(z.bis_s)}\u00a0s`;
 /** Bewertung wie nl_bewertung im Kern, nur für den laufenden Shot (fertige Shots tragen das Urteil von N). */

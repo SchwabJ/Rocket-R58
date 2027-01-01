@@ -75,6 +75,7 @@ typedef struct {
     const char *fehler;               // NULL = in Ordnung
     int64_t seit, gehoert, gefragt, gewicht_ms;
     bool wiegt;                       // das letzte Gewicht (gewicht_ms) galt, sie ist also an
+    int64_t wiegt_ms;                 // … seit
     bool info_gefragt, rate_gefragt;
     char kopf[NWW_KOPF_MAX];
     uint16_t kopf_n;
@@ -112,6 +113,9 @@ void nww_getrennt(nww_t *w);
 void nww_funk_gewicht(nww_t *w, int64_t ms, const nwg_probe_t *p);
 void nww_funk_antwort(nww_t *w, int64_t ms, uint8_t cmd, bool angenommen);
 
+// Wechselt ihr Akkuzeichen, meldet eine Waage 5 s lang „lädt“, auch direkt nach dem Einschalten: So lange wartet die Frage
+#define NWW_AKKU_RUHE_MS 8000
+bool nww_akku_ruhe(const nww_t *w, int64_t ms);
 bool nww_akku_frei(const nww_t *w, int64_t ms, const nwk_maschine_t *m);   // jetzt nach dem Akku fragen: Sie wiegt, und es läuft kein Bezug
 int nww_pause(const nwk_maschine_t *m, int fehlschlaege);   // ms bis zum nächsten Versuch, gibt nie auf
 // Der in der App vergebene Name an der Waage selbst: gekürzt, ohne Leerzeichen am Rand, und die Adresse ohne „.local“, die sie daraus macht

@@ -386,14 +386,14 @@ static int32_t licht_arg(const nanz_kern_t *a)
            (int32_t)led_von(a) << 16 | (int32_t)(fahrenheit(k) ? RR_EINHEIT_F : RR_EINHEIT_C) << 24;
 }
 
-// Abdunkeln der Hauptseite auf die Nacht-Helligkeit. Gezählt wird auf der Hauptplatine, sie sieht jede Bedienung. Was der ESP Schritt für
+// Abdunkeln der Hauptseite auf die Helligkeit im Standby (bis 0.4.28 die der Nacht: 40 % fielen am Glas nicht auf). Gezählt wird auf der Hauptplatine, sie sieht jede Bedienung. Was der ESP Schritt für
 // Schritt führt, kennt sie nicht: solange aus
 static int32_t schoner_arg(const nanz_kern_t *a)
 {
     const n_kern_t *k = a->k;
     const int32_t s = (int32_t)(nk_regel_zahl(k, "anzeige.schoner_min", 0) * 60);
     if (s < RR_SCHONER_MIN || s > RR_SCHONER_MAX || a->br.stand || k->l.reinigung_an) return RR_SCHONER_AUS;
-    return s | (int32_t)licht_stufe(k, NANZ_R_HELL_NACHT) << 16;
+    return s | (int32_t)licht_stufe(k, NANZ_R_HELL_STANDBY) << 16;
 }
 
 // ------------------------------------------------------------------ Wartung (Seiten 35 und 36)

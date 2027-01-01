@@ -302,6 +302,7 @@ static void gewicht(nww_t *w, int64_t ms, const nww_satz_t *s)
     w->gewicht_ms = ms;
     w->werte++;
     const bool ok = s->gewicht && (!s->ok_da || s->ok);
+    if (ok && !w->wiegt) w->wiegt_ms = ms;
     w->wiegt = ok;
     melden(w, &(nww_meldung_t){.art = NWW_GEWICHT,
                                .ms = ms,
@@ -571,9 +572,11 @@ bool nww_takt(nww_t *w, int64_t ms)
 
 // Unter der Tasse geht das Tempo vor: im Bezug und beim Nachtropfen nie. Ausgeschaltet meldet sie nur ein altes Akkuzeichen
 #define AKKU_WERT_MS 2000
+bool nww_akku_ruhe(const nww_t *w, int64_t ms) { return w->wiegt && ms - w->wiegt_ms >= NWW_AKKU_RUHE_MS; }
+
 bool nww_akku_frei(const nww_t *w, int64_t ms, const nwk_maschine_t *m)
 {
-    return w->offen && w->form == NWW_FORM_1 && w->wiegt && ms - w->gewicht_ms <= AKKU_WERT_MS && m->bekannt && !m->hebel && !m->bezug && !m->misst;
+    return w->offen && w->form == NWW_FORM_1 && nww_akku_ruhe(w, ms) && ms - w->gewicht_ms <= AKKU_WERT_MS && m->bekannt && !m->hebel && !m->bezug && !m->misst;
 }
 
 int nww_pause(const nwk_maschine_t *m, int fehlschlaege)

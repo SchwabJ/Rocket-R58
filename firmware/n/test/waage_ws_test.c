@@ -890,7 +890,11 @@ static void akku_frei(void)
     verbinden(&w, ms);
     PRUEFE(!nww_akku_frei(&w, ms, &m), "noch kein Gewicht");
     text(&w, ms, "{\"grams\":1.0,\"ms\":5,\"nr\":1,\"ok\":true}");
-    PRUEFE(nww_akku_frei(&w, ms, &m));
+    // Beim Einschalten ändert sich ihr Akkuzeichen, 5 s lang meldet sie deshalb „lädt“ (große Waage 1.20)
+    PRUEFE(!nww_akku_frei(&w, ms, &m) && !nww_akku_ruhe(&w, ms + NWW_AKKU_RUHE_MS - 1), "gerade eingeschaltet");
+    ms += NWW_AKKU_RUHE_MS;
+    text(&w, ms, "{\"grams\":1.0,\"ms\":8005,\"nr\":2,\"ok\":true}");
+    PRUEFE(nww_akku_frei(&w, ms, &m) && nww_akku_ruhe(&w, ms));
     m.hebel = true;
     PRUEFE(!nww_akku_frei(&w, ms, &m), "Hebel oben");
     m = (nwk_maschine_t){.bekannt = true, .bezug = true};
@@ -902,9 +906,12 @@ static void akku_frei(void)
     m.bekannt = true;
     PRUEFE(!nww_akku_frei(&w, ms + 5000, &m), "schickt nichts mehr");
     ms += 5000;
-    text(&w, ms, "{\"grams\":null,\"ms\":5005,\"nr\":2,\"ok\":false,\"grund\":\"aus\"}");
+    text(&w, ms, "{\"grams\":null,\"ms\":13005,\"nr\":3,\"ok\":false,\"grund\":\"aus\"}");
     PRUEFE(!nww_akku_frei(&w, ms, &m), "ausgeschaltet: ihr letztes Zeichen ist alt");
-    text(&w, ms, "{\"grams\":1.0,\"ms\":5100,\"nr\":3,\"ok\":true}");
+    text(&w, ms, "{\"grams\":1.0,\"ms\":13100,\"nr\":4,\"ok\":true}");
+    PRUEFE(!nww_akku_frei(&w, ms, &m), "wieder eingeschaltet: von vorn");
+    ms += NWW_AKKU_RUHE_MS;
+    text(&w, ms, "{\"grams\":1.0,\"ms\":21100,\"nr\":5,\"ok\":true}");
     PRUEFE(nww_akku_frei(&w, ms, &m));
     nww_getrennt(&w);
     PRUEFE(!nww_akku_frei(&w, ms, &m), "getrennt");

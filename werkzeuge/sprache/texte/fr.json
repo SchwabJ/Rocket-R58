@@ -369,7 +369,7 @@
  "Bezügen": "extractions",
  "Bildschirmschoner": "Écran de veille",
  "Bildschirmschoner nach": "Écran de veille après",
- "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. {0} = aus. Originalplatine ab Software {1}": "Après ce temps sans utilisation, le grand écran passe à la luminosité de nuit. {0} = désactivé. Carte d’origine dès le logiciel {1}",
+ "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. {0} = aus. Originalplatine ab Software {1}": "Après ce temps sans utilisation, le grand écran passe à la luminosité de veille. {0} = désactivé. Carte d’origine dès le logiciel {1}",
  "Bis dahin ist die Pumpe": "D’ici là, la pompe est",
  "Bisher": "Actuel",
  "Bitte bestätigen.": "Veuillez confirmer.",

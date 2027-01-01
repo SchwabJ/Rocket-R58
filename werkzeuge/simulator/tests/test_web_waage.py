@@ -230,16 +230,17 @@ class Oberflaeche(unittest.TestCase):
     maxDiff = None
 
     def test_blatt_vorausfuellung(self):
-        """„Bezug ergänzen“ füllt voraus: In diesem Ablauf misst die Waage Dosis und Gewicht,
-        also stehen beide gemessenen Werte im Feld und sind als gewogen gekennzeichnet; ein gespeicherter Wert
-        (hier: Dosis 20 von Hand) geht vor. Den Fall „Rezeptwert, nicht gewogen“ deckt test_web_rezepte ab."""
+        """„Bezug ergänzen“ füllt voraus: In diesem Ablauf steht nur die Tasse auf der
+        Waage. Die Ausbeute ist also gewogen, die Dosis kommt aus dem Rezept und heißt „nicht gewogen“; ein gespeicherter
+        Wert (hier: Dosis 20 von Hand) geht vor. Den Fall „Dosis gewogen“ deckt test_web_rezepte ab."""
         f = lambda s: float(s.replace(",", ".")) if s else None
         v, e = self.a["voraus"], self.a["vorausEintrag"]
         self.assertIsNotNone(e["gewicht_g"])
         self.assertAlmostEqual(f(v["ausbeute"]), e["gewicht_g"], places=1)
-        self.assertAlmostEqual(f(v["dosis"]), e["dosisGemessen"], places=1)
-        self.assertIn("gewogen", v["hinweis"])
-        self.assertNotIn("nicht gewogen", v["hinweis"])
+        self.assertIs(e["dosisGewogen"], False)
+        self.assertAlmostEqual(f(v["dosis"]), e["rezeptDosis"], places=1)
+        self.assertRegex(v["hinweis"], r"Dosis:[^\n]*nicht gewogen")
+        self.assertRegex(v["hinweis"], r"Ausbeute: gewogen")
         h = self.a["vorausHand"]
         self.assertEqual(f(h["dosis"]), 20)
         self.assertNotIn("Dosis:", h["hinweis"])
@@ -379,12 +380,13 @@ class Oberflaeche(unittest.TestCase):
     def test_gewogene_dosis(self):
         """Brew Ratio: Rezept 15 g zu 32 g, gewogen 15,6 g gibt 33,3 g. 30 g passen nicht, das Blatt bleibt offen"""
         vorher, ziel, neu, zeile, wert, nachher = self.a["dosis"]
-        self.assertRegex(vorher, r"eingestellt · Ziel 32\sg\s+15,0\sg")
+        self.assertRegex(vorher, r"^Haus-Espresso\s+eingestellt · Ziel 32\sg\s+15,0\sg", "die Zeile heißt wie das aktive Rezept")
         self.assertEqual(["32,0 g", "33,3 g"], [x.replace("\xa0", " ") for x in (ziel, neu)])
-        self.assertRegex(zeile, r"gewogen · Ziel 33,3\sg\s+15,6\sg")
+        self.assertRegex(zeile, r"^Haus-Espresso\s+gewogen · Ziel 33,3\sg\s+15,6\sg")
         self.assertEqual(33.3, wert)
         self.assertEqual([True, 15.6], self.a["dosisFalsch"])
         self.assertRegex(nachher, r"eingestellt · Ziel 32\sg\s+15,0\sg")
+        self.assertEqual(["Dosis", "Haus-Espresso"], self.a["dosisTitel"], "ohne Rezept „Dosis“, ein Wechsel am Display kommt gleich an")
 
     def test_kaffee_ziele(self):
         ohne, mit = self.a["kaffeeOhneRezept"], self.a["kaffeeMitRezept"]

@@ -73,12 +73,12 @@ const dosisText = g => `${zahl(g, 1)}\u00a0g`;
 export const ratioText = v => `1 : ${zahl(v, 1)}`;
 const INFO_DOSIS = tr("Trag ein, wie viel Kaffee wirklich im Sieb ist. Endet das Rezept nach „Brew Ratio“, rechnet die Maschine daraus das Ziel in der Tasse. Bei 1 : 2 werden aus 18,5 g also 37 g. Endet es nach „Gewicht“, bleibt das Ziel, wie es ist.\nDas gilt für den nächsten Kaffee. Danach und nach dem Ausschalten zählt wieder die eingestellte Dosis.");
 const INFO_SIEB = tr("Trag ein, was der leere Siebträger wiegt, oder stell ihn leer auf die Waage und tipp auf „Übernehmen“. Zeigt die Waage später 428,5 g und leer wiegt er 410 g, sind das 18,5 g Kaffee.\nHast du mehrere Siebträger, zum Beispiel mit einem Auslauf, mit zwei Ausläufen und bodenlos, trag jeden einzeln ein. Die Maschine erkennt am Gewicht, welcher auf der Waage steht. Wiegen zwei fast gleich viel, leg im Rezept fest, welcher dazugehört.");
-/** Zeile „Dosis“ der Startseite: gewogen oder eingestellt, und welches Ziel gilt. Ohne Waage leer. */
-export function dosisZeile() {
+/** Zeile „Dosis“ der Startseite, mit aktivem Rezept heißt sie wie das Rezept: gewogen oder eingestellt, und welches Ziel gilt. Ohne Waage leer. */
+export function dosisZeile(rezept) {
   const wg = waageJetzt();
   if (!wg?.quelle || wg.bezug || !darfSenden()) return "";
   const sub = [wg.dosis_gemessen ? tr("gewogen") : wg.dosis_g != null && tr("eingestellt"), wg.ziel_g != null && `${tr("Ziel")} ${gramm(wg.ziel_g)}`].filter(Boolean).join(" · ");
-  return `<button type="button" class="zeile tipp wlan-netz" data-dosis><span class="links"><span class="titel">${tr("Dosis")}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span><span class="r"${wg.dosis_gemessen ? ' style="color:var(--kupfer)"' : ""}>${wg.dosis_g != null ? dosisText(wg.dosis_g) : tr("Festlegen")}</span></button>`;
+  return `<button type="button" class="zeile tipp wlan-netz" data-dosis><span class="links"><span class="titel">${rezept ? esc(rezept.kurzname) : tr("Dosis")}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</span><span class="r"${wg.dosis_gemessen ? ' style="color:var(--kupfer)"' : ""}>${wg.dosis_g != null ? dosisText(wg.dosis_g) : tr("Festlegen")}</span></button>`;
 }
 export const SIEBE_MAX = 6;             // NBR_SIEBE in n_brauen.h
 export const siebWahl = (l, id) => l.map(s => `<option value="${s.id}" ${s.id === id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
@@ -128,7 +128,7 @@ export function siebBlatt(stand, sieb, neu) {
   // Jede Anfrage hält die Verbindung zur zweiten Waage ein paar Sekunden. Ist das Blatt zu, trennt der ESP sie von selbst
   if (dose?.eingerichtet) (async () => { while (b.isConnected) { await wiegen(); await new Promise(r => setTimeout(r, 600)); } })();
 }
-/** Klick auf die Zeile „Dosis“: Blatt mit der gewogenen Menge, auf Wunsch samt Siebträger, und dem, was daraus wird. */
+/** Klick auf diese Zeile: Blatt mit der gewogenen Menge, auf Wunsch samt Siebträger, und dem, was daraus wird. */
 export function dosisKlick(ev, neu) {
   if (!ev.target.closest("[data-dosis]")) return false;
   const wg = waageJetzt(), ratio = wg.ende.art === "verhaeltnis", je = ratio && wg.dosis_g && wg.ziel_g ? wg.ziel_g / wg.dosis_g : null;

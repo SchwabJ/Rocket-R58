@@ -153,7 +153,7 @@ void nwz_akku_gefragt(nwz_akku_t *a, int64_t ms) { a->gefragt = true, a->gefragt
 bool nwz_akku_faellig(const nwz_akku_t *a, int64_t ms)
 {
     if (!a->gefragt) return true;
-    const bool offen = a->n && fast_leer(a, 0) && !(a->n == 2 && fast_leer(a, 1));
+    const bool offen = a->n && a->w[0].balken >= 0 && a->w[0].balken <= 1 && !nwz_akku_warnung(a);
     return ms - a->gefragt_ms >= (offen ? NWZ_AKKU_NOCHMAL_MS : NWZ_AKKU_ABSTAND_MS);
 }
 

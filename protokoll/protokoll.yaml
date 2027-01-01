@@ -342,7 +342,7 @@ regeln:
   anzeige.nacht_von: {standard: "22:00", label: "Nacht ab"}
   anzeige.nacht_bis: {standard: "06:00", label: "Nacht bis"}
   anzeige.shots_taste: {standard: an, werte: [an, aus], label: "Taste „Shots“", text: "Vierte Taste auf der Hauptseite des großen Displays: Rezepte und Verlauf"}
-  anzeige.schoner_min: {standard: 10, bereich: [0, 60], einheit: min, label: "Bildschirmschoner nach", text: "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. 0 = aus. Originalplatine ab Software 1.21"}
+  anzeige.schoner_min: {standard: 10, bereich: [0, 60], einheit: min, label: "Bildschirmschoner nach", text: "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. 0 = aus. Originalplatine ab Software 1.21"}
   anzeige.bezug_rueckkehr_s: {standard: 30, bereich: [5, 120], einheit: s, label: "Bezugsseite schließen nach", text: "Shot-Vollbild: Knopf „Fertig“ oder nach dieser Zeit zurück"}
   # Status-LED an der Klemme LAMP der Originalplatine (ab deren Software 1.9, RR_B_ANZEIGE_LICHT). Ab Werk aus, bis die Verdrahtung
   # gemessen ist. Einstellbar in der App und am großen Display (Seite 34).

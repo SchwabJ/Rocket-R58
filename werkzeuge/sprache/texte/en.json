@@ -369,7 +369,7 @@
  "Bezügen": "shots",
  "Bildschirmschoner": "Screensaver",
  "Bildschirmschoner nach": "Screensaver after",
- "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. {0} = aus. Originalplatine ab Software {1}": "After this long without use, the large display dims to its night brightness. {0} = off. Original board from software {1}",
+ "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. {0} = aus. Originalplatine ab Software {1}": "After this long without use, the large display dims to its standby brightness. {0} = off. Original board from software {1}",
  "Bis dahin ist die Pumpe": "Until then the pump is",
  "Bisher": "Current",
  "Bitte bestätigen.": "Please confirm.",

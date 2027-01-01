@@ -252,7 +252,7 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 
 <!-- Einzige Stelle mit dem aktuellen Stand. Nach jedem Aufspielen hier anpassen. -->
 
-**Läuft an der Maschine:** Hauptplatine 1.21, ESP 0.4.25, großes Display 0.4.25, kleines Display Version 7
+**Läuft an der Maschine:** Hauptplatine 1.21, ESP 0.4.29, großes Display 0.4.25, kleines Display Version 7
 
 | | |
 |---|---|

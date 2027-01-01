@@ -195,8 +195,11 @@
     if (s <= (regel("bezugsklassen.geste_bis_s") ?? 1)) return;
     const klasse = s <= regel("bezugsklassen.spuelen_bis_s") ? "spuelen" : s <= regel("bezugsklassen.bezug_bis_s") ? "bezug" : "wasser";
     const rid = S.aktiv || 0, z = ziel(rid);
+    // Wie nrz_vorzeitig im Kern: von Hand weit vor dem Zielgewicht beendet, dann sagt die Zeit nichts über das Ziel
+    const hand = b.gewogen && !b.beendet && b.wahl.ziel && menge(gezaehlt(b), FLUSS) >= 2 && menge(gezaehlt(b), FLUSS) < .8 * b.wahl.ziel;
+    const u = urteil(z, s), wertung = hand && (u === "kurz" || u === "ziel") ? null : u;
     const e = { nr: S.naechsteNr++, start_ms: Math.round(b.hebel + vorlauf(b) * 1000), dauer_s: s, klasse, kaffee_start: Math.round(b.k0), kaffee_min: Math.round(b.min),
-      dampf_start: Math.round(b.d0), bewertung: klasse === "bezug" ? urteil(z, s) : null, erholung_s: null, unter_soll: true, kurve_kaffee: b.kurve, rezept_id: rid };
+      dampf_start: Math.round(b.d0), bewertung: klasse === "bezug" ? wertung : null, erholung_s: null, unter_soll: true, kurve_kaffee: b.kurve, rezept_id: rid };
     S.bezuege.unshift(e);
     S.bezuege.length = Math.min(S.bezuege.length, 60);
     if (klasse === "bezug") {
@@ -692,7 +695,7 @@
     M.nach = null;
     M.gewogen = { start_ms: n.start_ms, nr: n.nr, dauer_s: n.dauer_s, energie_wh: null, kosten_ct: null, ml: null, netto_g: g, ziel_g: w.ziel, ziel_quelle: w.quelle, stopp: !!n.beendet, ziel_erreicht: !!w.ziel && g >= w.ziel };
     if (!e) return;
-    e.waage = { gewicht_g: g, ziel_g: w.ziel, dosis_g: w.dosis, verhaeltnis: w.dosis ? Math.round(g / w.dosis * 100) / 100 : null, ende_art: w.art, beendet: n.beendet,
+    e.waage = { gewicht_g: g, ziel_g: w.ziel, dosis_g: w.dosis, dosis_gewogen: !!w.dosis && !!w.gemessen, verhaeltnis: w.dosis ? Math.round(g / w.dosis * 100) / 100 : null, ende_art: w.art, beendet: n.beendet,
       hinweis: n.beendet === "zeit" && w.ziel && g < w.ziel * .9 ? "groeber" : null, gewicht_zaehlt_nicht: null, fluss_gs: FLUSS, bezug_s: n.dauer_s, tropfen_s: TROPFEN, hebel_s: null, kurve: true };
     if (n.beendet) S.waage.gelernt = (S.waage.gelernt || 0) + 1;
     speichern();

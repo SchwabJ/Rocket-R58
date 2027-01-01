@@ -79,6 +79,7 @@ typedef struct {                    // Logbuch-Index (vorübergehend, beim Lesen
     uint8_t bewertet, weg;
     uint16_t w_off, k_off;          // Wiegung und Kurve dazu, 0 = keine
     uint8_t w_n, k_n;               // Größe ihrer Sätze in 4 Byte
+    uint8_t vorzeitig;              // nrz_vorzeitig laut Wiegung
 } lb_idx_t;
 _Static_assert(NSP_S_LOGBUCH / 2 * NSP_SEKTOR <= 65536, "Logbuch-Bank höchstens 64 KB (Versatz 16 Bit)");
 
@@ -617,7 +618,7 @@ static void satz_logbuch(n_kern_t *k, uint8_t typ, const uint8_t *p, uint32_t le
     if (typ == T_EINTRAG_WEG) {
         if (i < c->n) {
             c->x[i].weg = 1;
-            c->x[i].w_off = c->x[i].k_off = c->x[i].w_n = c->x[i].k_n = 0;
+            c->x[i].w_off = c->x[i].k_off = c->x[i].w_n = c->x[i].k_n = c->x[i].vorzeitig = 0;
         }
         return;
     }
@@ -626,6 +627,15 @@ static void satz_logbuch(n_kern_t *k, uint8_t typ, const uint8_t *p, uint32_t le
         if (typ == T_WIEGUNG) {
             c->x[i].w_off = (uint16_t)off;
             c->x[i].w_n = (uint8_t)(groesse / 4u);
+            rb_t q = {p, len, 0, true};   // wie wiegung_aus, nur das Nötige
+            (void)rb_u32(&q);
+            const int32_t end = (int32_t)rb_u32(&q);
+            (void)rb_u32(&q);
+            const int32_t ziel_dg = rb_u16(&q);
+            (void)rb_u16(&q);
+            (void)rb_u8(&q);
+            const uint8_t stopp = rb_u8(&q);
+            c->x[i].vorzeitig = q.ok && nrz_vorzeitig(stopp, end, ziel_dg * 10);
         } else {
             c->x[i].k_off = (uint16_t)off;
             c->x[i].k_n = (uint8_t)(groesse / 4u);
@@ -730,7 +740,7 @@ static uint32_t wiegung_nutz(const nrz_wiegung_t *g, uint8_t *p)
     wb_u8(&w, g->stopp);
     wb_u8(&w, g->hinweis);
     wb_u8(&w, g->grund);
-    wb_u8(&w, (uint8_t)(g->gelernt | g->ungenau << 1 | (g->neustart >= 0) << 2 | (g->neustart > 0) << 3));
+    wb_u8(&w, (uint8_t)(g->gelernt | g->ungenau << 1 | (g->neustart >= 0) << 2 | (g->neustart > 0) << 3 | g->dosis_eingestellt << 4));
     wb_u16(&w, (uint16_t)g->rest_s);
     wb_u16(&w, g->shot_ds);
     wb_u16(&w, g->tropf_ds);
@@ -756,6 +766,7 @@ static bool wiegung_aus(const uint8_t *p, uint32_t len, nrz_wiegung_t *g)
     g->gelernt = m & 1u;
     g->ungenau = m & 2u;
     g->neustart = (int8_t)(m & 4u ? (m & 8u) != 0 : -1);
+    g->dosis_eingestellt = m & 16u;   // ältere Einträge nennen es nicht und gelten als gewogen
     g->rest_s = (int16_t)rb_u16(&q);
     g->shot_ds = rb_u16(&q);
     g->tropf_ds = rb_u16(&q);
@@ -1048,6 +1059,7 @@ static void eintrag_waage_json(n_kern_t *k, const rz_eintrag_t *e, const lb_idx_
         else nj_null(j);
         dosis_json(j, "ziel_g", g->ziel_dg);
         dosis_json(j, "dosis_g", dosis);
+        nj_kb(j, "dosis_gewogen", !e->dosis && g->dosis_dg && !g->dosis_eingestellt);
         nj_key(j, "verhaeltnis");
         if (gewogen && dosis) nj_rund(j, g->end_cg / 10.0 / dosis, 2);
         else nj_null(j);
@@ -2282,11 +2294,12 @@ void nrz_bewerten(n_kern_t *k, const char *heute)
     l->letzter_rezept = 0;
     for (int i = 0; i < l->b_n; i++) {
         nl_bezug_t *b = (nl_bezug_t *)nl_bezug_nr(l, i);
-        uint32_t rezept = 0;
-        for (int j = 0; j < n && !rezept; j++)
-            if (x[j].nr == (uint32_t)b->nr) rezept = x[j].rezept;
+        int j = 0;
+        while (j < n && x[j].nr != (uint32_t)b->nr) j++;
+        const uint32_t rezept = j < n ? x[j].rezept : 0;
         if (!(b->klasse == NLK_BEZUG && l->letzter_fest && !l->letzter_da))   // der letzte Shot bleibt, wie er bewertet wurde
             b->bewertung = b->klasse == NLK_BEZUG ? nl_bewertung(k, rezept, b->dauer_s) : NLB_KEINE;
+        b->bewertung = nl_bewertung_hand(b->bewertung, (j < n && x[j].vorzeitig) || (b->nr == l->nr && nwk_vorzeitig(k)));
         if (b->klasse == NLK_BEZUG && !l->letzter_da) {   // i = 0 ist der neueste
             l->letzter_da = true;
             l->letzter_rezept = rezept;

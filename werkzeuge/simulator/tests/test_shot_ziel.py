@@ -168,6 +168,18 @@ class Oberflaechen(unittest.TestCase):
         self.assertNotIn("shot.ziel_von_s", dwin)
 
     @unittest.skipUnless(shutil.which("node"), "node fehlt")
+    def test_bilanz_ohne_von_hand_beendete(self):
+        """„3 von 4 im Ziel“: Shots ohne Bewertung (von Hand weit vor dem Ziel beendet) zählen nicht mit und nehmen das Band nicht weg"""
+        s = lambda d, b: {"dauer_s": d, "bewertung": b}
+        z = {"von_s": 25, "bis_s": 30, "zu_lang_ab_s": None}
+        faelle = [[s(27, "ziel"), s(20, "kurz"), s(26, None)], [s(27, "ziel"), s(27, "kurz")], [s(26, None)], []]
+        prog = "import(process.argv[1]).then(m => console.log(JSON.stringify(JSON.parse(process.argv[2]).map(l => m.zielBilanz(l, JSON.parse(process.argv[3]))))))"
+        aus = subprocess.run(["node", "-e", prog, str(WEB / "ziel.js"), json.dumps(faelle), json.dumps(z)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, aus.returncode, aus.stderr[-600:])
+        self.assertEqual([{"im": 1, "gewertet": 2, "gilt": True}, {"im": 1, "gewertet": 2, "gilt": False}, {"im": 0, "gewertet": 0, "gilt": True},
+                          {"im": 0, "gewertet": 0, "gilt": True}], json.loads(aus.stdout))
+
+    @unittest.skipUnless(shutil.which("node"), "node fehlt")
     def test_schritt_zieht_nachbarn_mit(self):
         """web/ziel.js (± auf der Zielseite) an denselben Fällen wie nl_ziel_schritt in ziel_test.c."""
         faelle = json.loads((WURZEL / "firmware/n/test/ziel_faelle.json").read_text(encoding="utf-8"))

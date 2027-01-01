@@ -369,7 +369,7 @@
  "Bezügen": "bryggningar",
  "Bildschirmschoner": "Skärmsläckare",
  "Bildschirmschoner nach": "Skärmsläckare efter",
- "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit der Nacht ab. {0} = aus. Originalplatine ab Software {1}": "Efter så lång tid utan användning dimras den stora displayen till nattens ljusstyrka. {0} = av. Originalkort från programvara {1}",
+ "So lange ohne Bedienung, dann dunkelt das große Display auf die Helligkeit im Standby ab. {0} = aus. Originalplatine ab Software {1}": "Efter så lång tid utan användning dimras den stora displayen till ljusstyrkan i standby. {0} = av. Originalkort från programvara {1}",
  "Bis dahin ist die Pumpe": "Till dess är pumpen",
  "Bisher": "Nuvarande",
  "Bitte bestätigen.": "Bekräfta.",

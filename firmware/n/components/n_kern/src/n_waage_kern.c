@@ -479,6 +479,7 @@ void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms)
         x->w.kurve_ms = KURVE_MS;
         x->w.art = l.automatik ? x->art : NWG_ART_AUS;
         x->w.dosis_dg = (uint16_t)(!isnan(x->dosis_g) && x->dosis_g > 0 && x->dosis_g < 6500 ? lround(x->dosis_g * 10.0) : 0);
+        x->w.dosis_eingestellt = x->w.dosis_dg && !x->dosis_gemessen;
         x->kurve_t = ms;
         x->eintrag_nr = 0;
         x->war_da = nwg_frisch(&x->g, ms) || x->netz.verbunden;
@@ -527,6 +528,15 @@ void nwk_eintrag(n_kern_t *k, uint32_t nr)
     if (!x) return;
     if (x->offen && !x->fertig.nr) x->fertig.nr = nr;
     else x->eintrag_nr = nr;
+}
+
+bool nwk_vorzeitig(const n_kern_t *k)
+{
+    const nwk_t *x = k->wk;
+    int32_t cg;
+    if (!x || x->bezug) return false;
+    if (x->offen) return nrz_vorzeitig(x->fertig.stopp, x->fertig.end_cg, x->fertig.ziel_dg * 10);
+    return x->g.phase != NWG_RUHE && x->g.offen && nwg_netto(&x->g, &cg) && nrz_vorzeitig((uint8_t)x->g.erg.stopp, cg, x->wahl.ziel_cg);
 }
 
 bool nwk_letzter(const n_kern_t *k, int64_t start_ms, int32_t *cg)

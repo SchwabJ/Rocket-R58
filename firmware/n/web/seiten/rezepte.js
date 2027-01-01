@@ -386,10 +386,11 @@ function vorausfuellen(e, rezepte) {
   const geloescht = e.rezept_id != null && !rezepte.some(r => r.id === e.rezept_id);
   const rz = geloescht ? null : rezepte.find(r => r.id === e.rezept_id) ?? null;
   const quelle = (eig, mess, rezeptWert) => eig != null ? "eigen" : mess != null ? "gewogen" : rezeptWert != null ? "rezept" : null;
-  const qDosis = quelle(e.dosis_g, wg?.dosis_g, rz?.dosis_g);
+  const mehl = wg?.dosis_gewogen === false ? null : wg?.dosis_g;   // sonst ist es die eingestellte Menge
+  const qDosis = quelle(e.dosis_g, mehl, rz?.dosis_g);
   const qAusbeute = quelle(e.ausbeute_g, wg?.gewicht_g, rz?.ausbeute_g);
   const wert = (eig, mess, rezeptWert) => eig ?? mess ?? rezeptWert ?? null;
-  return { feld: { ...e, dosis_g: wert(e.dosis_g, wg?.dosis_g, rz?.dosis_g), ausbeute_g: wert(e.ausbeute_g, wg?.gewicht_g, rz?.ausbeute_g) }, qDosis, qAusbeute };
+  return { feld: { ...e, dosis_g: wert(e.dosis_g, mehl, rz?.dosis_g), ausbeute_g: wert(e.ausbeute_g, wg?.gewicht_g, rz?.ausbeute_g) }, qDosis, qAusbeute };
 }
 
 /** Blatt „Bezug ergänzen“: Dosis, Ausbeute, Mahlgrad, Notiz, Bewertung 1–5, Rezept; „Als bestes übernehmen“.

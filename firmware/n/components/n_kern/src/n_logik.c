@@ -857,7 +857,7 @@ static void bezug_schritt(n_kern_t *k, int64_t ms, const n_wert_t *laeuft, const
         b.dauer_s = d;
         // Von der Anleitung gekennzeichnet; ganz kurz oder lang ist es kein Durchgang und zählt wie sonst
         if (b.klasse != NLK_REINIGUNG || d < 5.0 || d > 20.0) b.klasse = klasse_von(k, d);
-        b.bewertung = b.klasse == NLK_BEZUG ? nl_bewertung(k, nl_rezept_jetzt(k, l->lauf_rezept), d) : NLB_KEINE;
+        b.bewertung = b.klasse == NLK_BEZUG ? nl_bewertung_hand(nl_bewertung(k, nl_rezept_jetzt(k, l->lauf_rezept), d), nwk_vorzeitig(k)) : NLB_KEINE;
         if (b.klasse == NLK_BEZUG) {
             l->letzter_fest = false;
             if (nl_rezept_jetzt(k, l->lauf_rezept) != l->lauf_rezept) {   // Fenster von Hand: danach bewertet, so bleibt es

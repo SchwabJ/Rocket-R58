@@ -91,6 +91,9 @@ class Vorausfuellen(unittest.TestCase):
             [{"dosis_g": None, "ausbeute_g": None, "rezept_id": 9}, [r1]],                      # gelöschtes Rezept: nichts
             [{"dosis_g": 20, "ausbeute_g": None, "rezept_id": 1}, [r1]],                        # Mischnutzung
             [{"dosis_g": None, "ausbeute_g": 30, "waage": {"dosis_g": 18.5, "gewicht_g": 37}, "rezept_id": 1}, [r1]],
+            [{"dosis_g": None, "ausbeute_g": None, "waage": {"dosis_g": 18, "dosis_gewogen": False, "gewicht_g": 37}, "rezept_id": 1}, [r1]],   # nur die Tasse gewogen
+            [{"dosis_g": None, "ausbeute_g": None, "waage": {"dosis_g": 18.5, "dosis_gewogen": True, "gewicht_g": 37}, "rezept_id": 1}, [r1]],
+            [{"dosis_g": None, "ausbeute_g": None, "waage": {"dosis_g": 18, "dosis_gewogen": False, "gewicht_g": 37}}, []],
         ]
         skript = funktion + "\nconst faelle = " + json.dumps(faelle) + ";\n" \
             + "console.log(JSON.stringify(faelle.map(([e, r]) => { const v = vorausfuellen(e, r); return [v.feld.dosis_g, v.feld.ausbeute_g, v.qDosis, v.qAusbeute]; })));"
@@ -102,7 +105,10 @@ class Vorausfuellen(unittest.TestCase):
                     [18, 36.5, "rezept", "rezept"],
                     [None, None, None, None],
                     [20, 36.5, "eigen", "rezept"],
-                    [18.5, 30, "gewogen", "eigen"]]
+                    [18.5, 30, "gewogen", "eigen"],
+                    [18, 37, "rezept", "gewogen"],
+                    [18.5, 37, "gewogen", "gewogen"],
+                    [None, 37, None, "gewogen"]]
         self.assertEqual(erwartet, json.loads(rr.stdout))
 
 

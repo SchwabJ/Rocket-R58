@@ -144,7 +144,7 @@ static void akku_takt(arbeit_t *a)
     if (a->ziel.art != ART_WAAGE) return;   // die HDS hat kein /stand
     if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < AKKU_FREI_MIN) return;   // später, der Kaffee geht vor
     sperren();
-    const bool faellig = s->z.n && nwz_akku_faellig(&s->akku, ms);
+    const bool faellig = s->z.n && nww_akku_ruhe(&a->w, ms) && nwz_akku_faellig(&s->akku, ms);
     if (faellig) nwz_akku_gefragt(&s->akku, ms);
     freigeben();
     if (faellig) (void)wtcp_abruf_start(&a->abruf, a->ip4, a->ziel.port, ms, a->antwort, sizeof a->antwort);

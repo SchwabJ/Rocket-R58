@@ -632,7 +632,7 @@ static void test_brew_ratio(void)
     fw_takt(12000);
     PRUEFE(fabs(FW.g - leer - 37.2) < 1);
     e = letzter_eintrag();
-    PRUEFE(e && js(e, "waage.ende_art", "verhaeltnis") && js(e, "waage.beendet", "gewicht") && jz(e, "waage.ziel_g") == 37.2 && jz(e, "waage.dosis_g") == 18.6 && fabs(jz(e, "waage.verhaeltnis") - 2) < 0.06);
+    PRUEFE(e && js(e, "waage.ende_art", "verhaeltnis") && js(e, "waage.beendet", "gewicht") && jz(e, "waage.ziel_g") == 37.2 && jz(e, "waage.dosis_g") == 18.6 && jz(e, "waage.dosis_gewogen") == 1 && fabs(jz(e, "waage.verhaeltnis") - 2) < 0.06);
     cJSON_Delete(e);
     PRUEFE(steht(36, "regel", 18, false));
     // Weit neben der eingestellten Menge ist es ein Messfehler
@@ -711,7 +711,7 @@ static void test_waage_funk(void)
     cJSON_Delete(a);
     // Logbuch: gewogenes Gewicht neben der von Hand eingetragenen Ausbeute, dazu die Kurve
     cJSON *e = letzter_eintrag();
-    PRUEFE(e && fabs(jz(e, "waage.gewicht_g") - 36) < 1 && jz(e, "waage.ziel_g") == 36 && jz(e, "waage.dosis_g") == 18);
+    PRUEFE(e && fabs(jz(e, "waage.gewicht_g") - 36) < 1 && jz(e, "waage.ziel_g") == 36 && jz(e, "waage.dosis_g") == 18 && jz(e, "waage.dosis_gewogen") == 0);   // 18 g sind nur eingestellt
     PRUEFE(js(e, "waage.beendet", "gewicht") && js(e, "waage.ende_art", "gewicht") && jz(e, "waage.gelernt") == 1 && jz(e, "waage.kurve") == 1);
     PRUEFE(cJSON_IsNull(pfad(e, "ausbeute_g")) && fabs(jz(e, "waage.verhaeltnis") - 2) < 0.06);
     PRUEFE(fabs(jz(e, "waage.fluss_gs") - 2) < 0.2 && fabs(jz(e, "waage.tropfen_s") - 5.5) < 1);
@@ -820,6 +820,25 @@ static void test_waage_funk(void)
     w = waage();
     PRUEFE(jz(w, "von_hand") == 0 && jz(w, "beenden") == 1);
     cJSON_Delete(w);
+
+    // Hebel weit vor dem Zielgewicht von Hand runter: keine Bewertung, auch nicht in den Sekunden, bis die Wiegung im Logbuch steht.
+    // Kurz vor dem Ziel oder zu lang gilt die Zeit wie sonst
+    static const struct { int ms; const char *bis; uint8_t soll; } HAND[] = {{15000, "30", NLB_KEINE}, {21000, "30", NLB_ZIEL}, {15000, "12", NLB_LANG}};
+    regel_setzen("shot.ziel_von_s", "10");
+    for (int n = 0; n < 3; n++) {
+        regel_setzen("shot.ziel_bis_s", HAND[n].bis);
+        fw_hebel();
+        fw_takt(HAND[n].ms);
+        PRUEFE(g_st.zustand == RR_Z_BEZUG);
+        hebel(false);
+        for (int t = 0; t < 2; t++) {
+            fw_takt(t ? 20000 : 600);
+            const nl_bezug_t *b = nl_bezug_nr(&K->l, 0);
+            PRUEFE(b && b->klasse == NLK_BEZUG && b->bewertung == HAND[n].soll);
+        }
+    }
+    regel_setzen("shot.ziel_bis_s", "null");
+    regel_setzen("shot.ziel_von_s", "null");
 
     // Ziel nur für diesen Bezug
     PRUEFE(rest("POST", "/api/v1/regel/waage", "{\"aktion\":\"ziel\",\"ziel_g\":25}", &a) == 200);

@@ -170,7 +170,7 @@ Ist die Quelle `original`, fehlt der Block, und `/api/v1/regel` antwortet mit 40
 
 Je Kessel gibt es dazu die abgeleiteten Werte `kessel.kaffee.am_soll` / `kessel.dampf.am_soll` (true: Ist = Soll, keine Messung; false: Ist < Soll; null: unbekannt, auch im Takt nach einem Sollwechsel) und `kessel.*.am_soll_seit` (Zeitpunkt, ab dem `am_soll` true ist). Ist > Soll wurde nie beobachtet; tritt es auf, ist `am_soll` false und im Journal steht einmal „Kaffee: Ist über Soll (…)“.
 
-`klasse` ∈ `geste | spuelen | bezug | reinigung | wasser`. `bewertung` ∈ `kurz | ziel | lang | warnung` nach den Regeln `shot.*`, nur bei `klasse = bezug`. `kurve_kaffee` mit 1 s Schritt. `status` = Status von `bezug.laeuft`. Ist er `offen`, ist die Liste leer.
+`klasse` ∈ `geste | spuelen | bezug | reinigung | wasser`. `bewertung` ∈ `kurz | ziel | lang | warnung` nach den Regeln `shot.*`, nur bei `klasse = bezug`. `null` auch, wenn der Bezug gewogen ist und von Hand unter 80 % des Zielgewichts endete, etwa ein Ristretto; `lang` und `warnung` bleiben. `kurve_kaffee` mit 1 s Schritt. `status` = Status von `bezug.laeuft`. Ist er `offen`, ist die Liste leer.
 
 ### Aufheizungen
 
@@ -295,11 +295,12 @@ Während eines Bezugs wartet das Anwenden. Ein von Hand geändertes Shot-Ziel ge
 Im Logbuch-Eintrag:
 
 ```json
-{"waage": {"gewicht_g": 38.2, "ziel_g": 38.0, "dosis_g": 18.0, "verhaeltnis": 2.12, "ende_art": "gewicht", "beendet": "gewicht", "hinweis": null,
+{"waage": {"gewicht_g": 38.2, "ziel_g": 38.0, "dosis_g": 18.0, "dosis_gewogen": true, "verhaeltnis": 2.12, "ende_art": "gewicht", "beendet": "gewicht", "hinweis": null,
            "gewicht_zaehlt_nicht": null, "stopp_g": 36.3, "fluss_gs": 1.9, "bezug_s": 28.4, "tropfen_s": 7.1, "gelernt": true, "ungenau": false,
            "waage_neu": false, "waage_rest_s": 165, "kurve": true}}
 ```
 
+- `dosis_gewogen`: `false` heißt, `dosis_g` ist die Menge aus Rezept oder Regel oder von Hand eingetragen. Bezüge, die eine ältere Software gespeichert hat, melden immer `true`.
 - `beendet`: `gewicht`, `zeit`, `notgrenze` oder `null` (von Hand). `hinweis`: `feiner` oder `groeber` für den Mahlgrad, sonst `null`.
 - `GET /api/v1/logbuch/<nr>/kurve` → `{"nr": 23, "abstand_s": 0.5, "gewicht_g": [0, 0, 0.4, …]}`, höchstens 120 Punkte. 404, wenn es keine gibt: Für alte Bezüge weicht zuerst die Kurve, dann der Eintrag.
 

@@ -335,6 +335,13 @@ try {
   await klick(".blatt [data-b=weg]");
   await muss(`document.querySelector("${DZ}").innerText.includes("15,0")`);
   aus.dosis.push(await dosisZeile());
+  // Rezept am Display gewechselt, während die Seite offen steht: Der Name folgt gleich, nicht erst nach einer Minute
+  const titelIst = t => muss(`document.querySelector("${DZ} .titel")?.innerText === ${JSON.stringify(t)}`, 8000);
+  aus.dosisTitel = [];
+  for (const [id, t] of [[null, "Dosis"], [aus.rezept.id, "Haus-Espresso"]]) {
+    await post("rezepte/aktiv", { id }, "PUT");
+    aus.dosisTitel.push(await titelIst(t).then(() => t, () => js(`document.querySelector("${DZ} .titel")?.innerText ?? null`)));
+  }
   await endeIst("zuerst");
   await seite("ende");
   await muss(`!!document.querySelector('#inhalt a[href="#/rezepte"] .sub')`);
@@ -360,7 +367,7 @@ try {
   if (!fgDa) throw new Error("Vorausfüllen: kein Logbuch-Eintrag mit Gewicht in den letzten 8")
   const fgNr = fgDa.nr;
   await post(`logbuch/${fgNr}`, { rezept_id: fgNeu.id, dosis_g: null, ausbeute_g: null, mahlgrad: null, notiz: null, bewertung: null }, "PUT");
-  aus.vorausEintrag = { gewicht_g: fgDa.waage?.gewicht_g ?? null, dosisGemessen: fgDa.waage?.dosis_g ?? null, rezeptDosis: 18.5 };
+  aus.vorausEintrag = { gewicht_g: fgDa.waage?.gewicht_g ?? null, dosisGewogen: fgDa.waage?.dosis_gewogen ?? null, rezeptDosis: 18.5 };
   const ergaenzen = async () => {
     await seite("maschine"); await seite("logbuch");   // wirklich neu navigieren, sonst bleibt der Seiten-Cache stehen
     if (!await js(`!!document.querySelector('[data-ergaenzen="${fgNr}"]')`)) await klick(`#inhalt [data-nr="${fgNr}"]`);

@@ -3129,7 +3129,7 @@ static void kern_brauen(void)
     br_hauptseite();
     PRUEFE(br_taste(), "Start steht wieder da");
     c_druecke(NSH_T_LEISTE), c_warte(1500);
-    PRUEFE(c.schoner_arg == (600 | 25 << 16), "danach dunkelt es wieder ab: %d", (int)c.schoner_arg);
+    PRUEFE(c.schoner_arg == (600 | 9 << 16), "danach dunkelt es wieder ab: %d", (int)c.schoner_arg);
     PRUEFE(M.seite == 26 && !M.vp[NANZ_VP_SP_BILD] && !M.vp[NSH_VP_BRAU_ZAHL] && M.vp[NSH_VP_LISTE + 1] == 10 * NSH_BL_LISTE, "danach ist „Shots“ wieder die Liste");
     br_hauptseite();
 
@@ -4103,11 +4103,11 @@ static void kern_schoner(void)
     c_start("Abdunkeln: Ersatzplatine", RR_G_ERSATZPLATINE, NULL);
     PRUEFE(c.schoner == 0, "%d Befehle", c.schoner);
     c_start("Abdunkeln", RR_G_ORIGINALPLATINE, NULL);
-    schoner_ist(600 | 25 << 16, "ab Werk");
+    schoner_ist(600 | 9 << 16, "ab Werk");
     const int n = c.schoner;
     c_warte(10000);
     PRUEFE(c.schoner == n, "ohne Änderung %d weitere", c.schoner - n);
-    regeln_put("{\"anzeige.schoner_min\":1,\"anzeige.helligkeit_nacht\":5}");
+    regeln_put("{\"anzeige.schoner_min\":1,\"anzeige.helligkeit_standby\":5}");
     schoner_ist(60 | 3 << 16, "1 min, 5 %");
     regeln_put("{\"anzeige.schoner_min\":60}");
     schoner_ist(3600 | 3 << 16, "60 min");
@@ -4522,11 +4522,11 @@ static void kern_spuelen_vorbr(void)
     const uint16_t fw = g_fw;
     g_fw = 0x0115;
     vb_start("Abdunkeln beim Rückspülen", 0);
-    schoner_ist(600 | 25 << 16, "davor");
+    schoner_ist(600 | 9 << 16, "davor");
     taste(NANZ_T_SP_START);
     schoner_ist(RR_SCHONER_AUS, "geführt");
     c_druecke(NANZ_T_W_ZURUECK);
-    schoner_ist(600 | 25 << 16, "danach");
+    schoner_ist(600 | 9 << 16, "danach");
     g_fw = fw;
     // Ganze Anleitung. Unterwegs wird jeder Stand aufgehoben
     vb_start("Vorbrühen beim Rückspülen: ganze Anleitung", 1);

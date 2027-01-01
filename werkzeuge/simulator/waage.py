@@ -693,6 +693,12 @@ class WaageLive:
     def _misst(self):
         return self._da() and self.grund in (None, "abgelehnt")
 
+    def vorzeitig(self):
+        """Eben von Hand weit vor dem Ziel beendet, die Wiegung steht noch nicht im Logbuch (wie nwk_vorzeitig)"""
+        if self.beginn is None or self.k.modell.bezug_start_ms is not None:
+            return False
+        return self.k.logik.vorzeitig(self.beendet, self.netto if self._misst() else None, self.wahl["ziel"])
+
     def _beenden(self, ms, m):
         w = self.wahl
         tropft = self.shot - self.TROPFEN_S if w["tropfen"] else self.shot
@@ -719,7 +725,7 @@ class WaageLive:
             hinweis = self._hinweis(end, gewogen)
             self.gelernt += self.beendet is not None and gewogen
             self.k.rezepte.wiegung_nachtragen(nr, {
-                "gewicht_g": end if gewogen else None, "ziel_g": w["ziel"], "dosis_g": dosis, "verhaeltnis": round(end / dosis, 2) if gewogen and dosis else None,
+                "gewicht_g": end if gewogen else None, "ziel_g": w["ziel"], "dosis_g": dosis, "dosis_gewogen": dosis is not None and w["gemessen"], "verhaeltnis": round(end / dosis, 2) if gewogen and dosis else None,
                 "ende_art": w["art"], "beendet": self.beendet, "hinweis": hinweis, "gewicht_zaehlt_nicht": self.grund,
                 "stopp_g": round(self.stopp_g, 2) if self.beendet and gewogen else None, "fluss_gs": round(self.fluss, 2) if self.beendet and gewogen else None,
                 "bezug_s": round(self.shot, 1), "tropfen_s": self.TROPFEN_S if gewogen else None, "hebel_s": None, "gelernt": self.beendet is not None and gewogen,

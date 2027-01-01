@@ -5,7 +5,7 @@ import { tZahl, abfrageTakt } from "../app.js";
 import { S, esc, setHTML, zahl, uhr, WT, w, api, KLASSE_TEXT } from "../app.js";
 import { linien, balken, breiteVon, seitBeginn, schnittText } from "../diagramm.js";
 import { ersatzDa, einstHolen } from "../regel.js";
-import { urteilJetzt } from "../ziel.js";
+import { zielBilanz } from "../ziel.js";
 import { URTEIL, farbeUrteil, zielJetzt, regelHinweis, verlaufKopf, info, mitInfo, festeEinheit } from "../ui.js";
 import { waageJetzt, gewichtText, shotImLogbuch, shotSchluss } from "../waage.js";
 import { t as tr, locale } from "../sprache.js";
@@ -46,13 +46,11 @@ export default function seite() {
   function shotzeiten() {
     const W = spalte("l") - 32;
     const shots = (liste || []).filter(b => b.klasse === "bezug").slice(-20);
-    const im = shots.filter(b => urteil(b) === "ziel").length;
     const max = Math.max(45, ...shots.map(b => b.dauer_s));
     // Jeder Shot ist an seinem eigenen Ziel gemessen (Rezept von damals). Band und „Ziel … bis …“ nur, wenn das jetzige für alle galt
-    const jetzt = zielJetzt(), z = jetzt && shots.every(b => urteil(b) === urteilJetzt(b.dauer_s, jetzt)) ? jetzt : null;
-    const ziel = jetzt || shots.some(urteil);
-    const titel = !liste ? tr("Lädt …") : !shots.length ? tr("Noch keine Shots") : ziel ? tr("{im} von {length} im Ziel", { im, length: shots.length }) : `${shots.length} ${shots.length === 1 ? tr("Shot") : tr("Shots")}`;
-    const unter = shots.length ? `${shots.length === 1 ? tr("der letzte Shot") : tr("die letzten {length} Shots", { length: shots.length })}${z ? tr(", Shot-Ziel {von_s} bis {bis_s} s", { von_s: z.von_s, bis_s: z.bis_s }) : ziel ? "" : ` · ${regelHinweis(tr("Shot-Ziel"))}`}` : "";
+    const jetzt = zielJetzt(), { im, gewertet, gilt } = zielBilanz(shots, jetzt), z = jetzt && gilt ? jetzt : null;
+    const titel = !liste ? tr("Lädt …") : !shots.length ? tr("Noch keine Shots") : gewertet ? tr("{im} von {length} im Ziel", { im, length: gewertet }) : `${shots.length} ${shots.length === 1 ? tr("Shot") : tr("Shots")}`;
+    const unter = shots.length ? `${shots.length === 1 ? tr("der letzte Shot") : tr("die letzten {length} Shots", { length: shots.length })}${z ? tr(", Shot-Ziel {von_s} bis {bis_s} s", { von_s: z.von_s, bis_s: z.bis_s }) : jetzt || gewertet ? "" : ` · ${regelHinweis(tr("Shot-Ziel"))}`}` : "";
     return `<h2>${tr("Shotzeiten")}</h2><div class="karte"><p class="kartentitel">${esc(titel)}</p>${unter ? `<p class="kartenunter">${unter}</p>` : ""}${shots.length ? balken({ w: W, h: 150, max, yt: [0, 15, 30, 45].filter(v => v <= max), ohneX: true,
       band: z ? [z.von_s, z.bis_s] : null,
       werte: shots.map(b => ({ v: b.dauer_s, farbe: urteil(b) === "ziel" ? "var(--ziel)" : "var(--leise)" })), titel: tr("Shotzeiten") }) : ""}</div>`;

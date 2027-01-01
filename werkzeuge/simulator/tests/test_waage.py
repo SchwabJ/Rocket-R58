@@ -254,6 +254,22 @@ class Live(unittest.TestCase):
         self.assertAlmostEqual(e["waage"]["gewicht_g"], k["gewicht_g"][-1], delta=0.5)
         self.api("GET", "logbuch/999/kurve", status=404)
 
+    def test_von_hand_weit_vor_dem_ziel(self):
+        """Wie in rezepte_test.c und diag_test.c: Ein Ristretto ist nicht „im Ziel“, nur weil die Zeit passt"""
+        self.einrichten()
+        for ziel_g, bis, soll in ((60, 30, None), (18, 30, "ziel"), (60, 14, "lang")):
+            self.api("PUT", "regeln", {"shot.ende_art": "aus", "shot.ausbeute_g": ziel_g, "shot.ziel_von_s": 10, "shot.ziel_bis_s": bis})
+            laufen(self.k, 1)
+            nr = self.k.logik.nr
+            self.api("POST", "sim", {"aktion": "bezug", "dauer_s": 20})
+            for _ in range(80):
+                laufen(self.k, 0.5)
+                if self.k.logik.nr > nr:
+                    break
+            for s in (0.5, 10):       # gleich nach dem Hebel und mit der Wiegung im Logbuch
+                laufen(self.k, s)
+                self.assertEqual(soll, self.k.logik.bezuege[-1]["bewertung"], (ziel_g, bis, s, self.eintrag().get("waage")))
+
     def test_nur_dieser_bezug(self):
         self.einrichten()
         self.api("PUT", "regeln", {"shot.ende_art": "gewicht", "shot.ausbeute_g": 30})
@@ -293,7 +309,7 @@ class Live(unittest.TestCase):
         laufen(self.k, 5)
         dosis(17.5, 400)
         laufen(self.k, 60)
-        self.assertEqual((37.2, 18.6), (self.eintrag()["waage"]["ziel_g"], self.eintrag()["waage"]["dosis_g"]))
+        self.assertEqual((37.2, 18.6, True), tuple(self.eintrag()["waage"][x] for x in ("ziel_g", "dosis_g", "dosis_gewogen")))
         self.assertEqual((36, "regel", 18, False), steht())
         dosis(18.3)
         dosis(None)

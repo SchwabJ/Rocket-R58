@@ -381,6 +381,7 @@ typedef struct {
     uint32_t nr;                    // Bezug
     int32_t end_cg, stopp_cg;       // in der Tasse am Ende (INT32_MIN = nicht gewogen) und beim Stopp
     uint16_t ziel_dg, dosis_dg;     // 0,1 g, 0 = keins
+    bool dosis_eingestellt;         // dosis_dg ist die Menge aus Rezept oder Regel, nicht gewogen
     uint8_t art, stopp, hinweis, grund;   // nwg_art_t, nwg_stopp_t, nwg_hinweis_t, nwg_aus_t
     bool gelernt, ungenau;
     int8_t neustart;                // die Waage war beim Hebel aus und startete neu: 0, 1, −1 = nicht genannt
@@ -759,6 +760,7 @@ void nwk_neu(n_kern_t *k);
 void nwk_frei(n_kern_t *k);
 void nwk_loesen(n_kern_t *k);
 void nwk_status(n_kern_t *k, const rr_status_t *s, int64_t ms);
+bool nwk_vorzeitig(const n_kern_t *k);   // nrz_vorzeitig für den eben beendeten Bezug, solange seine Wiegung noch nicht im Logbuch steht
 void nwk_schritt(n_kern_t *k, int64_t ms);
 void nwk_eintrag(n_kern_t *k, uint32_t nr);          // der Bezug steht jetzt im Logbuch
 void nwk_json(n_kern_t *k, n_json_t *j);             // in ein offenes Objekt
@@ -840,6 +842,12 @@ void nrz_frei(n_kern_t *k);
 int nrz_api(n_kern_t *k, const char *pfad, bool get, bool post, bool put, const char *query, const struct cJSON *b,
             const char *quelle, n_json_t *aus);         // pfad ohne /api/v1/; -1 = kein Pfad der Rezepte
 const nrz_rezept_t *nrz_aktiv(n_kern_t *k);
+// Von Hand weit vor dem Zielgewicht beendet, etwa ein Ristretto: Die Zeit sagt dann nichts über das Ziel (nl_bewertung_hand).
+// Unter 2 g stand keine Tasse auf der Waage
+static inline bool nrz_vorzeitig(uint8_t stopp, int32_t end_cg, int32_t ziel_cg)
+{
+    return !stopp && ziel_cg > 0 && end_cg >= 200 && end_cg * 5 < ziel_cg * 4;
+}
 // Rezept aktiv setzen und alles umstellen, was darin steht (API, Standardrezept, später das Display). Läuft ein Bezug,
 // geschieht es danach. Ergebnis in k->rz.anw (je Teil), weiter geführt von nrz_schritt. Rückgabe 200, 404, 500 oder 503
 int nrz_anwenden(n_kern_t *k, uint32_t id, const char *quelle);
@@ -872,6 +880,8 @@ bool nl_ziel(const n_kern_t *k, uint32_t rezept, nl_ziel_t *z);       // Ziel de
 void nl_ziel_json(const n_kern_t *k, n_json_t *j);                    // Block „shot_ziel“: jetzt und letzter
 long nl_sekunden(double dauer_s);     // ganze Sekunden, wie Bezugsseite und kleines Display sie zeigen
 uint8_t nl_bewertung(const n_kern_t *k, uint32_t rezept, double dauer_s);
+// Mit nrz_vorzeitig: keine Bewertung statt „zu kurz“ oder „im Ziel“. „Zu lang“ bleibt, das war er auch ohne den Rest
+static inline uint8_t nl_bewertung_hand(uint8_t b, bool vorzeitig) { return vorzeitig && (b == NLB_KURZ || b == NLB_ZIEL) ? NLB_KEINE : b; }
 uint32_t nl_rezept_jetzt(const n_kern_t *k, uint32_t rezept);   // 0, wenn das Fenster von Hand über das aktive Rezept ging
 void nl_letzter_festhalten(n_kern_t *k);
 // Die drei Regeln des Ziels in ihrer Reihenfolge: von < bis < „zu lang ab“. nl_ziel_passt vergleicht nur gesetzte (nicht NAN)

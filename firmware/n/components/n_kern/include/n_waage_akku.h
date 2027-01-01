@@ -11,7 +11,7 @@ typedef enum { NWK_TASSE, NWK_SIEB, NWK_WAAGEN } nwk_waage_t;   // unter der Tas
 
 // GET /stand › „akku“ gibt es ab Waage 1.16
 #define NWZ_AKKU_ABSTAND_MS (5 * 60000)   // so selten wird gefragt
-#define NWZ_AKKU_NOCHMAL_MS 20000         // ein erstes „fast leer“ wird bald bestätigt
+#define NWZ_AKKU_NOCHMAL_MS 20000         // ein erstes „fast leer“ wird bald bestätigt, ebenso „lädt“ bei einem Balken
 typedef struct {
     struct { int8_t balken; bool laedt; } w[2];   // [0] die letzte Meldung, [1] die davor; balken −1 = unbekannt
     uint8_t n;                        // so viele davon gelten

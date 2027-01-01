@@ -491,6 +491,7 @@ class N:
         if self.regel_sim is not None and self.modell is not None:
             if self.waage_live is None:
                 self.waage_live = WaageLive(self)
+                self.logik.vorzeitig_jetzt = self.waage_live.vorzeitig
             self.waage_live.schritt(ms)
         if aufzeichnen:
             self.verlauf.eintragen(ms, {i: self.werte[i]["wert"] for i in self.verlauf.ids}, gewicht)

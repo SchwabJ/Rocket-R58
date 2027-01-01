@@ -752,6 +752,8 @@ class Rezepte:
     def wiegung_nachtragen(self, nr: int, block: dict, kurve: list) -> None:
         if nr in self.logbuch:
             self.wiegung[nr] = (block, list(kurve))
+            if self.geaendert:
+                self.geaendert()
 
     def kurve(self, nr: int):
         if nr not in self.logbuch:

@@ -266,6 +266,8 @@ static void akku(void)
     PRUEFE(nwz_akku_warnung(&a));
     nwz_akku_merken(&a, 95000, 1, true);
     PRUEFE(!nwz_akku_warnung(&a), "lädt löscht");
+    nwz_akku_gefragt(&a, 95000);
+    PRUEFE(nwz_akku_faellig(&a, 95000 + NWZ_AKKU_NOCHMAL_MS), "„lädt“ bei einem Balken kann ein Wechsel des Zeichens sein: bald noch einmal fragen");
     nwz_akku_merken(&a, 96000, 1, false);
     PRUEFE(!nwz_akku_warnung(&a));
     nwz_akku_merken(&a, 97000, 1, false);
