@@ -181,6 +181,8 @@ Der Einstieg steht in [CONTRIBUTING.md](CONTRIBUTING.md), der Wegweiser durch al
 
 Das große Touch-Display bleibt an seinem Platz und zeigt neue Seiten. Das kleine runde zeigt, was gerade läuft, und die Shot-Zeit.
 
+📐 **Soll das große Display fest sitzen und dich ansehen?** Dafür gibt es den [Displayhalter](https://github.com/SchwabJ/Rocket-R58-Displayhalter) zum Ausdrucken, geneigt auf deine Augenhöhe.
+
 <p align="center"><img src="docs/readme/2026/display_kontaktbogen_1.png" alt="Seiten des großen Displays: Hauptseite, Shot, Bezug mit Waage, Menü, Kalender" width="100%"></p>
 
 <p align="center"><img src="docs/readme/2026/display_shots.png" alt="Shots: Rezepte, ein Rezept, Verlauf, ein Shot mit Sternen" width="100%"></p>
@@ -263,6 +265,18 @@ Was die Software abfängt und was nicht, steht offen in [Schutzfunktionen](docs/
 | **Bekannter Fehler** | Nach kurzem Aus und Ein bleibt der ESP32-S3-Zero manchmal beim Start hängen: keine App, kleines Display ohne Daten. Kaffee und Dampf laufen weiter. **Abhilfe:** ausschalten, 10 Sekunden warten, einschalten |
 
 Erprobt an **genau einer Maschine**: Rocket R58 (R Cinquantotto) mit Festwasser, USB-Display und der Hauptplatine A199907279 von Pro.El.Ind. Die Kennlinien der Temperaturfühler stammen aus Messungen an ihr. Andere Baujahre müssen erst geprüft werden.
+
+## Drei Projekte, ein Kaffee
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/readme/2026/trio_rocket.jpg" alt="Rocket R58: Eigene Software für die Espressomaschine, mit App und neuen Seiten für die Displays." width="100%"><br><b>Rocket R58</b> · dieses Repo<br><sub><b>Das Hirn.</b> Eigene Software für die Espressomaschine, mit App und neuen Seiten für die Displays.</sub></td>
+    <td width="33%" valign="top"><a href="https://github.com/SchwabJ/Timemore-Waage"><img src="docs/readme/2026/trio_waage.jpg" alt="Timemore-Waage: Sagt der Maschine per Funk, wann der Kaffee fertig ist." width="100%"></a><br><a href="https://github.com/SchwabJ/Timemore-Waage"><b>Timemore-Waage</b></a> · <a href="https://schwabj.github.io/Timemore-Waage/">Webseite</a><br><sub><b>Das Gewicht.</b> Sagt der Maschine per Funk, wann der Kaffee fertig ist.</sub></td>
+    <td width="33%" valign="top"><a href="https://github.com/SchwabJ/Rocket-R58-Displayhalter"><img src="docs/readme/2026/trio_halter.jpg" alt="Displayhalter: Hält das große Display fest an der Maschine, auf deiner Augenhöhe." width="100%"></a><br><a href="https://github.com/SchwabJ/Rocket-R58-Displayhalter"><b>Displayhalter</b></a> · <a href="https://schwabj.github.io/Rocket-R58-Displayhalter/">Webseite</a><br><sub><b>Der Platz.</b> Hält das große Display fest an der Maschine, auf deiner Augenhöhe.</sub></td>
+  </tr>
+</table>
+
+Jedes geht auch für sich allein. Zusammen stoppt die Maschine bei deinem Zielgewicht, und du siehst dabei gerade aufs Display.
 
 ## Lizenz
 

@@ -74,6 +74,14 @@ figcaption{color:var(--matt);font-size:14px;margin-top:10px}
 .warn{background:#7c2412}
 .warn p{color:#ffe3d3}
 footer{background:var(--tief);color:var(--matt);font-size:14px}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px;margin-top:30px}
+.trio>*{color:inherit;text-decoration:none}
+.trio img{width:100%;border-radius:14px;border:1px solid var(--linie);margin-bottom:16px}
+.trio p{margin:0;color:var(--matt);font-size:15px}
+.trio p b{color:var(--creme)}
+.trio small{display:block;margin-top:10px;font-size:14px;color:var(--matt)}
+.trio a small{color:var(--crema);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.trio a:hover img{border-color:var(--crema)}
 @media(max-width:760px){.held,.zwei,.neu>div{grid-template-columns:minmax(0,1fr)}.neu.um .paar{order:0}.reihe{grid-auto-columns:64%}
 .vgl thead{display:none}.vgl tr{display:block;padding:14px 0;border-bottom:1px solid #dcc9ac}.vgl td{display:block;border:0;padding:2px 0;width:auto!important}.vgl td:empty{display:none}.vgl td:nth-child(2)::before{content:"Original: "}.vgl td:nth-child(3)::before{content:"Jetzt: ";font-weight:600}}
 </style>
@@ -191,7 +199,7 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
 
 <section style="background:var(--braun)">
   <h2>Zwei Displays, eine Sprache</h2>
-  <p class="matt">Das große Touch-Display behält seinen Platz und bekommt neue Seiten. Das kleine runde zeigt nur, was gerade läuft, und die Shot-Zeit.</p>
+  <p class="matt">Das große Touch-Display behält seinen Platz und bekommt neue Seiten. Das kleine runde zeigt nur, was gerade läuft, und die Shot-Zeit. Soll das große fest sitzen und dich ansehen? Dafür gibt es einen <a href="https://schwabj.github.io/Rocket-R58-Displayhalter/">Halter zum Ausdrucken</a>.</p>
   <div class="reihe" id="disp"></div>
   <img style="margin-top:34px;border-radius:14px" src="readme/2026/oled_kontaktbogen.png" alt="Alle Anzeigen des kleinen Displays: Heizt, Füllt, Shot-Timer, Vorwärmen, Bereit, Fehler">
 </section>
@@ -274,6 +282,16 @@ footer{background:var(--tief);color:var(--matt);font-size:14px}
       <li><a href="https://github.com/SchwabJ/Rocket-R58/issues/new?title=Tester%3A%20R58%20mit%20Wassertank">Tester mit Wassertank</a>, erprobt ist bisher nur Festwasser</li>
       <li>Ideen, was eine Espressomaschine noch können sollte</li>
     </ul>
+  </div>
+</section>
+
+<section id="trio">
+  <h2>Drei Projekte, ein Kaffee</h2>
+  <p class="matt">Jedes geht auch für sich allein. Zusammen stoppt die Maschine bei deinem Zielgewicht, und du siehst dabei gerade aufs Display.</p>
+  <div class="trio">
+    <div><img loading="lazy" src="readme/2026/trio_rocket.jpg" width="800" height="320" alt=""><h3>Rocket R58</h3><p><b>Das Hirn.</b> Eigene Software für die Espressomaschine, mit App und neuen Seiten für die Displays.</p><small>Du bist hier</small></div>
+    <a href="https://schwabj.github.io/Timemore-Waage/"><img loading="lazy" src="readme/2026/trio_waage.jpg" width="800" height="320" alt=""><h3>Timemore-Waage</h3><p><b>Das Gewicht.</b> Sagt der Maschine per Funk, wann der Kaffee fertig ist.</p><small>Ansehen</small></a>
+    <a href="https://schwabj.github.io/Rocket-R58-Displayhalter/"><img loading="lazy" src="readme/2026/trio_halter.jpg" width="800" height="320" alt=""><h3>Displayhalter</h3><p><b>Der Platz.</b> Hält das große Display fest an der Maschine, auf deiner Augenhöhe.</p><small>Ansehen</small></a>
   </div>
 </section>
 

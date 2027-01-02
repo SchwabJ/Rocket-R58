@@ -67,6 +67,7 @@
   {"q": "README.md", "a": "", "grund": "Banner und Kurzvorstellung: die Startseite hat eine eigene Einleitung"},
   {"q": "README.md", "a": "➜ [Zur Anleitung: flashen und einrichten, Schritt für Schritt](docs/anleitung/aufsetzen.md)", "grund": "gleiche Warnungen stehen auf der Seite Aufspielen"},
   {"q": "README.md", "a": "Mach mit", "grund": "steht ausführlicher auf der Seite Mitmachen"},
+  {"q": "README.md", "a": "Drei Projekte, ein Kaffee", "grund": "Verweise auf die Schwesterprojekte, steht auf der Startseite des Repos"},
   {"q": "README.md", "a": "Die neuen Displays", "grund": "dieselben Bilder stehen auf der Seite Bedienung am großen Display"},
   {"q": "docs/handbuch.md", "a": "Handbuch", "grund": "nur der Titel und ein Satz"},
   {"q": "docs/handbuch.md", "a": "Verkabelung", "grund": "steht ausführlicher auf Teile und Verkabelung"},
